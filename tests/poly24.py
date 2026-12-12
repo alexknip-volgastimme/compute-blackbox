@@ -76,10 +76,48 @@ def verify_resonance(fn,full):
                 out=run(fn,p,loud+[0]*48000)
                 assert amp(out[-2048:])<500,(mode,position,amp(out[-2048:]))
     print("POLY24 resonance: level-dependent saturation, scaling ratios",ratios,"and DMA8/16 OK",flush=True)
+def verify_transpose(fn,full=True):
+    # A sustained single tone close to a bank center, followed by silence.
+    # Measure after the tracked oscillator has crossed over from the input.
+    f=220.0
+    n=12000
+    source=[int(FS*.065*math.sin(2*math.pi*f*i/48000)) for i in range(n) for _ in range(2)]
+    x=source+[0]*(2*36000)
+    base=dict(release=4000,drive=30)
+    def power(y,hz,start,end):
+        z=y[2*(n+start):2*(n+end):2]
+        # Hann-windowed projection, normalized by neither length nor gain;
+        # comparisons use identical windows.
+        re=im=0.
+        for i,v in enumerate(z):
+            v*=.5-.5*math.cos(2*math.pi*i/(len(z)-1))
+            p=2*math.pi*hz*i/48000
+            re+=v*math.cos(p);im+=v*math.sin(p)
+        return re*re+im*im
+    def dominates(y,hz,other,start,end):
+        # Allow small tracker errors without accepting the unshifted tone.
+        peak=lambda q:max(power(y,q*k,start,end) for k in (.97,.985,1.,1.015,1.03))
+        a,b=peak(hz),peak(other)
+        assert a>2*b and a>1e8,(hz,other,start,end,a,b)
+    neutral=run(fn,params(**base),x)
+    assert neutral==run(fn,params(**base,transdelay=1000,transtime=10000),x)
+    assert run(fn,params(transrelease=24,transdelay=250,transtime=200),source)==run(fn,params(),source)
+    for shift,target in ((0,f/2),(24,2*f)):
+        shifted=run(fn,params(**base,transrelease=shift),x)
+        dominates(shifted,target,f,7200,12000)
+    p=params(**base,transrelease=24,transdelay=250,transtime=200)
+    glide=run(fn,p,x,8)
+    dominates(glide,f,2*f,4800,9600)
+    dominates(glide,2*f,f,28800,33600)
+    if full:
+        assert glide==run(fn,p,x,16)
+    print("POLY24 transpose: neutral, up/down octave, delay and glide"+(", DMA8/16" if full else ""),flush=True)
+
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
     verify_env(fn)
     verify_resonance(fn,full)
+    verify_transpose(fn,full)
     x=tone(4800 if full else 1024)
     assert run(fn,params(dry=61,wet=0),x)==x
     p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)

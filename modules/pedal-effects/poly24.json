@@ -1,14 +1,14 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 5,
+  "version": 6,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "snapshot_bytes": 32,
   "host_controls": true,
-  "state_bytes": 3472,
+  "state_bytes": 3592,
   "latency_frames": 1,
   "optimize": "size",
   "no_jump_tables": true,
@@ -543,6 +543,60 @@
       "step": 1,
       "bits": 7,
       "unit": "wet_db"
+    },
+    {
+      "name": "TRANSRELEASE",
+      "lcd_name": "TRANSREL",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "step": 1,
+      "bits": 5,
+      "choices": [
+        "-12 st",
+        "-11 st",
+        "-10 st",
+        "-9 st",
+        "-8 st",
+        "-7 st",
+        "-6 st",
+        "-5 st",
+        "-4 st",
+        "-3 st",
+        "-2 st",
+        "-1 st",
+        "0 st",
+        "+1 st",
+        "+2 st",
+        "+3 st",
+        "+4 st",
+        "+5 st",
+        "+6 st",
+        "+7 st",
+        "+8 st",
+        "+9 st",
+        "+10 st",
+        "+11 st",
+        "+12 st"
+      ]
+    },
+    {
+      "name": "TRANSDELAY",
+      "min": 0,
+      "max": 1000,
+      "default": 0,
+      "step": 5,
+      "bits": 10,
+      "unit": "ms"
+    },
+    {
+      "name": "TRANSTIME",
+      "min": 0,
+      "max": 10000,
+      "default": 0,
+      "step": 5,
+      "bits": 14,
+      "unit": "ms"
     }
   ],
   "metadata": {
@@ -672,6 +726,36 @@
           ]
         ]
       ]
-    }
+    },
+    "order": [
+      "DRIVE",
+      "SUB",
+      "OCT UP",
+      "Q",
+      "FLATTEN",
+      "ATTACK",
+      "RELEASE",
+      "TRANSRELEASE",
+      "TRANSDELAY",
+      "TRANSTIME",
+      "DRIFT",
+      "DRIFT RATE",
+      "DRIFT PHASE",
+      "DRIFT WAVE",
+      "FILTER",
+      "POSITION",
+      "CUTOFF",
+      "RESONANCE",
+      "ENV AMOUNT",
+      "ENV SENS",
+      "ENV ATTACK",
+      "ENV DECAY",
+      "LFO SYNC",
+      "LFO RATE",
+      "LFO DEPTH",
+      "LFO WAVE",
+      "DRY",
+      "WET"
+    ]
   }
 }

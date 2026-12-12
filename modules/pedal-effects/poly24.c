@@ -31,13 +31,18 @@ enum { NB=24 };
 #define P_LFO_WAVE(data) llfx_bits(data,157,3)
 #define P_DRY(data) llfx_bits(data,160,7)
 #define P_WET(data) llfx_bits(data,167,7)
+// Append controls without moving any of the existing snapshot fields.
+#define P_TRANS_RELEASE(data) llfx_bits(data,174,5)
+#define P_TRANS_DELAY(data) llfx_bits(data,179,10)
+#define P_TRANS_TIME(data) llfx_bits(data,189,14)
 typedef struct { float b0,a1,a2,w,nominal,offset; } Coeff;
 typedef struct {
     Coeff c;
     float z1,z2,env,prev,inv,ff,lastout;
     float lift,lift_gain,artgain,apz,apa,driftprev,rand0,rand1;
     float ref,period,lastfrac,osc,inc,tailamp,mix,minenv,gate;
-    uint16_t age,artage;
+    float trans_inc;
+    uint16_t age,artage,trans_ticks;
     uint8_t valid,tail;
     unsigned seed;
 } Band;
@@ -51,9 +56,11 @@ typedef struct {
     float coeff_res,g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade,res_sat;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,position;
     unsigned lwave,lfo_tick,seed,filter_req,position_req,bank_only,clear_tails;
-    uint32_t keys[6];
+    float trans_octaves,trans_ratio,trans_time_inv;
+    unsigned trans_delay_ticks,trans_time_ticks;
+    uint32_t keys[7];
 } State;
-_Static_assert(sizeof(State)==3472,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==3592,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
@@ -139,6 +146,7 @@ INLINE void release_gate(Band *b,const Coeff *c,float previous_peak) {
             b->tail=1;b->inc=1.f/b->period;b->tailamp=b->env;
             b->gate=b->ref;b->minenv=b->env;
             b->osc=wrap(((float)b->age+b->lastfrac)*b->inc);
+            b->trans_ticks=0;b->trans_inc=b->inc;
         }
     } else {
         if(b->env<b->minenv)b->minenv=b->env;
@@ -147,6 +155,26 @@ INLINE void release_gate(Band *b,const Coeff *c,float previous_peak) {
             b->tail=0;b->ref=b->env;b->valid=0;
         }
     }
+}
+// A band reaches this control tick every eight samples at 24 kHz (3 kHz).
+// Age is independent of amplitude decay. Preserve the unshifted tracked
+// increment for retracking and the old, bit-identical neutral path.
+INLINE void release_trans_tick(State *s,Band *b) {
+    unsigned age=b->trans_ticks;
+    if(s->trans_octaves!=0.f) {
+        if(age<s->trans_delay_ticks)b->trans_inc=b->inc;
+        else {
+            unsigned elapsed=age-s->trans_delay_ticks;
+            if(elapsed>=s->trans_time_ticks)b->trans_inc=b->inc*s->trans_ratio;
+            else {
+                float t=elapsed*s->trans_time_inv;
+                // Ease out in semitones, not in Hz.
+                b->trans_inc=b->inc*exp2_control(s->trans_octaves*t*(2.f-t));
+            }
+        }
+    }
+    // Maximum selectable delay + glide = 11 s at 3 kHz.
+    if(age<33000u)++b->trans_ticks;
 }
 INLINE float half(State *s,float x,int bank_only) {
     if(s->clear_tails) {
@@ -195,7 +223,10 @@ INLINE float half(State *s,float x,int bank_only) {
         } else b->lift+=.12f*(0.f-b->lift);
         b->lift_gain=1.f+flatten*b->lift;
         if(attack)art(b,previous_peak,attack_inv);
-        if(release)release_gate(b,c,previous_peak);
+        if(release) {
+            release_gate(b,c,previous_peak);
+            if(b->tail)release_trans_tick(s,b);
+        }
     }
     float sum=0.f;
     if(bank_only) {
@@ -217,7 +248,7 @@ INLINE float half(State *s,float x,int bank_only) {
                 float target=b->tail?1.f:0.f;
                 b->mix+=.0125f*(target-b->mix);
                 if(!b->tail&&b->mix<.0001f)b->mix=0.f;
-                b->osc+=b->inc;
+                b->osc+=s->trans_octaves!=0.f?b->trans_inc:b->inc;
                 if(b->osc>=1.f)b->osc-=1.f;
                 u+=b->mix*(sine(b->osc)-u);
                 amplitude+=b->mix*(b->tailamp-amplitude);
@@ -298,11 +329,11 @@ INLINE void control_tick(State *s,float hz) {
 }
 INLINE void configure(State *s,const uint8_t *v) {
     unsigned i=0;
-    while(i<6 && s->keys[i]==llfx_clock_word(v,i*4))++i;
-    if(i==6 && s->init)return;
+    while(i<7 && s->keys[i]==llfx_clock_word(v,i*4))++i;
+    if(i==7 && s->init)return;
     unsigned first=!s->init;
-    uint32_t delta[6]={0};
-    for(;i<6;++i) {
+    uint32_t delta[7]={0};
+    for(;i<7;++i) {
         uint32_t value=llfx_clock_word(v,i*4);
         delta[i]=s->keys[i]^value;s->keys[i]=value;
     }
@@ -324,6 +355,15 @@ INLINE void configure(State *s,const uint8_t *v) {
     if(P_RELEASE(v))s->clear_tails=0;
     s->release=P_RELEASE(v);
     if(first || P_RELEASE(dirty))s->relcoef=s->release?exp2_control(-9.965784285f/(24.f*s->release)):0.f;
+    if(first || P_TRANS_RELEASE(dirty)) {
+        s->trans_octaves=((int)clip(P_TRANS_RELEASE(v),0.f,24.f)-12)*(1.f/12.f);
+        s->trans_ratio=exp2_control(s->trans_octaves);
+    }
+    s->trans_delay_ticks=3u*(unsigned)clip(P_TRANS_DELAY(v),0.f,1000.f);
+    if(first || P_TRANS_TIME(dirty)) {
+        s->trans_time_ticks=3u*(unsigned)clip(P_TRANS_TIME(v),0.f,10000.f);
+        s->trans_time_inv=s->trans_time_ticks?1.f/s->trans_time_ticks:0.f;
+    }
     s->drift=.01f*clip(P_DRIFT(v),0.f,100.f);
     if(first || P_DRIFT_RATE(dirty))s->drate=ratep(P_DRIFT_RATE(v),.05f,.079068906f)*(1.f/24000.f);
     float spread=P_DRIFT_PHASE(v)*(1.f/(360.f*23.f));

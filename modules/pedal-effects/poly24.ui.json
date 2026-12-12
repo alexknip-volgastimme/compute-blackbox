@@ -9,7 +9,10 @@
         "Q",
         "FLATTEN",
         "ATTACK",
-        "RELEASE"
+        "RELEASE",
+        "TRANSRELEASE",
+        "TRANSDELAY",
+        "TRANSTIME"
       ]
     },
     {
@@ -62,6 +65,9 @@
       "widget": "slider"
     },
     "ENV SENS": {
+      "widget": "slider"
+    },
+    "TRANSRELEASE": {
       "widget": "slider"
     }
   }

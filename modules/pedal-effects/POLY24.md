@@ -48,3 +48,9 @@ COMPUMULATOR strict, 360 MHz, the published `m12-keep-state-01` firmware and the
 All nine v4 strict runs finished with the module active, zero late or overwritten blocks and no DMA faults. These measurements describe the emulator. Hardware timing and physical audition remain unverified.
 
 Run `python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx` for the host and target-model comparison, and `python3 tests/poly24_strict.py <firmware.fwsc> build/modules/pedal-effects/poly24.llfx` for the matrix. The strict test needs the matching `compute.elf` beside the firmware package for slot and image inspection.
+
+## v6: release transposition
+
+TRANSREL (manifest TRANSRELEASE) selects −12…+12 semitones, default 0. TRANSDELAY selects 0…1000 ms, TRANSTIME 0…10000 ms, both in 5 ms increments and default zero. Each tracked band starts its own timer when its release oscillator engages. The delay keeps the original pitch. At zero glide time the increment changes immediately; otherwise an ease-out in semitones reaches the target at the selected time. The existing oscillator phase, amplitude decay, crossfade and filter are retained. The control updates run at the existing staggered 3 kHz cadence. No additional audio buffers or declared latency. New fields are appended at bits 174, 179 and 189; display order places them after RELEASE without moving existing descriptor coordinates. The current firmware only supports equality and masks of values 0…15 for visibility; the new controls remain visible rather than introducing an extra switch or requiring a firmware update.
+
+Private state grows by 120 bytes (3472 → 3592). The neutral setting retains the previous DSP arithmetic; the existing v3 parity fixtures and new frequency, delay, neutral and DMA parity tests must pass before publishing. Physical audition and worst-case DMA timing with active transposition remain to be verified.
