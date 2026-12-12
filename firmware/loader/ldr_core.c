@@ -233,9 +233,9 @@ static int ldr_session(void)
     ldr_sfc(sec,32,32,key);
     if (ota_rd32(sec+8)!=M6_APP_SLOT || ota_crc16(sec+2,30,0)!=ota_rd16(sec)) return -6;
     for (i=0;i<2;++i) {
-        if (ldr_fread(0xbf000u+i*4096,sec,2412)) return -5;
-        if (ota_rd32(sec)==0x3342494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
-            ota_crc16(sec+4,2404,0)==ota_rd32(sec+2408)) break;
+        if (ldr_fread(0xbf000u+i*4096,sec,3044)) return -5;
+        if (ota_rd32(sec)==0x3442494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
+            ota_crc16(sec+4,3036,0)==ota_rd32(sec+3040)) break;
     }
     if (i==2) {
         ldr_records_erase();

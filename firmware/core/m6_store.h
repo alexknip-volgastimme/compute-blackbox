@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m6_layout.h"
 #if COMPUTE_UNIFIED
-enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+44, STORE_MAGIC=0x3342494c };
+enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3442494c };
 #else
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_MAGIC=0x3242494c };
 #endif
@@ -23,7 +23,7 @@ typedef struct {
     uint32_t checksum;
 } StoreDirectory;
 #if COMPUTE_UNIFIED
-_Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==2412,"LIB3 layout");
+_Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==3044,"LIB4 layout");
 #else
 _Static_assert(sizeof(StoreEntry)==40 && sizeof(StoreDirectory)==3216,"LIB2 layout");
 #endif
@@ -38,12 +38,18 @@ static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c);
 #if COMPUTE_UNIFIED
 // Keep old logical indices 8..79 in place. Names are already in the
 // payload. Cache them on mount (audio parked), never read NOR in the UI.
-static uint8_t store_names[114][20] __attribute__((section(".panel.scratch")));
+static uint8_t store_names[STORE_SLOTS][20] __attribute__((section(".panel.scratch")));
 _Static_assert(STORE_SLOTS<=sizeof store_names/20,"label cache capacity");
 #define STORE_NAME(e) store_names[(e)-library.entries]
 static unsigned store_addr(unsigned s)
 {
     const unsigned moved=(M6_STORE_LO-0x40000u)/M6_SECTOR;
+    // Append extents, preserving every deployed LIB3 sector number.
+    if (s>=126) return 0xa6000u+(s-126)*M6_SECTOR;
+    if (s==125) return 0xa4000u;
+    if (s>=123) return 0xfb000u+(s-123)*M6_SECTOR;
+    if (s>=117) return 0xf0000u+(s-117)*M6_SECTOR;
+    if (s==116) return 0xe5000u;
     if (s>=moved && s<80) return 0x40000u+s*M6_SECTOR;
     if (s>=80) s=s-80+moved;
     if (s<32) return 0xbf000u+s*M6_SECTOR;
@@ -303,7 +309,7 @@ static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned siz
             // Do not create a false alternate RF journal signature.
             unsigned pa=store_addr(s);
             unsigned offset=((size+STORE_PAYLOAD-1)/STORE_PAYLOAD-needed)*STORE_PAYLOAD;
-            if ((pa==0xe7000 || pa==0xe8000) && size-offset>=4 && fx_u32(file+offset)==0x55aaaa55u) continue;
+            if (((pa>=0xa3000 && pa<0xbe000) || pa==0xe7000 || pa==0xe8000) && size-offset>=4 && fx_u32(file+offset)==0x55aaaa55u) continue;
 #endif
             next.owner[s] = slot+1;
             --needed;

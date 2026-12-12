@@ -9,8 +9,8 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
     for name in ("Recovery","Editor"):
         pedal=MemoryPedal()
-        pedal.product=b"BlackBox_973"
-        pedal.capacity=114
+        pedal.product=b"BlackBox_974"
+        pedal.capacity=144
         errors=[]
         page=browser.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -24,7 +24,7 @@ with sync_playwright() as pw:
         assert not errors,errors
         page.locator("#connect").click()
         if name=="Recovery":
-            expect(page.locator("#d-fw")).to_have_text("BlackBox_973")
+            expect(page.locator("#d-fw")).to_have_text("BlackBox_974")
             expect(page.locator("#device-migrate")).to_be_visible()
             expect(page.locator("#device-migrate")).to_be_enabled()
             expect(page.locator("#device-legacy")).to_be_visible()
@@ -34,8 +34,8 @@ with sync_playwright() as pw:
         else:
             expect(page.locator('[data-slot="0"] .tsel')).to_be_visible()
             page.locator("#tab-memory").click()
-            expect(page.locator("#memory-total")).to_have_text("427.5 KiB")
-            expect(page.locator("#memory-overhead")).to_contain_text("464 KiB")
+            expect(page.locator("#memory-total")).to_have_text("540.0 KiB")
+            expect(page.locator("#memory-overhead")).to_contain_text("584 KiB")
         assert not errors,errors
         print("PASS offline", name)
         page.close()

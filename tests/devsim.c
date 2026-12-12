@@ -140,7 +140,7 @@ static int ldr_prog(uint32_t off, const void *p, uint32_t n)
     uint32_t i;
     const uint8_t *s = p;
     if (!ldr_ok(off, n)) { bad_writes++; return -10; }
-    if (cut_dump && (!getenv("CUT_USER") || off<0xe0000u)) {
+    if (cut_dump && (getenv("CUT_VM") ? off==0xb9000u : (!getenv("CUT_USER") || off<0xe0000u))) {
         for (i = 0; i < n/2; ++i) nor[off+i] &= s[i];
         FILE *f = fopen(cut_dump, "wb");
         if (!f || fwrite(nor, 1, sizeof nor, f) != sizeof nor || fclose(f)) exit(2);
@@ -160,9 +160,9 @@ static uint32_t fl_jedec_ram(void) { return 0x856014; }
 #if RECOVERY_CAPTURE
 #define SIM_ID "ota-Capture_901"
 #elif RECOVERY_RESTORE
-#define SIM_ID "ota-Restore_902"
+#define SIM_ID "ota-Restore_903"
 #elif COMPUTE_UNIFIED
-#define SIM_ID "ota-OpenPocket_903"
+#define SIM_ID "ota-OpenPocket_904"
 #else
 #define SIM_ID (COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900")
 #endif
@@ -190,7 +190,7 @@ static const char *flash_app_id(void)
             memcpy(app_id, area + i + 11, 20);
             app_id[20] = 0;
 #if COMPUTE_M6
-            if (!strcmp(app_id, COMPUTE_UNIFIED ? "BlackBox_973" : "BlackBox_972") && !store_image_layout(area)) return "BAD-LAYOUT";
+            if (!strcmp(app_id, COMPUTE_UNIFIED ? "BlackBox_974" : "BlackBox_972") && !store_image_layout(area)) return "BAD-LAYOUT";
 #endif
             return app_id;
         }

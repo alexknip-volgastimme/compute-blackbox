@@ -20,9 +20,9 @@
 #if RECOVERY_CAPTURE
 #define FELUCCA_ID "ota-Capture_901"
 #elif RECOVERY_RESTORE
-#define FELUCCA_ID "ota-Restore_902"
+#define FELUCCA_ID "ota-Restore_903"
 #elif COMPUTE_UNIFIED
-#define FELUCCA_ID "ota-OpenPocket_903"
+#define FELUCCA_ID "ota-OpenPocket_904"
 #elif COMPUTE_M6
 #define FELUCCA_ID "ota-OpenPocket_902"
 #else
@@ -36,8 +36,9 @@
 #if RECOVERY_CAPTURE
 #define FL_RANGE_OK(o,n) FL_IN(o,n,0xe0000u,0xe5000u)
 #elif RECOVERY_RESTORE
-#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xbf000u,0xdf000u) || \
-    FL_IN(o,n,0xe4000u,0xe5000u) || FL_IN(o,n,0xe7000u,0xee000u) || FL_IN(o,n,0xf6000u,0xfb000u))
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xa4000u,0xa5000u) || \
+    FL_IN(o,n,0xa6000u,0xba000u) || FL_IN(o,n,0xbf000u,0xdf000u) || \
+    FL_IN(o,n,0xe4000u,0xe6000u) || FL_IN(o,n,0xe7000u,0xee000u) || FL_IN(o,n,0xf0000u,0xfd000u))
 #elif COMPUTE_M6
 #include "../core/m6_layout.h"
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, M6_STORE_LO) || FL_IN(off, n, 0xe4000u, 0xe5000u))
@@ -138,7 +139,7 @@ void ldr_main(void)
                 ota_read(0xf1000000u+rc,error,8);
                 // Failed before committing a target: safely return to the
                 // original application. An interrupted write must resume.
-                uint8_t pin[36];
+                uint8_t pin[RECOVERY_PIN_LEN];
                 if (recovery_record() && !ldr_fread(OTA_RES-256,pin,sizeof pin)) {
                     unsigned j=0;
                     while (j<sizeof pin && pin[j]==255) j++;

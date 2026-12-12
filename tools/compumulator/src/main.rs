@@ -105,14 +105,15 @@ fn main_run() -> Result<()> {
             return Err("ELF load segments do not match the packaged app".into());
         }
     }
-    let unified = stock.identity == "BlackBox_973";
+    let expanded = stock.identity == "BlackBox_974";
+    let unified = expanded || stock.identity == "BlackBox_973";
     let base = if unified { 0x48000 } else { 0x40000 };
     if let Some(file) = j["fixture"].as_str() {
         if stock.app_end > base {
             return Err("firmware has no M6 library partition".into());
         }
         let data = fs::read(file)?;
-        if unified != (data.len() == 0xb3000) {
+        if (data.len() == 0xb5000) != expanded || (data.len() == 0xb3000) != (unified && !expanded) {
             return Err("wrong library layout".into());
         }
         stock
@@ -391,7 +392,7 @@ fn main_run() -> Result<()> {
         )?;
     }
     if let Some(path) = j["save_nor"].as_str() {
-        let end = if unified { 0xfb000 } else { 0xa3000 };
+        let end = if expanded { 0xfd000 } else if unified { 0xfb000 } else { 0xa3000 };
         fs::write(path, &m.soc.flash.mem[base..end])?;
     }
     epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));

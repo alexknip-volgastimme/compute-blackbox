@@ -355,7 +355,7 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     // Reject earlier writers before staging, including third-party hosts
     // ignoring the product ID. The web service has an empty flash.bin.
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS2",4) :
-        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS2",4)))) return -27;
+        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS3",4)))) return -27;
 #endif
     /* 3. a flash image with it: Felucca's writer never writes its head (the app area only); any other may,
      *    so its boot area must be a bootable one for the FM-1 (no flash.bin: the writer brings its own) */

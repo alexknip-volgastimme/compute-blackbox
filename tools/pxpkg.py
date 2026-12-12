@@ -223,7 +223,7 @@ def with_product(app, product):
 
 def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False, slot=None):
     outdir.mkdir(parents=True, exist_ok=True)
-    if (slot==0x43740) != (version==73): raise ValueError("layout/product mismatch")
+    if (slot==0x43740) != (version in (73,74)): raise ValueError("layout/product mismatch")
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
     if label:

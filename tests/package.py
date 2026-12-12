@@ -12,19 +12,20 @@ m6 = build_id.startswith(("m6-", "m7-", "m8-", "m9-", "m12-"))
 slot = 0x3a740 if m6 else 0x9d740
 if build_id in ("m12-flash-headroom-01", "m12-nor-dump-01", "m12-memory-01"):
     slot = 0x3b740
-unified = build_id == "m12-unified-01"
+unified = build_id in ("m12-unified-01","m12-unified-02")
+unified_version = 74 if build_id=="m12-unified-02" else 73
 if unified:
     slot = 0x43740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
 assert manifest["label"] == f"COMPUTE 0.2.2 {build_id}" and entry["model"] == "BlackBox"
 assert entry["file"] == f"COMPUTE-0.2.2-{build_id}-BlackBox.fwsc"
-assert manifest["version"] == (73 if unified else 72 if m6 else 70)
+assert manifest["version"] == (unified_version if unified else 72 if m6 else 70)
 raw = (out / entry["file"]).read_bytes()
 assert len(raw) == entry["size"] and sha256(raw).hexdigest() == entry["sha256"]
 markers = raw[47:960:48]
 product = bytes(b - i - 1 for i, b in enumerate(markers) if b != 0x7d)
-assert product == entry["product"].encode() == (b"BlackBox_973" if unified else b"BlackBox_972" if m6 else b"BlackBox_970")
+assert product == entry["product"].encode() == (f"BlackBox_9{unified_version}".encode() if unified else b"BlackBox_972" if m6 else b"BlackBox_970")
 logical = b"".join(raw[i:i+47] for i in range(0, 960, 48)) + raw[960:]
 
 

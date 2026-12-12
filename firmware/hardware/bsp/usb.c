@@ -150,7 +150,10 @@ static struct {
 /* M-UPGRADE SysEx (ota.c): one received frame at a time (7-bit bytes between
  * F0 and F7; frames arriving while one is pending are dropped, the host
  * retries), and a TX ring of SysEx event packets sent before any MIDI. */
-#if COMPUTE_M7
+#if COMPUTE_M7 && COMPUTE_UNIFIED
+// Keep the route arena intact. This is a CPU-only buffer, never a DMA target.
+static uint8_t sx_frame[704] __attribute__((section(".panel.scratch")));
+#elif COMPUTE_M7
 static uint8_t sx_frame[704]; // packed 584-byte LLP3 import plus transport envelope
 #else
 static uint8_t sx_frame[640];

@@ -30,7 +30,7 @@ PY
 mkdir -p "$b/web/recovery"
 cp "$b/"*.ufw "$b/web/recovery/"
 if [ "${1:-}" = unified ]; then
-    cp build/m12-unified-01/*.fwsc "$b/UNIFIED.fwsc"
+    cp build/m12-unified-02/*.fwsc "$b/UNIFIED.fwsc"
     cp "$b/UNIFIED.fwsc" "$b/web/recovery/"
 fi
 cp web/*.js web/*.html web/*.css "$b/web/"

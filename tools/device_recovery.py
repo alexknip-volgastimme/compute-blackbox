@@ -262,7 +262,7 @@ def active_update(raw):
 
 
 def require_migration_backup(path, current, jedec):
-    """No extended-layout writer exists yet. Its entry point must call this first."""
+    """Check a device-bound backup before leaving legacy. Web migration has its own gate."""
     raw, chip = unpack(path.read_bytes())
     verify_legacy_backup(raw, current)
     check(chip == jedec and raw == current, "Create a fresh verified backup before migration")
@@ -283,6 +283,11 @@ def plan(current, *, backup=None, official=None, bank=None):
     identity(current)
     for offset in (0xE7000, 0xE8000):
         check(current[offset:offset+4] != b"\x55\xaa\xaa\x55", "Alternate RF area requires manual review")
+    # The emergency ROM tool never writes the factory VM. Do not silently
+    # leave Unified assets there when returning to an older or stock layout.
+    for a,b in ((0xA4000,0xA5000),(0xA6000,0xBA000)):
+        expected = backup[a:b] if backup is not None else b"\xff"*(b-a)
+        check(current[a:b] == expected, "VM differs. Restore the legacy layout in Recovery.html first")
     pending = active_update(current)
     if pending:
         check(pending == 0xE4F00 and struct.unpack_from("<I", current, pending+72)[0] == OTA[0],

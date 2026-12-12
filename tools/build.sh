@@ -94,7 +94,7 @@ case "${1:-default}" in
     *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5, m6 or adaptive" >&2; exit 2 ;;
 esac
 if [ "$expanded" = 1 ]; then
-    id=m12-unified-01; b=build/$id; version=73; slot=0x43740
+    id=m12-unified-02; b=build/$id; version=74; slot=0x43740
 fi
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk

@@ -33,7 +33,7 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
-const hasStore = id => ["BlackBox_971", "BlackBox_972", "BlackBox_973"].includes(id?.text);
+const hasStore = id => ["BlackBox_971", "BlackBox_972", "BlackBox_973","BlackBox_974"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
   device=null; $("state").textContent="Check USB connection"; render();
@@ -47,10 +47,10 @@ function render() {
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || !["BlackBox_972","BlackBox_973"].includes(id?.text);
+    $(action).disabled=writing || probing || !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id) && !service);
-  $("device-migrate").disabled=writing || probing || (!isRestore(id) && !["BlackBox_972","BlackBox_973"].includes(id?.text));
+  $("device-migrate").disabled=writing || probing || (!isRestore(id) && !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text));
   $("device-verify").disabled=writing || probing;
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
@@ -308,9 +308,9 @@ async function recovery(action,file,files) {
     }
     if (action==="migrate") {
       const resume=isRestore(selected.id);
-      if (!resume && !window.confirm("Read and save a private 1 MiB backup before installing Unified v2? Audio will pause.")) return;
+      if (!resume && !window.confirm("Read and save a private 1 MiB backup before installing Unified v2.1? Audio will pause.")) return;
       const safety=resume ? null : await usePedal(()=>recoverRead(selected,true));
-      pendingRestore={device,migrate:true,safety,info:"Unified v2 replaces the original amp and cab bank. Keep the legacy backup for rollback."};
+      pendingRestore={device,migrate:true,safety,info:"Unified v2.1 replaces the factory sound bank and historical presets, and reuses 84 KiB of empty VM. Keep the legacy backup for rollback."};
       $("device-verify").hidden=false;
       recoveryResult.textContent=resume ? "Select the original safety copy to resume migration." :
         "Save your safety copy. Click Verify safety copy and reopen the saved file.";
@@ -328,7 +328,7 @@ async function recovery(action,file,files) {
         return;
       }
       const addresses=plan.changes.slice(0,6).map(a=>"0x"+a.toString(16)).join(", ");
-      if (!window.confirm(job.info+(job.migrate ? "\n"+plan.summary+"\nInstall Unified v2? " : "\nReplace firmware and ALL user data with the selected snapshot? ")+plan.changes.length+
+      if (!window.confirm(job.info+(job.migrate ? "\n"+plan.summary+"\nInstall Unified v2.1? " : "\nReplace firmware and ALL user data with the selected snapshot? ")+plan.changes.length+
           " sectors differ from the safety copy. "+addresses+"\nKeep power and USB connected.")) {
         recoveryResult.textContent="Cancelled before restore.";
         return;

@@ -30,9 +30,12 @@ static void nor_range(unsigned a, unsigned n)
     if (a>=LLP_LO && a<LLP_HI) { assert(paused && n<=LLP_HI-a); return; }
 #endif
 #if COMPUTE_UNIFIED
-    if ((a>=0xbf000 && a<0xdf000 && n<=0xdf000-a) ||
+    if ((a>=0xa4000 && a<0xa5000 && n<=0xa5000-a) ||
+        (a>=0xa6000 && a<0xba000 && n<=0xba000-a) ||
+        (a>=0xe5000 && a<0xe6000 && n<=0xe6000-a) ||
+        (a>=0xbf000 && a<0xdf000 && n<=0xdf000-a) ||
         (a>=0xe7000 && a<0xee000 && n<=0xee000-a) ||
-        (a>=0xf6000 && a<0xfb000 && n<=0xfb000-a)) { assert(paused); return; }
+        (a>=0xf0000 && a<0xfd000 && n<=0xfd000-a)) { assert(paused); return; }
 #endif
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);
 }

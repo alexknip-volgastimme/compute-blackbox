@@ -105,6 +105,15 @@ class Recovery(unittest.TestCase):
     def setUpClass(cls):
         cls.raw = fixture()
 
+    def test_legacy_writer_cannot_leave_unified_vm_assets(self):
+        for off in (0xA4000,0xA6000,0xB9EFF):
+            current = bytearray(self.raw)
+            current[off] = 0
+            with self.assertRaisesRegex(ValueError, "VM differs"):
+                r.plan(current, backup=self.raw)
+            with self.assertRaisesRegex(ValueError, "VM differs"):
+                r.plan(current, official=self.raw[:0x40000])
+
     def test_backup(self):
         raw = self.raw
         with tempfile.TemporaryDirectory() as d:

@@ -218,7 +218,7 @@ export async function installedEffects(link, paged = true, op = 5) {
         generation: view.getUint32(i+8, true), name, category, damaged: bytes[i+12]===1, incompatible: bytes[i+12]===2});
     }
     if (!paged || bytes.length < 132) return entries;
-  } while (entries.length <= 114);
+  } while (entries.length <= 144);
   throw new Error("Invalid pedal catalog size");
 }
 

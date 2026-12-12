@@ -555,7 +555,7 @@ build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_S
 unified-test:
 	sh tools/build.sh m12-nor-dump
 	sh tools/build.sh m12-unified
-	python3 tests/package.py build/m12-unified-01
+	python3 tests/package.py build/m12-unified-02
 	sh tools/build-recovery.sh unified
 	python3 tools/recovery-kit/build_local.py --unified
 	mkdir -p build/host

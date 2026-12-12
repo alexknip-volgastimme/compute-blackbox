@@ -17,10 +17,7 @@
 #define FL_PREFS_OK(off,n) 0
 #endif
 #if COMPUTE_UNIFIED
-// At the RAM driver's final guard the application pool, LLP and settings
-// are contiguous. Each caller still checks its individual, narrower extent.
-#define FL_RANGE_OK(a,n) (FL_IN(a,n,M6_STORE_LO,LLP_WORK_HI) || FL_IN(a,n,0xbf000u,0xdf000u) || \
-    FL_IN(a,n,FL_OTA_LO,FL_OTA_HI) || FL_IN(a,n,0xe7000u,0xee000u) || FL_IN(a,n,0xf6000u,0xfb000u))
+#define FL_RANGE_OK(a,n) UNIFIED_WRITE_OK(a,n)
 #else
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || STORE_RANGE(off,n) || FL_LLP_OK(off,n) || FL_PREFS_OK(off,n))
 #endif
@@ -29,7 +26,7 @@
 #endif
 static const volatile char product[32] __attribute__((used, aligned(4))) =
 #if COMPUTE_UNIFIED
-    "OP-PRODUCT:BlackBox_973";
+    "OP-PRODUCT:BlackBox_974";
 #elif COMPUTE_M6
     "OP-PRODUCT:BlackBox_972";
 #else

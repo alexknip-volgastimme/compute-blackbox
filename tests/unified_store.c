@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "wet_model.h"
+#define FL_IN(a,n,lo,hi) ((a)>=(lo) && (a)<=(hi) && (n)<=(hi)-(a))
 static void put32(uint8_t *p,uint32_t v) { memcpy(p,&v,4); }
 
 static uint8_t bytes[FX_CAPACITY], initial[sizeof nor];
@@ -26,10 +27,18 @@ int main(int argc,char **argv)
     assert(!store_commit(&dir));
     assert(!store_mount());
     uint8_t seen[256]={0};
-    for (unsigned i=0;i<116;i++) {
+    for (unsigned i=0;i<146;i++) {
         unsigned a=store_addr(i);
         assert(a<sizeof nor && !(a%4096) && !seen[a>>12]++);
     }
+    for (unsigned i=0;i<256;i++) {
+        unsigned a=i*4096;
+        int writable=seen[i] || (i>=0x90 && i<0xa3) || (i>=0xe0 && i<0xe5);
+        assert(!!UNIFIED_WRITE_OK(a,4096)==writable);
+        for (unsigned off=a;off<a+4096;off+=256)
+            assert(!!UNIFIED_WRITE_OK(off,256)==writable);
+    }
+    assert(!UNIFIED_WRITE_OK(0xa4fff,2) && !UNIFIED_WRITE_OK(0xfffff000u,4096));
     load_object(argv[1],STORE_FX);
     load_object(argv[2],STORE_FX);
     load_object(argv[3],STORE_IR);
@@ -57,21 +66,21 @@ int main(int argc,char **argv)
         assert(!store_change_kind(e.id,NULL,0,e.generation,e.kind));
     }
     assert(n<=3840);
-    for (unsigned i=0;i<114;i++) {
+    for (unsigned i=0;i<144;i++) {
         put32(bytes+12,0x77000000+i);
         put32(bytes+n-4,fx_crc32(bytes,n-4));
         assert(!store_change(fx_u32(bytes+12),bytes,n,0));
     }
     assert(!store_mount() && store_change(id,bytes,n,0)==FX_FULL);
-    for (unsigned i=0;i<114;i++) {
+    for (unsigned i=0;i<144;i++) {
         assert(!store_file(i,fx_transfer,NULL));
         assert(!memcmp(STORE_NAME(library.entries+i),fx_transfer+40,20));
         for (unsigned p=3840;p<4096;p++) assert(nor[store_addr(i+2)+p]==255);
     }
-    for (unsigned i=0;i<114;i+=2)
+    for (unsigned i=0;i<144;i+=2)
         assert(!store_change(library.entries[i].id,NULL,0,library.entries[i].generation));
     load_object(argv[2],STORE_FX);
     load_object(argv[3],STORE_IR);
     for (unsigned i=0;i<256;i++) if (!seen[i]) assert(!memcmp(nor+4096*i,initial+4096*i,4096));
-    printf("PASS LIB3: 114 objects, fragmented NAM/IR, %u torn updates, protected sectors\n",commands*4);
+    printf("PASS LIB4: 144 objects, fragmented NAM/IR, %u torn updates, protected sectors\n",commands*4);
 }

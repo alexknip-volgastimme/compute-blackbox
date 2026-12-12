@@ -257,6 +257,8 @@ def verify_memory(browser, bluetooth, capacity=78):
     pedal.capacity = capacity
     if capacity == 114:
         pedal.product = b"BlackBox_973"
+    elif capacity == 144:
+        pedal.product = b"BlackBox_974"
     total = str(capacity * 3.75)
     page = browser.new_page(viewport={"width": 320 if bluetooth else 1280, "height": 840},
                             is_mobile=bluetooth, has_touch=bluetooth)
@@ -283,6 +285,8 @@ def verify_memory(browser, bluetooth, capacity=78):
     assert pedal.usage_reads == [0, 3]
     if capacity == 114:
         expect(page.locator("#memory-overhead")).to_contain_text("464 KiB physical · 36.5 KiB reserved")
+    elif capacity == 144:
+        expect(page.locator("#memory-overhead")).to_contain_text("584 KiB physical · 44 KiB reserved")
     for name, value in [("total", total), ("used", "75.0"), ("free", str(capacity*3.75-75))]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
     expect(tiles.and_(page.locator('[data-kind="nam"]'))).to_have_count(2)
@@ -371,4 +375,5 @@ if __name__ == "__main__":
             verify(browser, bluetooth)
             verify_memory(browser, bluetooth)
             verify_memory(browser, bluetooth, 114)
+            verify_memory(browser, bluetooth, 144)
         browser.close()

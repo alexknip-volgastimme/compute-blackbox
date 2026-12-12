@@ -15,7 +15,7 @@ async function info(link) {
     if ([1,5].includes(error.pedalStatus)) throw Error("Storage management requires firmware m8-storage-01 or later.");
     throw error;
   }
-  if (b.length<11 || ![78,114].includes(b[8])) throw Error("Install firmware with COMPUTE storage management first.");
+  if (b.length<11 || ![78,114,144].includes(b[8])) throw Error("Install firmware with COMPUTE storage management first.");
   const end=b.indexOf(0,9);
   if (end<0 || (b.length!==end+1 && b.length!==end+5)) throw Error("Invalid storage info");
   return {microGeneration:b.length===end+5 ? word(b,end+1) : 0,prefs:word(b,0),revision:word(b,4),capacity:b[8],build:decode.decode(b.slice(9,end))};
@@ -98,7 +98,7 @@ function validMicroBank(bytes,version) {
 export async function parseBackup(file) {
   if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
-  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>155 ||
+  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
   const prefs=b.prefs;
