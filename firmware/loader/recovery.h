@@ -63,7 +63,7 @@ static uint32_t recovery_crc(const uint8_t *p, unsigned n)
 
 static int recovery_sector(unsigned i)
 {
-    return (i>=4 && i<0xa3) || (i>=0xbf && i<0xe0) || (i>=0xe5 && i<0xfd);
+    return (i>=4 && i<0xa3) || (i>=0xbf && i<0xdf) || (i>=0xe7 && i<0xee) || (i>=0xf6 && i<0xfb);
 }
 
 static int recovery_fetch(unsigned i,uint8_t *buf,uint32_t expected)
@@ -109,7 +109,7 @@ static int recovery_session(void)
             ldr_sfc(buf,96,0,key);
             if (ota_crc16(buf+2,30,0)!=ota_rd16(buf) || ota_rd32(buf+4)!=0x02000120 ||
                 !ota_memeq(buf+16,(const uint8_t*)"app_area_head",14) || ota_rd32(buf+36)!=0x120 ||
-                (ota_rd32(buf+40)!=0x3a740 && ota_rd32(buf+40)!=0x3b740)) return 9;
+                (ota_rd32(buf+40)!=0x3a740 && ota_rd32(buf+40)!=0x3b740 && ota_rd32(buf+40)!=0x43740)) return 9;
         }
         if (i>=0xbf && ota_rd16(buf+0xf06)==0x5441 && ota_rd16(buf+0xf00) &&
             ota_crc16(buf+0xf02,78,0)==ota_rd16(buf+0xf00)) return 9;
@@ -130,7 +130,10 @@ static int recovery_session(void)
         if (ldr_fread(i*4096,old,4096) || recovery_crc(old,4096)!=ota_rd32(plan+64+4*i)) return 14;
         ldr_progress(i,256);
     }
-    // The pending record remains live until every sector has passed.
+    // Invalidate the verified service record before erasing the sector
+    // containing its transaction pin. A torn erase cannot lose a live pin.
+    memset(buf,0,8);
+    if (ldr_prog(OTA_RES,buf,8) || ldr_fread(OTA_RES,old,8) || !ota_memeq(old,buf,8)) return 15;
     if (ldr_erase(OTA_RES&~4095u) || ldr_fread(OTA_RES,old,80) || ota_rd16(old)!=65535) return 15;
     ldr_record_clear();
     ota_read(0xf0000000,old,8);

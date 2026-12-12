@@ -475,7 +475,7 @@ static int chain_present(unsigned slot)
 static int library_choice(unsigned i)
 {
     return i<STORE_SLOTS && store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i] &&
-        library.entries[i].id!=0x4e414d32 && !((library.entries[i].id>>31) && !memcmp(library.entries[i].name,"NAM ",4));
+        library.entries[i].id!=0x4e414d32 && !((library.entries[i].id>>31) && !memcmp(STORE_NAME(&library.entries[i]),"NAM ",4));
 }
 
 // The picker is shared by CHAIN, empty shortcuts and all replacement flows.
@@ -493,8 +493,8 @@ static unsigned folded_name(unsigned c)
 
 static __attribute__((noinline,minsize)) int library_name_before(const StoreEntry *a,const StoreEntry *b)
 {
-    for (unsigned i=0;i<sizeof a->name;++i) {
-        unsigned x=folded_name(a->name[i]), y=folded_name(b->name[i]);
+    for (unsigned i=0;i<sizeof STORE_NAME(a);++i) {
+        unsigned x=folded_name(STORE_NAME(a)[i]), y=folded_name(STORE_NAME(b)[i]);
         if (x!=y) return x<y;
         if (!x) break;
     }
@@ -518,7 +518,7 @@ static __attribute__((noinline,minsize)) unsigned add_menu_open(uint32_t exclude
             }
         }
         if (limit && copies>=limit) continue;
-        unsigned category=llfx_category(entry->name), at=count++;
+        unsigned category=llfx_category(STORE_NAME(entry)), at=count++;
         while (at && (category<groups[at-1] ||
                (category==groups[at-1] && library_name_before(entry,&library.entries[add_modules[at-1]])))) {
             add_modules[at]=add_modules[at-1];

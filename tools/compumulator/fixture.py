@@ -247,3 +247,19 @@ def set_parameters(preset, files, params):
                                        "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")
+
+
+def unified_fixture(data):
+    """Expand a fresh, single-directory prepare() fixture for the V2 board."""
+    flash = bytearray([255]) * 0xFB000
+    flash[LIBRARY:LIBRARY+len(data)] = data
+    flash[0xC1000:0xC7000] = data[0x2000:0x8000]
+    directory = bytearray(2412)
+    struct.pack_into("<3I", directory, 0, 0x3342494C, 1, 0xFFFFFFFE)
+    for i in range(78):
+        directory[12+20*i:32+20*i] = data[12+40*i:32+40*i]
+    directory[2292:2372] = data[3132:3212]
+    struct.pack_into("<I", directory, 2408, crc_hqx(directory[4:-4], 0))
+    for base in (0xBF000, 0xC0000):
+        flash[base:base+2412] = directory
+    return flash[0x48000:]

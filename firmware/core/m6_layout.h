@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Physical NOR offsets on the COMPUTE 1 MiB / app-at-0x4000 layout.
+#if COMPUTE_UNIFIED
+#define M6_STORE_LO 0x48000u
+// JLFS head, descriptor table, tool and nested cfg in the qualified M12 profile.
+#define M6_APP_SLOT (M6_STORE_LO-0x48c0u)
+#define STORE_RANGE(a,n) (FL_IN(a,n,M6_STORE_LO,M6_STORE_HI) || FL_IN(a,n,0xbf000u,0xdf000u) || \
+                          FL_IN(a,n,0xe7000u,0xee000u) || FL_IN(a,n,0xf6000u,0xfb000u))
+#else
 #define M6_STORE_LO 0x40000u
+#define STORE_RANGE(a,n) FL_IN(a,n,M6_STORE_LO,M6_STORE_HI)
+#endif
 #define M6_STORE_HI 0x90000u
 #define M6_SECTOR   0x1000u
 // Five pairs of M7 snapshot sectors. Both M6 updater stages stop below M6_STORE_LO.

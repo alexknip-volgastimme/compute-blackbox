@@ -53,7 +53,8 @@ function layout(raw) {
   const slot = dir.getUint32(40,true);
   const legacy = /OP-PRODUCT:BlackBox_97[012]\0/.test(contents) && contents.includes("COMPUTE ") &&
     [0x3a740,0x3b740,0x9d740].includes(slot);
-  if (legacy) {
+  const unified = slot===0x43740 && contents.includes("OP-PRODUCT:BlackBox_973\0") && contents.includes("COMPUTE ");
+  if (legacy || unified) {
     const descriptor=(at,name)=>dir.getUint16(at,true)===crc16(app.subarray(at+2,at+32)) &&
       text.decode(app.subarray(at+16,at+17+name.length))===name+"\0";
     const u32=at=>dir.getUint32(at,true);
@@ -67,7 +68,7 @@ function layout(raw) {
         [160,"BTIF",0xbe000,4096],[192,"USR",0xbf000,0x40000]]) {
       check(descriptor(at,name) && u32(at+4)===start && u32(at+8)===length,"Unsupported partition map.");
     }
-    const limit = slot === 0x9d740 ? app.length : 0x3c000;
+    const limit = slot === 0x9d740 ? app.length : unified ? 0x44000 : 0x3c000;
     check(end+64 <= limit, "Invalid configuration offset.");
     const n = dir.getUint32(end+8,true);
     check(n>64 && end+n<=limit && descriptor(end,"cfg") && u32(end+4)===32 &&
@@ -77,6 +78,8 @@ function layout(raw) {
           dir.getUint16(end+2,true)===crc16(app.subarray(end+32,end+n)),
           "Damaged nested configuration.");
   }
+  if (unified) return {modern:true, unified:true, kind:"unified-2",
+    info:"COMPUTE · "+build+" · Unified layout v2"};
   return {modern:legacy && slot!==0x9d740 && contents.includes("OP-PRODUCT:BlackBox_972\0"), kind:legacy ? "legacy" : "unknown", info:"Custom firmware · "+(build || "unknown build")+" · "+(legacy ? "legacy-1" : "unknown layout")+
     ". Factory sounds may be incomplete."};
 }
@@ -129,7 +132,7 @@ import {UPGRADE} from "./pxota.js?v=web-recovery-1";
 import {effectCapabilities} from "./llfx.js?v=nor-dump-01";
 const packages = {
   CAPTURE:["ota-Capture_901","44f5ea6c744d30dd4270aedd94ee915fd60cf0a046908f77bd14ff5f153e766b"],
-  RESTORE:["ota-Restore_901","84d3e839aa8eb622e93c6da7378c301a05b9ee751b8daa3316e6063d45ae06b3"]
+  RESTORE:["ota-Restore_902","b3d8cdfff797ae355de7bffd38d5a197008c3caf7042c7daf4a6a98559da1280"]
 };
 export const isCapture=id=>id?.text===packages.CAPTURE[0];
 export const isRestore=id=>id?.text===packages.RESTORE[0];
@@ -141,7 +144,7 @@ const equal=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 async function service(updater,session,selected,mode) {
   const [id,hash]=packages[mode];
   if (selected.id.text===id) return session.selectedLink(selected);
-  check(selected.id.text==="BlackBox_972","Requires COMPUTE 972.");
+  check(["BlackBox_972","BlackBox_973"].includes(selected.id.text),"Requires COMPUTE 972 or 973.");
   const response=await fetch("./recovery/"+mode+".ufw",{cache:"no-store"});
   const data=new Uint8Array(await response.arrayBuffer());
   check(response.ok && await sha256hex(data)===hash,"Missing or damaged recovery service.");
@@ -160,7 +163,7 @@ async function service(updater,session,selected,mode) {
 
 export async function captureDevice(updater,session,selected,progress,allowStage) {
   if (!isCapture(selected.id)) {
-    check(selected.id.text==="BlackBox_972","Connect COMPUTE 972 via USB MIDI.");
+    check(["BlackBox_972","BlackBox_973"].includes(selected.id.text),"Connect COMPUTE 972 or 973 via USB MIDI.");
     const link=await session.selectedLink(selected);
     try {
       const caps=await effectCapabilities(link);
@@ -213,8 +216,8 @@ export async function requireMigrationBackup(archive,current) {
 }
 
 export async function restorePlan(archive,safety,originalHash) {
-  check((await inspectDevice(archive,originalHash)).modern && safety.length===size+44 &&
-    (await inspectDevice(safety)).modern,"Web restore requires a legacy COMPUTE 972 snapshot.");
+  const destination=await inspectDevice(archive,originalHash), source=await inspectDevice(safety);
+  check(destination.modern && safety.length===size+44 && source.modern,"Web restore requires a verified M12 snapshot.");
   const id=u32(safety,8);
   check(archive.length===size || u32(archive,8)===id,"NOR identity mismatch.");
   const target=archive.length===size ? archive : archive.subarray(12,-32);
@@ -223,6 +226,13 @@ export async function restorePlan(archive,safety,originalHash) {
   verifyProfile(before);
   for(const [a,b] of [[0,0x4000],[0xbd000,0xbf000],[0xff000,size]])
     check(equal(target.subarray(a,b),before.subarray(a,b)),"Backup belongs to a different device.");
+  if (source.unified || destination.unified) {
+    check(id===0x856014,"Unqualified NOR chip for layout migration.");
+    if (!source.unified) await verifyBank(before);
+    if (!destination.unified) await verifyBank(target);
+    if (destination.unified) readDirectory(target,true);
+    else readDirectory(target,false);
+  }
   const image=new Uint8Array(size+4096), view=new DataView(image.buffer);
   image.set(new TextEncoder().encode("CNORUSB1"));
   view.setUint32(8,id,true);
@@ -230,7 +240,7 @@ export async function restorePlan(archive,safety,originalHash) {
   const changes=[];
   for(let i=0;i<256;i++) {
     const pos=i*4096, source=before.subarray(pos,pos+4096);
-    const allowed=(i>=4 && i<0xa3)||(i>=0xbf && i<0xe0)||(i>=0xe5 && i<0xfd);
+    const allowed=(i>=4 && i<0xa3)||resources.includes(i);
     const block=allowed ? target.subarray(pos,pos+4096) : source;
     if (allowed) image.set(block,pos+4096);
     if (!equal(source,block)) changes.push(pos);
@@ -239,7 +249,7 @@ export async function restorePlan(archive,safety,originalHash) {
   }
   view.setUint32(44,crc32(image.subarray(64,1088)),true);
   view.setUint32(4092,crc32(image.subarray(0,4092)),true);
-  return {image,changes};
+  return {image,changes,product:destination.unified ? "BlackBox_973" : "BlackBox_972"};
 }
 
 export async function restoreDevice(updater,session,selected,plan,progress) {
@@ -249,15 +259,16 @@ export async function restoreDevice(updater,session,selected,plan,progress) {
     const reasons=["","Device layout","Transfer interrupted","Invalid plan","NOR read","Different recovery in progress",
       "Protected data mismatch","Device changed since backup","Sector checksum or transport","Wrong application",
       "Checkpoint","Erase","Program","Readback","Final verification","OTA cleanup"];
+    check(result.refused!==7,"Flash changed since backup. Reconnect and create a fresh safety copy.");
     check(result.finished,"Recovery stopped. "+(reasons[result.refused]||"USB disconnected")+
       ". Reconnect. In Restore service select the same backup and safety copy.");
   } finally { link.close(); }
-  await updater.comeBack("BlackBox_972",()=>{});
+  await updater.comeBack(plan.product,()=>{});
 }
 
 export async function factoryReady(fwsc,archive,files) {
   const name=await inspectFactory(fwsc);
-  check((await inspectDevice(archive)).modern,"Select a current COMPUTE device backup.");
+  check((await inspectDevice(archive)).kind==="legacy","Restore the legacy layout first.");
   const raw=archive.subarray(12,-32);
   verifyProfile(raw);
   const image=logicalImage(fwsc), entry=ufwEntries(image).find(e=>e.name==="flash.bin");
@@ -271,4 +282,101 @@ export async function factoryReady(fwsc,archive,files) {
       "Missing or incompatible M-EFCS file "+file);
   }
   return name+" · boot profile and AM4 bank verified. Preparation only. No factory firmware written.";
+}
+
+// Only the 44 complete factory model/IR sectors qualified on the test board.
+// Never infer eligibility from erased bytes. No factory payload ships with us.
+const resources=[[0xbf,0xdf],[0xe7,0xee],[0xf6,0xfb]].flatMap(([a,b])=>Array.from({length:b-a},(_,i)=>a+i));
+const sector=(raw,i)=>raw.subarray(i*4096,(i+1)*4096);
+const physical=i=>i<8 ? resources[i] : i<80 ? 64+i : resources[i-72];
+async function verifyBank(raw) {
+  const bank=new Uint8Array(resources.length*4096);
+  resources.forEach((s,i)=>bank.set(sector(raw,s),4096*i));
+  check(await sha256hex(bank)==="e534158d8ec518edc797a5133fc0bef22b59b59b77f0fbfa6a83cb60b05832e1",
+        "Unqualified factory resource bank. Keep the legacy layout.");
+}
+
+function readDirectory(raw,v2) {
+  const slots=v2 ? 114 : 78, width=v2 ? 20 : 40;
+  const offset=12+slots*width, end=offset+slots+2;
+  const page=i=>sector(raw,v2 ? physical(i) : 64+i);
+  let dir;
+  for (const candidate of [page(0),page(1)]) {
+    if (u32(candidate,0)!==(v2 ? 0x3342494c : 0x3242494c) ||
+        (u32(candidate,4)^u32(candidate,8))!==-1 ||
+        crc16(candidate.subarray(4,end))!==u32(candidate,end)) continue;
+    if (!dir || ((u32(candidate,4)-u32(dir,4))|0)>0) dir=candidate;
+  }
+  if (!dir && !v2 && raw.subarray(0x40000,0x90000).every(x=>x===255)) dir=new Uint8Array(4096);
+  check(dir,"No verified library directory. Repair or initialize on legacy firmware first.");
+  const owners=dir.subarray(offset,end);
+  check(!owners[0] && !owners[1] && owners.every(x=>x<=slots),"Invalid library allocation.");
+  const files=new Map();
+  let bytes=0;
+  for (let i=0;i<slots;i++) {
+    const entry=dir.subarray(12+i*width,32+i*width);
+    const id=u32(entry,0), size=u16(entry,16), legacy=entry[18], kind=entry[19], key=kind+"/"+id;
+    const blocks=[];
+    owners.forEach((owner,s)=>{if(owner===i+1) blocks.push(s);});
+    if (!id && !blocks.length) continue;
+    check(id && !files.has(key) && size>=68 && size<=65534 && kind<=2 && legacy<=1 &&
+      Math.ceil((size+legacy*256)/3840)===blocks.length,"Invalid library entry "+i);
+    const file=new Uint8Array(size);
+    let at=0;
+    for (const s of blocks) {
+      const start=at ? 0 : legacy*256;
+      const data=page(s).subarray(start,Math.min(3840,start+size-at));
+      file.set(data,at);
+      at+=data.length;
+    }
+    const magic=u32(file,0);
+    check((kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
+      kind===1 ? magic===0x3152494c && u16(file,6)+1===id : [0x3155504d,0x3255504d].includes(magic)) &&
+      crc32(file.subarray(0,-4))===u32(entry,12) && u32(file,size-4)===u32(entry,12),
+      "Library checksum or identity mismatch at entry "+i);
+    files.set(key,{entry,file,i});
+    bytes+=size;
+  }
+  return {owners,files,bytes,revision:u32(dir,4)};
+}
+
+// Pure transformation on a private copy. The actual USB writer additionally
+// checks the source, device identity, allowed extents and transaction pin.
+export function expandLibrary(raw) {
+  const old=readDirectory(raw,false), target=new Uint8Array(raw);
+  for (const i of resources) sector(target,i).fill(255);
+  for (let s=2;s<8;s++) if (old.owners[s]) sector(target,physical(s)).set(sector(raw,64+s).subarray(0,3840));
+  const dir=new Uint8Array(2412), view=new DataView(dir.buffer);
+  view.setUint32(0,0x3342494c,true);
+  view.setUint32(4,old.revision,true);
+  view.setUint32(8,~old.revision,true);
+  for (const {entry,i} of old.files.values()) dir.set(entry,12+20*i);
+  dir.set(old.owners,2292);
+  view.setUint32(2408,crc16(dir.subarray(4,2408)),true);
+  for (const s of [0,1]) sector(target,physical(s)).set(dir);
+  const next=readDirectory(target,true);
+  for (const [key,{file}] of old.files) check(equal(next.files.get(key).file,file),"Migration mismatch.");
+  return target;
+}
+
+export async function migrationPlan(safety) {
+  await requireMigrationBackup(safety,safety);
+  const source=safety.subarray(12,-32), previous=layout(source);
+  if (!previous.unified) await verifyBank(source);
+  const target=previous.unified ? new Uint8Array(source) : expandLibrary(source);
+  const response=await fetch("./recovery/UNIFIED.fwsc",{cache:"no-store"});
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  check(response.ok && productOf(bytes)==="BlackBox_973" &&
+    await sha256hex(bytes)==="7195ddccd83b11eba831f596e5ee082c5438e7d37abed87ed6ac29c1ab9c86ae","Missing or invalid test build.");
+  const image=logicalImage(bytes), entries=ufwEntries(image);
+  const app=entries?.find(e=>e.type===0 && e.name==="flash.bin");
+  check(app?.len===0x48000 && entries.every(e=>e.crcOk),"Invalid unified package.");
+  target.set(image.subarray(app.off+0x4000,app.off+app.len),0x4000);
+  check(layout(target).unified,"Unexpected application layout.");
+  const plan=await restorePlan(target,safety,await sha256hex(target));
+  const {owners,files,bytes:payload}=readDirectory(target,true);
+  const used=owners.filter(x=>x).length*3840;
+  plan.summary=files.size+" objects · 464 KiB physical · 36.5 KiB reserved · 427.5 KiB usable · "+
+    used/1024+" KiB used ("+(used-payload)+" B padding) · "+(437760-used)/1024+" KiB free";
+  return plan;
 }

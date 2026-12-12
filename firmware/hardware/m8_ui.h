@@ -392,7 +392,7 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
         if (step && (at==choice || (step<0 && at==next))) continue;
         const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
         unsigned category=entry ? add_category : at;
-        const char *label=entry ? (const char *)entry->name : llfx_categories[category].name;
+        const char *label=entry ? (const char *)STORE_NAME(entry) : llfx_categories[category].name;
         line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
              step?BLK:llfx_categories[category].color);
     }
@@ -714,7 +714,7 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
             if (confirm_kind==ASK_SAVE_AS)
                 line(4,*name_draft ? name_draft : "Untitled",MEDIUM,preset_palette[draft_color],BLK);
             if (confirm_kind==ASK_REPLACE && !picking_category && add_candidate(direct_choice))
-                line(4,(const char *)library.entries[add_modules[direct_choice]].name,MEDIUM,YEL,BLK);
+                line(4,(const char *)STORE_NAME(&library.entries[add_modules[direct_choice]]),MEDIUM,YEL,BLK);
             break;
         }
         line(2+i,options[i],MEDIUM,i==confirm_choice?BLK:WHT,i==confirm_choice?YEL:UI_CARD);

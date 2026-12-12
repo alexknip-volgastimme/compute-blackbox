@@ -11,7 +11,11 @@ static int store_image_layout(const uint8_t *area)
     const uint8_t *app = area+32, *tool = area+64;
     unsigned end = ota_rd32(area+8);
     unsigned slot = ota_rd32(app+8);
+#if COMPUTE_UNIFIED
+    if (slot != M6_APP_SLOT) return 0;
+#else
     if (slot != 0x3a740u && slot != 0x3b740u) return 0;
+#endif
     if (!store_descriptor(area, "app_area_head", 13) || ota_rd32(area+4) != 0x02000120u ||
         !store_descriptor(app, "app.bin", 7) || ota_rd32(app+4) != 0x120u ||
         end < 0x120u + slot || end > limit-32u ||

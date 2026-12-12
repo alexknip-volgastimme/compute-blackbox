@@ -549,3 +549,22 @@ SC02_SRC := $(PEDAL_FX)/sc-02maschine
 pedal-effects: build/modules/pedal-effects/sc-02maschine.llfx
 build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_SRC)/sc-02maschine.c $(SC02_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py $(SC02_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+# Private Unified v2 rehearsal. Optional NOR_BIN must point outside this tree.
+.PHONY: unified-test
+unified-test:
+	sh tools/build.sh m12-nor-dump
+	sh tools/build.sh m12-unified
+	python3 tests/package.py build/m12-unified-01
+	sh tools/build-recovery.sh unified
+	python3 tools/recovery-kit/build_local.py --unified
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c tests/unified_store.c -lm -o build/host/unified-store
+	build/host/unified-store web/modules/pedal-effects-v1/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/Atlanta.llir
+	node tests/web_recovery.mjs
+	node tests/unified.mjs "$(NOR_BIN)"
+	python3 tests/unified_browser.py
+	python3 tests/editor_events_browser.py

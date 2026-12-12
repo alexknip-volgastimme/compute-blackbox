@@ -23,6 +23,8 @@ def encoded(path):
 def installer():
     js=subprocess.check_output(["esbuild","web/installer.js","--bundle","--format=iife","--define:import.meta.url=location.href","--minify"], text=True)
     files={"./recovery/"+name+".ufw":encoded(root/(name+".ufw")) for name in ("CAPTURE","RESTORE")}
+    if "--unified" in sys.argv:
+        files["./recovery/UNIFIED.fwsc"]=encoded(root/"UNIFIED.fwsc")
     script='''const files='''+json.dumps(files)+''';
     window.fetch=async url=>{
       if(!Object.hasOwn(files,url)) throw Error("Offline recovery only");
@@ -42,6 +44,10 @@ def installer():
     html=re.sub('<a href="https://github.com/[^"]+/docs/RECOVERY.md".*?</a>','See START.txt in the Windows kit.',html)
     html=html.replace('COMPUTE — Modular Firmware for Black Box','COMPUTE • Offline Recovery')
     html=re.sub('<script type="module".*?</script>',lambda _: '<script>'+script+js+'</script>',html)
+    if "--unified" in sys.argv:
+        html=html.replace("See START.txt in the Windows kit.","Keep your original backup for rollback.")
+    else:
+        html=html.replace('id="device-migrate"', 'id="device-migrate" hidden')
     (kit/"Recovery.html").write_text(html,encoding="utf-8")
     for path in ["LICENSE","NOTICE.md","web/fonts/OFL.txt","web/fonts/Silkscreen-OFL.txt","docs/RECOVERY.md"]:
         shutil.copy(path,kit)
@@ -81,6 +87,35 @@ exit /b 1
 ''',encoding="ascii",newline="\r\n")
 
 
+def editor():
+    # Keep the test build independent of GitHub Pages and the public catalog.
+    js=subprocess.check_output(["esbuild","web/editor-page.js","--bundle","--format=iife",
+                                "--define:import.meta.url=location.href","--minify"], text=True)
+    css=(web/"compute.css").read_text()+(web/"editor.css").read_text()+(web/"copilot.css").read_text()
+    css=re.sub(r'@import [^;]*;',lambda _: '@layer installer {'+(web/"installer.css").read_text()+'}',css)
+    for font in (web/"fonts").iterdir():
+        if font.suffix in (".woff2",".ttf"):
+            css=css.replace("./fonts/"+font.name,"data:font/"+font.suffix[1:]+";base64,"+encoded(font))
+    files={p.relative_to(web).as_posix():encoded(p) for p in (web/"modules").rglob("*")
+           if p.suffix in (".llfx",".llir") or p.name=="catalog.json"}
+    script="const modules="+json.dumps(files)+""";
+    window.fetch=async url=>{
+      const key=decodeURIComponent(new URL(url,location.href).pathname).split("/modules/").pop();
+      const file=modules["modules/"+key];
+      if (!file) throw Error("External services unavailable in the offline test kit");
+      return new Response(Uint8Array.from(atob(file),c=>c.charCodeAt(0)));
+    };
+    """
+    html=re.sub('<link rel="stylesheet".*?>','',(web/"editor.html").read_text())
+    html=html.replace('src="tone3000.svg"','src="data:image/svg+xml;base64,'+encoded(web/"tone3000.svg")+'"')
+    html=html.replace('</head>','<style>'+css+'</style></head>')
+    html=re.sub('<script type="module".*?</script>',lambda _: '<script>'+script+js+'</script>',html)
+    (kit/"Editor.html").write_text(html,encoding="utf-8")
+    shutil.copy(web/"fonts/Iosevka-OFL.txt",kit)
+
+
 installer()
+if "--unified" in sys.argv:
+    editor()
 if len(sys.argv)==3:
     windows(*map(Path,sys.argv[1:]))

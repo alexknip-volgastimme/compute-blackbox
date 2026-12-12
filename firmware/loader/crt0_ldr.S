@@ -8,6 +8,11 @@
 _start:
 	goto 1f
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+#if COMPUTE_UNIFIED
+	.ascii "UFS2"
+#elif RECOVERY_RESTORE
+	.ascii "RFS2"
+#endif
 	.balign 2
 1:	cli
 	sp = _stack_top

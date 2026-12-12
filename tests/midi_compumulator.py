@@ -42,7 +42,8 @@ def run(case, root, firmware):
     subprocess.run(args, check=True)
     report = json.loads((out / "report.json").read_text())
     # M8 advertises two capability extension bytes on the non-BLE transport.
-    capability_reply = service_frame(0x49, [*editor, 0, 16, 255, 1, 255, 255, 235, 59])
+    capabilities = [255, 127] if "m12-unified" in firmware.name else [235, 59]
+    capability_reply = service_frame(0x49, [*editor, 0, 16, 255, 1, 255, 255, *capabilities])
     assert [bytes(m) for m in report["usb"]["midi_received"]] == [*messages, capability_reply]
     assert report["last_dma_frames"] == dma and not report["late_blocks"] and not report["dma_gap_frames"]
     for field in ("wet.misses", "spl.misses", "spl.overruns", "spl.drops"):

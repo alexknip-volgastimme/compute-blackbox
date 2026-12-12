@@ -105,6 +105,14 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     $("total").textContent=kb(snapshot.total);
     $("used").textContent=kb(snapshot.total===undefined ? undefined : snapshot.total-snapshot.free);
     $("free").textContent=kb(snapshot.free);
+    const overhead=$("overhead");
+    if (overhead) {
+      overhead.hidden=snapshot.total!==114*sectorBytes;
+      if (!overhead.hidden) {
+        const padding=snapshot.entries.reduce((n,e)=>n+e.allocated-e.size,0);
+        overhead.textContent="464 KiB physical · 36.5 KiB reserved · "+kb(padding)+" padding included in Used";
+      }
+    }
   }
   function controls(writable=canWrite) {
     canWrite=writable;

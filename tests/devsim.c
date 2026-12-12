@@ -10,6 +10,9 @@
  * FLASH.bin: the initial flash (1 MiB). --stock: answer with this identity in app mode instead of the app's own
  * OP_PRODUCT (the official firmware), its step 1 being simulated by ota.c. On exit (stdin closed) the flash is written
  * to --dump. */
+#ifndef COMPUTE_UNIFIED
+#define COMPUTE_UNIFIED 0
+#endif
 #ifndef COMPUTE_M6
 #define COMPUTE_M6 0
 #endif
@@ -118,6 +121,9 @@ static void ota_show(uint32_t step, int32_t code) { show_step = step; show_code 
 static uint8_t committed_parm[112];
 static int committed;
 static void ota_commit(const uint8_t *parm) { memcpy(committed_parm, parm, 112); committed = 1; }
+#if COMPUTE_UNIFIED
+#include "../firmware/core/m6_layout.h"
+#endif
 #include "../firmware/hardware/bsp/ota.c"
 
 /* ---- loader (step 2): app area + update records only, never the head ---- */
@@ -154,7 +160,9 @@ static uint32_t fl_jedec_ram(void) { return 0x856014; }
 #if RECOVERY_CAPTURE
 #define SIM_ID "ota-Capture_901"
 #elif RECOVERY_RESTORE
-#define SIM_ID "ota-Restore_901"
+#define SIM_ID "ota-Restore_902"
+#elif COMPUTE_UNIFIED
+#define SIM_ID "ota-OpenPocket_903"
 #else
 #define SIM_ID (COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900")
 #endif
@@ -182,7 +190,7 @@ static const char *flash_app_id(void)
             memcpy(app_id, area + i + 11, 20);
             app_id[20] = 0;
 #if COMPUTE_M6
-            if (!strcmp(app_id, "BlackBox_972") && !store_image_layout(area)) return "BAD-LAYOUT";
+            if (!strcmp(app_id, COMPUTE_UNIFIED ? "BlackBox_973" : "BlackBox_972") && !store_image_layout(area)) return "BAD-LAYOUT";
 #endif
             return app_id;
         }

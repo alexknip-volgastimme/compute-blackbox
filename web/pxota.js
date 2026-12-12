@@ -15,10 +15,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const MODELS = ["BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
 const loaders = {BlackBox_970: "ota-OpenPocket_900", BlackBox_971: "ota-OpenPocket_901",
-  BlackBox_972: "ota-OpenPocket_902"};
+  BlackBox_972: "ota-OpenPocket_902", BlackBox_973: "ota-OpenPocket_903"};
 export const OUR_LOADER = id => Object.values(loaders).includes(id.text);
 export const matchingLoader = (id, product) => id.text === loaders[product] && OUR_LOADER(id);
-export const m6SourceOK = (id, product) => !["BlackBox_971","BlackBox_972"].includes(product) ||
+export const m6SourceOK = (id, product) => id.text==="BlackBox_973" || product==="BlackBox_973" ?
+  id.text===product : !["BlackBox_971","BlackBox_972"].includes(product) ||
   ["BlackBox_970","BlackBox_971","BlackBox_972"].includes(id.text);
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
@@ -304,6 +305,8 @@ export class Updater {
     }
     if (!m6SourceOK(dev.id, product)) {
       dev.link.close();
+      if (dev.id.text==="BlackBox_973" || product==="BlackBox_973")
+        throw fail("layout","Use Recovery to migrate or restore the legacy layout first.");
       throw fail("layout", "Install the M5 DMA16 build first to use the COMPUTE update staging area.");
     }
     step("start", dev.id.text);

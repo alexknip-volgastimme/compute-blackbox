@@ -1,7 +1,7 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {captureDevice, inspectDevice, requireMigrationBackup, factoryReady, restorePlan, restoreDevice, isCapture, isRestore} from "./recovery.js?v=web-recovery-1";
+import {migrationPlan, captureDevice, inspectDevice, requireMigrationBackup, factoryReady, restorePlan, restoreDevice, isCapture, isRestore} from "./recovery.js?v=web-recovery-1";
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=web-recovery-1";
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-memory-01";
 
@@ -33,7 +33,7 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
-const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
+const hasStore = id => ["BlackBox_971", "BlackBox_972", "BlackBox_973"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
   device=null; $("state").textContent="Check USB connection"; render();
@@ -47,9 +47,10 @@ function render() {
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
+    $(action).disabled=writing || probing || !["BlackBox_972","BlackBox_973"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id) && !service);
+  $("device-migrate").disabled=writing || probing || (!isRestore(id) && !["BlackBox_972","BlackBox_973"].includes(id?.text));
   $("device-verify").disabled=writing || probing;
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
@@ -305,19 +306,29 @@ async function recovery(action,file,files) {
       await usePedal(()=>recoverRead(selected));
       return;
     }
+    if (action==="migrate") {
+      const resume=isRestore(selected.id);
+      if (!resume && !window.confirm("Read and save a private 1 MiB backup before installing Unified v2? Audio will pause.")) return;
+      const safety=resume ? null : await usePedal(()=>recoverRead(selected,true));
+      pendingRestore={device,migrate:true,safety,info:"Unified v2 replaces the original amp and cab bank. Keep the legacy backup for rollback."};
+      $("device-verify").hidden=false;
+      recoveryResult.textContent=resume ? "Select the original safety copy to resume migration." :
+        "Save your safety copy. Click Verify safety copy and reopen the saved file.";
+      return;
+    }
     if (file.size!==1048576 && file.size!==1048620) throw Error("Select a complete device backup.");
     const bytes=new Uint8Array(await file.arrayBuffer());
     if (action==="verify") {
       const job=pendingRestore;
       if (!job || job.device!==selected) throw Error("Device changed. Start recovery again.");
       if (job.safety) await requireMigrationBackup(bytes,job.safety);
-      const plan=await restorePlan(job.target,bytes,job.hash);
+      const plan=job.migrate ? await migrationPlan(bytes) : await restorePlan(job.target,bytes,job.hash);
       if (!plan.changes.length && !isRestore(selected.id)) {
         recoveryResult.textContent="Already matches. No restore needed.";
         return;
       }
       const addresses=plan.changes.slice(0,6).map(a=>"0x"+a.toString(16)).join(", ");
-      if (!window.confirm(job.info+"\nRestore firmware and user data? "+plan.changes.length+
+      if (!window.confirm(job.info+(job.migrate ? "\n"+plan.summary+"\nInstall Unified v2? " : "\nReplace firmware and ALL user data with the selected snapshot? ")+plan.changes.length+
           " sectors differ from the safety copy. "+addresses+"\nKeep power and USB connected.")) {
         recoveryResult.textContent="Cancelled before restore.";
         return;
@@ -329,13 +340,14 @@ async function recovery(action,file,files) {
         await usePedal(()=>restoreDevice(updater,session,selected,plan,n=>{
           recoveryResult.textContent="Checking and restoring · "+n+" USB blocks";
         }));
-        recoveryResult.textContent="Verified and restarted. Reconnect to continue.";
+        recoveryResult.textContent="Verified and restarted. Reconnect to continue. "+(plan.summary||"");
       } finally { device=null; $("state").textContent="Reconnect"; }
       return;
     }
     const hash=bytes.length===1048576 ? window.prompt("SHA-256 recorded at capture") : null;
     const target=await inspectDevice(bytes,hash);
-    if (!target.modern) throw Error("Web restore requires a verified legacy COMPUTE 972 snapshot.");
+    if (!target.modern || (action==="legacy" && target.unified))
+      throw Error("Select your verified pre-migration legacy M12 backup.");
     let safety;
     if (!isRestore(selected.id)) {
       if (!window.confirm(target.info+"\nRead a fresh safety copy before restoring?")) return;
@@ -358,6 +370,7 @@ async function recovery(action,file,files) {
     render();
   }
 }
+$("device-migrate").onclick=()=>recovery("migrate");
 $("device-backup").onclick=()=>recovery("backup");
 $("device-rom").onclick=()=>recovery("rom");
 for (const action of ["restore","legacy","factory"]) {

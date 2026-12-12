@@ -9,6 +9,8 @@ from wireless_editor_browser import GATT
 
 
 class EventPedal:
+    product = b"BlackBox_972"
+
     def __init__(self):
         self.rev, self.value, self.scene, self.mask, self.active = 1, 10, 0, 1, 0
         self.token, self.sequence = 0, 0
@@ -18,7 +20,7 @@ class EventPedal:
 
     def request(self, body):
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *self.product]
         if body == [1]:
             return [1]
         op, index = body[0], int.from_bytes(body[5:7], "little")
@@ -75,7 +77,7 @@ class EventPedal:
 
     def usb(self, frame):
         if frame == [240,0,50,69,0,0,0,64,127,247]:
-            return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28,b"\0"))
+            return packed(b"\0\x59\x11" + bytes(3) + self.product.ljust(28,b"\0"))
         if frame[:3] == [240, 0x7d, 76]:
             return []
         wire = sum(v << (7*i) for i,v in enumerate(frame[1:-1]))
@@ -214,13 +216,13 @@ class MemoryPedal(EventPedal):
         if len(body) < 7:
             return super().request(body)
         op, _, index = struct.unpack_from("<BIH", bytes(body))
-        free = 78 - sum(row[5] for row in self.entries)
+        free = self.capacity - sum(row[5] for row in self.entries)
         if op == 5 and body[7:] == [1]:
             self.usage_reads.append(index)
             if not self.supported:
                 return [*body[:7], 5]
             revision = self.library_revision + int(self.bad_page and index > 0)
-            data = struct.pack("<IBBB", revision, 78, free, index+3 if index+3<len(self.entries) else 0)
+            data = struct.pack("<IBBB", revision, self.capacity, free, index+3 if index+3<len(self.entries) else 0)
             data += b"".join(struct.pack("<IIIBBBH20s", *row) for row in self.entries[index:index+3])
             return [*body[:7], 0, *data]
         if op in (6, 14):
@@ -250,8 +252,12 @@ class MemoryPedal(EventPedal):
         return reply
 
 
-def verify_memory(browser, bluetooth):
+def verify_memory(browser, bluetooth, capacity=78):
     pedal, errors = MemoryPedal(), []
+    pedal.capacity = capacity
+    if capacity == 114:
+        pedal.product = b"BlackBox_973"
+    total = str(capacity * 3.75)
     page = browser.new_page(viewport={"width": 320 if bluetooth else 1280, "height": 840},
                             is_mobile=bluetooth, has_touch=bluetooth)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -275,7 +281,9 @@ def verify_memory(browser, bluetooth):
     tiles = page.locator("#memory-map > button")
     expect(tiles).to_have_count(6)
     assert pedal.usage_reads == [0, 3]
-    for name, value in [("total", "292.5"), ("used", "75.0"), ("free", "217.5")]:
+    if capacity == 114:
+        expect(page.locator("#memory-overhead")).to_contain_text("464 KiB physical · 36.5 KiB reserved")
+    for name, value in [("total", total), ("used", "75.0"), ("free", str(capacity*3.75-75))]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
     expect(tiles.and_(page.locator('[data-kind="nam"]'))).to_have_count(2)
     page.locator('#memory-map [data-kind="ir"]').focus()
@@ -312,10 +320,10 @@ def verify_memory(browser, bluetooth):
     assert pedal.removals == [(14, 0, 2)]
 
     if bluetooth:
-        pedal.entries = [(100+i,1,1,0,0,1,500,b"Long module name") for i in range(78)]
+        pedal.entries = [(100+i,1,1,0,0,1,500,b"Long module name") for i in range(capacity)]
         pedal.changed()
         pedal.emit(page, bluetooth)
-        expect(tiles).to_have_count(78, timeout=15000)
+        expect(tiles).to_have_count(capacity, timeout=15000)
         expect(page.locator("#memory-free")).to_have_text("0.0 KiB")
         assert page.locator("#memory-map").evaluate("""map => {
           const viewport = map.getBoundingClientRect();
@@ -350,7 +358,7 @@ def verify_memory(browser, bluetooth):
         page.evaluate("window.decide(1)")
     expect(page.locator("#memory-status")).to_contain_text("Update the pedal firmware")
     expect(page.locator("#memory-total")).to_have_text("—")
-    expect(page.locator("#memory-free")).to_have_text("292.5 KiB")
+    expect(page.locator("#memory-free")).to_have_text(total+" KiB")
     assert not errors, errors
     print(f"PASS USERSPACE Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
     page.close()
@@ -362,4 +370,5 @@ if __name__ == "__main__":
         for bluetooth in (False, True):
             verify(browser, bluetooth)
             verify_memory(browser, bluetooth)
+            verify_memory(browser, bluetooth, 114)
         browser.close()
