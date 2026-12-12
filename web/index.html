@@ -80,16 +80,18 @@
       <div class="row">
         <button class="alt" id="device-backup">Backup Device</button>
         <button class="alt" id="device-restore">Restore Backup</button>
-        <button class="alt" id="device-factory">Restore Factory</button>
+        <button class="alt" id="device-factory">Prepare Factory</button>
         <button class="alt" id="device-legacy">Restore Legacy Layout</button>
       </div>
+      <button id="device-verify" hidden>Verify safety copy</button>
       <input type="file" id="device-file" hidden>
       <progress id="device-progress" max="2097152" value="0" hidden></progress>
       <p class="msg load-command" id="device-result" role="status"></p>
       <a id="device-download" hidden>Save verified device backup</a>
-      <p class="note">USB ROM recovery uses the local Python tool. Start it before entering ROM. Run without --write first to review the plan.
+      <p class="note">Use USB MIDI with one COMPUTE M12. Factory preparation checks V21, a device backup and two AM4 files only. After an interrupted restore reconnect and select the same files.
+      </p><details><summary>Emergency USB ROM only</summary><p class="note">Start the offline tool before entering ROM.
         <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md" target="_blank" rel="noopener">Offline setup and recovery steps</a></p>
-      <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button>
+      <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button></details>
     </details>
   </section>
   <dialog id="storage-confirm" aria-labelledby="confirm-title">
@@ -106,4 +108,4 @@
   <p class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>
   <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=recovery-01"></script></body></html>
+</main><script type="module" src="installer.js?v=web-recovery-1"></script></body></html>

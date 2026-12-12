@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/recovery-kit"))
+import rom_test
 import device_recovery as r
 from device_recovery import pxpkg, usb
 
@@ -123,6 +125,30 @@ class Recovery(unittest.TestCase):
         bus.flip = 0
         self.assertRaises(ValueError, r.capture, usb.Uboot(bus), CHIP)
         self.assertFalse(bus.erased)
+
+    def test_windows_kit(self):
+        raw = self.raw
+        with tempfile.TemporaryDirectory() as d, patch.object(rom_test, "copies", Path(d)):
+            first = r.save_verified(Path(d),raw,CHIP.flash_id)
+            (Path(d)/"baseline.txt").write_text(first.name+"\n"+r.digest(raw).hex())
+            self.assertRaises(ValueError, rom_test.confirmed)
+            (Path(d)/"confirmed.txt").write_text(first.name)
+            self.assertRaises(ValueError, rom_test.confirmed)
+            second = r.save_verified(Path(d),raw,CHIP.flash_id)
+            (Path(d)/"confirmed.txt").write_text(second.name)
+            self.assertEqual(rom_test.confirmed(),(raw,CHIP.flash_id))
+        live = bytearray(raw)
+        struct.pack_into("<I",live,rom_test.PREFS,0x43540064)
+        op = rom_test.test_plan(raw,live)
+        bus = Nor(live)
+        r.apply(usb.Uboot(bus),CHIP,op)
+        self.assertEqual(bus.erased,[0x9a000])
+        self.assertEqual(bus.data,raw)
+        self.assertRaises(ValueError,rom_test.test_plan,raw,raw)
+        for pos in (0x90001,0x9a001,0x9a005,0xfd002):
+            wrong = live.copy()
+            wrong[pos] ^= 1
+            self.assertRaises(ValueError,rom_test.test_plan,raw,wrong)
 
     def test_identity_and_bounds(self):
         raw = self.raw

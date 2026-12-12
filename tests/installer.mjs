@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
-import { NEW_LAYOUT, matchingLoader, Updater, pack7, unpack7 } from "../web/pxota.js?v=recovery-01";
+import { NEW_LAYOUT, matchingLoader, Updater, pack7, unpack7 } from "../web/pxota.js?v=web-recovery-1";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));

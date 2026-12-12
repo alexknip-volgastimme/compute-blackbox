@@ -16,7 +16,7 @@ def run(browser):
     page.add_init_script('Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({})})')
     page.goto(ORIGIN + "/index.html")
     page.evaluate("""async () => {
-      const {Updater,pack7,unpack7}=await import("./pxota.js?v=recovery-01");
+      const {Updater,pack7,unpack7}=await import("./pxota.js?v=web-recovery-1");
       const raw=new Uint8Array(await (await fetch("./mock.bin")).arrayBuffer());
       const id={text:"BlackBox_972",model:"BlackBox",version:972};
       const pedal={inputId:"in",outputId:"out",name:"Model",id};
@@ -43,10 +43,10 @@ def run(browser):
       }});
     }""")
     page.locator("#connect").click()
-    page.locator("summary", has_text="Recovery").click()
+    page.get_by_text("Recovery",exact=True).click()
     result = page.locator("#device-result")
     page.locator("#device-backup").click()
-    expect(result).to_contain_text("ROM backup")
+    expect(result).to_contain_text("Cannot confirm M12")
     page.evaluate("window.supported=true")
     with page.expect_download() as event:
         page.locator("#device-backup").click()
@@ -54,17 +54,25 @@ def run(browser):
     assert page.evaluate("pages") == 16384
     assert r.unpack(saved) == (nor, CHIP.flash_id)
     expect(result).to_contain_text("m12-test-01")
+    page.on("dialog", lambda dialog: dialog.accept())
+    changed = bytearray(nor)
+    changed[0x90001] ^= 1
     for action in ("restore", "legacy", "factory"):
+        page.evaluate("window.pages=0")
         page.locator("#device-"+action).click()
         upload = page.locator("#device-file")
-        upload.set_input_files(dict(name="test.bin",mimeType="application/octet-stream",buffer=saved))
+        upload.set_input_files(dict(name="test.bin",mimeType="application/octet-stream",buffer=r.archive(changed,CHIP.flash_id)))
         if action == "factory":
-            expect(result).to_contain_text("Unqualified firmware")
+            expect(result).to_contain_text("Select the V21")
             continue
-        expect(result).to_contain_text("device_recovery.py "+action+" ./backup.compute-device")
+        expect(result).to_contain_text("Save the safety copy")
+        page.locator("#device-verify").click()
+        upload.set_input_files(dict(name="wrong.compute-device",mimeType="application/octet-stream",buffer=r.archive(changed,CHIP.flash_id)))
+        expect(result).to_contain_text("just downloaded")
+        page.locator("#device-"+action).click()
         upload.set_input_files(dict(name="bad.bin",mimeType="application/octet-stream",buffer=saved[:-1]+bytes([saved[-1]^1])))
         expect(result).to_contain_text("Damaged device backup")
-    page.on("dialog", lambda dialog: dialog.accept())
+    page.get_by_text("Emergency USB ROM only").click()
     page.evaluate("window.wrong=true")
     page.locator("#device-rom").click()
     expect(result).to_contain_text("Reconnect the selected pedal")

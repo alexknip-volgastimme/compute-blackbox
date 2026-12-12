@@ -17,7 +17,11 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_M6
+#if RECOVERY_CAPTURE
+#define FELUCCA_ID "ota-Capture_901"
+#elif RECOVERY_RESTORE
+#define FELUCCA_ID "ota-Restore_901"
+#elif COMPUTE_M6
 #define FELUCCA_ID "ota-OpenPocket_902"
 #else
 #define FELUCCA_ID "ota-OpenPocket_900"   /* hosts look for "ota-" */
@@ -27,7 +31,12 @@
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records (above the app area); never the head [0, 0x4000)
  * nor the key_mac sector 0xFF000 */
-#if COMPUTE_M6
+#if RECOVERY_CAPTURE
+#define FL_RANGE_OK(o,n) FL_IN(o,n,0xe0000u,0xe5000u)
+#elif RECOVERY_RESTORE
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xbf000u,0xe0000u) || \
+    FL_IN(o,n,0xe4000u,0xe5000u) || FL_IN(o,n,0xe5000u,0xfd000u))
+#elif COMPUTE_M6
 #include "../core/m6_layout.h"
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, M6_STORE_LO) || FL_IN(off, n, 0xe4000u, 0xe5000u))
 #else
@@ -88,6 +97,9 @@ static void ldr_record_clear(void)
 }
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; ldr_poll(); }
 #include "ldr_core.c"
+#if RECOVERY_CAPTURE || RECOVERY_RESTORE
+#include "recovery.h"
+#endif
 
 extern uint32_t _bss_start[], _bss_end[];
 
@@ -104,18 +116,49 @@ void ldr_main(void)
             fm1_delay_ms(30);
             fm1_enter_uboot();
         }
+#if RECOVERY_CAPTURE
+        if (recovery_capture(ota_service())>0) {
+            uint32_t start=ldr_ms();
+            while (ldr_ms()-start<200) ldr_poll();
+            usb_detach();
+            fm1_delay_ms(30);
+            fm1_core_reset();
+        }
+#else
         ota_service();                              /* handshake */
         if (usb.ota_req) {
             int rc;
             usb.ota_req = 0;
+#if RECOVERY_RESTORE
+            rc=recovery_session();
+            if (rc) {
+                uint8_t error[8];
+                ota_read(0xf1000000u+rc,error,8);
+                // Failed before committing a target: safely return to the
+                // original application. An interrupted write must resume.
+                uint8_t pin[36];
+                if (recovery_record() && !ldr_fread(OTA_RES-256,pin,sizeof pin)) {
+                    unsigned j=0;
+                    while (j<sizeof pin && pin[j]==255) j++;
+                    if (j==sizeof pin && !ldr_erase(OTA_RES&~4095u)) rc=0;
+                }
+            }
+#else
             rc = ldr_session();
+#endif
             if (rc == 0 || rc <= LDR_REFUSED) {     /* written; or (1b) the device's head refused, nothing written */
+#if RECOVERY_RESTORE
+                uint32_t start=ldr_ms();
+                while (ldr_ms()-start<200) ldr_poll();
+#else
                 fm1_delay_ms(200);                  /* the "success" reply (or the refusal's read) leaves */
+#endif
                 usb_detach();
                 fm1_delay_ms(30);
                 fm1_core_reset();                   /* the SPL boots the new app (refused: the device's own) */
             }
         }
+#endif
     }
 }
 

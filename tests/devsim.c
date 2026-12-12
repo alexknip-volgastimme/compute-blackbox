@@ -134,7 +134,7 @@ static int ldr_prog(uint32_t off, const void *p, uint32_t n)
     uint32_t i;
     const uint8_t *s = p;
     if (!ldr_ok(off, n)) { bad_writes++; return -10; }
-    if (cut_dump) {
+    if (cut_dump && (!getenv("CUT_USER") || off<0xe0000u)) {
         for (i = 0; i < n/2; ++i) nor[off+i] &= s[i];
         FILE *f = fopen(cut_dump, "wb");
         if (!f || fwrite(nor, 1, sizeof nor, f) != sizeof nor || fclose(f)) exit(2);
@@ -147,6 +147,17 @@ static uint32_t record_cleared;
 static void ldr_record_clear(void) { record_cleared++; }
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; poll_in(0); }
 #include "../firmware/loader/ldr_core.c"
+#if RECOVERY_CAPTURE || RECOVERY_RESTORE
+static uint32_t fl_jedec_ram(void) { return 0x856014; }
+#include "../firmware/loader/recovery.h"
+#endif
+#if RECOVERY_CAPTURE
+#define SIM_ID "ota-Capture_901"
+#elif RECOVERY_RESTORE
+#define SIM_ID "ota-Restore_901"
+#else
+#define SIM_ID (COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900")
+#endif
 
 #if COMPUTE_M6
 #include "../firmware/core/m6_image.h"
@@ -197,13 +208,24 @@ int main(int argc, char **argv)
     cur_id = stock ? stock : flash_app_id();
     if (mode == 1) {
         if (ota_rd16(nor+OTA_RES+6) != 0x5441u || ota_rd32(nor+OTA_RES+72) != OTA_AREA) return 2;
-        cur_id = COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900";
+        cur_id = SIM_ID;
         printf("#port OpenPocket Update\n");
     } else printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : "COMPUTE BlackBox", cur_id);
     fflush(stdout);
     while (!closed) {
         poll_in(20);
         if (uboot_req) { printf("#log uboot\n#port none\n"); fflush(stdout); uboot_req = 0; }
+#if RECOVERY_CAPTURE
+        if (mode==1) {
+            if (recovery_capture(ota_service())>0) {
+                mode=0;
+                cur_id=flash_app_id();
+                printf("#port COMPUTE BlackBox\n");
+                fflush(stdout);
+            }
+            continue;
+        }
+#endif
         ota_service();
         if (!upgrade_req || mode == 2) { upgrade_req = 0; continue; }
         upgrade_req = 0;
@@ -226,11 +248,16 @@ int main(int argc, char **argv)
                 mode = 1;
                 ota_deadline = 0;                       /* the loader is a fresh program: step 1's 2-minute limit is not its own */
                 stock = 0;
-                cur_id = COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900";
+                cur_id = SIM_ID;
                 printf("#port OpenPocket Update\n");
             }
         } else {
+#if RECOVERY_RESTORE
+            int rc = recovery_session();
+            if (rc) { uint8_t err[8]; ota_read(0xf1000000+rc,err,8); }
+#else
             int rc = ldr_session();
+#endif
             printf("#log step2 rc=%d bad=%u records_cleared=%u\n", rc, bad_writes, record_cleared);
             if (rc == 0) {
                 ota_boot_cleanup();

@@ -1,11 +1,11 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
-import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=recovery-01";
+import {captureDevice, inspectDevice, requireMigrationBackup, factoryReady, restorePlan, restoreDevice, isCapture, isRestore} from "./recovery.js?v=web-recovery-1";
+import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=web-recovery-1";
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-memory-01";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
+import {pedalSession,usePedal} from "./pedal-session.js?v=web-recovery-1";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-adaptive-recovery-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -40,7 +40,8 @@ const session=pedalSession(log, ()=>{
 });
 function render() {
   const id = device?.id;
-  const loader = id && IS_OTA(id);
+  const service=isCapture(id)||isRestore(id);
+  const loader = id && IS_OTA(id) && !service;
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
@@ -48,7 +49,8 @@ function render() {
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
   for (const action of ["backup","restore","factory","legacy","rom"])
-    $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id));
+    $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id) && !service);
+  $("device-verify").disabled=writing || probing;
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
@@ -57,7 +59,7 @@ function render() {
   $("resume").hidden = !loader;
   $("resume").disabled = writing || probing || !build || !loader || !matchingLoader(id, build?.product);
   if (device) {
-    $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
+    $("d-model").textContent = service ? id.text : loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
     $("d-port").textContent = device.name;
   }
@@ -235,82 +237,138 @@ $("backup-file").onchange=event=>{
   if (file) return manage("restore",file);
 };
 const recoveryResult = $("device-result");
-const tool = "python3 tools/device_recovery.py ";
-async function recovery(action, file) {
-  if (writing || probing) return;
-  const selected = device;
-  const bar = $("device-progress"), download = $("device-download");
+let pendingRestore;
+function selectSafety() {
+  const input=$("device-file");
+  input.accept=".compute-device";
+  input.multiple=false;
+  input.value="";
+  input.onchange=()=>input.files[0] && recovery("verify",input.files[0]);
+  input.click();
+}
+$("device-verify").onclick=selectSafety;
+
+async function recoverRead(selected,safety=false) {
+  const bar=$("device-progress"), download=$("device-download");
+  const result=await captureDevice(updater,session,selected,(jedec,size,pass,done)=>{
+    bar.hidden=false;
+    bar.value=pass*size+done;
+    recoveryResult.textContent="JEDEC "+jedec.toString(16)+" · Pass "+(pass+1)+"/2 · "+Math.floor(done*100/size)+"%";
+  },()=>window.confirm("Run temporary USB capture service? Audio will stop and the pedal will restart. This clears 20 KiB of OTA scratch before reading. For untouched physical bytes use ROM backup."));
   if (download.href) URL.revokeObjectURL(download.href);
-  download.removeAttribute("href");
-  download.hidden = true;
-  recoveryResult.textContent = "";
-  writing = true;
+  download.href=URL.createObjectURL(new Blob([result.bytes],{type:"application/octet-stream"}));
+  download.download="COMPUTE-"+(safety?"safety-":"")+new Date().toISOString().replaceAll(":","-")+".compute-device";
+  download.hidden=false;
+  download.click();
+  recoveryResult.textContent=result.info+" Verified 1 MiB · NOR SHA-256 "+result.hash+
+    (result.staged?" · OTA scratch cleared before capture.":"");
+  if (result.staged) {
+    device=null;
+    const back=await updater.waitFor(id=>id.text==="BlackBox_972",updater.t.backWait);
+    if (!back) throw Error("Backup complete. Reconnect before continuing.");
+    back.link.close();
+    device={id:back.id,name:back.name,inputId:back.link.input.id,outputId:back.link.output.id};
+  }
+  return result.bytes;
+}
+
+async function recovery(action,file,files) {
+  if (writing || probing) return;
+  const selected=device;
+  if (action!=="verify") {
+    pendingRestore=null;
+    $("device-verify").hidden=true;
+  }
+  recoveryResult.textContent="";
+  writing=true;
   render();
   try {
-    if (action === "rom") {
-      if (!hasStore(selected?.id) || !window.confirm("Stop audio and enter USB ROM recovery? Start the local tool first.")) return;
-      await usePedal(()=>updater.uboot(id=>id.text===selected.id.text, selected));
-      device = null;
-      $("state").textContent = "USB ROM requested";
-      recoveryResult.textContent = "Follow the local tool. Reconnect after the pedal restarts.";
-    } else if (action === "backup") {
-      if (selected?.id.text !== "BlackBox_972")
-        throw new Error("Connect the USB NOR diagnostic build, or run "+tool+"backup in ROM mode.");
-      const result = await usePedal(async()=>{
-        const link = await session.selectedLink(selected);
-        try {
-          return await backupDevice(link,(jedec,size,pass,done)=>{
-            bar.hidden = false;
-            bar.value = pass*size+done;
-            recoveryResult.textContent = "JEDEC "+jedec.toString(16)+" · Pass "+(pass+1)+"/2 · "+Math.floor(done*100/size)+"%";
-          });
-        } finally {
-          if (link.lost) { device=null; $("state").textContent="Check USB connection"; }
-          link.close();
-        }
-      });
-      download.href = URL.createObjectURL(new Blob([result.bytes],{type:"application/octet-stream"}));
-      download.download = "COMPUTE-"+new Date().toISOString().slice(0,10)+".compute-device";
-      download.hidden = false;
-      download.click();
-      recoveryResult.textContent = result.info+" Verified 1 MiB · NOR SHA-256 "+result.hash;
-    } else {
-      const factory = action==="factory";
-      if (file.size > 2097152) throw new Error("File exceeds the recovery size limit.");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const raw = !factory && bytes.length === 1048576;
-      const hash = raw ? window.prompt("Enter the SHA-256 recorded when you captured this BIN.") : null;
-      const {info,kind} = factory ? {info:await inspectFactory(bytes),kind:"factory"} : await inspectDevice(bytes,hash);
-      if (kind==="unknown" || (kind==="stock" && action==="legacy")) {
-        recoveryResult.textContent = info+" Automatic restore unavailable.";
+    if (action==="rom") {
+      if (!(hasStore(selected?.id)||isRestore(selected?.id)||isCapture(selected?.id)) ||
+          !window.confirm("Stop audio and enter emergency USB ROM recovery? Start the local tool first.")) return;
+      await usePedal(()=>updater.uboot(id=>id.text===selected.id.text,selected));
+      device=null;
+      $("state").textContent="USB ROM requested";
+      recoveryResult.textContent="Follow the local tool. Reconnect after the pedal restarts.";
+      return;
+    }
+    if (action==="factory") {
+      const fw=files.find(f=>/\.fwsc$/i.test(f.name)), copy=files.find(f=>/\.compute-device$/i.test(f.name));
+      if (!fw || fw.size>2097152 || copy?.size!==1048620)
+        throw Error("Select the V21 FWSC, current device backup and both AM4 files together.");
+      recoveryResult.textContent=await factoryReady(new Uint8Array(await fw.arrayBuffer()),
+        new Uint8Array(await copy.arrayBuffer()),files);
+      return;
+    }
+    if (!selected) throw Error("Connect one COMPUTE pedal first.");
+    if (action==="backup") {
+      await usePedal(()=>recoverRead(selected));
+      return;
+    }
+    if (file.size!==1048576 && file.size!==1048620) throw Error("Select a complete device backup.");
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if (action==="verify") {
+      const job=pendingRestore;
+      if (!job || job.device!==selected) throw Error("Device changed. Start recovery again.");
+      if (job.safety) await requireMigrationBackup(bytes,job.safety);
+      const plan=await restorePlan(job.target,bytes,job.hash);
+      if (!plan.changes.length && !isRestore(selected.id)) {
+        recoveryResult.textContent="Already matches. No restore needed.";
         return;
       }
-      const proof = kind==="stock" ? " --stock-proof ./BlackBox.fwsc" : "";
-      const args = factory ? "factory ./BlackBox.fwsc --assets ./M-EFCS.zip" :
-        action+" "+(raw ? "./COMPUTE-NOR.bin --sha256 "+hash.trim() : "./backup.compute-device");
-      const note = factory ? "Full recovery needs the official AM4 bank. Firmware alone may leave sounds unavailable." :
-        "The utility checks this backup against the connected pedal. Restore replaces firmware and user data.";
-      recoveryResult.textContent = info+" "+note+" Use your local paths in this dry run:\n"+tool+args+proof;
+      const addresses=plan.changes.slice(0,6).map(a=>"0x"+a.toString(16)).join(", ");
+      if (!window.confirm(job.info+"\nRestore firmware and user data? "+plan.changes.length+
+          " sectors differ from the safety copy. "+addresses+"\nKeep power and USB connected.")) {
+        recoveryResult.textContent="Cancelled before restore.";
+        return;
+      }
+      pendingRestore=null;
+      $("device-verify").hidden=true;
+      recoveryResult.textContent="Starting restore service…";
+      try {
+        await usePedal(()=>restoreDevice(updater,session,selected,plan,n=>{
+          recoveryResult.textContent="Checking and restoring · "+n+" USB blocks";
+        }));
+        recoveryResult.textContent="Verified and restarted. Reconnect to continue.";
+      } finally { device=null; $("state").textContent="Reconnect"; }
+      return;
     }
+    const hash=bytes.length===1048576 ? window.prompt("SHA-256 recorded at capture") : null;
+    const target=await inspectDevice(bytes,hash);
+    if (!target.modern) throw Error("Web restore requires a verified legacy COMPUTE 972 snapshot.");
+    let safety;
+    if (!isRestore(selected.id)) {
+      if (!window.confirm(target.info+"\nRead a fresh safety copy before restoring?")) return;
+      safety=await usePedal(()=>recoverRead(selected,true));
+      const plan=await restorePlan(bytes,safety,hash);
+      if (!plan.changes.length) {
+        recoveryResult.textContent="Already matches. No restore needed.";
+        return;
+      }
+    }
+    pendingRestore={device,target:bytes,hash,safety,info:target.info};
+    $("device-verify").hidden=false;
+    recoveryResult.textContent=safety ? "Save the safety copy, then select it to verify before restoring." :
+      "Resume with the safety copy from the original restore.";
   } catch (error) {
-    recoveryResult.textContent = error.message;
+    recoveryResult.textContent=error.message;
   } finally {
-    bar.hidden = true;
-    writing = false;
+    $("device-progress").hidden=true;
+    writing=false;
     render();
   }
 }
-$("device-backup").onclick = ()=>recovery("backup");
-$("device-rom").onclick = ()=>recovery("rom");
+$("device-backup").onclick=()=>recovery("backup");
+$("device-rom").onclick=()=>recovery("rom");
 for (const action of ["restore","legacy","factory"]) {
-  $("device-"+action).onclick = ()=>{
-    const input = $("device-file");
-    input.accept = action==="factory" ? ".fwsc" : ".compute-device,.bin";
-    input.value = "";
-    input.onchange = ()=>input.files[0] && recovery(action,input.files[0]);
-    recoveryResult.textContent = action==="factory" ? "Select the official FWSC. The local tool reads M-EFCS from a folder or ZIP." :
-      action==="legacy" ? "Select your verified pre-expansion COMPUTE backup. This reverts the device to that snapshot." :
-      "Select a full device backup. For stock firmware use --stock-proof with the original FWSC.";
+  $("device-"+action).onclick=()=>{
+    const input=$("device-file");
+    input.multiple=action==="factory";
+    input.accept=input.multiple ? ".fwsc,.bin,.compute-device" : ".compute-device,.bin";
+    input.value="";
+    input.onchange=()=>input.files[0] && recovery(action,input.files[0],Array.from(input.files));
+    recoveryResult.textContent=action==="factory" ? "Select your V21 FWSC, device backup and two M-EFCS AM4 files." :
+      action==="legacy" ? "Select the pre-migration legacy backup." : "Select your own full device backup.";
     input.click();
   };
 }

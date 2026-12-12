@@ -30,7 +30,7 @@ def run(browser):
     url = ORIGIN + "/index.html?version=m12-nor-dump-01"
     page.goto(url)
     page.evaluate("""async () => {
-        const {Updater} = await import('./pxota.js?v=recovery-01');
+        const {Updater} = await import('./pxota.js?v=web-recovery-1');
         const input = {id: 'in'}, output = {id: 'out'};
         window.pedal = {id: {text: 'BlackBox_972', model: 'BlackBox'},
             inputId: input.id, outputId: output.id, name: 'Test pedal'};

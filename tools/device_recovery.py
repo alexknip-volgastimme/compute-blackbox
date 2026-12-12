@@ -338,6 +338,8 @@ def apply(dev, chip, operation):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--transport", choices=("windows","libusb"),
+                        default="windows" if sys.platform=="win32" else "libusb")
     parser.add_argument("action", choices=["inspect", "backup", "preflight", "restore", "legacy", "factory", "check"])
     parser.add_argument("file", nargs="?", type=Path, help="Device backup, raw BIN or factory FWSC")
     parser.add_argument("--sha256", help="Original SHA-256 for raw BIN")
@@ -384,9 +386,14 @@ def main():
     loader = args.loader.read_bytes()
     check(len(loader) == usb.LOADER_SIZE and digest(loader).hex() == usb.LOADER_SHA256,
           "Wrong RAM loader. See docs/RECOVERY.md")
-    bus = usb.Libusb()
+    if args.transport == "windows":
+        check(sys.platform=="win32" and not args.write, "Windows SCSI is read-only and requires Windows")
+        from recovery_win import WindowsScsi
+        bus = WindowsScsi()
+    else:
+        bus = usb.Libusb()
     if args.action == "check":
-        print("Pinned RAM loader and libusb available")
+        print("Pinned RAM loader and", args.transport, "available")
         return
     msc = usb.wait_for_pedal(bus, print)
     try:
