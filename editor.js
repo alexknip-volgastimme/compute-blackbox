@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=bypass-state-01";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=sync-labels-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=reinstall-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -587,6 +587,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       slider.onblur=finish;
       display();
     }
+    const sync=params.find(p=>p.nativeSync);
+    let synced=!!sync?.value;
+    const relabel=[];
+    function refreshSync(n) {
+      synced=!!n;
+      for (const update of relabel) update();
+    }
     const widgets=params.map((p,k)=>{
       if (p.hidden) return null;
       const style=layout?.fields[k].widget;
@@ -643,6 +650,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const confirmValue=n=>{input.value=n-24;display();};
         return h("label",{className:"prm",confirmValue},label,input,value);
       }
+      const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
+      const choiceText=label=>paired ? syncChoice(label,synced) : label;
       const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dB|%))$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
@@ -662,10 +671,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const display=h("output",{});
         const displayValue=()=>{
           const n=readValue();
-          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
+          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : choiceText(p.choices[(n-p.min)/p.step]);
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
+        if (paired) relabel.push(displayValue);
         bindSlider(slider,k,readValue,displayValue);
         return h("div",{className:"prm",confirmValue:n=>{slider.value=position(n);displayValue();}},
           h("span",{},p.name),slider,display);
@@ -675,8 +685,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const entries=p.choices.map((label,j)=>[label,p.min+j*p.step]);
         if (p.promoted) entries.splice(1,0,entries.splice(p.promoted-1,1)[0]);
         options(pick,entries,p.value);
+        if (paired) {
+          const update=()=>entries.forEach(([label],j)=>{pick.options[j].text=choiceText(label);});
+          relabel.push(update);
+          update();
+        }
         pick.onchange=()=>{
           const n=Number(pick.value);
+          if (p.nativeSync) refreshSync(n);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
         return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
@@ -712,6 +728,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
       return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
     });
+    // Both quick edit acknowledgments and external updates (MIDI, recall)
+    // can confirm values in place without rebuilding the controls.
+    const syncWidget=widgets[params.indexOf(sync)];
+    if (syncWidget && relabel.length) {
+      const confirm=syncWidget.confirmValue;
+      syncWidget.confirmValue=n=>{confirm(n);refreshSync(n);};
+    }
     if (cab) {
       widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
         $("tab-library").click();

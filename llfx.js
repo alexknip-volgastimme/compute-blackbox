@@ -458,6 +458,13 @@ export async function instanceLimits(link,rev) {
   return b;
 }
 
+// Resolve at display time. A cached definition holds both labels.
+export function syncChoice(label, synced) {
+  const match=/^([0-9.]+)(?: (?=1\/)|ms (?=GRID\/))(.+)$/.exec(label);
+  if (!match) return label;
+  return synced ? match[2] : (match[1].startsWith(".") ? "0" : "")+match[1]+" ms";
+}
+
 export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
   const params = [];
   let name, category, count, features;
@@ -482,6 +489,7 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false,def
       params.push({name:stringAt(b.slice(i,i+12)),
       ...(metadata && b[i+22]!==255 ? {order:b[i+22],promoted:b[i+23]} : {}),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
+      ...((b[i+20]&31)===6 ? {nativeSync:true} : {}),
       value:v.getUint16(i+18,true),ms:(b[i+20]&31)===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...((b[i+20]&31)===5 ? {pitch:true} : {}),...((b[i+20]&31)===2 || (b[i+20]&31)===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
