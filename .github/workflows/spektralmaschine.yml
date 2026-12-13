@@ -8,6 +8,7 @@ on:
       - 'modules/pedal-effects/spektralmaschine.c'
       - 'modules/pedal-effects/spektralmaschine.json'
       - 'tests/spektralmaschine.py'
+      - 'tests/pi32_model.py'
 permissions:
   contents: write
 jobs:

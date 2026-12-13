@@ -76,9 +76,9 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             rhs = (f'(int32_t){source} < 0 ? 0u-{source} : {source}' if kind == 'abs'
                    else f'{source} ? __builtin_clz({source}) : 32')
             return f'{dest} = {rhs};'
-        bit = re.fullmatch(r'(r\d+) = (r\d+) & \(1 << (r\d+)\)', ins)
+        bit = re.fullmatch(r'(r\d+) = (r\d+) ([&|^]) \(1 << (r\d+)\)', ins)
         if bit:
-            return f'{bit[1]} = {bit[2]} & (1u << ({bit[3]} & 31));'
+            return f'{bit[1]} = {bit[2]} {bit[3]} (1u << ({bit[4]} & 31));'
         insert = re.fullmatch(r'(r\d+) <= insert\((r\d+), p:(\d+), l:(\d+)\)', ins)
         if insert:
             dest, source, pos, width = insert.groups()
