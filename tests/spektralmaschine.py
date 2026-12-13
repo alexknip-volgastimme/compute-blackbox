@@ -1,0 +1,57 @@
+"""SPEKTRALMASCHINE alpha host and native instruction model smoke tests."""
+import ctypes as C
+import math, subprocess, tempfile, sys, struct, zlib
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+SRC=ROOT/"modules/pedal-effects/spektralmaschine.c"
+FS=8388608
+B=128
+STATE=20880
+def run(fn, rate=42, mode=0, silence=False, count=None):
+    state=C.create_string_buffer(STATE)
+    p=(C.c_uint8*44)()
+    p[:12]=[mode,950&255,950>>8,8000&255,8000>>8,80,rate,100,72,53,61,1]
+    peak=stereo=tail=worst=0
+    for block in range(520):
+        p[16]=int(block in (0,450))
+        pcm=(C.c_int32*(2*B))()
+        if not silence and block<310:
+            for i in range(B):
+                t=(block*B+i)/48000
+                v=int(FS*.09*sum(math.sin(2*math.pi*f*t) for f in (82.407,123.471,164.814,196,329.628)))
+                pcm[2*i]=pcm[2*i+1]=v
+        if count is not None: count.value=0
+        fn(state,p,pcm,B)
+        if count is not None: worst=max(worst,count.value)
+        assert all(-8*FS<=v<8*FS for v in pcm)
+        if block<70 or block>=450 or silence: assert not any(pcm),block
+        peak=max(peak,max(map(abs,pcm)))
+        stereo=max(stereo,max(abs(pcm[i]-pcm[i+1]) for i in range(0,2*B,2)))
+        if 350<=block<450: tail=max(tail,max(map(abs,pcm)))
+    if not silence:
+        assert peak>1000 and stereo>1000 and tail>1000,(peak,stereo,tail)
+    print("rate",rate,"peak",peak,"stereo",stereo,"tail",tail,"peak model instructions/job",worst,flush=True)
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        work=Path(tmp)
+        lib=work/"host.so"
+        subprocess.run(["cc","-std=c11","-O3","-Wall","-Wextra","-Werror","-ffp-contract=off","-shared","-fPIC","-DHOST_TEST",str(SRC),"-o",str(lib)],check=True)
+        host=C.CDLL(str(lib))
+        assert host.state_size()==STATE
+        for rate in (28,60,100): run(host.llfx_process,rate)
+        run(host.llfx_process,silence=True)
+        if len(sys.argv)>1:
+            from pi32_model import translate
+            blob=Path(sys.argv[1]).read_bytes()
+            assert blob[:4]==b"LLFX" and blob[6]==4 and blob[35]==1
+            assert struct.unpack_from("<I",blob,12)[0]==0x5350454b
+            assert zlib.crc32(blob[:-4])==struct.unpack_from("<I",blob,len(blob)-4)[0]
+            size,code,entry=struct.unpack_from("<HHH",blob,26)
+            assert size==STATE and blob[60]==128 and blob[61]==2
+            offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
+            native=work/"native";native.mkdir()
+            model=translate(blob[offset:offset+code],entry,native,STATE,44,max_frames=128,count_instructions=True)
+            counter=C.c_uint.in_dll(model,"instruction_count")
+            run(model.process,42,count=counter)
+            run(model.process,100,count=counter)
+        print("PASS: alpha smoke tests; physical timing not measured")

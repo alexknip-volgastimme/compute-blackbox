@@ -1,0 +1,111 @@
+{
+  "audio_headroom": true,
+  "id": "0x5350454b",
+  "version": 3,
+  "name": "SPEKTRALMASCHINE",
+  "category": "SYN",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "sample_rate": 48000,
+  "state_bytes": 20880,
+  "latency_frames": 0,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "async_wet": {
+    "block_frames": 128,
+    "return_blocks": 2,
+    "tail_quiet_ms": 11000
+  },
+  "parameters": [
+    {
+      "name": "CAPTURE",
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "HOLD",
+        "RETRIG",
+        "FOLLOW"
+      ]
+    },
+    {
+      "name": "ATTACK",
+      "min": 0,
+      "max": 3000,
+      "default": 950,
+      "step": 25,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "RELEASE",
+      "min": 0,
+      "max": 10000,
+      "default": 8000,
+      "step": 25,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "MOTION",
+      "min": 0,
+      "max": 100,
+      "default": 80,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "RATE",
+      "min": 0,
+      "max": 100,
+      "default": 42,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SPREAD",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "WIDTH",
+      "min": 0,
+      "max": 100,
+      "default": 72,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "WET",
+      "min": 0,
+      "max": 67,
+      "default": 53,
+      "step": 1,
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 61,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
+    },
+    {
+      "name": "TAILS",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "unit": "tails"
+    }
+  ]
+}

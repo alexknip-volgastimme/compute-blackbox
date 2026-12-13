@@ -1,0 +1,3 @@
+# SPEKTRALMASCHINE — additive motion alpha
+
+Experimental module for hardware audition. 32 independent sine oscillators at 24 kHz, stereo amplitude/pan motion at 375 Hz, no global pitch modulation or IFFT. Software FFT2048 on mono input at 24 kHz is sliced into 256 butterflies per 128-frame worker job. Acquisition includes 150 ms trigger wait and 85.3 ms capture, followed by FFT/peak matching and envelope attack. HOLD/RETRIG/FOLLOW; fast motion uses the same work as slow motion. CPU1 async wet, 20,880 bytes state; dry mix is host-owned. No firmware changes. Native model smoke tests do not establish actual CPU1 timing, DMA8 admission or coexistence with other wet effects. Physical audition and strict timing qualification outstanding; alpha only.
