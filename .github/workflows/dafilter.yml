@@ -29,7 +29,8 @@ jobs:
       - name: PI32 model regression and instruction counts
         run: python3 tests/dafilter.py build/modules/pedal-effects/dafilter.llfx
       - name: Publish DAFILTER to the library
-        if: github.ref == 'refs/heads/main'
+        # DAFILTER is temporarily withdrawn pending musical review.
+        if: ${{ false }}
         run: |
           cp build/modules/pedal-effects/dafilter.llfx web/modules/pedal-effects-v1/dafilter.llfx
           node --input-type=module <<'JS'
