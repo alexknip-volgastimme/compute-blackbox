@@ -107,5 +107,6 @@
       "bits": 8,
       "unit": "tails"
     }
-  ]
+  ],
+  "lcd_name": "SPEKTRALMACHINE"
 }
