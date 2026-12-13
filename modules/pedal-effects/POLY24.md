@@ -54,3 +54,20 @@ Run `python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx` for the ho
 TRANSREL (manifest TRANSRELEASE) selects −12…+12 semitones, default 0. TRANSDELAY selects 0…1000 ms, TRANSTIME 0…10000 ms, both in 5 ms increments and default zero. Each tracked band starts its own timer when its release oscillator engages. The delay keeps the original pitch. At zero glide time the increment changes immediately; otherwise an ease-out in semitones reaches the target at the selected time. The existing oscillator phase, amplitude decay, crossfade and filter are retained. The control updates run at the existing staggered 3 kHz cadence. No additional audio buffers or declared latency. New fields are appended at bits 174, 179 and 189; display order places them after RELEASE without moving existing descriptor coordinates. The current firmware only supports equality and masks of values 0…15 for visibility; the new controls remain visible rather than introducing an extra switch or requiring a firmware update.
 
 Private state grows by 120 bytes (3472 → 3592). The neutral setting retains the previous DSP arithmetic; the existing v3 parity fixtures and new frequency, delay, neutral and DMA parity tests must pass before publishing. Physical audition and worst-case DMA timing with active transposition remain to be verified.
+
+## v7: lower filter bank and release cost
+
+The plain bank processes each band in one pass, preserving the staggered updates and zero-crossing history needed for live edits. Each release oscillator reuses its frozen reference for reattack detection. The fully wet path converts its common output once. The module ID, parameter layout, processing rates and one-frame latency are unchanged.
+
+| Per instance | v6 | v7 |
+|---|---:|---:|
+| Executable bytes | 8,552 | 8,532 |
+| State bytes | 3,592 | 3,496 |
+| Package bytes | 14,108 | 14,088 |
+| PI32 instructions per DMA8 block, factory mean / peak | 6,324 / 9,285 | 5,338 / 8,222 |
+| 24 release oscillators, mean / peak | 17,169 / 20,737 | 15,067 / 18,305 |
+| 24 release oscillators with octave glide, mean / peak | 17,355 / 20,653 | 15,258 / 18,221 |
+
+The host and PI32 PCM tests cover DMA8/16, including v6 reference renders for glide and live switching between the two bank paths. In COMPUMULATOR strict with m12-memory-01, MINIMAL settled at 8. MINIMAL and FIXED 8/16 completed without late or overwritten blocks or DMA faults. Stereo samples matched v6 with equal silent startup time for free-running modulation.
+
+At FIXED 8, mean CPU0 audio IRQ usage fell from 21.16% to 18.80% at defaults and from 45.79% to 42.56% with POST LP24, DRIFT and octave glide. Whole IRQ peaks changed from 47.59 to 53.32 µs and 98.59 to 98.23 µs respectively, against a 166.67 µs deadline. These are emulator observations. Physical pedal timing remains unverified.

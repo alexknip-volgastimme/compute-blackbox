@@ -1,4 +1,4 @@
-"""Run POLY24 in the firmware using the same excitation as the v3 parity test."""
+"""Run POLY24 in the firmware using the same excitation as the PCM parity tests."""
 import argparse
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import wave
 
-from poly24 import FULL_BANK, ROOT, bank_excitation
+from poly24 import FULL_BANK, GLIDE_BANK, ROOT, bank_excitation
 
 
 def main():
@@ -24,9 +24,12 @@ def main():
             stream.setparams((2, 2, 48000, 0, "NONE", ""))
             pcm = bank_excitation()
             stream.writeframes(struct.pack(f"<{len(pcm)}h", *(v//256 for v in pcm)))
-        for case, values in (("default", {}), ("post", FULL_BANK),
+        for case, values in (("default", {}), ("post", FULL_BANK), ("glide", GLIDE_BANK),
                              ("pre", {**FULL_BANK, "position": 0, "q": 4, "drift_wave": 0})):
+            # COMPUMULATOR addresses the on-device LCD labels.
             overrides = {name.replace("_", " ").upper(): value for name, value in values.items()}
+            if "TRANSRELEASE" in overrides:
+                overrides["TRANSREL"] = overrides.pop("TRANSRELEASE")
             for dma in ("minimal", 8, 16):
                 dest = work / f"{case}-{dma}"
                 scenario = dest.with_suffix(".json")

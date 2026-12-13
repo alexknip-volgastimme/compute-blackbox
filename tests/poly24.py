@@ -157,9 +157,18 @@ def bank_excitation():
         signal.extend((sample,sample))
     return signal
 
-def compare_v3(fn,count=None):
+GLIDE_BANK=dict(FULL_BANK,transrelease=24,transdelay=10,transtime=2000)
+
+def compare_pcm(fn,count=None):
     signal=bank_excitation()
+    # Also guard the v6 release glide and the state carried across changes
+    # between the single-pass bank and the tracked/articulated bank.
+    transitions=(GLIDE_BANK,{},dict(drift=90,drift_wave=2),
+                 dict(GLIDE_BANK,transrelease=0,oct_up=0),dict(sub=60,oct_up=50),
+                 {},dict(GLIDE_BANK,transrelease=0),dict(drift=100,drift_wave=1))
     references={
+        'glide':'54e81d2965b087b29ee3198764a765e8e1e8c55cf7618ec3d69c2f664350e871',
+        'switch':'f54ee012f798eb1c95bdaa4718c35495e25f1d441c29816295267c85270382f9',
         'default':'555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67',
         'tails':'64f44fae88db660408bc4fece27f3f346fd43b82a9514e964dc9ea8a6c7c5afd',
         'edit':'79d3db7f32ac1eb70e71e14949bc115b225c9ac229434bb4b466dc738d7abe34',
@@ -168,10 +177,13 @@ def compare_v3(fn,count=None):
         Block=C.c_int32*(dma*2)
         for case,expected in references.items():
             state=S()
-            p=params(**({} if case=='default' else FULL_BANK))
+            settings={'default':{},'glide':GLIDE_BANK}.get(case,FULL_BANK)
+            p=params(**settings)
             digest=hashlib.sha256()
             total=peak=0
             for i in range(0,len(signal)//2,dma):
+                if case=='switch' and i%4096==0:
+                    p=params(**transitions[(i//4096)%len(transitions)])
                 if case=='edit' and i%256==0:
                     k=i//256
                     p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
@@ -188,7 +200,7 @@ def compare_v3(fn,count=None):
                     peak=max(peak,count.value)
             assert digest.hexdigest()==expected,(dma,case,digest.hexdigest())
             if count is not None:
-                print(f"v3 parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
+                print(f"PCM parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
@@ -198,7 +210,7 @@ if __name__=="__main__":
             "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
         host=C.CDLL(str(lib)).llfx_process
         verify(host)
-        compare_v3(host)
+        compare_pcm(host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -212,7 +224,7 @@ if __name__=="__main__":
             verify(fn,False)
             count=C.c_uint.in_dll(model,"instruction_count")
             s=S();p=params(drift=100,release=2000,filter=2,resonance=100,lfo_depth=100,flatten=100,attack=100)
-            compare_v3(fn,count)
+            compare_pcm(fn,count)
             worst=0
             x=tone(2048)
             for i in range(0,len(x),16):

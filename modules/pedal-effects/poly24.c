@@ -40,7 +40,9 @@ typedef struct {
     Coeff c;
     float z1,z2,env,prev,inv,ff,lastout;
     float lift,lift_gain,artgain,apz,apa,driftprev,rand0,rand1;
-    float ref,period,lastfrac,osc,inc,tailamp,mix,minenv,gate;
+    // Freeze ref at tail entry for the reattack gate. Tracking resumes
+    // with a fresh reference when the oscillator releases the band.
+    float ref,period,lastfrac,osc,inc,tailamp,mix,minenv;
     float trans_inc;
     uint16_t age,artage,trans_ticks;
     uint8_t valid,tail;
@@ -60,7 +62,7 @@ typedef struct {
     unsigned trans_delay_ticks,trans_time_ticks;
     uint32_t keys[7];
 } State;
-_Static_assert(sizeof(State)==3592,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==3496,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
@@ -144,13 +146,13 @@ INLINE void release_gate(Band *b,const Coeff *c,float previous_peak) {
            b->env<.60f*b->ref&&b->ref>.015f*previous_peak&&
            b->age<2.f*c->nominal) {
             b->tail=1;b->inc=1.f/b->period;b->tailamp=b->env;
-            b->gate=b->ref;b->minenv=b->env;
+            b->minenv=b->env;
             b->osc=wrap(((float)b->age+b->lastfrac)*b->inc);
             b->trans_ticks=0;b->trans_inc=b->inc;
         }
     } else {
         if(b->env<b->minenv)b->minenv=b->env;
-        if(b->env>.0002f&&b->env>.28f*b->gate&&
+        if(b->env>.0002f&&b->env>.28f*b->ref&&
            b->env>1.8f*b->minenv) {
             b->tail=0;b->ref=b->env;b->valid=0;
         }
@@ -176,6 +178,18 @@ INLINE void release_trans_tick(State *s,Band *b) {
     // Maximum selectable delay + glide = 11 s at 3 kHz.
     if(age<33000u)++b->trans_ticks;
 }
+INLINE float analyze(Band *b,float x) {
+    const Coeff *c=&b->c;
+    float v=c->b0*x,y=v+b->z1;
+    b->z1=b->z2-c->a1*y;b->z2=-v-c->a2*y;
+    float a=ab(y);
+    b->env+=(a-b->env)*(a>b->env?.0369f:.003684f);
+    return y;
+}
+INLINE void sub_phase(Band *b,float u) {
+    if(u>=0.f && b->lastout<0.f)b->ff=b->ff>0.f?-1.f:1.f;
+    b->lastout=u;
+}
 INLINE float half(State *s,float x,int bank_only) {
     if(s->clear_tails) {
         s->clear_tails=0;
@@ -198,13 +212,30 @@ INLINE float half(State *s,float x,int bank_only) {
         s->dphase+=s->drate;
         if(s->dphase>=1.f)s->dphase-=1.f;
     }
-    float peak=0.f;
+    float peak=0.f,sum=0.f;
+    // With no articulation or lift, each band can run straight through.
+    // Keep the histories needed when enabling RELEASE, FLATTEN or SUB.
+    if(bank_only) {
+        for(unsigned j=0;j<NB;++j) {
+            Band *b=&s->b[j];
+            float y=analyze(b,x);
+            peak=__builtin_fmaxf(peak,b->env);
+            b->prev=y;
+            if(!((tick+j)&7u)) {
+                b->inv=b->env>1.e-5f?1.f/(1.6f*b->env):0.f;
+                b->lift+=.12f*(0.f-b->lift);
+            }
+            if(b->env<1.e-5f)continue;
+            float u=b->prev*b->inv;
+            sub_phase(b,u);
+            sum+=cubic(drive*u)*b->env;
+        }
+        s->band_peak=peak;++s->tick;
+        return 8.f*sum;
+    }
     for(unsigned j=0;j<NB;++j) {
         Band *b=&s->b[j];Coeff *c=&b->c;
-        float v=c->b0*x,y=v+b->z1;
-        b->z1=b->z2-c->a1*y;b->z2=-v-c->a2*y;
-        float a=ab(y);
-        b->env+=(a-b->env)*(a>b->env?.0369f:.003684f);
+        float y=analyze(b,x);
         peak=__builtin_fmaxf(peak,b->env);
         if(release && !b->tail)track(b,c,y,previous_peak);
         b->prev=y;
@@ -228,47 +259,37 @@ INLINE float half(State *s,float x,int bank_only) {
             if(b->tail)release_trans_tick(s,b);
         }
     }
-    float sum=0.f;
-    if(bank_only) {
-        for(unsigned j=0;j<NB;++j) {
-            Band *b=&s->b[j];
-            if(b->env<1.e-5f)continue;
-            float u=b->prev*b->inv;
-            if(u>=0.f && b->lastout<0.f)b->ff=b->ff>0.f?-1.f:1.f;
-            b->lastout=u;
-            sum+=cubic(drive*u)*b->env;
-        }
-    } else {
-        for(unsigned j=0;j<NB;++j) {
-            Band *b=&s->b[j];Coeff *c=&b->c;
-            unsigned update=((tick+j)&7u)==0;
-            float amplitude=b->env;
-            float u=b->prev*b->inv;
-            if(release && (b->tail||b->mix>0.f)) {
-                float target=b->tail?1.f:0.f;
-                b->mix+=.0125f*(target-b->mix);
-                if(!b->tail&&b->mix<.0001f)b->mix=0.f;
-                b->osc+=s->trans_octaves!=0.f?b->trans_inc:b->inc;
-                if(b->osc>=1.f)b->osc-=1.f;
-                u+=b->mix*(sine(b->osc)-u);
-                amplitude+=b->mix*(b->tailamp-amplitude);
-                b->tailamp*=s->relcoef;
-                if(b->tailamp<.000001f) {
-                    b->tailamp=0.f;
-                    if(b->tail){b->tail=0;b->valid=0;b->ref=b->env;}
-                }
+    for(unsigned j=0;j<NB;++j) {
+        Band *b=&s->b[j];Coeff *c=&b->c;
+        unsigned update=((tick+j)&7u)==0;
+        float amplitude=b->env;
+        float u=b->prev*b->inv;
+        // Disabling RELEASE has already cleared the tail and its fade.
+        if(b->tail||b->mix>0.f) {
+            if(b->tail)b->mix+=.0125f*(1.f-b->mix);
+            else {
+                b->mix+=.0125f*(0.f-b->mix);
+                if(b->mix<.0001f)b->mix=0.f;
             }
-            if(amplitude<1.e-5f)continue;
-            if(drift>0.f)u=drift_sample(s,b,c,u,update);
-            if(u>=0.f&&b->lastout<0.f)b->ff=b->ff>0.f?-1.f:1.f;
-            b->lastout=u;
-            float o=cubic(drive*u);
-            o+=sub*b->ff;
-            o+=up*(2.f*ab(u)-.9f);
-            amplitude*=b->lift_gain;
-            if(attack&&!b->tail)amplitude*=b->artgain;
-            sum+=o*amplitude;
+            b->osc+=s->trans_octaves!=0.f?b->trans_inc:b->inc;
+            if(b->osc>=1.f)b->osc-=1.f;
+            u+=b->mix*(sine(b->osc)-u);
+            amplitude+=b->mix*(b->tailamp-amplitude);
+            b->tailamp*=s->relcoef;
+            if(b->tailamp<.000001f) {
+                b->tailamp=0.f;
+                if(b->tail){b->tail=0;b->valid=0;b->ref=b->env;}
+            }
         }
+        if(amplitude<1.e-5f)continue;
+        if(drift>0.f)u=drift_sample(s,b,c,u,update);
+        sub_phase(b,u);
+        float o=cubic(drive*u);
+        o+=sub*b->ff;
+        o+=up*(2.f*ab(u)-.9f);
+        amplitude*=b->lift_gain;
+        if(attack&&!b->tail)amplitude*=b->artgain;
+        sum+=o*amplitude;
     }
     s->band_peak=peak;++s->tick;
     return 8.f*sum;
@@ -406,7 +427,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         for(unsigned i=0;i<sizeof(*s)/4;++i)z[i]=0;
     }
     const uint8_t *v=llfx_parameter_data(p);configure(s,v);
-    float hz=s->ldepth>0.f?clip(llfx_sync_hz(p,s->lrate),.001f,60.f):0.f;
+    float hz=s->ldepth>0.f && (s->filter||s->filter_req)?clip(llfx_sync_hz(p,s->lrate),.001f,60.f):0.f;
     const int bank_only=s->bank_only;
     for(unsigned i=0;i<frames;++i,pcm+=2) {
         float input=(float)llfx_mono(pcm)*(1.f/LLFX_FS);
@@ -436,7 +457,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         if(s->filter&&s->position)dc=vcf(s,dc);
         llfx_levels_tick(&s->levels);
         float out=dc*(LLFX_FS*s->levels.wet*s->wetfade);
-        pcm[0]=llfx_audio_sample(pcm[0]*s->levels.dry+out);
-        pcm[1]=llfx_audio_sample(pcm[1]*s->levels.dry+out);
+        if(s->levels.dry==0.f)pcm[0]=pcm[1]=llfx_audio_sample(out);
+        else {
+            pcm[0]=llfx_audio_sample(pcm[0]*s->levels.dry+out);
+            pcm[1]=llfx_audio_sample(pcm[1]*s->levels.dry+out);
+        }
     }
 }
