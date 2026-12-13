@@ -141,13 +141,14 @@ INLINE void pan_head(Streckwerk *s, Head *h)
     h->pan = s->spread ? (2.f * random_unit(s) - 1.f) * s->spread : 0.f;
 }
 
-// Draw once at playback onset. Keep a short chosen window intact; longer
-// windows can lose at most a fifth of their natural duration.
+// Draw once per loop repeat or grain. At full depth the effective window
+// may shrink to 5 ms; a squared draw gives short, fast repeats more weight.
 INLINE unsigned window_length(Streckwerk *s, unsigned available)
 {
-    if (!s->window_random || available <= 32 * MS) return available;
-    unsigned range = min_u(available / 5, available - 32 * MS);
-    return available - (unsigned)(range * s->window_random * random_unit(s));
+    if (!s->window_random || available <= MIN_CAPTURE) return available;
+    unsigned range = (unsigned)((available - MIN_CAPTURE) * s->window_random);
+    float u = random_unit(s);
+    return available - range + (unsigned)(range * u * u);
 }
 
 INLINE void start_head(Streckwerk *s, Head *h, float pos)
@@ -168,9 +169,17 @@ static __attribute__((noinline)) void loop_head(Streckwerk *s, Player *p)
     start_head(s, h, 0.f);
     unsigned duration = window_length(s, (unsigned)(p->length / h->speed));
     unsigned fade = (unsigned)(duration * s->loop_fade);
-    // A repeat lasts at most length frames. This spacing bounds overlap to four.
-    p->hop = max_u(duration - fade, (p->length + 3) / 4);
+    // Keep the legacy overlap spacing at zero randomization. With wide
+    // windows, spacing follows the chosen repeat instead of the capture.
+    unsigned spacing = s->window_random ? duration : p->length;
+    p->hop = max_u(duration - fade, (spacing + 3) / 4);
     p->release_frames = duration - p->hop;
+    // The incoming transition cannot outlive this repeat. With four live
+    // heads, at least one transition must also finish before the next onset.
+    attack = min_u(attack, duration);
+    if (p->voices == 4 && p->fade[(p->newest + 2) & 3].left > p->hop &&
+        p->fade[(p->newest + 3) & 3].left > p->hop)
+        attack = min_u(attack, p->hop);
     p->fade[p->newest].left = attack;
     p->fade[p->newest].step = attack ? 1.f / attack : 0.f;
 }

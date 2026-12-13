@@ -359,7 +359,7 @@ static void live_windows(unsigned engine, unsigned capture_ms, unsigned grain_ms
     unsigned bank=state.latest;
     assert(state.valid && state.size[bank]==capture_ms*MS);
     unsigned base=engine==GRAIN ? min_u(grain_ms,capture_ms)*MS : capture_ms*MS;
-    unsigned floor=min_u(base,max_u(32*MS,base-base/5));
+    unsigned floor=min_u(base,MIN_CAPTURE);
     const unsigned depths[]={0,100,50,0};
     for (unsigned k=0;k<4;++k) {
         set(F_WINDOW_RAND,depths[k]);
@@ -385,6 +385,51 @@ static void live_windows(unsigned engine, unsigned capture_ms, unsigned grain_ms
         if (depths[k] && floor<base) assert(hi>lo);
         else assert(lo==base && hi==base);
     }
+}
+
+// Full-depth draws must reach both fast and slow windows without altering
+// capture length. Stress the four-head overlap under live depth changes.
+static void wide_window_stress(void)
+{
+    reset();
+    state.random=719;
+    state.window_random=1.f;
+    unsigned lo=CAPACITY, hi=0;
+    for (unsigned j=0;j<512;++j) {
+        unsigned w=window_length(&state,CAPACITY);
+        assert(w>=MIN_CAPTURE && w<=CAPACITY);
+        lo=min_u(lo,w);
+        hi=max_u(hi,w);
+    }
+    assert(lo<8*MS && hi>175*MS);
+    assert(window_length(&state,MIN_CAPTURE)==MIN_CAPTURE);
+    state.window_random=0.f;
+    assert(window_length(&state,CAPACITY)==CAPACITY);
+
+    for (unsigned i=0;i<CAPACITY;++i) state.pcm[0][i]=1200;
+    state.loop_fade=.75f;
+    state.detune=100.f/1200.f;
+    state.window_random=1.f;
+    Player *p=&state.player[0];
+    start_player(&state,p,0,0,CAPACITY);
+    unsigned shortest=CAPACITY, longest=0;
+    for (unsigned j=0;j<480000;++j) {
+        if (j==160000 || j==320000) state.window_random=1.f-state.window_random;
+        unsigned newest=p->newest;
+        Output out;
+        if (!p->hop && p->release_frames) assert(p->voices<4);
+        loop_tick(&state,p,&out);
+        assert(p->voices>=1 && p->voices<=4);
+        assert(p->hop<CAPACITY && p->release_frames<=CAPACITY);
+        assert(fabsf(out.mid-1200.f)<.01f);
+        if (p->newest!=newest && state.window_random) {
+            unsigned w=p->hop+1+p->release_frames;
+            assert(w>=MIN_CAPTURE && w<=CAPACITY);
+            shortest=min_u(shortest,w);
+            longest=max_u(longest,w);
+        }
+    }
+    assert(shortest<10*MS && longest>150*MS);
 }
 
 static int compare_power(const void *a, const void *b)
@@ -628,6 +673,7 @@ int main(void)
     raw_trigger_and_slot_capture(GRAIN);
     raw_trigger_and_slot_capture(0);
     loop_repeats();
+    wide_window_stress();
     live_windows(0,154,177);
     live_windows(GRAIN,154,177);
     live_windows(0,20,40);
