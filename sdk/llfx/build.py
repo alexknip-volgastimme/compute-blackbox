@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -495,6 +496,10 @@ def build(module, source, output, defines, version):
             raise ValueError("invalid parameter range")
         if param.get("unit") == "pitch_st" and (minor < 2 or (lo, hi, step) != (0, 100, 1)):
             raise ValueError("Continuous pitch requires 0..100 in steps of one")
+        synced = param.get("sync_choices")
+        if synced is not None and (minor != 4 or param.get("unit") or not param.get("choices")
+                                   or not any(p["unit"] == "sync" for p in native)):
+            raise ValueError("sync_choices requires packed choices and native Sync")
         display = param.get("display")
         if display and (minor != 4 or not native or param.get("choices") or param.get("unit")):
             raise ValueError("physical display requires a native packed numeric field")
@@ -507,6 +512,16 @@ def build(module, source, output, defines, version):
             if choices is not None:
                 if not isinstance(choices, list) or len(choices) != 1 + (hi-lo)//step or len(choices)>255:
                     raise ValueError("choice count must match the control steps and fit one byte")
+                if synced is not None:
+                    if (not isinstance(synced, list) or len(synced) != len(choices)
+                            or any(not isinstance(ms, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", ms) for ms in choices)
+                            or any(not isinstance(note, str) or not re.fullmatch(r"(?:1/[0-9]+[TD]?|GRID/[0-9]+)", note) for note in synced)):
+                        raise ValueError("expected milliseconds and a matching bank of Sync labels")
+                    # Preserve the original records, including spacing. User micro
+                    # presets fingerprint every byte of the choice table.
+                    choices = [(ms[1:] if ms.startswith("0.") else ms)
+                               + ("ms " if note.startswith("GRID/") else " ") + note
+                               for ms, note in zip(choices, synced)]
                 offset = table_offset(b"".join(label(choice, 12) for choice in choices), 12)
             unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
             if display:

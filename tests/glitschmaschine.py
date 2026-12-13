@@ -235,11 +235,16 @@ def timing(dsp):
                    for k,suffix in [(1,""), (Fraction(2,3),"T"), (Fraction(3,2),"D")])
     for i, (fraction,name) in enumerate(notes):
         for j in (grain,frame):
-            ms, label = spec["parameters"][j]["choices"][i].split()
+            field = spec["parameters"][j]
+            ms, label = field["choices"][i], field["sync_choices"][i]
             assert label == name and dsp.duration(i,0,j==frame) == float(ms)*48
         for bpm in (30,73,120,173,250):
             for is_frame in (0,1):
                 assert abs(dsp.duration(i,bpm,is_frame) - 48000*240*float(fraction)/bpm) < .04
+    for i, index in enumerate([0,1,2,3,4,6], 24):
+        field = spec["parameters"][frame]
+        assert float(field["choices"][i])*48 == dsp.duration(index,0,1)
+        assert field["sync_choices"][i] == ("GRID/4" if i in (24,25,27) else "GRID/2")
     # Check the actual repeat scheduler, with Random using only named divisions.
     p, s = params(), State()
     p[grain], p[randomize], p[sync], p[latch], p[17] = 11, 100, 3, 1, 173

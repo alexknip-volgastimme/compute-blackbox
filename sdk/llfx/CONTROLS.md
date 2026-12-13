@@ -153,3 +153,15 @@ to store the preset in flash. Factory material is copied to CUSTOM on the first 
 ## Retained control state on bypass (M12)
 
 Synchronous ABI 1.4 modules may declare `"retain_bypass_state": true` with at least 16 state bytes. Only the first `LLFX_RETAINED_STATE_BYTES` (16) bytes survive the foreground bypass scrub. They must contain control state only, never audio samples or pointers. The remainder is cleared before processing resumes, with `LLFX_RESET` asserted. Fresh installation/replacement still zeroes all state. Modules must resynchronize event counters on reset without replaying old edges. The LMD1 flags byte uses bit 5; FX_SLOT_COUNT capability byte 6 bit 5 advertises support. Older firmware rejects the new flag. No CPU work is scheduled during bypass by this option.
+
+## Contextual time choices
+
+On packed modules with native Sync, a field may declare parallel lists
+`"choices": ["0.125", "16"]` and `"sync_choices": ["1/128T", "GRID/2"]`.
+Supply unsigned decimal milliseconds as strings and one division per step
+(`1/N`, `1/NT`, `1/ND` or `GRID/N`). The existing 11-character limit
+applies to the combined record. The SDK keeps the compact legacy spelling
+`.125 1/128T` or `16ms GRID/2` so choice hashes and preset coordinates remain
+stable. Hosts with Sync label support resolve these records from the current
+native Sync value on display. Older hosts display the combined text.
+The stored index and its interpretation by the DSP stay unchanged.

@@ -512,6 +512,28 @@ static __attribute__((noinline,minsize)) void direct_view(void)
     if (direct_message || direct_level!=DIRECT_MANAGE) line(5,direct_message ? direct_message : picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
+// Keep the full choice on the wire for cached editor definitions.
+// Only the panel resolves an SDK milliseconds and division pair here.
+static __attribute__((noinline,minsize)) const char *fx_panel_choice(
+    const FxInstance *inst, unsigned field, unsigned value, char *out)
+{
+    const char *label=fx_choice(inst->image,field,value);
+    if (!label || !inst->sync_field) return label;
+    unsigned n=0;
+    while ((label[n]>='0' && label[n]<='9') || label[n]=='.') ++n;
+    if (!n) return label;
+    const char *note=label+n;
+    if (note[0]==' ' && note[1]=='1' && note[2]=='/') ++note;
+    else if (n<=3 && !memcmp(note,"ms GRID/",8)) note+=3;
+    else return label;
+    if (fx_get(inst,inst->sync_field-1)) return note;
+    char *p=out;
+    if (*label=='.') *p++='0';
+    memcpy(p,label,n);
+    memcpy(p+n," ms",4);
+    return out;
+}
+
 static __attribute__((noinline,minsize)) void control_text(char *val,const FxInstance *inst,unsigned field,unsigned value,unsigned unit)
 {
     if (!fx_signed_control(inst,field)) { panel_control_text(val,value,unit); return; }
@@ -558,8 +580,8 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     if (page==FX_EDIT && fx_field<total) {
         FxControl range=fx_view_control(inst,fx_field);
         unsigned v=fx_display_value(inst,fx_field);
-        const char *choice=fx_choice(inst->image,fx_field,v);
-        control_text(val,inst,fx_field,v,range.unit);
+        const char *choice=fx_panel_choice(inst,fx_field,v,val);
+        if (!choice) control_text(val,inst,fx_field,v,range.unit);
         line(2,(const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
         if (!choice) {
@@ -586,8 +608,8 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         }
         unsigned v=fx_display_value(inst,k);
         FxControl range=fx_view_control(inst,k);
-        const char *choice=fx_choice(inst->image,k,v);
-        control_text(val,inst,k,v,range.unit);
+        const char *choice=fx_panel_choice(inst,k,v,val);
+        if (!choice) control_text(val,inst,k,v,range.unit);
         int sel=k==fx_field;
         uint16_t bg=sel ? UI_CARD : BLK;
         uint16_t accent=sel && page==FX_EDIT ? YEL : color;

@@ -6,6 +6,7 @@ export const latestM12Version = "m12-memory-01";
 // Publish the newest build first.
 const builds = [
   { version: latestM12Version, series: "M12", title: "Experimental M12 · USERSPACE Memory", digest: "9400b13a51c14d35d2a556a4a0468fdb9e32d497e836aa11ec7728b18520f50e" },
+  { version: "m12-sync-labels-01", series: "M12", title: "Experimental M12 · Sync labels", digest: "f40cf1f33cc17f1201cb58823498120770e48b561d326760971c88c9bfdb4d76" },
   { version: "m12-nor-dump-01", series: "M12", title: "Experimental M12 · Memory test (USB NOR Flash dumper)", digest: "cc09161273736c3a1f708336a79afbf5e7051ea98d4d2e22fea3b8f45d91c6af" },
   { version: "m12-flash-headroom-01", series: "M12", title: "Experimental M12 · Regular build (4 KiB application headroom)", digest: "56d192bd79a16d0ae00907bbf299a0d8388c222a22c4518af813b80694e9e01f" },
   { version: "m12-adaptive-recovery-01", series: "M12", title: "Experimental M12 · Adaptive DMA recovery", digest: "4d467c6d59ea331822b6f1daed906a89b9fa8c12d99a73ff8667ef12439761f3" },

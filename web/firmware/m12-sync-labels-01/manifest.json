@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-sync-labels-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "863bc5f9b73373f85855930094e19da77abc09ca3f92403f87d8d27fe03197f9"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-sync-labels-01"
+}

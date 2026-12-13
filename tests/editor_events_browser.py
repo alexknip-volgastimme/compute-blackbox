@@ -1,4 +1,5 @@
 """Use the production USB and MTU-23 Bluetooth clients with an event-capable pedal model."""
+import json
 import shutil
 import struct
 from time import perf_counter
@@ -93,8 +94,8 @@ class EventPedal:
         return len(wire)+(6 if bluetooth else 0)
 
 
-def verify(browser, bluetooth):
-    pedal, errors = EventPedal(), []
+def connect(browser, bluetooth, pedal):
+    errors = []
     viewport = {"width": 390, "height": 844} if bluetooth else {"width": 1280, "height": 900}
     page = browser.new_page(viewport=viewport, is_mobile=bluetooth, has_touch=bluetooth)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -115,6 +116,66 @@ def verify(browser, bluetooth):
     page.wait_for_function("document.querySelector('[data-slot=\"0\"] .tsel')!==null")
     if bluetooth and not page.locator("#block").is_visible():
         page.locator('[data-slot="0"] .tsel').tap()
+    return page, errors
+
+
+class SyncPedal(EventPedal):
+    """Serve the actual choice records with an unrelated slot ID."""
+    def __init__(self):
+        super().__init__()
+        self.value = 0
+        image = (WEB/"modules/pedal-effects-v1/glitschmaschine.llfx").read_bytes()
+        self.tables = [b"OFF".ljust(12,b"\0")+b"1/4".ljust(12,b"\0")]
+        for k, count in [(3,24), (4,30)]:
+            start = 68 + 24*image[32] + struct.unpack_from("<H",image,68+24*k+22)[0]-1
+            self.tables.append(image[start:start+12*count])
+
+    def request(self, body):
+        if body[0] == 39:
+            offset = 12*body[12]
+            data = self.tables[body[11]][offset:offset+96]
+        elif body[0] == 36 and body[12] == 3:
+            data = struct.pack("<IIB",11,self.rev,3)
+            for value, maximum in [(self.value,1),(0,23),(29,29)]:
+                data += struct.pack("<HHB",value,maximum,0)
+        elif body[0] == 36:
+            data = struct.pack("<20sBB",b"Effect A",3,0)
+            for i, name in enumerate([b"CLOCK",b"GRAIN",b"FRAME"]):
+                n = len(self.tables[i])//12
+                data += struct.pack("<12sHHHHBBBB",name,0,n-1,1,0,6 if not i else 0,n,255,0)
+        else:
+            return super().request(body)
+        return [*body[:7],0,*data]
+
+
+def verify_sync(browser, bluetooth):
+    pedal = SyncPedal()
+    page, errors = connect(browser, bluetooth, pedal)
+    fields = json.loads((WEB.parent/"modules/pedal-effects/glitschmaschine/module.json").read_text())["parameters"]
+    picks = page.locator("#block [data-control-index] select")
+    def check(enabled):
+        for i in (1,2):
+            field = fields[i+2]
+            labels = field["sync_choices"] if enabled else [ms+" ms" for ms in field["choices"]]
+            expect(picks.nth(i).locator("option")).to_have_text(labels)
+            expect(picks.nth(i)).to_have_value("0" if i==1 else "29")
+    check(False)
+    picks.first.select_option("1")
+    check(True)
+    expect(page.locator("#block [aria-busy]")).to_have_count(0)
+    assert pedal.writes == [1]
+    for active, value in [(0,0),(1,1)]:
+        pedal.active, pedal.value, pedal.rev = active, value, pedal.rev+1
+        pedal.emit(page, bluetooth)
+        check(value)
+    assert not errors, errors
+    page.close()
+    print("PASS 54 contextual labels, local edit, external change and recall", "BLE" if bluetooth else "USB")
+
+
+def verify(browser, bluetooth):
+    pedal = EventPedal()
+    page, errors = connect(browser, bluetooth, pedal)
     slider = page.get_by_role("slider", name="Gain", exact=True)
     expect(slider).to_have_value("10")
     for _ in range(60):
@@ -360,6 +421,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for bluetooth in (False, True):
+            verify_sync(browser, bluetooth)
             verify(browser, bluetooth)
             verify_memory(browser, bluetooth)
         browser.close()

@@ -11,25 +11,55 @@ static int test_glitschmaschine_host(char **paths)
     assert(!fx_install(fx_transfer,n,0,0));
     mode_is(8);
     FxInstance *inst = fx_live.slot[0];
-    assert(inst->category==LLFX_CAT_SFX && llfx_categories[inst->category].color==0xfb1a);
+    assert(inst->category==LLFX_CAT_SFX && llfx_categories[inst->category].color==0xeaca);
     const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1};
     assert(inst->image[32] == sizeof fields);
-    assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
+    char display[18];
+    assert(micro_schema(inst->image,sizeof fields)==0x31aff4abu); // v6
+    for (unsigned sync=0;sync<=18;++sync) {
+        assert(!editor_action(ED_PARAM,(uint8_t[]){0,2,sync,0},4));
+        for (unsigned k=3;k<=4;++k) for (unsigned v=0;v<(k==3?24:30);++v) {
+            const char *raw=fx_choice(inst->image,k,v);
+            const char *split=strchr(raw,' ');
+            assert(split);
+            const char *value=fx_panel_choice(inst,k,v,display);
+            if (sync) assert(!strcmp(value,split+1));
+            else {
+                char expected[18];
+                snprintf(expected,sizeof expected,"%s%.*s ms",*raw=='.'?"0":"",(int)strspn(raw,"0123456789."),raw);
+                assert(!strcmp(value,expected));
+            }
+        }
+    }
     assert(!strcmp(fx_choice(inst->image,13,112),"+12 dB"));
     for (unsigned i=0; i<sizeof fields; ++i)
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,i,fields[i],0},4));
+    panel_effect_open(0);
+    panel_turn(3);
+    assert(fx_field==3);
+    panel_push();
+    llp_learn(0,2);
+    llp_midi(0x0037b00b);
+    llp_midi(0x0037b00b);
+    frame(20,50);
+    assert(!fx_get(inst,2) && !strcmp(glass[3][0].text,"768 ms"));
+    llp_midi(0x7f37b00b);
+    frame(60,50);
+    assert(fx_get(inst,2)==18 && !strcmp(glass[3][0].text,"1/1D"));
+    panel_home();
+    assert(!editor_action(ED_PARAM,(uint8_t[]){0,2,fields[2],0},4));
     assert(!llp_set_bpm(73));
     assert(!llp_save(0,1) && !llp_scene(1));
-    slot_set_buttons(&llp_edit.slot[0],1u); // FX toggles its bound module
+    slot_set_buttons(&llp_edit.slot[0],1u); // holding FX toggles its bound module
     assert(assigned_slot(0)==0);
     panel_effect_open(0);
     panel_turn(1);
-    keys_at(KEY_FX,0); keys_at(0,20); keys_at(0,290);
-    frame(20,50);
+    keys_at(KEY_FX,0); keys_at(KEY_FX,710); keys_at(0,740);
+    frame(750,50);
     assert(page==FX_VIEW && fx_field==1 && !fx_live.enabled && !strcmp(glass[1][2].text,"BYP"));
     panel_push();
-    keys_at(KEY_FX,300); keys_at(0,340); keys_at(0,610);
-    frame(60,50);
+    keys_at(KEY_FX,800); keys_at(KEY_FX,1510); keys_at(0,1540);
+    frame(1550,50);
     assert(page==FX_EDIT && fx_field==1 && fx_live.enabled==1 && !strcmp(glass[1][2].text,"ON"));
     chain_panel_open();
     keys_at(KEY_PUSH,100); keys_at(0,150);
@@ -50,6 +80,7 @@ static int test_glitschmaschine_host(char **paths)
     assert(!llp_save(0,0));
     assert(store_pause_audio() >= 0 && llp_boot());
     inst = fx_live.slot[0];
+    assert(!strcmp(fx_panel_choice(inst,3,fx_get(inst,3),display),"1/1D"));
     assert(llp_packed(&llp_edit.slot[0]) && llfx_master_bpm(inst->value) == 73);
     for (unsigned i=0; i<sizeof fields; ++i) assert(fx_get(inst,i) == fields[i]);
     // A snapshot encoded with the previously published P4 descriptor.
@@ -82,6 +113,8 @@ static int test_glitschmaschine_host(char **paths)
     keys_at(FOOT_UP,3000); keys_at(0,3040);
     assert(llp_edit.scene==0 && !inst->value[LLFX_FOOT_HELD]);
     live_mode=0;
+    // End the latched freeze before measuring the live audio route.
+    assert(!editor_action(ED_PARAM,(uint8_t[]){0,1,0,0},4));
     amp_size=read_file(paths[2],amp_file,sizeof amp_file);
     assert(!fx_install(amp_file,amp_size,1,0) && fx_live.slot[1]->process==ritmik_process);
     static uint8_t ir[LIR_MAX],cab[16000];
