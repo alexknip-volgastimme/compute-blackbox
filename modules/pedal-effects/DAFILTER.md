@@ -1,32 +1,22 @@
-# DAFILTER
+# DAFILTER v3
 
-A 48 kHz dynamic synth wah based on a 16-tap sparse cosine FIR. The algorithm reference is Niko Conte's Yah Filter (JSFX). The wet path uses the left input and feeds both outputs. MIX blends it with the original stereo dry signal.
+A vocal synth wah at 48 kHz. Pick a note to move from a narrow “ee” toward an open “ah”. The formants return partway on a sustained note. A fresh attack can start another syllable during release.
 
-## Playing the filter
+## Controls
 
-A new instance starts on **Synth Wah**. Picking harder moves the principal wet peak up through the guitar midrange. SENS controls how much movement a quiet note produces. ATTACK and RELEASE follow picking dynamics, and SMOOTH controls how closely the filter follows the envelope. Manual Yah keeps its original eleven settings. With ENV at zero, YAH sets its position directly.
+- YAH sets the starting mouth position. With ENV at zero it is the manual vowel control. ENV and DIRECTION set the distance and direction of the stroke. For DOWN, start with YAH near the open end.
+- SPACING moves the upper formant relative to the lower one. Higher DECAY increases damping and broadens both resonances.
+- SENS sets the picking threshold and level response. ATTACK sets the opening time. RELEASE controls return toward the sustained vowel and decay of the level follower. SMOOTH rounds the movement.
+- LEVEL acts on wet before the stereo MIX. At 100% MIX only the two resonances reach the outputs. The wet exciter and detector read the left input. MIX at zero preserves both dry channels exactly.
 
-Measured principal wet peak in Hz, using constant peak levels and settled envelopes. These are the lowest-frequency copies of the strongest peak. The sparse response repeats every 48000/SPACING Hz.
+## Signal path
 
-| Factory micro preset | −40 dBFS | −30 dBFS | −20 dBFS | −10 dBFS | 0 dBFS |
-|---|---:|---:|---:|---:|---:|
-| Synth Wah | 507 | 880 | 1467 | 1980 | 2240 |
-| Bass Drop | 869 | 754 | 540 | 309 | 171 |
-| Glass Pluck | 1116 | 1488 | 2256 | 3288 | 4044 |
-| Foldback | 1255 | 1615 | 2013 | 1304 | 851 |
-| Slow Bloom | 394 | 643 | 986 | 1247 | 1371 |
-| Manual Yah | 77 | 77 | 77 | 77 | 77 |
+Niko Conte’s original Yah Filter JSFX uses 16 equally spaced cosine-weighted taps, including the undelayed tap. Its manual YAH slider is smoothed. The periodic magnitude response repeats every 48000/SPACING Hz at this sample rate. COMPUTE v1 added envelope control. V2 scaled the taps by their absolute sum and started with 37% dry. A sustained input could hold the response nearly stationary.
 
-Each tap at delay `i × SPACING` has weight `cos(2π × i × YAH / 16) × (1 − i/16)^DECAY`. The two X10 controls and DECAY X100 use tenths and hundredths respectively. SPACING sets the frequency scale. At DECAY 1.3 and YAH 3.8, spacing 5, 9 and 21 places the first peak near 2282, 1268 and 543 Hz. DECAY controls its width. With spacing 9 and YAH 3.8, increasing DECAY from 0.6 to 1.3 to 3.4 broadens the −3 dB bandwidth from 316 to 374 to 577 Hz.
+V3 replaces that FIR with two parallel state-variable bandpasses. A soft asymmetric excitation stage supplies harmonics on round notes. Its drive follows the recent input peak. Pre-emphasis reduces the fundamental before the resonators. Both bands sum with positive polarity. For position t from 0 to 1, the lower centre rises from 265 to 940 Hz while the upper centre falls by 910 Hz from 2030 + 7 × SPACING Hz. This moves the formants toward each other without repeating the peaks across the spectrum.
 
-## Detector and levels
+Control updates run every 16 samples, independently of DMA. A fast peak compared to a slower background estimate starts a smooth opening stroke with an 85 ms retrigger lockout. The stroke recedes to 28% under sustain. Filter tuning ramps at audio rate. Processing uses 164 bytes of private state, CPU0 and zero additional buffering.
 
-The detector takes the maximum absolute left-input sample in each 16-frame interval. For a peak `x` from zero to full scale and sensitivity `s = 2^(SENS/20)`, its target is `s × x / (1 + (s − 1) × x)`. This gives quiet notes a useful sweep and retains sensitivity to changes all the way to full scale. At the factory setting the filter crosses its midpoint 5 ms after a level step from −40 to 0 dBFS, and 76 ms after the reverse step.
+The module ID, parameter coordinates, ranges and packed layout are unchanged. Existing snapshots load their saved controls with the new sound. SPACING and DECAY now control resonators. There is no factory bank.
 
-The sum of absolute wet tap weights is 0.98. This bounds the peak at any filter position and during coefficient interpolation or a spacing crossfade. LEVEL applies to wet before MIX. All factory patches use 0 dB LEVEL. User boosts up to +24 dB use the host's internal headroom. MIX 0 passes stereo dry at unity. On the guitar, chord and bass excerpts used for calibration, factory patches differed by at most 2 dB RMS on each excerpt.
-
-## Implementation and compatibility
-
-Version 2 retains the module ID, parameter order, ranges, packing and zero added buffering latency. Saved settings recall their original values with the revised detector and wet gain calibration. State is 9288 bytes including the 2251-float history, exactly enough for the longest tap. Filter weights interpolate at audio rate between 3 kHz control updates. Moving coefficients advance in the convolution loop. A static position skips the coefficient ramp. Gain and mix smoothing stop when both controls settle. Spacing edits crossfade over 256 frames, and reset invalidates the history in constant time.
-
-Run `python3 tests/dafilter.py build/modules/pedal-effects/dafilter.llfx` with the PI32 toolchain configured. The suite measures individual taps and spectral trajectories, detector timing, peak bounds and DMA8/16 invariance on both the host DSP and the packaged PI32 code.
+Run `python3 tests/dafilter.py build/modules/pedal-effects/dafilter.llfx` for host and PI32 checks of formant separation, dynamics, repeated attacks, wet isolation, live controls, reset and DMA8/16.

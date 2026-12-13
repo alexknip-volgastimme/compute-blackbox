@@ -44,152 +44,78 @@ def verify(fn,State):
     x=[rng.randrange(-FS//4,FS//4) for _ in range(8192)]
     assert render(fn,State(),params(mix=0),x)==x
     assert render(fn,State(),params(),[0]*8192)==[0]*8192
-    # Compare every impulse tap against the independent mathematical reference.
-    for spacing in (0,1,80,150):
-        for yah,decay in ((0,0),(20,200),(73,500),(80,0),(150,1200)):
-            p=params(spacing=spacing,yah=yah,decay=decay,depth=0,level=24,mix=100)
-            amp=200000
-            src=[amp,0]+[0]*8190
-            y=render(fn,State(),p,src)
-            expected=[0.0]*4096
-            weights=[math.cos(2*math.pi*i*(yah/10)/16)*(1-i/16)**(decay/100) for i in range(16)]
-            trim=.98/sum(map(abs,weights))
-            for i,weight in enumerate(weights):
-                expected[i*spacing]+=amp*trim*weight
-            assert y[::2]==y[1::2]
-            err=max(abs(a-b) for a,b in zip(y[::2],expected))
-            assert err<50,(spacing,yah,decay,err)
-    # Right-only signal must remain silent when fully wet, matching Yah.
-    assert render(fn,State(),params(mix=100),[0,FS//4]*1024)==[0]*2048
-    p=params(depth=150,attack=1,release=10,spacing=150,level=48)
-    a,b=State(),State()
-    assert render(fn,a,p,x,8)==render(fn,b,p,x,16)
-    assert bytes(a)==bytes(b)
-    # Parameter changes should not depend on DMA block size.
-    for k in range(0,len(x),32):
-        p=params(spacing=(k//32)%151,yah=(k//32)%151,decay=(k*7)%1201,
-                 depth=150,direction=(k//32)&1,sens=100,attack=1,release=10,
-                 smooth=1,level=48,mix=(k//32)%101)
-        assert render(fn,a,p,x[k:k+32],8)==render(fn,b,p,x[k:k+32],16)
-    assert bytes(a)==bytes(b)
-    # Confirm that envelope direction actually changes the audio.
-    pulse=[FS//4,FS//4]*2048+[FS//1000,FS//1000]*2048
-    up=render(fn,State(),params(depth=60,direction=0),pulse)
-    down=render(fn,State(),params(depth=60,direction=1),pulse)
-    manual=render(fn,State(),params(depth=0),pulse)
-    assert up!=down and up!=manual and down!=manual
-    # Reset invalidates all previously written history without clearing 9 KB in one block.
+    assert render(fn,State(),params(),[0,FS//2]*1024)==[0]*2048
+    # A live MIX edit must reach the same exact endpoint as a fresh load.
     s=State()
-    p=params(depth=0,spacing=150)
-    render(fn,s,p,x)
-    p[16]=1
-    assert call(fn,s,p,[0]*16)==[0]*16
-    p[16]=0
-    assert render(fn,s,p,[0]*8192)==[0]*8192
-    print("DAFILTER: reference FIR, dry unity, mono wet, envelope, DMA8/16, live edits and reset OK",flush=True)
-
-def dominant(weights,spacing):
-    # The sparse FIR repeats every fs/spacing. Search the first half period.
-    bins=400
-    def power(k):
-        phase=math.pi*k/bins
-        re=sum(w*math.cos(phase*i) for i,w in enumerate(weights))
-        im=sum(w*math.sin(phase*i) for i,w in enumerate(weights))
-        return re*re+im*im
-    return max(range(bins+1),key=power)*24000/(bins*spacing)
+    call(fn,s,params(mix=0),[0,FS-1]*8)
+    assert render(fn,s,params(mix=100),[0,FS-1]*2048)[-256:]==[0]*256
+    wet=render(fn,State(),params(),x)
+    assert wet[::2]==wet[1::2] and max(map(abs,wet))>FS//100
+    half=render(fn,State(),params(mix=50),x)
+    assert max(abs(a-(b+c)/2) for a,b,c in zip(half,x,wet))<3
+    # A bandpass-only wet path rejects DC, including the left input.
+    dc=render(fn,State(),params(mix=100,sens=100,depth=78),[FS//4,0]*48000)
+    assert max(map(abs,dc[-512:]))<100
+    a,b=State(),State()
+    for k in range(200):
+        p=params(spacing=(k*37)%151,yah=(k*13)%151,decay=(k*73)%1201,
+                 depth=150,direction=k&1,sens=100,attack=1,release=10,
+                 smooth=1,level=24,mix=k%101)
+        segment=x[:256]
+        out=render(fn,a,p,segment,8)
+        assert out==render(fn,b,p,segment,16)
+        assert max(map(abs,out))<FS
+    assert bytes(a)==bytes(b)
+    p=params(reset=1)
+    fresh=State()
+    assert call(fn,a,p,x[:16])==call(fn,fresh,p,x[:16])
+    assert bytes(a)==bytes(fresh)
+    for hz in (82,220,440,760,1550,2200,2500):
+        tone=[int((FS-1)*math.sin(2*math.pi*hz*i/48000)) for i in range(12000)]
+        out=render(fn,State(),params(),[v for y in tone for v in (y,y)])
+        assert max(map(abs,out))<FS,hz
+    print("Stereo dry, wet isolation, DC rejection, DMA8/16 edits, reset and full-scale tones OK")
 
 def verify_sweeps(fn,State):
-    levels=(-40,-30,-20,-10,0)
-    bank=SPEC["micro_presets"]
-    assert bank[0]["values"]==[p["default"] for p in SPEC["parameters"]]
-    for patch in bank:
-        settings=dict(zip(FIELDS,patch["values"]))
-        spacing=settings["spacing"]
-        p=params(**{**settings,"mix":100})
-        peaks=[]
-        for db in levels:
-            amp=round((FS-1)*10**(db/20))
-            s=State()
-            # Start from rest and settle both attack and position filters.
-            frames=48*max(30,14*(settings["attack"]+settings["smooth"]))
-            for _ in range((frames+15)//16):
-                call(fn,s,p,[amp,amp]*16)
-            other=State.from_buffer_copy(s)
-            # Equal magnitudes leave the detector trajectory identical.
-            # Subtract the outputs to recover the FIR under this excitation.
-            probe=[amp,amp]*(15*spacing+1)
-            ref=render(fn,s,p,probe)
-            probe[0]=-amp
-            response=render(fn,other,p,probe)
-            taps=[(a-b)/(2*amp) for a,b in zip(ref[::2*spacing],response[::2*spacing])]
-            slope=2**(.05*settings["sens"])
-            env=slope*amp/(FS+(slope-1)*amp)
-            pos=settings["yah"]/10+(1-2*settings["direction"])*settings["depth"]*.1*env
-            pos=max(0,min(15,pos))
-            weights=[math.cos(2*math.pi*i*pos/16)*(1-i/16)**(settings["decay"]/100) for i in range(16)]
-            norm=sum(map(abs,weights))
-            assert max(abs(w-.98*v/norm) for w,v in zip(taps,weights))<.002,(patch["name"],db)
-            assert abs(sum(map(abs,taps))-.98)<.003
-            peaks.append(round(dominant(taps,spacing)))
-        print(patch["name"],"principal peaks (Hz) at -40/-30/-20/-10/0 dBFS:",*peaks,flush=True)
-        if patch["name"]=="Synth Wah":
-            assert all(b-a>75 for a,b in zip(peaks,peaks[1:])),peaks
-        elif patch["name"]=="Bass Drop":
-            assert all(a>b for a,b in zip(peaks,peaks[1:])),peaks
-        elif patch["name"]=="Foldback":
-            assert peaks[0]<peaks[1]<peaks[2]>peaks[3]>peaks[4],peaks
-        elif patch["name"]=="Manual Yah":
-            assert len(set(peaks))==1,peaks
-
-    # Full-scale, opposite-polarity and rapidly edited input and controls.
-    rng=random.Random(44)
-    s=State()
-    for block in range(1000):
-        settings=dict(zip(FIELDS,bank[(block//32)%len(bank)]["values"]))
-        y=call(fn,s,params(**settings),[rng.choice((-FS,FS-1)) for _ in range(32)])
-        assert max(map(abs,y))<=FS
+    # A small impulse on an otherwise silent manual setting excites both
+    # resonators. Check separate local maxima and the valley between them.
+    def response(yah):
+        y=render(fn,State(),params(depth=0,yah=yah),[FS//32,0]+[0]*4094)[::2]
+        def magnitude(hz):
+            phase=math.tau*hz/48000
+            re=sum(w*math.cos(phase*i) for i,w in enumerate(y))
+            im=sum(w*math.sin(phase*i) for i,w in enumerate(y))
+            return math.hypot(re,im)
+        low=max(range(150,1060,10),key=magnitude)
+        high=max(range(1200,2800,10),key=magnitude)
+        assert magnitude((low+high)/2)<.7*min(magnitude(low),magnitude(high))
+        return low,high
+    closed,opened=response(0),response(150)
+    print("Measured formants in Hz",closed,opened)
+    assert closed[0]<350 and closed[1]>2100 and opened[0]>850 and opened[1]<1600
 
 def verify_timing(fn,State):
-    p=params(mix=100)
-    step=p[0]
-    taper=(1-1/16)**(int.from_bytes(bytes(p[1:3]),"little")*.01)
-    def position(s,amp):
-        # Recover w1 and w0 at the *same* instant during the sweep.
-        # Each probe has identical absolute samples, including the sign flip.
-        probe=[amp,amp]*(step+1)
-        def last(samples):
-            return render(fn,State.from_buffer_copy(s),p,samples)[-2]
-        ref=last(probe)
-        def tap(frame):
-            x=probe.copy()
-            x[frame*2]=-amp
-            return ref-last(x)
-        cosine=tap(0)/(taper*tap(step))
-        return 16*math.acos(min(1,max(-1,cosine)))/(2*math.pi)
-
-    s=State()
-    quiet,loud=FS//100,FS-1
-    render(fn,s,p,[quiet,quiet]*4800)
-    low=position(s,quiet)
-    render(fn,s,p,[loud,loud]*4800)
-    high=position(s,loud)
-    assert high-low>5
-    def halfway(amp,start,stop,limit):
-        for ms in range(1,limit+1):
-            render(fn,s,p,[amp,amp]*48)
-            if (position(s,amp)-(start+stop)/2)*(stop-start)>0:
-                return ms
-        raise AssertionError("detector did not cross midpoint")
-    release=halfway(quiet,high,low,150)
-    render(fn,s,p,[quiet,quiet]*48000)
-    attack=halfway(loud,low,high,30)
-    assert 4<=attack<=7 and 68<=release<=85,(attack,release)
-    print(f"Synth Wah midpoint: opening {attack} ms, closing {release} ms",flush=True)
+    # Observe the normalized articulation after the envelope and SMOOTH.
+    for p in (params(),params(sens=100,depth=78,mix=100)):
+        peaks=[]
+        for db in (-40,-30,-20,-10,0):
+            s=State()
+            amp=round((FS-1)*10**(db/20))
+            pos=[]
+            for block in range(1200):
+                level=amp if block<650 or block>=900 else 0
+                call(fn,s,p,[level,level]*16)
+                pos.append(struct.unpack_from("<f",bytes(s),60)[0])
+            peaks.append(max(pos[:300]))
+            assert pos[0]<.1 and pos[600]<.8*peaks[-1]
+            assert max(pos[900:])>.95*peaks[-1]
+        assert all(a<b for a,b in zip(peaks,peaks[1:])),peaks
+        print("Articulation peaks at -40 to 0 dBFS",*[round(v,3) for v in peaks])
 
 def profile(fn,State):
     for case in ("wah","manual","spacing edits"):
         s=State()
-        p=params(depth=0 if case=="manual" else 61)
+        p=params(depth=0 if case=="manual" else 92)
         costs=[]
         for block in range(6000):
             if case=="spacing edits" and block%32==0:

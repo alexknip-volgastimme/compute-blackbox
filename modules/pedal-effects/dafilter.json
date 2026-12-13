@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x44414649",
-  "version": 2,
+  "version": 3,
   "name": "DAFILTER",
   "category": "SYN",
   "abi_minor": 4,
   "host_controls": true,
-  "state_bytes": 9288,
+  "state_bytes": 164,
   "optimize": "speed",
   "latency_frames": 0,
   "no_jump_tables": true,
@@ -15,7 +15,7 @@
       "name": "SPACING",
       "min": 0,
       "max": 150,
-      "default": 9,
+      "default": 45,
       "step": 1,
       "bits": 8
     },
@@ -23,7 +23,7 @@
       "name": "DECAY X100",
       "min": 0,
       "max": 1200,
-      "default": 130,
+      "default": 220,
       "step": 1,
       "bits": 16
     },
@@ -31,7 +31,7 @@
       "name": "YAH X10",
       "min": 0,
       "max": 150,
-      "default": 7,
+      "default": 8,
       "step": 1,
       "bits": 8
     },
@@ -39,7 +39,7 @@
       "name": "SMOOTH",
       "min": 1,
       "max": 500,
-      "default": 3,
+      "default": 6,
       "step": 1,
       "bits": 16,
       "unit": "ms"
@@ -48,7 +48,7 @@
       "name": "ENV X10",
       "min": 0,
       "max": 150,
-      "default": 61,
+      "default": 92,
       "step": 1,
       "bits": 8
     },
@@ -68,7 +68,7 @@
       "name": "SENS",
       "min": 0,
       "max": 100,
-      "default": 76,
+      "default": 64,
       "step": 1,
       "bits": 8
     },
@@ -76,7 +76,7 @@
       "name": "ATTACK",
       "min": 1,
       "max": 100,
-      "default": 3,
+      "default": 48,
       "step": 1,
       "bits": 8,
       "unit": "ms"
@@ -85,7 +85,7 @@
       "name": "RELEASE",
       "min": 10,
       "max": 1000,
-      "default": 105,
+      "default": 115,
       "step": 1,
       "bits": 16,
       "unit": "ms"
@@ -102,107 +102,9 @@
       "name": "MIX",
       "min": 0,
       "max": 100,
-      "default": 63,
+      "default": 100,
       "step": 1,
       "bits": 8
-    }
-  ],
-  "micro_presets": [
-    {
-      "name": "Synth Wah",
-      "values": [
-        9,
-        130,
-        7,
-        3,
-        61,
-        0,
-        76,
-        3,
-        105,
-        24,
-        63
-      ]
-    },
-    {
-      "name": "Bass Drop",
-      "values": [
-        21,
-        95,
-        66,
-        5,
-        55,
-        1,
-        65,
-        2,
-        230,
-        24,
-        58
-      ]
-    },
-    {
-      "name": "Glass Pluck",
-      "values": [
-        5,
-        60,
-        15,
-        1,
-        53,
-        0,
-        55,
-        1,
-        42,
-        24,
-        55
-      ]
-    },
-    {
-      "name": "Foldback",
-      "values": [
-        11,
-        85,
-        38,
-        4,
-        91,
-        0,
-        65,
-        7,
-        260,
-        24,
-        58
-      ]
-    },
-    {
-      "name": "Slow Bloom",
-      "values": [
-        14,
-        340,
-        9,
-        16,
-        56,
-        0,
-        83,
-        60,
-        570,
-        24,
-        61
-      ]
-    },
-    {
-      "name": "Manual Yah",
-      "values": [
-        80,
-        200,
-        20,
-        50,
-        0,
-        0,
-        65,
-        5,
-        150,
-        24,
-        100
-      ]
     }
   ]
 }
