@@ -1188,15 +1188,15 @@
     },
     {
       "id": 1145128521,
-      "version": 2,
+      "version": 3,
       "name": "DAFILTER",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/dafilter.llfx",
-      "sha256": "7d37e4b2017524667dbdcf235baec24f0593f674d8532920d4a6ef7b15300a92",
-      "packageBytes": 3884,
-      "stateBytes": 9288,
+      "sha256": "6bf4e2e2fcfa248030bd5ef4cf01bb9b164815293b555a0576d4e3747096c63a",
+      "packageBytes": 2828,
+      "stateBytes": 164,
       "splitStateBytes": 0
     },
     {
