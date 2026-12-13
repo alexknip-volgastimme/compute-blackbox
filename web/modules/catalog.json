@@ -1393,6 +1393,19 @@
       "packageBytes": 14088,
       "stateBytes": 3496,
       "splitStateBytes": 0
+    },
+    {
+      "id": 1397769547,
+      "version": 3,
+      "name": "SPEKTRALMASCHINE",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/spektralmaschine.llfx",
+      "sha256": "67b8cb2f5df82c85305ffb32ee92ff14f37e660034b7634827c11806d524dfa4",
+      "packageBytes": 4628,
+      "stateBytes": 20880,
+      "splitStateBytes": 0
     }
   ]
 }
