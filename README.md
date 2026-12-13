@@ -2,7 +2,7 @@
 
 **Not an emulation.**
 
-**A low-latency, modular multi-effects platform for the M-VAVE Black Box.**
+**A low-latency, modular multi-effects platform for the M-VAVE Black Box, with a focus on experimental pitch processing, glitch and synth effects.**
 
 *48 kHz · LL Modular Engine · LLFX*
 
@@ -20,7 +20,7 @@
 
 COMPUTE is independent, open-source firmware for guitarists, bassists and sound designers who want to build their own instrument rather than choose from a fixed collection of effects. It replaces the supported Black Box's factory firmware with a modular audio engine, a live performance interface and a library of independently installable DSP modules.
 
-The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to experimental pitch, glitch, granular and formant processing.
+The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to pitch sequencing, granular textures, stutter and formant synthesis.
 
 > **Development preview · pre-alpha.** The current firmware reports 0.2.2; individual M8 build IDs identify experimental packages. The installer currently defaults to `m8-nam-diag-01`, a diagnostic build. This is not a stable release. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
 
