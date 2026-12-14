@@ -171,11 +171,7 @@ const builds = [
 // Keep archived packages in the catalog for engineering and recovery, but expose
 // only the two most recent public builds in the browser installer.
 export function installerChoices() {
-  const choices = builds.filter(build => !build.linkOnly).slice(0, 2);
-  // Keep the proven default while the owner checks the new build on hardware.
-  if (choices[0]?.version === "m12-dma-live-04" &&
-      choices[1]?.version === "m12-dma-live-03") choices.reverse();
-  return choices;
+  return builds.filter(build => !build.linkOnly).slice(0, 2);
 }
 
 // New releases resume the usual newest-first default.

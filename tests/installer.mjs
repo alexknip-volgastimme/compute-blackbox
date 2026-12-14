@@ -13,16 +13,16 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const diagnosticBuild = "m12-dma-live-04";
-const defaultBuild = "m12-dma-live-03";
+const rollbackBuild = "m12-dma-live-03";
+const defaultBuild = "m12-dma-live-04";
 assert.equal(defaultVersion, installerChoices()[0].version);
 assert.equal(defaultVersion, defaultBuild);
-assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, diagnosticBuild]);
+assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, rollbackBuild]);
 assert.equal((await loadBuild(defaultBuild)).product, "BlackBox_972");
-const diagnosticM12 = await loadBuild(diagnosticBuild);
-assert.equal(diagnosticM12.product, "BlackBox_972");
-assert.equal(diagnosticM12.displayLabel, "COMPUTE 0.2.2 "+diagnosticBuild);
-assert.equal(diagnosticM12.label, "COMPUTE 0.2.2 "+diagnosticBuild);
+const rollbackM12 = await loadBuild(rollbackBuild);
+assert.equal(rollbackM12.product, "BlackBox_972");
+assert.equal(rollbackM12.displayLabel, "COMPUTE 0.2.2 "+rollbackBuild);
+assert.equal(rollbackM12.label, "COMPUTE 0.2.2 "+rollbackBuild);
 assert.equal((await loadBuild("m9-ble-02")).label, "COMPUTE 0.2.2 m9-ble-02");
 assert.equal((await loadBuild("m9-ble-01")).label, "COMPUTE 0.2.2 m9-ble-01");
 assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
@@ -89,7 +89,7 @@ assert.equal(picker.value, defaultBuild);
 assert.equal(elements.has("select-latest"), false);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
-assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, diagnosticBuild]);
+assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, rollbackBuild]);
 assert.equal(el("basic-modules").disabled,false);
 el("basic-modules").checked=true;
 await el("firmware-version").onchange();
@@ -97,7 +97,7 @@ assert.equal(el("basic-modules").checked,true);
 el("basic-modules").checked=false;
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").map(option=>option.value),
-  [defaultBuild, diagnosticBuild]);
+  [defaultBuild, rollbackBuild]);
 assert.equal(el("firmware-earlier").hidden, true);
 picker.value="m9-budget-01";
 await picker.onchange();
@@ -107,10 +107,10 @@ assert.equal(el("install").disabled, true);
 picker.value=defaultBuild;
 await picker.onchange();
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
-picker.value=diagnosticBuild;
+picker.value=rollbackBuild;
 await picker.onchange();
-assert.equal(picker.value, diagnosticBuild);
-assert.equal(el("pkgver").textContent, diagnosticM12.displayLabel);
+assert.equal(picker.value, rollbackBuild);
+assert.equal(el("pkgver").textContent, rollbackM12.displayLabel);
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
@@ -170,7 +170,7 @@ await el("install").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
 assert.match(el("msg").textContent,/Firmware installed. Basic module replacement stopped/);
 assert.equal(telemetry.length,1);
-assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:diagnosticBuild,module:null});
+assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:rollbackBuild,module:null});
 el("basic-modules").checked=false;
 identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket"}};
 await el("connect").onclick();
@@ -179,7 +179,7 @@ await el("resume").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
 assert.equal(telemetry.length,2);
 assert.notEqual(telemetry[0].id,telemetry[1].id);
-assert.equal(telemetry[1].version,diagnosticBuild);
+assert.equal(telemetry[1].version,rollbackBuild);
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
@@ -190,7 +190,7 @@ for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_
 
 }
 for (const [query, expected] of [
-  ["?version="+defaultBuild, defaultBuild], ["?version="+diagnosticBuild, diagnosticBuild],
+  ["?version="+defaultBuild, defaultBuild], ["?version="+rollbackBuild, rollbackBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
   ["?version=unknown", defaultBuild]
@@ -201,7 +201,7 @@ for (const [query, expected] of [
   url.searchParams.set("scenario", expected + query);
   await (await import(url)).ready;
   assert.equal(picker.value, expected);
-  assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, diagnosticBuild]);
+  assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, rollbackBuild]);
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
 assert(!elements.has("live-controls"));
