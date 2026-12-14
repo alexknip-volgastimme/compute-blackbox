@@ -49,8 +49,8 @@ typedef struct {
     // with a fresh reference when the oscillator releases the band.
     float ref,period,lastfrac,osc,inc,tailamp,mix,minenv;
     float trans_inc,apz2,noise_phase,noise0,noise1,fund_weight,pan_l,pan_r;
-    uint16_t age,artage,trans_ticks,qualify,take_age;
-    uint8_t valid,tail,holding;
+    uint16_t age,artage,trans_ticks,take_age;
+    uint8_t valid,tail,holding,qualify;
     unsigned seed;
 } Band;
 typedef struct { float s1,s2; } SVF;
@@ -65,7 +65,7 @@ typedef struct {
     float coeff_res,g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade,res_sat;
     float g_r,ga_r,gb_r,gc_r,ha_r,hb_r,hc_r,cut_smooth_r;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,stereo;
-    unsigned lwave,lfo_tick,seed,filter_req,parallel,bank_only,clear_tails;
+    unsigned lwave,lfo_tick,seed,filter_req,parallel,bank_path,clear_tails;
     unsigned parallel_req,cross_active;
     float trans_octaves,trans_ratio,trans_time_inv;
     unsigned take_enabled,trans_time_ticks;
@@ -73,13 +73,13 @@ typedef struct {
     unsigned env_hold,env_cooldown,env_armed,env_capture,env_atk_left,env_atk_ticks,env_stage,env_mode;
     uint32_t keys[8];
 } State;
-_Static_assert(sizeof(State)==4556,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==4460,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
 INLINE float sine(float p) {float y=lfo_sin(p);return y+.225f*(y*ab(y)-y);}
 INLINE float rnd(unsigned *s) {
-    unsigned x=*s;if(!x)x=0x9e3779b9u;
+    unsigned x=*s;
     x^=x<<13;x^=x>>17;x^=x<<5;*s=x;
     return (float)(x&65535u)*(2.f/65535.f)-1.f;
 }
@@ -131,39 +131,46 @@ INLINE void track(Band *b,const Coeff *c,float y,float peak) {
         b->age=0;
     }
 }
-INLINE float drift_sample(State *s,Band *b,const Coeff *c,float x,unsigned update) {
-    if(update) {
-        float p=wrap(s->dphase+c->offset);
-        float m=0.f;
-        if(s->dwave==2) {
-            if(p<b->driftprev){b->rand0=b->rand1;b->rand1=rnd(&b->seed);}
-            m=b->rand0+(b->rand1-b->rand0)*p*p*(3.f-2.f*p);
-        } else if(s->dwave!=3) m=wave(p,s->dwave,0.f);
-        b->driftprev=p;
-        // Independent band-limited random phase motion. RATE sets its
-        // bandwidth; UNSTABLE increases bandwidth and replaces coherent LFO
-        // motion with independent random motion, not additive audio noise.
-        if(s->unstable>0.f||s->dwave==3) {
-            float np=b->noise_phase+s->noise_step*(.8f+.4f*c->offset);
-            if(np>=1.f){np-=1.f;b->noise0=b->noise1;b->noise1=rnd(&b->seed);}
-            b->noise_phase=np;
-            float n=b->noise0+(b->noise1-b->noise0)*np;
-            if(s->dwave==3)m=n;
-            else m+=s->unstable*(n-m);
-        }
-        // Sweep pole distance more deeply and cascade a second all-pass
-        // at high depth. Keep both lattices stable at every control value.
-        float q=1.f+.98f*s->drift*m;
-        float t=clip(.5f*c->w*q*q,.0001f,.55f);
-        float a=clip(1.f-2.f*t*(1.f-t+t*t),.10f,.9997f);
-        b->apa+=.35f*(a-b->apa);
+INLINE void drift_tick(State *s,Band *b,const Coeff *c,unsigned j) {
+    if(!b->seed) {
+        b->seed=0x97e2c34du+12347u*j;
+
+        b->rand0=rnd(&b->seed);b->rand1=rnd(&b->seed);
+        b->noise_phase=wrap(.5f+.5f*rnd(&b->seed));
+        b->noise0=rnd(&b->seed);b->noise1=rnd(&b->seed);
     }
+    float p=wrap(s->dphase+c->offset);
+    float m=0.f;
+    if(s->dwave==2) {
+        if(p<b->driftprev){b->rand0=b->rand1;b->rand1=rnd(&b->seed);}
+        m=b->rand0+(b->rand1-b->rand0)*p*p*(3.f-2.f*p);
+    } else if(s->dwave!=3) m=wave(p,s->dwave,0.f);
+    b->driftprev=p;
+    // Independent band-limited random phase motion. RATE sets its
+    // bandwidth; UNSTABLE increases bandwidth and replaces coherent LFO
+    // motion with independent random motion, not additive audio noise.
+    if(s->unstable>0.f||s->dwave==3) {
+        float np=b->noise_phase+s->noise_step*(.8f+.4f*c->offset);
+        if(np>=1.f){np-=1.f;b->noise0=b->noise1;b->noise1=rnd(&b->seed);}
+        b->noise_phase=np;
+        float n=b->noise0+(b->noise1-b->noise0)*np;
+        if(s->dwave==3)m=n;
+        else m+=s->unstable*(n-m);
+    }
+    // Sweep pole distance more deeply and cascade a second all-pass
+    // at high depth. Keep both lattices stable at every control value.
+    float q=1.f+.98f*s->drift*m;
+    float t=clip(.5f*c->w*q*q,.0001f,.55f);
+    float a=clip(1.f-2.f*t*(1.f-t+t*t),.10f,.9997f);
+    b->apa+=.35f*(a-b->apa);
+}
+INLINE float drift_sample(Band *b,float x,float drift) {
     float old=b->apz,d=b->apa*(old-x);
     b->apz=x+d;
     float y=old+d;
     old=b->apz2;d=b->apa*(old-y);
     b->apz2=y+d;
-    return y+s->drift*((old+d)-y);
+    return y+drift*((old+d)-y);
 }
 // The reciprocal is needed only by a sounding or crossfading oscillator.
 INLINE void release_gate(State *s,Band *b,const Coeff *c,float previous_peak) {
@@ -230,7 +237,7 @@ INLINE float analyze(Band *b,float x) {
     return y;
 }
 INLINE void sub_phase(Band *b,float u) {
-    if(u>=0.f && b->lastout<0.f)b->ff=b->ff>0.f?-1.f:1.f;
+    if(b->lastout<0.f && u>=0.f)b->ff=b->ff>0.f?-1.f:1.f;
     b->lastout=u;
 }
 // Include resynthesized release amplitude in the bass selection; the
@@ -258,22 +265,29 @@ INLINE void pan_setup(State *s) {
     for(unsigned j=0;j<NB;++j) {
         Band *b=&s->b[j];
         if(j<2u||s->spread==0.f){b->pan_l=b->pan_r=1.f;continue;}
+        unsigned pair=(j-2u)>>1;
+        unsigned left=(((0x5a3u>>pair)^(j-2u))&1u)==0u;
+        if(s->spread>=1.f) {
+            b->pan_l=left?1.41421356f:0.f;
+            b->pan_r=left?0.f:1.41421356f;
+            continue;
+        }
         unsigned h=(j-2u)*0x9e3779b9u+0x7f4a7c15u;
         h^=h>>16;h*=0x85ebca6bu;h^=h>>13;
-        unsigned pair=(j-2u)>>1;
         float k=exp2_control(((float)(h&255u)*(1.f/255.f)-.5f)*5.5f);
         float p=s->spread/(s->spread+(1.f-s->spread)*k);
-        if((((0x5a3u>>pair)^(j-2u))&1u)==0u)p=-p;
-        if(s->spread>=1.f) {
-            b->pan_l=p<0.f?1.41421356f:0.f;
-            b->pan_r=p>0.f?1.41421356f:0.f;
-        } else {
-            b->pan_l=1.41421356f*sine((1.f-p)*.125f);
-            b->pan_r=1.41421356f*sine((1.f+p)*.125f);
-        }
+        if(left)p=-p;
+        b->pan_l=1.41421356f*sine((1.f-p)*.125f);
+        b->pan_r=1.41421356f*sine((1.f+p)*.125f);
     }
 }
-INLINE float half(State *s,float x,int bank_only) {
+INLINE float next_mix(const State *s,const Band *b) {
+    if(b->tail)return b->mix+s->release_fade*(1.f-b->mix);
+    float m=b->mix+.008f*(0.f-b->mix);
+    return m<.0001f?0.f:m;
+}
+enum { BANK_FULL, BANK_PLAIN, BANK_PANNED };
+INLINE float half(State *s,float x,int bank_path) {
     if(s->clear_tails) {
         s->clear_tails=0;
         for(unsigned j=0;j<NB;++j) {
@@ -297,8 +311,9 @@ INLINE float half(State *s,float x,int bank_only) {
     }
     float peak=0.f,sum=0.f,sum_r=0.f;
     // With no articulation or lift, each band can run straight through.
+    // Separate loops keep the plain PI32 path free of stereo register pressure.
     // Keep the histories needed when enabling RELEASE, FLATTEN or SUB.
-    if(bank_only) {
+    if(bank_path==BANK_PLAIN) {
         for(unsigned j=0;j<NB;++j) {
             Band *b=&s->b[j];
             float y=analyze(b,x);
@@ -315,6 +330,29 @@ INLINE float half(State *s,float x,int bank_only) {
         }
         s->band_peak=peak;++s->tick;
         s->half_r=8.f*sum;
+        return 8.f*sum;
+    }
+    if(bank_path!=BANK_FULL) {
+        for(unsigned j=0;j<NB;++j) {
+            Band *b=&s->b[j];
+            float y=analyze(b,x);
+            peak=__builtin_fmaxf(peak,b->env);
+            b->prev=y;
+            if(!((tick+j)&7u)) {
+                b->inv=b->env>1.e-5f?1.f/(1.6f*b->env):0.f;
+                b->lift+=.12f*(0.f-b->lift);
+            }
+            if(b->env<1.e-5f)continue;
+            float u=b->prev*b->inv;
+            sub_phase(b,u);
+            float o=cubic(drive*u);
+            o+=sub*b->ff;
+            o+=up*(2.f*ab(u)-.9f);
+            float voice=o*b->env;
+            sum+=voice*b->pan_l;sum_r+=voice*b->pan_r;
+        }
+        s->band_peak=peak;++s->tick;
+        s->half_r=8.f*sum_r;
         return 8.f*sum;
     }
     for(unsigned j=0;j<NB;++j) {
@@ -345,19 +383,18 @@ INLINE float half(State *s,float x,int bank_only) {
             release_gate(s,b,c,previous_peak);
             if(b->tail&&!b->holding)release_trans_tick(s,b);
         }
+        if(drift>0.f) {
+            float level=b->env;
+            if(b->tail||b->mix>0.f)level+=next_mix(s,b)*(b->tailamp-level);
+            if(level>=1.e-5f)drift_tick(s,b,c,j);
+        }
     }
-    for(unsigned j=0;j<NB;++j) {
-        Band *b=&s->b[j];Coeff *c=&b->c;
-        unsigned update=((tick+j)&7u)==0;
+    for(Band *b=s->b;b!=s->b+NB;++b) {
         float amplitude=b->env;
         float u=b->prev*b->inv;
         // Disabling RELEASE has already cleared the tail and its fade.
-        if(b->tail||b->mix>0.f) {
-            if(b->tail)b->mix+=s->release_fade*(1.f-b->mix);
-            else {
-                b->mix+=.008f*(0.f-b->mix);
-                if(b->mix<.0001f)b->mix=0.f;
-            }
+        if(b->mix>0.f||b->tail) {
+            b->mix=next_mix(s,b);
             b->osc+=s->trans_octaves!=0.f&&!b->holding?b->trans_inc:b->inc;
             if(b->osc>=1.f)b->osc-=1.f;
             u+=b->mix*(sine(b->osc)-u);
@@ -369,23 +406,22 @@ INLINE float half(State *s,float x,int bank_only) {
             }
         }
         if(amplitude<1.e-5f)continue;
-        if(drift>0.f)u=drift_sample(s,b,c,u,update);
+        if(drift>0.f)u=drift_sample(b,u,drift);
         sub_phase(b,u);
         float o=cubic(drive*u);
-        if(s->fundamental>0.f)o*=1.f+s->fundamental*b->fund_weight;
+        o*=1.f+s->fundamental*b->fund_weight;
         // Only the shaped oscillator portion is boosted, following its
         // takeover/release fade. LOWER and UPPER retain their old gains.
-        if(s->resynth_gain!=0.f&&b->mix>0.f)o*=1.f+s->resynth_gain*b->mix;
+        o*=1.f+s->resynth_gain*b->mix;
         o+=sub*b->ff;
         o+=up*(2.f*ab(u)-.9f);
         amplitude*=b->lift_gain;
         if(attack)amplitude*=b->artgain+(1.f-b->artgain)*b->mix;
         float voice=o*amplitude;
-        if(s->spread>0.f){sum+=voice*b->pan_l;sum_r+=voice*b->pan_r;}
-        else sum+=voice;
+        sum+=voice*b->pan_l;sum_r+=voice*b->pan_r;
     }
     s->band_peak=peak;++s->tick;
-    s->half_r=8.f*(s->spread>0.f?sum_r:sum);
+    s->half_r=8.f*sum_r;
     return 8.f*sum;
 }
 INLINE float ratep(unsigned v,float lo,float slope){return lo*exp2_control(v*slope);}
@@ -415,7 +451,7 @@ INLINE void filter_coeff(State *s) {
 INLINE float sv(SVF *f,float x,float a,float b,float c,float k,float g,float sat,unsigned type) {
     // TPT SVF; bounded feedback and input for high graph headroom.
     x=clip(x,-8.f,8.f);
-    float v=x-f->s2, bp=a*f->s1+b*v,lp=f->s2+b*f->s1+c*v;
+    float v=x-f->s2, bp=a*f->s1+b*v,lp;
     // At high resonance introduce a cubic dissipative term in the
     // resonant loop, not an output clipper. Estimate the additional
     // positive damping from the linear predictor, then solve the TPT
@@ -426,7 +462,7 @@ INLINE float sv(SVF *f,float x,float a,float b,float c,float k,float g,float sat
         bp=bp/(1.f+b*damping);
         lp=f->s2+g*bp;
         k+=damping;
-    }
+    } else lp=f->s2+b*f->s1+c*v;
     f->s1=clip(2.f*bp-f->s1,-16.f,16.f);f->s2=clip(2.f*lp-f->s2,-16.f,16.f);
     if(type==3)return bp;
     if(type==4)return x-k*bp-lp;
@@ -522,17 +558,18 @@ INLINE void control_tick(State *s,float hz) {
 }
 INLINE void configure(State *s,const uint8_t *v) {
     unsigned i=0;
-    while(i<8 && s->keys[i]==llfx_clock_word(v,i*4))++i;
+    if(!((uintptr_t)v&3u)) {
+        typedef uint32_t Word __attribute__((may_alias));
+        const Word *words=(const Word *)v;
+        while(i<8 && s->keys[i]==words[i])++i;
+    } else {
+        while(i<8 && s->keys[i]==llfx_clock_word(v,i*4))++i;
+    }
     if(i==8 && s->init)return;
     unsigned first=!s->init;
-    uint32_t delta[8]={0};
-    for(;i<8;++i) {
-        uint32_t value=llfx_clock_word(v,i*4);
-        delta[i]=s->keys[i]^value;s->keys[i]=value;
-    }
-    const uint8_t *dirty=(const uint8_t *)delta;
-    // The XOR has the same packed layout as the parameter snapshot.
-    // Use the descriptor bit positions for expensive coefficient changes.
+    // Use the cached snapshot as temporary change flags during configuration.
+    for(unsigned k=0;k<8;++k)s->keys[k]^=llfx_clock_word(v,k*4);
+    const uint8_t *dirty=(const uint8_t *)s->keys;
     if(first || P_DRIVE(dirty))s->drive=.25f*exp2_control(P_DRIVE(v)*(1.f/15.f));
     s->sub=.01f*clip(P_LOWER(v),0.f,100.f);s->up=.01f*clip(P_UPPER(v),0.f,100.f);
     float flatten=.01f*clip(P_FLATTEN(v),0.f,100.f);
@@ -581,7 +618,7 @@ INLINE void configure(State *s,const uint8_t *v) {
     s->filter_req=P_FILTER(v);
     s->parallel_req=P_VCF_MODE(v)!=0u;
     s->width=.01f*clip(P_WIDTH(v),0.f,100.f);
-    if(first||P_SPREAD(dirty)){s->spread=.01f*clip(P_SPREAD(v),0.f,100.f);pan_setup(s);}
+    if(P_SPREAD(dirty)){s->spread=.01f*clip(P_SPREAD(v),0.f,100.f);pan_setup(s);}
     if(first||P_DECOUPLE(dirty))s->decouple=exp2_control(.02f*clip(P_DECOUPLE(v),0.f,100.f));
     unsigned stereo=s->spread>0.f||(s->filter_req&&s->decouple>1.f);
     if(stereo&&!s->stereo) {
@@ -622,17 +659,17 @@ INLINE void configure(State *s,const uint8_t *v) {
     if(first || P_ENV_DECAY(dirty))s->edecay=envpole(clip(P_ENV_DECAY(v),5.f,2000.f));
     if(first || P_LFO_RATE(dirty))s->lrate=ratep(P_LFO_RATE(v),.02f,.099657843f);
     s->ldepth=.04f*clip(P_LFO_DEPTH(v),0.f,100.f);s->lwave=P_LFO_WAVE(v);
+    for(i=0;i<8;++i)s->keys[i]=llfx_clock_word(v,i*4);
     llfx_levels_set(&s->levels,P_DRY(v),P_WET(v));
-    s->bank_only=!(s->release || s->attack || s->drift || s->sub || s->up || s->flatten || s->fundamental || s->spread);
+    s->bank_path=(s->release || s->attack || s->drift || s->flatten || s->fundamental)
+        ? BANK_FULL : (s->spread||s->sub||s->up) ? BANK_PANNED : BANK_PLAIN;
     if(first) {
         float w=.0209439510239f,nom=300.f;
         for(unsigned j=0;j<NB;++j) {
             Band *b=&s->b[j];Coeff *c=&b->c;c->w=w;c->nominal=nom;coeff(c,s->qinv);
-            b->apa=clip(1.f-w,.25f,.9997f);b->seed=0x97e2c34du+12347u*j;
+            if(!s->spread)b->pan_l=b->pan_r=1.f;
+            b->apa=clip(1.f-w,.25f,.9997f);
             c->offset=j*(1.f/23.f);
-            b->rand0=rnd(&b->seed);b->rand1=rnd(&b->seed);
-            b->noise_phase=wrap(.5f+.5f*rnd(&b->seed));
-            b->noise0=rnd(&b->seed);b->noise1=rnd(&b->seed);
             w*=1.12246204830937f;nom*=.89089871814f;
         }
         s->fund_index=s->fund_pending=NB;
@@ -646,11 +683,12 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     State *s=state;
     if(p[LLFX_RESET]) {
         volatile uint32_t *z=(volatile uint32_t *)s;
-        for(unsigned i=0;i<sizeof(*s)/4;++i)z[i]=0;
+        for(unsigned i=0;i+1<sizeof(*s)/4;i+=2){z[i]=0;z[i+1]=0;}
+        z[sizeof(*s)/4-1]=0;
     }
     const uint8_t *v=llfx_parameter_data(p);configure(s,v);
     float hz=s->ldepth>0.f && (s->filter||s->filter_req)?clip(llfx_sync_hz(p,s->lrate),.001f,60.f):0.f;
-    const int bank_only=s->bank_only;
+    const int bank_path=s->bank_path;
     const int32_t *raw=llfx_raw_input(p);
     for(unsigned i=0;i<frames;++i,pcm+=2) {
         float input=(float)llfx_mono(pcm)*(1.f/LLFX_FS);
@@ -682,7 +720,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         float wet=s->wet_now,wet_r=s->wet_now_r;
         if(s->phase) {
             float old=s->wet_now,old_r=s->wet_now_r,pair=.5f*(s->input_pair+input);
-            s->wet_now=half(s,pair,bank_only);
+            s->wet_now=half(s,pair,bank_path);
             wet=.5f*(old+s->wet_now);
             if(s->stereo){s->wet_now_r=s->half_r;wet_r=.5f*(old_r+s->wet_now_r);}
         } else s->input_pair=input;
@@ -699,22 +737,23 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
             // requires only one filter per distinct input. Four VCFs
             // are evaluated exclusively for stereo parallel/decoupled.
             unsigned dual=s->stereo&&s->parallel&&s->decouple>1.f;
-            if(dual&&s->spread>0.f) {
+            float ar=0.f,bl=0.f;
+            unsigned cross=dual&&s->spread>0.f;
+            if(cross) {
                 if(!s->cross_active) {
                     s->f1ar=s->f1;s->f2ar=s->f2;
                     s->f1bl=s->f1r;s->f2bl=s->f2r;
-                    s->cross_active=1;
                 }
-                float ar=vcf_ar(s,dc_r),bl=vcf_bl(s,dc);
-                dc=.5f*(vcf(s,dc)+bl);
-                dc_r=.5f*(vcf_right(s,dc_r)+ar);
-            } else {
-                s->cross_active=0;
-                dc=vcf(s,dc);
-                if(s->stereo) {
-                    dc_r=vcf_right(s,dc_r);
-                    if(dual)dc=dc_r=.5f*(dc+dc_r);
-                } else dc_r=dc;
+                ar=vcf_ar(s,dc_r);bl=vcf_bl(s,dc);
+            }
+            s->cross_active=cross;
+            dc=vcf(s,dc);
+            if(s->stereo) {
+                dc_r=vcf_right(s,dc_r);
+                if(cross) {
+                    dc=.5f*(dc+bl);
+                    dc_r=.5f*(dc_r+ar);
+                } else if(dual)dc=dc_r=.5f*(dc+dc_r);
             }
         } else s->cross_active=0;
         if(!s->stereo)dc_r=dc;
@@ -728,8 +767,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         }
         llfx_levels_tick(&s->levels);
         float out=dc*(LLFX_FS*s->levels.wet*s->wetfade);
-        float out_r=s->stereo?dc_r*(LLFX_FS*s->levels.wet*s->wetfade):out;
-        if(s->levels.dry==0.f){pcm[0]=llfx_audio_sample(out);pcm[1]=llfx_audio_sample(out_r);}
+        float out_r=dc_r*(LLFX_FS*s->levels.wet*s->wetfade);
+        if(s->levels.dry==0.f){
+            pcm[0]=llfx_audio_sample(out);
+            pcm[1]=s->stereo?llfx_audio_sample(out_r):pcm[0];
+        }
         else {
             pcm[0]=llfx_audio_sample(pcm[0]*s->levels.dry+out);
             pcm[1]=llfx_audio_sample(pcm[1]*s->levels.dry+out_r);

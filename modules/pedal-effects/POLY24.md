@@ -99,3 +99,24 @@ State 4,552 bytes, 232 snapshot bits, no added audio buffers, same declared late
 ## v11: selectable filter envelope
 
 ENV MODE (AD default / FOLLOW) appears before ENV AMOUNT in the filter section. AD preserves v10's triggered velocity-sensitive attack and decay. FOLLOW uses the same physical RAW INPUT peak detector and short peak hold, with continuous asymmetric attack/decay smoothing; no second envelope is computed. Both modes share ENV AMOUNT, SENS, ATTACK and DECAY, the two cutoff smoothers, and the same modulation of all active VCFs. Mode changes preserve the current envelope and filter state; switching from FOLLOW to AD enters decay without a synthetic trigger. The existing 232 snapshot bits stay in place, with ENV MODE appended at bit 232. State grows four bytes to 4,556; no audio buffers or latency added. Host and native tests cover sustain, silent raw input, negative sweep, live mode switching and DMA parity. Physical audition remains necessary.
+
+## v12 performance and parity
+
+The single-pass bank also handles SPREAD, LOWER and UPPER when articulation, DRIFT, FLATTEN and FUNDAMENTAL are off. It retains the sub-octave phase and envelope history for live edits. In the full bank the staggered control loop updates DRIFT for three bands per tick, testing the same amplitude as the audio loop after the release crossfade. The two main VCF paths share code across routing modes. PARALLEL still evaluates four independent filters when required. Parameter changes reuse the cached snapshot for the difference mask. The 233 control bits, rates, one-frame latency and ABI are unchanged.
+
+Run `python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx` for the host and PI32 v11 PCM fixtures and `python3 tests/poly24_strict.py <firmware.fwsc> build/modules/pedal-effects/poly24.llfx` for the firmware matrix. COMPUMULATOR STRICT, m12-memory-01 at 360 MHz, two 24-band decays over 65,536 frames. Each cell gives v11 → v12. CPU is whole audio IRQ occupancy. Peak percent is peak IRQ time divided by the nominal block deadline. Slack is the independently observed minimum.
+
+| Scenario | CPU mean % | Peak % | IRQ peak µs | Slack µs |
+|---|---:|---:|---:|---:|
+| FIXED 8 default | 20.05 → 19.77 | 33.38 → 30.85 | 55.64 → 51.42 | 111.02 → 114.59 |
+| FIXED 8 spread + octaves | 34.56 → 22.43 | 52.93 → 34.85 | 88.21 → 58.09 | 78.45 → 108.02 |
+| FIXED 8 full bank, four LP24 | 60.33 → 56.80 | 75.15 → 70.73 | 125.25 → 117.88 | 41.40 → 48.78 |
+| MINIMAL full bank, DMA8 | 60.34 → 56.81 | 75.16 → 70.74 | 125.27 → 117.90 | 41.39 → 48.77 |
+| FIXED 8 with glide | 59.95 → 56.66 | 74.35 → 70.20 | 123.92 → 117.00 | 42.75 → 49.66 |
+| FIXED 16 with glide | 57.78 → 54.62 | 66.91 → 62.95 | 223.02 → 209.85 | 109.91 → 123.48 |
+| FIXED 32 with glide | 57.17 → 54.02 | 62.68 → 58.27 | 417.88 → 388.48 | 248.78 → 278.19 |
+| FIXED 8 live MIDI edits | 46.20 → 44.38 | 70.66 → 69.16 | 117.77 → 115.26 | 47.77 → 51.41 |
+
+Bytes per instance or image: state 4,556 → 4,460, PI32 frame including saved registers 224 → 196, sampled CPU0 IRQ stack 1,056 → 1,028, executable 13,904 → 13,766, package 23,204 → 23,066. PI32 full-bank DMA8 mean/peak instructions fell from 25,280/26,642 to 23,459/24,887. The short tone probe with RELEASE and no spread saw a small peak increase from 17,059 to 17,178.
+
+Eight steady STRICT renders matched v11 bit for bit with equal silent warm-up (24 frames of startup difference at DMA8, 32 at DMA16/32). The single-instance matrix checks for new faults during playback. Boot counters can already be nonzero before measurement on both versions. In an additional overload test with two instances (glide into spread + octaves, enabling RELEASE on the second via MIDI), MINIMAL promoted DMA8 to 16 after four late blocks on v12. Starting at FIXED 16 or 32 avoided late blocks over 196,608 frames with minimum slack of 7.82 or 29.29 µs respectively. These are emulator observations. Physical timing and listening remain unverified.

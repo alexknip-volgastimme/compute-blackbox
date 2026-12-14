@@ -346,6 +346,7 @@ def bank_excitation():
     return signal
 
 GLIDE_BANK=dict(FULL_BANK,transrelease=24,transtime=2000)
+SPREAD_BANK=dict(spread=70,upper=35,lower=25)
 
 def compare_pcm(fn,count=None,references=None):
     signal=bank_excitation()
@@ -354,17 +355,24 @@ def compare_pcm(fn,count=None,references=None):
     transitions=(GLIDE_BANK,{},dict(drift=90,drift_wave=2),
                  dict(GLIDE_BANK,transrelease=0,upper=0),dict(lower=60,upper=50),
                  {},dict(GLIDE_BANK,transrelease=0),dict(drift=100,drift_wave=1))
-    # v10 intentionally changes modulated and release PCM. Keep the v7
-    # default sound fixture and require native and DMA parity against the
-    # independently rendered host output for all changed cases.
-    cases=("glide","switch","default","tails","split","parallel_mono","follow","edit")
+    # Exact signed PCM from v11, including live transitions between bank paths.
+    v11={
+        "glide": "aa47db51f53c4994cc033c692e7d8e82b1a84da75175e5c702e73c27c16f26cb",
+        "switch": "24dd2c1538290574223a49da3ebc1b7f0524c09971da17efd04343da76cf0dd4",
+        "default": "555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67",
+        "tails": "463dc1e866d514be018a0a16e4d47c0942cb08a432118e8a4c809dd4b9bf2455",
+        "split": "41ec65a0acf98a96d1482c1d3669ca9f97c6cc0d82e5c7516953668213619d33",
+        "parallel_mono": "eccbe4f001d0b294370fcac3c407042f6584fbf4d0bb281595b15028ba1018d6",
+        "follow": "5ecb5276b16c7255a7be21c161d5d68a04b8e6f225f5b08ad2ed605887f64ea0",
+        "edit": "792b62e41a52f270e255fd24c581c46ca73f5c0545c515ec62713d3d69d6f0a6",
+        "spread": "d3c44485958011a6d3e54d7593036874e891ae304f49d1d0620dbeed5f4ef4e4"
+    }
     measured={}
-    neutral="555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67"
     for dma in (8,16):
         Block=C.c_int32*(dma*2)
-        for case in cases:
+        for case in v11:
             state=S()
-            settings={'default':{},'glide':GLIDE_BANK,'split':dict(FULL_BANK,vcf_mode=0),
+            settings={'default':{},'glide':GLIDE_BANK,'spread':SPREAD_BANK,'split':dict(FULL_BANK,vcf_mode=0),
                       'parallel_mono':dict(FULL_BANK,spread=0),'follow':dict(FULL_BANK,env_mode=1)}.get(case,FULL_BANK)
             p=params(**settings)
             digest=hashlib.sha256()
@@ -392,7 +400,7 @@ def compare_pcm(fn,count=None,references=None):
             actual=digest.hexdigest()
             expected=references.get(case) if references is not None else measured.get(case)
             if expected is not None:assert actual==expected,(dma,case,actual,expected)
-            if case=="default":assert actual==neutral,(dma,case,actual)
+            assert actual==v11[case],(dma,case,actual,v11[case])
             measured[case]=actual
             if count is not None:
                 print(f"PCM parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
@@ -413,6 +421,7 @@ if __name__=="__main__":
             assert blob[6]==4 and blob[33]==3 and blob[4]&64
             size,code,entry=struct.unpack_from("<HHH",blob,26)
             size|=int.from_bytes(blob[38:40],"little")<<16
+            assert size==CAP
             offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
             native=work/"native";native.mkdir()
             model=translate(blob[offset:offset+code],entry,native,CAP,PORT_BYTES,count_instructions=True,raw_input=True)
