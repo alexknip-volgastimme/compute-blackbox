@@ -174,7 +174,9 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
         if(s->phase){
             unsigned h=s->hist_at;float x=.5f*s->hist[(h-3)&7]+.28125f*(s->hist[(h-2)&7]+s->hist[(h-4)&7])-.03125f*(s->hist[h]+s->hist[(h-6)&7]);float a=absf(x);s->fast+=(a-s->fast)*(a>s->fast?.018f:.003f);s->slow+=(a-s->slow)*.00035f;
             s->activity+=(a-s->activity)*(a>s->activity?.009f:.0004f);if(s->since<24000)s->since++;
-            unsigned active=s->activity>(s->input_active?.0009f:.0012f);
+            // Fast detector rearms capture after a real playing gap; the slow
+            // activity estimate otherwise masks short gaps and misses a new chord.
+            unsigned active=s->fast>(s->input_active?.0009f:.0015f);
             if(active&&!s->input_active)s->pending=1;
             if(!active&&s->input_active&&!s->held){s->sustain=0;s->pending=0;}
             s->input_active=active;
