@@ -5,13 +5,14 @@
       "fields": [
         "DRIVE",
         "FUNDAMENTAL",
-        "SUB",
-        "OCT UP",
+        "LOWER",
+        "UPPER",
         "Q",
         "FLATTEN",
         "ATTACK",
         "RELEASE",
         "TAKEOVER",
+        "RESYNTH GAIN",
         "TRANSRELEASE",
         "TRANSTIME",
         "SPREAD"
@@ -30,9 +31,11 @@
       "title": "Filter",
       "fields": [
         "FILTER",
+        "VCF MODE",
         "CUTOFF",
         "RESONANCE",
         "DECOUPLE",
+        "WIDTH",
         "ENV AMOUNT",
         "ENV SENS",
         "ENV ATTACK",
@@ -73,6 +76,9 @@
       "widget": "slider"
     },
     "TAKEOVER": {
+      "widget": "slider"
+    },
+    "RESYNTH GAIN": {
       "widget": "slider"
     }
   }

@@ -1,14 +1,14 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 9,
+  "version": 10,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "snapshot_bytes": 32,
   "host_controls": true,
-  "state_bytes": 4500,
+  "state_bytes": 4552,
   "latency_frames": 1,
   "optimize": "size",
   "no_jump_tables": true,
@@ -30,7 +30,7 @@
       "bits": 7
     },
     {
-      "name": "SUB",
+      "name": "LOWER",
       "min": 0,
       "max": 100,
       "default": 0,
@@ -38,7 +38,7 @@
       "bits": 7
     },
     {
-      "name": "OCT UP",
+      "name": "UPPER",
       "min": 0,
       "max": 100,
       "default": 0,
@@ -331,6 +331,53 @@
       ]
     },
     {
+      "name": "RESYNTH GAIN",
+      "min": 0,
+      "max": 36,
+      "default": 24,
+      "step": 1,
+      "bits": 6,
+      "choices": [
+        "-24 dB",
+        "-23 dB",
+        "-22 dB",
+        "-21 dB",
+        "-20 dB",
+        "-19 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
+      ]
+    },
+    {
       "name": "TRANSRELEASE",
       "lcd_name": "TRANSREL",
       "min": 0,
@@ -442,6 +489,18 @@
         "LP24",
         "BP",
         "HP"
+      ]
+    },
+    {
+      "name": "VCF MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 1,
+      "choices": [
+        "SPLIT",
+        "PARALLEL"
       ]
     },
     {
@@ -568,6 +627,14 @@
       "min": 0,
       "max": 100,
       "default": 0,
+      "step": 1,
+      "bits": 7
+    },
+    {
+      "name": "WIDTH",
+      "min": 0,
+      "max": 100,
+      "default": 100,
       "step": 1,
       "bits": 7
     },
@@ -991,18 +1058,30 @@
             4
           ]
         ]
+      ],
+      "VCF MODE": [
+        [
+          "FILTER",
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ]
       ]
     },
     "order": [
       "DRIVE",
       "FUNDAMENTAL",
-      "SUB",
-      "OCT UP",
+      "LOWER",
+      "UPPER",
       "Q",
       "FLATTEN",
       "ATTACK",
       "RELEASE",
       "TAKEOVER",
+      "RESYNTH GAIN",
       "TRANSRELEASE",
       "TRANSTIME",
       "SPREAD",
@@ -1011,9 +1090,11 @@
       "UNSTABLE",
       "DRIFT WAVE",
       "FILTER",
+      "VCF MODE",
       "CUTOFF",
       "RESONANCE",
       "DECOUPLE",
+      "WIDTH",
       "ENV AMOUNT",
       "ENV SENS",
       "ENV ATTACK",

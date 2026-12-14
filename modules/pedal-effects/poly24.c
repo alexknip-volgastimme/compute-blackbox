@@ -8,34 +8,37 @@
 enum { NB=24 };
 #define P_DRIVE(data) llfx_bits(data,0,7)
 #define P_FUNDAMENTAL(data) llfx_bits(data,7,7)
-#define P_SUB(data) llfx_bits(data,14,7)
-#define P_OCT_UP(data) llfx_bits(data,21,7)
+#define P_LOWER(data) llfx_bits(data,14,7)
+#define P_UPPER(data) llfx_bits(data,21,7)
 #define P_Q(data) llfx_bits(data,28,6)
 #define P_FLATTEN(data) llfx_bits(data,34,7)
 #define P_ATTACK(data) llfx_bits(data,41,11)
 #define P_RELEASE(data) llfx_bits(data,52,14)
 #define P_TAKEOVER(data) llfx_bits(data,66,8)
-#define P_TRANS_RELEASE(data) llfx_bits(data,74,5)
-#define P_TRANS_TIME(data) llfx_bits(data,79,14)
-#define P_SPREAD(data) llfx_bits(data,93,7)
-#define P_DRIFT(data) llfx_bits(data,100,7)
-#define P_DRIFT_RATE(data) llfx_bits(data,107,7)
-#define P_UNSTABLE(data) llfx_bits(data,114,7)
-#define P_DRIFT_WAVE(data) llfx_bits(data,121,2)
-#define P_FILTER(data) llfx_bits(data,123,3)
-#define P_CUTOFF(data) llfx_bits(data,126,7)
-#define P_RESONANCE(data) llfx_bits(data,133,7)
-#define P_DECOUPLE(data) llfx_bits(data,140,7)
-#define P_ENV_AMOUNT(data) llfx_bits(data,147,9)
-#define P_ENV_SENS(data) llfx_bits(data,156,6)
-#define P_ENV_ATTACK(data) llfx_bits(data,162,9)
-#define P_ENV_DECAY(data) llfx_bits(data,171,11)
-#define P_LFO_SYNC(data) llfx_bits(data,182,5)
-#define P_LFO_RATE(data) llfx_bits(data,187,7)
-#define P_LFO_DEPTH(data) llfx_bits(data,194,7)
-#define P_LFO_WAVE(data) llfx_bits(data,201,3)
-#define P_DRY(data) llfx_bits(data,204,7)
-#define P_WET(data) llfx_bits(data,211,7)
+#define P_RESYNTH_GAIN(data) llfx_bits(data,74,6)
+#define P_TRANS_RELEASE(data) llfx_bits(data,80,5)
+#define P_TRANS_TIME(data) llfx_bits(data,85,14)
+#define P_SPREAD(data) llfx_bits(data,99,7)
+#define P_DRIFT(data) llfx_bits(data,106,7)
+#define P_DRIFT_RATE(data) llfx_bits(data,113,7)
+#define P_UNSTABLE(data) llfx_bits(data,120,7)
+#define P_DRIFT_WAVE(data) llfx_bits(data,127,2)
+#define P_FILTER(data) llfx_bits(data,129,3)
+#define P_VCF_MODE(data) llfx_bits(data,132,1)
+#define P_CUTOFF(data) llfx_bits(data,133,7)
+#define P_RESONANCE(data) llfx_bits(data,140,7)
+#define P_DECOUPLE(data) llfx_bits(data,147,7)
+#define P_WIDTH(data) llfx_bits(data,154,7)
+#define P_ENV_AMOUNT(data) llfx_bits(data,161,9)
+#define P_ENV_SENS(data) llfx_bits(data,170,6)
+#define P_ENV_ATTACK(data) llfx_bits(data,176,9)
+#define P_ENV_DECAY(data) llfx_bits(data,185,11)
+#define P_LFO_SYNC(data) llfx_bits(data,196,5)
+#define P_LFO_RATE(data) llfx_bits(data,201,7)
+#define P_LFO_DEPTH(data) llfx_bits(data,208,7)
+#define P_LFO_WAVE(data) llfx_bits(data,215,3)
+#define P_DRY(data) llfx_bits(data,218,7)
+#define P_WET(data) llfx_bits(data,225,7)
 typedef struct { float b0,a1,a2,w,nominal,offset; } Coeff;
 typedef struct {
     Coeff c;
@@ -52,23 +55,24 @@ typedef struct {
 typedef struct { float s1,s2; } SVF;
 typedef struct {
     Band b[NB]; LlfxLevels levels;
-    SVF f1,f2,f1r,f2r;
+    SVF f1,f2,f1r,f2r,f1ar,f2ar,f1bl,f2bl;
     float input_pair,wet_now,dc_x,dc_y,band_peak,wet_now_r,dc_x_r,dc_y_r,half_r;
     float qinv,drive,sub,up,flatten,attack_inv,relcoef,drift,drate,unstable,dphase;
-    float spread,decouple,release_fade,fundamental,noise_step;
+    float spread,decouple,release_fade,fundamental,noise_step,resynth_gain,width;
     float cutoff,res,envamt,envsens,eattack,edecay,env,envpeak,lrate,ldepth,lphase,lheld;
     float env_fast,env_slow,env_target;
     float coeff_res,g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade,res_sat;
     float g_r,ga_r,gb_r,gc_r,ha_r,hb_r,hc_r,cut_smooth_r;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,stereo;
-    unsigned lwave,lfo_tick,seed,filter_req,stereo_prev,bank_only,clear_tails;
+    unsigned lwave,lfo_tick,seed,filter_req,parallel,bank_only,clear_tails;
+    unsigned parallel_req,cross_active;
     float trans_octaves,trans_ratio,trans_time_inv;
     unsigned take_enabled,trans_time_ticks;
     unsigned fund_index,fund_pending,fund_count,take_ticks;
     unsigned env_hold,env_cooldown,env_armed,env_capture,env_atk_left,env_atk_ticks,env_stage;
-    uint32_t keys[7];
+    uint32_t keys[8];
 } State;
-_Static_assert(sizeof(State)==4500,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==4552,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
@@ -368,6 +372,9 @@ INLINE float half(State *s,float x,int bank_only) {
         sub_phase(b,u);
         float o=cubic(drive*u);
         if(s->fundamental>0.f)o*=1.f+s->fundamental*b->fund_weight;
+        // Only the shaped oscillator portion is boosted, following its
+        // takeover/release fade. LOWER and UPPER retain their old gains.
+        if(s->resynth_gain!=0.f&&b->mix>0.f)o*=1.f+s->resynth_gain*b->mix;
         o+=sub*b->ff;
         o+=up*(2.f*ab(u)-.9f);
         amplitude*=b->lift_gain;
@@ -385,7 +392,12 @@ INLINE float envpole(float ms){return 1.f-exp2_control(-.96179669f/ms);}
 INLINE void filter_coeff(State *s) {
     float x=clip(s->cut_smooth,30.f,12000.f)*(.00006544984695f),x2=x*x;
     float g=x*(1.f+x2*(.3333333333f+x2*(.1333333333f+x2*(.053968254f+x2*.0218694885f))));
-    s->coeff_res=s->res;s->g=g;s->k=1.41421356f-1.33421356f*s->res;
+    s->coeff_res=s->res;s->g=g;
+    float top=clip(4.f*(s->res-.75f),0.f,1.f);
+    top=top*top*(3.f-2.f*top);
+    // Preserve the existing curve through 75%, then give the peak room
+    // to ring. Positive damping remains at the maximum (k = .02).
+    s->k=1.41421356f-1.33421356f*s->res-.060f*top;
     s->ga=1.f/(1.f+g*(g+s->k));s->gb=g*s->ga;s->gc=g*s->gb;
     if(s->filter==2) {
         s->ha=1.f/(1.f+g*(g+1.41421356f));s->hb=g*s->ha;s->hc=g*s->hb;
@@ -427,6 +439,18 @@ INLINE float vcf(State *s,float x) {
 INLINE float vcf_right(State *s,float x) {
     float y=sv(&s->f1r,x,s->ga_r,s->gb_r,s->gc_r,s->k,s->g_r,s->res_sat,s->filter);
     if(s->filter==2)y=sv(&s->f2r,y,s->ha_r,s->hb_r,s->hc_r,1.41421356f,s->g_r,0.f,1);
+    return y;
+}
+// Crossed branches share coefficient sets with A-left and B-right but
+// require their own integrator histories for the independent inputs.
+INLINE float vcf_ar(State *s,float x) {
+    float y=sv(&s->f1ar,x,s->ga,s->gb,s->gc,s->k,s->g,s->res_sat,s->filter);
+    if(s->filter==2)y=sv(&s->f2ar,y,s->ha,s->hb,s->hc,1.41421356f,s->g,0.f,1);
+    return y;
+}
+INLINE float vcf_bl(State *s,float x) {
+    float y=sv(&s->f1bl,x,s->ga_r,s->gb_r,s->gc_r,s->k,s->g_r,s->res_sat,s->filter);
+    if(s->filter==2)y=sv(&s->f2bl,y,s->ha_r,s->hb_r,s->hc_r,1.41421356f,s->g_r,0.f,1);
     return y;
 }
 // RAW peak is collected at 48 kHz; onset and AD run at 1.5 kHz.
@@ -488,11 +512,11 @@ INLINE void control_tick(State *s,float hz) {
 }
 INLINE void configure(State *s,const uint8_t *v) {
     unsigned i=0;
-    while(i<7 && s->keys[i]==llfx_clock_word(v,i*4))++i;
-    if(i==7 && s->init)return;
+    while(i<8 && s->keys[i]==llfx_clock_word(v,i*4))++i;
+    if(i==8 && s->init)return;
     unsigned first=!s->init;
-    uint32_t delta[7]={0};
-    for(;i<7;++i) {
+    uint32_t delta[8]={0};
+    for(;i<8;++i) {
         uint32_t value=llfx_clock_word(v,i*4);
         delta[i]=s->keys[i]^value;s->keys[i]=value;
     }
@@ -500,7 +524,7 @@ INLINE void configure(State *s,const uint8_t *v) {
     // The XOR has the same packed layout as the parameter snapshot.
     // Use the descriptor bit positions for expensive coefficient changes.
     if(first || P_DRIVE(dirty))s->drive=.25f*exp2_control(P_DRIVE(v)*(1.f/15.f));
-    s->sub=.01f*clip(P_SUB(v),0.f,100.f);s->up=.01f*clip(P_OCT_UP(v),0.f,100.f);
+    s->sub=.01f*clip(P_LOWER(v),0.f,100.f);s->up=.01f*clip(P_UPPER(v),0.f,100.f);
     float flatten=.01f*clip(P_FLATTEN(v),0.f,100.f);
     if(first || flatten!=s->flatten) {
         s->flatten=flatten;
@@ -526,7 +550,11 @@ INLINE void configure(State *s,const uint8_t *v) {
         s->fund_index=s->fund_pending=NB;s->fund_count=0;
         for(unsigned j=0;j<NB;++j)s->b[j].fund_weight=0.f;
     }
-    s->fundamental=fund*2.9810717f;
+    s->fundamental=fund*4.62341325f; // +15 dB at 100%, no attenuation of the other voices
+    if(first||P_RESYNTH_GAIN(dirty)) {
+        int db=(int)clip(P_RESYNTH_GAIN(v),0.f,36.f)-24;
+        s->resynth_gain=db?exp2_control(db*.166096405f)-1.f:0.f;
+    }
     if(first || P_TRANS_RELEASE(dirty)) {
         s->trans_octaves=((int)clip(P_TRANS_RELEASE(v),0.f,24.f)-12)*(1.f/12.f);
         s->trans_ratio=exp2_control(s->trans_octaves);
@@ -541,20 +569,26 @@ INLINE void configure(State *s,const uint8_t *v) {
     s->noise_step=s->drate*8.f*(4.f+12.f*s->unstable);
     s->dwave=P_DRIFT_WAVE(v);
     s->filter_req=P_FILTER(v);
+    s->parallel_req=P_VCF_MODE(v)!=0u;
+    s->width=.01f*clip(P_WIDTH(v),0.f,100.f);
     if(first||P_SPREAD(dirty)){s->spread=.01f*clip(P_SPREAD(v),0.f,100.f);pan_setup(s);}
     if(first||P_DECOUPLE(dirty))s->decouple=exp2_control(.02f*clip(P_DECOUPLE(v),0.f,100.f));
     unsigned stereo=s->spread>0.f||(s->filter_req&&s->decouple>1.f);
     if(stereo&&!s->stereo) {
+        s->cross_active=0;
         s->f1r=s->f1;s->f2r=s->f2;s->wet_now_r=s->wet_now;
         s->dc_x_r=s->dc_x;s->dc_y_r=s->dc_y;s->cut_smooth_r=s->cut_smooth;
         s->coeff_res=-1.f;s->lfo_tick=0;
     }
     s->stereo=stereo;
+    if(!stereo)s->cross_active=0;
     if(first || P_CUTOFF(dirty))s->cutoff=ratep(P_CUTOFF(v),30.f,.086438562f);
     s->res=.01f*clip(P_RESONANCE(v),0.f,100.f);
     // Continuous onset at RESONANCE 65; no extra per-sample work below it.
     float sat=clip((s->res-.65f)*(1.f/.35f),0.f,1.f);
-    s->res_sat=.85f*sat*sat*(3.f-2.f*sat);
+    float top=clip(4.f*(s->res-.75f),0.f,1.f);
+    top=top*top*(3.f-2.f*top);
+    s->res_sat=.85f*sat*sat*(3.f-2.f*sat)*(1.f-.5f*top);
     s->envamt=((int)clip(P_ENV_AMOUNT(v),0.f,300.f)-100)*.06f;
     if(first || P_ENV_SENS(dirty))s->envsens=exp2_control(clip(P_ENV_SENS(v),0.f,36.f)*.166096405f);
     if(first||P_ENV_ATTACK(dirty))s->env_atk_ticks=(3u*P_ENV_ATTACK(v)+1u)/2u;
@@ -577,7 +611,7 @@ INLINE void configure(State *s,const uint8_t *v) {
         }
         s->fund_index=s->fund_pending=NB;
         s->seed=0x4af23b61u;s->lheld=rnd(&s->seed);
-        s->filter=s->filter_req;s->wetfade=1.f;s->env_armed=1;
+        s->filter=s->filter_req;s->parallel=s->parallel_req;s->wetfade=1.f;s->env_armed=1;
         s->cut_smooth=s->cutoff;s->cut_smooth_r=clip(s->cutoff*s->decouple,30.f,12000.f);
         filter_coeff(s);s->qpass=0;s->init=1;
     }
@@ -594,15 +628,20 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     const int32_t *raw=llfx_raw_input(p);
     for(unsigned i=0;i<frames;++i,pcm+=2) {
         float input=(float)llfx_mono(pcm)*(1.f/LLFX_FS);
-        if(s->filter!=s->filter_req) {
+        if(!s->filter&&!s->filter_req)s->parallel=s->parallel_req;
+        if(s->filter!=s->filter_req||(s->parallel!=s->parallel_req&&s->decouple>1.f)) {
             s->wetfade-=1.f/128.f;
             if(s->wetfade<=0.f) {
-                s->wetfade=0.f;s->filter=s->filter_req;
+                s->wetfade=0.f;s->filter=s->filter_req;s->parallel=s->parallel_req;
                 s->f1.s1=s->f1.s2=s->f2.s1=s->f2.s2=0.f;
                 s->f1r.s1=s->f1r.s2=s->f2r.s1=s->f2r.s2=0.f;
+                s->cross_active=0;
                 s->coeff_res=-1.f;s->lfo_tick=0;
             }
-        } else if(s->wetfade<1.f)s->wetfade=clip(s->wetfade+1.f/128.f,0.f,1.f);
+        } else {
+            s->parallel=s->parallel_req;
+            if(s->wetfade<1.f)s->wetfade=clip(s->wetfade+1.f/128.f,0.f,1.f);
+        }
         // RAW is absent on a detached tail: feed zero, never graph audio.
         if(s->filter) {
             if(raw) {
@@ -628,10 +667,39 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         if(s->stereo) {
             dc_r=wet_r-s->dc_x_r+.998f*s->dc_y_r;
             s->dc_x_r=wet_r;s->dc_y_r=dc_r;
-            if(s->filter)dc_r=vcf_right(s,dc_r);
         }
-        if(s->filter)dc=vcf(s,dc);
+        if(s->filter) {
+            // Two filters suffice with mono bank input; identical cutoff
+            // requires only one filter per distinct input. Four VCFs
+            // are evaluated exclusively for stereo parallel/decoupled.
+            unsigned dual=s->stereo&&s->parallel&&s->decouple>1.f;
+            if(dual&&s->spread>0.f) {
+                if(!s->cross_active) {
+                    s->f1ar=s->f1;s->f2ar=s->f2;
+                    s->f1bl=s->f1r;s->f2bl=s->f2r;
+                    s->cross_active=1;
+                }
+                float ar=vcf_ar(s,dc_r),bl=vcf_bl(s,dc);
+                dc=.5f*(vcf(s,dc)+bl);
+                dc_r=.5f*(vcf_right(s,dc_r)+ar);
+            } else {
+                s->cross_active=0;
+                dc=vcf(s,dc);
+                if(s->stereo) {
+                    dc_r=vcf_right(s,dc_r);
+                    if(dual)dc=dc_r=.5f*(dc+dc_r);
+                } else dc_r=dc;
+            }
+        } else s->cross_active=0;
         if(!s->stereo)dc_r=dc;
+        else if(s->width<1.f) {
+            float mid=.5f*(dc+dc_r);
+            if(s->width==0.f)dc=dc_r=mid;
+            else {
+                dc=mid+s->width*(dc-mid);
+                dc_r=mid+s->width*(dc_r-mid);
+            }
+        }
         llfx_levels_tick(&s->levels);
         float out=dc*(LLFX_FS*s->levels.wet*s->wetfade);
         float out_r=s->stereo?dc_r*(LLFX_FS*s->levels.wet*s->wetfade):out;

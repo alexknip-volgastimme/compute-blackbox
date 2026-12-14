@@ -103,6 +103,12 @@ def verify_resonance(fn,full):
         assert a>0 and b>0
         ratios.append(b/(256*a))
     assert ratios[1]<.8*ratios[0],ratios
+    # Deliberately stronger high-Q response at low levels; bounded by
+    # the resonant loop saturation at high levels.
+    tiny=signal(.0004,24000)
+    e90=energy(run(fn,params(filter=3,cutoff=33,resonance=90),tiny))
+    e100=energy(run(fn,params(filter=3,cutoff=33,resonance=100),tiny))
+    assert e100>1.5*e90,(e100,e90)
     p=params(filter=2,resonance=100,cutoff=33,lfo_depth=75)
     assert run(fn,p,loud,8)==run(fn,p,loud,16)
     assert run(fn,p,[0]*512)==[0]*512
@@ -149,7 +155,7 @@ def verify_transpose(fn,full=True):
         assert glide==run(fn,p,x,16)
     print("POLY24 transpose: neutral, up/down octave and zero-delay glide"+(", DMA8/16" if full else ""),flush=True)
 
-def verify_v9(fn):
+def verify_v10(fn):
     # The shaped fundamental gain should add predominantly the lower
     # note, not alter the octave controls or become an independent tone.
     n=24000
@@ -165,10 +171,13 @@ def verify_v9(fn):
             re+=v*w*math.cos(p);im+=v*w*math.sin(p)
         return re*re+im*im
     assert power(diff,82.4)>10*max(1,power(diff,330)), "fundamental branch is not bass selective"
+    half=run(fn,params(drive=30,fundamental=50),x)
+    assert power(fund[-16384::2],82.4)>power(half[-16384::2],82.4)
+    assert abs(power(fund[-16384::2],330)/power(base[-16384::2],330)-1)<.15
     assert run(fn,params(fundamental=100),[0]*512)==[0]*512
     assert run(fn,params(fundamental=100),x,8)==run(fn,params(fundamental=100),x,16)
-    oct0=run(fn,params(drive=30,sub=40,oct_up=30),x)
-    oct1=run(fn,params(drive=30,sub=40,oct_up=30,fundamental=100),x)
+    oct0=run(fn,params(drive=30,lower=40,upper=30),x)
+    oct1=run(fn,params(drive=30,lower=40,upper=30,fundamental=100),x)
     assert max(abs((a-b)-(c-d)) for a,b,c,d in zip(oct1[-4096:],oct0[-4096:],fund[-4096:],base[-4096:]))<64
     # Early takeover changes the steady sound without requiring note-off.
     x=[int(FS*.065*math.sin(2*math.pi*220*i/48000)) for i in range(n) for _ in range(2)]
@@ -177,6 +186,18 @@ def verify_v9(fn):
     assert sum((a-b)**2 for a,b in zip(live[-4096:],early[-4096:]))>1e8
     assert live==run(fn,params(drive=30,release=4000,takeover=201),x)
     assert run(fn,params(takeover=1),x)==run(fn,params(),x)
+    assert run(fn,params(resynth_gain=36),x)==run(fn,params(),x)
+    # Gain on the existing shaped oscillator only, on both held and
+    # released notes. Default is unity and the endpoints are monotone.
+    xs=x+[0]*24000
+    opts=dict(drive=30,release=4000,takeover=1)
+    a=run(fn,params(**opts,resynth_gain=0),xs)
+    b=run(fn,params(**opts,resynth_gain=24),xs)
+    g=run(fn,params(**opts,resynth_gain=36),xs)
+    assert energy(g)>4*energy(b)>16*energy(a)
+    assert sum(v*v for v in g[18000:22000])>sum(v*v for v in b[18000:22000])
+    assert g==run(fn,params(**opts,resynth_gain=36),xs,8)
+    assert run(fn,params(**opts,resynth_gain=36),[0]*512)==[0]*512
     # Transpose timer starts with decay, not during early sustain takeover.
     p=params(drive=30,release=4000,takeover=1,transrelease=24)
     shifted=run(fn,p,x)
@@ -207,14 +228,41 @@ def verify_v9(fn):
         y=run(fn,p,x,8)
         assert y[::2]!=y[1::2] and y==run(fn,p,x,16)
         assert amp(y)<=8*FS
-    print("POLY24 v9: shaped fundamental, timed takeover, UNSTABLE, spread, decouple, DMA8/16 OK",flush=True)
+    # WIDTH is a wet-only mid/side law, with bit-identical full width
+    # and matching channels when collapsed, including with FILTER off.
+    for opts in (dict(spread=100),dict(filter=2,spread=100,decouple=50,cutoff=33),
+                 dict(filter=2,spread=100,decouple=50,cutoff=33,vcf_mode=1)):
+        wide=run(fn,params(**opts),x)
+        narrow=run(fn,params(**opts,width=0),x)
+        assert narrow[::2]==narrow[1::2]
+        assert max(abs(2*m-l-r) for m,l,r in zip(narrow[::2],wide[::2],wide[1::2]))<=3
+        assert wide==run(fn,params(**opts,width=100),x,8)
+        assert narrow==run(fn,params(**opts,width=0),x,8)
+    # Parallel mode preserves stereo voices and has both cutoffs in
+    # both channels. With a mono bank only two VCFs are necessary.
+    for mode in (1,2,3,4):
+        for spread in (0,100):
+            opts=dict(filter=mode,cutoff=33,resonance=20,decouple=50,spread=spread)
+            split=run(fn,params(**opts),x)
+            parallel=run(fn,params(**opts,vcf_mode=1),x)
+            assert parallel==run(fn,params(**opts,vcf_mode=1),x,8)
+            if spread==0:
+                assert parallel[::2]==parallel[1::2]
+                assert max(abs(2*m-l-r) for m,l,r in zip(parallel[::2],split[::2],split[1::2]))<=3
+            else:
+                assert parallel[::2]!=parallel[1::2]
+                assert parallel[::2]!=split[::2] and parallel[1::2]!=split[1::2]
+            opts["decouple"]=0
+            assert run(fn,params(**opts),x)==run(fn,params(**opts,vcf_mode=1),x)
+    assert run(fn,params(dry=61,wet=0,width=0,spread=100),x)==x
+    print("POLY24 v10: fundamental, resynth gain, LOWER/UPPER, parallel VCF, WIDTH, DMA8/16 OK",flush=True)
 
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
     verify_env(fn)
     verify_resonance(fn,full)
     verify_transpose(fn,full)
-    if full:verify_v9(fn)
+    if full:verify_v10(fn)
     x=tone(4800 if full else 1024)
     assert run(fn,params(dry=61,wet=0),x)==x
     p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)
@@ -238,9 +286,9 @@ def verify(fn,full=True):
                 assert max(y)<=8*FS and min(y)>=-8*FS
     print("POLY24: silence, dry unity, DMA8/16, filter, drift, sync"+(", release" if full else ""),flush=True)
 # Excite the complete bank with the new controls at high load.
-FULL_BANK=dict(release=10000,takeover=1,fundamental=100,sub=100,oct_up=100,q=40,attack=2000,drive=100,
+FULL_BANK=dict(release=10000,takeover=1,fundamental=100,lower=100,upper=100,q=40,attack=2000,drive=100,
                flatten=100,drift=100,drift_rate=100,unstable=100,drift_wave=3,
-               filter=2,cutoff=70,resonance=100,decouple=100,spread=100,env_amount=300,
+               filter=2,vcf_mode=1,cutoff=70,resonance=100,decouple=100,spread=100,resynth_gain=36,env_amount=300,
                env_sens=36,env_attack=1,env_decay=5,lfo_depth=100,lfo_rate=100,lfo_wave=5)
 
 def bank_excitation():
@@ -260,19 +308,20 @@ def compare_pcm(fn,count=None,references=None):
     # Also guard the v6 release glide and the state carried across changes
     # between the single-pass bank and the tracked/articulated bank.
     transitions=(GLIDE_BANK,{},dict(drift=90,drift_wave=2),
-                 dict(GLIDE_BANK,transrelease=0,oct_up=0),dict(sub=60,oct_up=50),
+                 dict(GLIDE_BANK,transrelease=0,upper=0),dict(lower=60,upper=50),
                  {},dict(GLIDE_BANK,transrelease=0),dict(drift=100,drift_wave=1))
-    # v9 intentionally changes modulated and release PCM. Keep the v7
+    # v10 intentionally changes modulated and release PCM. Keep the v7
     # default sound fixture and require native and DMA parity against the
     # independently rendered host output for all changed cases.
-    cases=("glide","switch","default","tails","edit")
+    cases=("glide","switch","default","tails","split","parallel_mono","edit")
     measured={}
     neutral="555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67"
     for dma in (8,16):
         Block=C.c_int32*(dma*2)
         for case in cases:
             state=S()
-            settings={'default':{},'glide':GLIDE_BANK}.get(case,FULL_BANK)
+            settings={'default':{},'glide':GLIDE_BANK,'split':dict(FULL_BANK,vcf_mode=0),
+                      'parallel_mono':dict(FULL_BANK,spread=0)}.get(case,FULL_BANK)
             p=params(**settings)
             digest=hashlib.sha256()
             total=peak=0
@@ -283,7 +332,7 @@ def compare_pcm(fn,count=None,references=None):
                     k=i//256
                     p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
                         'filter':k%5,'drift_wave':k%4,'lfo_wave':k%6,
-                        'spread':k%101,'decouple':k%101,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
+                        'spread':k%101,'decouple':k%101,'vcf_mode':k%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
                         'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
                         'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
                 p[16]=int(case=='edit' and i==8192)
