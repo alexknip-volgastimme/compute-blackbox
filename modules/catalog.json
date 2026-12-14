@@ -926,6 +926,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1313161804,
+      "version": 12,
+      "name": "NEBELMASCHINE",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "pedal-effects-v1/nebelmaschine.llfx",
+      "sha256": "6349b838f3d1970c51466531982234b6dc3f14de19c70bc14cef676849786dce",
+      "origin": "COMPUTE",
+      "packageBytes": 11724,
+      "stateBytes": 67636,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1347174740,
       "version": 3,
       "name": "PLATE",
@@ -1288,19 +1301,6 @@
       "origin": "LEGACY",
       "packageBytes": 2206,
       "stateBytes": 68,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1313161804,
-      "version": 9,
-      "name": "NEBELMASCHINE",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "02b9c905b86339d8070cd5ce6f47b929f50680bb3010611d9c22dc4862890a7b",
-      "origin": "COMPUTE",
-      "packageBytes": 11724,
-      "stateBytes": 67636,
       "splitStateBytes": 0
     },
     {
