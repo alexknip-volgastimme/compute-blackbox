@@ -396,8 +396,8 @@ INLINE void filter_coeff(State *s) {
     float top=clip(4.f*(s->res-.75f),0.f,1.f);
     top=top*top*(3.f-2.f*top);
     // Preserve the existing curve through 75%, then give the peak room
-    // to ring. Positive damping remains at the maximum (k = .02).
-    s->k=1.41421356f-1.33421356f*s->res-.060f*top;
+    // to ring. Positive damping remains at the maximum (k = .03).
+    s->k=1.41421356f-1.33421356f*s->res-.050f*top;
     s->ga=1.f/(1.f+g*(g+s->k));s->gb=g*s->ga;s->gc=g*s->gb;
     if(s->filter==2) {
         s->ha=1.f/(1.f+g*(g+1.41421356f));s->hb=g*s->ha;s->hc=g*s->hb;
