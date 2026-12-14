@@ -16,6 +16,15 @@ def check(path):
     spec = json.loads((MODULE / "module.json").read_text())
     layout = json.loads((MODULE / "module.ui.json").read_text())
     params = spec["parameters"]
+    expected_defaults = {
+        "ENGINE": 1, "CAPTURE": 129, "WINDOW RAND": 0, "STRETCH": 1,
+        "XFADE": 35, "MIX": 100, "SPREAD": 0, "INITIAL ATK": 100,
+        "AMP ATTACK": 0, "AMP RELEASE": 120, "GRAIN SIZE": 102, "DETUNE": 2,
+        "HOLD MODE": 0, "RETRIG RATE": 0, "SYNC": 5, "FOOT MODE": 0,
+        "PEDAL HOLD": 0, "SENS": 55, "CHANGE FADE": 20, "POLY": 1,
+        "SIZE RAND": 60, "STRETCH RAND": 49,
+    }
+    assert {p['name']: p['default'] for p in params} == expected_defaults
     data = path.read_bytes()
     assert data[:4] == b"LLFX" and data[4] & 192 == 192 and data[6] == 4
     assert data[32:36] == bytes((len(params), 3, 129, 0))
@@ -28,7 +37,9 @@ def check(path):
         lines = ["static const struct { unsigned bit,width,min,max,initial; } controls[] = {"]
         for i, p in enumerate(params):
             bit, width = data[68+24*i+20:68+24*i+22]
-            lines.append(f"    {{{bit}, {width}, {p['min']}, {p['max']}, {p['default']}}},")
+            initial = struct.unpack_from('<H', data, 68+24*i+16)[0]
+            assert initial == expected_defaults[p['name']]
+            lines.append(f"    {{{bit}, {width}, {p['min']}, {p['max']}, {initial}}},")
         lines.append("};")
         for i, p in enumerate(params):
             lines.append(f"#define F_{p['name'].replace(' ', '_')} {i}")

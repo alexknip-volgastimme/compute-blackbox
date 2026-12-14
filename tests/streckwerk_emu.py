@@ -53,8 +53,12 @@ def main():
         folder = out / f"{mode}-{dma}"
         config = {"dma": dma, "overclock": "off"}
         if mode != "raw":
+            # Pin the original reference patch so factory-default changes do not
+            # change the meaning of qualification comparisons.
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
-                     "INITIAL ATK": 0}
+                     "INITIAL ATK": 0, "CAPTURE": 80, "STRETCH": 32,
+                     "AMP ATTACK": 20, "AMP RELEASE": 250, "GRAIN SIZE": 40,
+                     "DETUNE": 0, "POLY": 0, "SIZE RAND": 0, "STRETCH RAND": 0}
             if "-pad" in mode:
                 knobs.update({"POLY": int("mono" not in mode), "CAPTURE": 40,
                               "AMP RELEASE": 3000, "XFADE": 63})

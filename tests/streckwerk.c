@@ -22,12 +22,27 @@ static void set(unsigned field, unsigned value)
     }
 }
 
-static void reset(void)
+static void factory_reset(void)
 {
     memset(&state, 0, sizeof state);
     memset(port, 0, sizeof port);
     frame = 0;
     for (unsigned j = 0; j < CONTROL_COUNT; ++j) set(j, controls[j].initial);
+}
+
+// Keep algorithm regressions independent of the current musical factory patch.
+static void reset(void)
+{
+    factory_reset();
+    set(F_CAPTURE, 80);
+    set(F_STRETCH, 32);
+    set(F_STRETCH_RAND, 0);
+    set(F_AMP_ATTACK, 20);
+    set(F_AMP_RELEASE, 250);
+    set(F_GRAIN_SIZE, 40);
+    set(F_SIZE_RAND, 0);
+    set(F_DETUNE, 0);
+    set(F_POLY, 0);
 }
 
 static void process(Streckwerk *instance, int32_t *pcm, unsigned frames)
@@ -47,6 +62,26 @@ static void tone(unsigned frames, float hz, int gain)
             block[2*j] = block[2*j+1] = (int)(gain * sinf((frame+j) * hz * (6.28318530718f/RATE)));
         process(&state, block, 8);
     }
+}
+
+// Exercise the actual factory snapshot without substituting test controls.
+static void factory_patch(void)
+{
+    factory_reset();
+    tone(9600, 110.f, 1800000);
+    assert(state.engine == GRAIN && state.polyphonic && state.valid && state.active);
+    assert(state.capture_frames == 129*MS && state.size[state.latest] == 129*MS);
+    assert(state.grain_frames == 102*MS && state.amp_attack == TRANSITION);
+    assert(state.amp_release == 120*MS && state.scan_step == 1.f);
+    assert(fabsf(state.stretch_random - .49f) < 1e-6f);
+    assert(fabsf(state.grain_variation - .60f) < 1e-6f);
+    assert(state.detune > 0.f && state.detune < .002f);
+    assert(state.mix == 1.f && state.attack_gain == 1.f && !state.spread);
+    assert(!state.retrig_mode && !state.retrig_step && !state.next_trig && !state.foot_enabled);
+    Player *p = &state.player[state.primary];
+    assert(p->scan_step >= 1.f/11.f && p->scan_step <= 1.f && p->stretch_draw >= 0.f);
+    tone(RATE, 0.f, 0);
+    assert(!state.active && !state.tail);
 }
 
 static void capture_and_hold(void)
@@ -705,6 +740,7 @@ static void polyphonic_sum(void)
 
 int main(void)
 {
+    factory_patch();
     grain_size_variation();
     sustained_grain_body();
     polyphonic_sum();
