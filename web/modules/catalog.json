@@ -80,6 +80,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1178948675,
+      "version": 1,
+      "name": "FET COMP",
+      "category": "Comp",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/fet-comp.llfx",
+      "sha256": "5cda0e8466d8d624c167c67e71e77cf0933f1e5eaa6b8fec5848f5c54e393340",
+      "packageBytes": 4704,
+      "stateBytes": 52,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1095585844,
       "version": 2,
       "name": "Ampere Distiortion",
