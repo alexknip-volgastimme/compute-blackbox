@@ -7,7 +7,11 @@
 	.globl _start
 _start:
 	goto 1f
+#if COMPUTE_STOCK
+    .ascii "COMPUTE-STOCK-20"
+#else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+#endif
 	.balign 2
 1:	cli
 	sp = _stack_top

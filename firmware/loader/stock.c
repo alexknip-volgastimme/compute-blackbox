@@ -1,0 +1,235 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Standalone BlackBox_020 RAM service. No generic host write/erase command.
+ * The browser verifies the original files by SHA-256. Here we separately
+ * verify the layout and check transport CRCs before and during writes.
+ */
+#define ST_BLOCK 4096u
+#define ST_COPY 0xb5000u
+#define ST_RECORD 0xb8f00u
+#define ST_VM 0xa5000u
+#define ST_SAVED 0xbd000u
+#define ST_BANK 0xbf000u
+#define ST_END 0xfd000u
+#define ST_META 0x100000u
+
+static uint8_t target[ST_BLOCK], actual[ST_BLOCK], stage[4*ST_BLOCK];
+static uint8_t meta[32+256*4];
+
+static uint32_t stock_crc(uint32_t c, const uint8_t *p, uint32_t n)
+{
+    c=~c;
+    while (n--) {
+        c^=*p++;
+        for (unsigned i=0;i<8;i++) c=(c>>1)^((0u-(c&1u))&0xedb88320u);
+    }
+    return ~c;
+}
+
+static int receive(uint32_t addr, uint8_t *p, uint32_t n)
+{
+    while (n) {
+        uint32_t count=n>512 ? 512 : n;
+        if (ota_read(addr,p,count)) return -1;
+        addr+=count; p+=count; n-=count;
+    }
+    return 0;
+}
+
+static int expected(uint32_t a, const uint8_t *p)
+{
+    return stock_crc(0,p,ST_BLOCK)==ota_rd32(meta+32+4*(a/ST_BLOCK));
+}
+
+static int writable(uint32_t a)
+{
+    return (a>=0x4000 && a<0xa3000) || (a>=ST_BANK && a<ST_END);
+}
+
+static int pending(const uint8_t *p)
+{
+    return ota_rd16(p+6)==0x5441 && ota_rd16(p)==ota_crc16(p+2,78,0);
+}
+
+static int erased(const uint8_t *p, uint32_t n)
+{
+    while (n--) if (*p++!=255) return 0;
+    return 1;
+}
+
+// Construct the exact stream as stored by ota_stage_head, with a record
+// physically separate from the compressed body. Publish the record last.
+static void stage_at(uint32_t base)
+{
+    uint8_t *r=stage+0x3f00;
+    ota_wr32(stage+4,base);
+    ota_wr16(stage,ota_crc16(stage+2,30,0));
+    ota_wr32(r+72,base);
+    ota_wr16(r,ota_crc16(r+2,78,0));
+}
+
+static int matches(uint32_t a, const uint8_t *p)
+{
+    return !ldr_fread(a,actual,ST_BLOCK) && ota_memeq(p,actual,ST_BLOCK);
+}
+
+static int copy_valid(void)
+{
+    for (unsigned i=0;i<sizeof stage;i+=ST_BLOCK)
+        if (!matches(ST_COPY+i,stage+i)) return 0;
+    return 1;
+}
+
+static int program(uint32_t a, const uint8_t *p)
+{
+    if (ldr_erase(a)) return -1;
+    // The SPL can mount on the first 32 bytes alone. Commit the header
+    // checksum only after every other byte has been read back.
+    for (unsigned off=a==0x4000 ? 2 : 0;off<ST_BLOCK;) {
+        unsigned n=256-(off&255);
+        if (!erased(p+off,n) && ldr_prog(a+off,p+off,n)) return -1;
+        off+=n;
+    }
+    if (a==0x4000 && (ldr_fread(a,actual,ST_BLOCK) || !erased(actual,2) ||
+        !ota_memeq(p+2,actual+2,ST_BLOCK-2) || ldr_prog(a,p,2))) return -1;
+    return matches(a,p) ? 0 : -1;
+}
+
+// V20 moves its VM into the final sector before BTIF during its own
+// OTA entry. Copy it locally, never accepting VM bytes from the host.
+// A torn copy can be completed only while our verified alternate is live.
+static int vm_source(void)
+{
+    if (ldr_fread(ST_SAVED,target,ST_BLOCK) || ota_rd32(target)!=0x55aaaa55 ||
+        !expected(ST_SAVED,target) || !expected(ST_VM,target) ||
+        ldr_fread(ST_VM,actual,ST_BLOCK)) return -1;
+    if (erased(actual,ST_BLOCK)) return 0;
+    for (unsigned i=0;i<ST_BLOCK;i++)
+        if ((actual[i]&target[i])!=target[i]) return -1;
+    return copy_valid() ? 0 : -1;
+}
+
+static int mirror_vm(void)
+{
+    if (!meta[20]) return 0;
+    if (vm_source()) return -4;
+    // Keep the original in place. No erase of either VM sector, first page last.
+    for (unsigned end=ST_BLOCK;end;end-=256) {
+        unsigned i=end-256;
+        if (ldr_fread(ST_VM+i,actual,256)) return -9;
+        if (!ota_memeq(actual,target+i,256) && ldr_prog(ST_VM+i,target+i,256)) return -9;
+    }
+    return matches(ST_VM,target) ? 0 : -9;
+}
+
+static int preflight(void)
+{
+    uint32_t key, app=0, bank=0;
+    if (receive(ST_META,meta,sizeof meta) ||
+        !ota_memeq(meta,(const uint8_t *)"CSTK0020",8) ||
+        ota_rd32(meta+8)!=fl_jedec_ram() || meta[8]!=20 || meta[20]>1 ||
+        ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
+        ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
+    if (receive(ST_META+sizeof meta,stage,sizeof stage) ||
+        stock_crc(0,stage,sizeof stage)!=ota_rd32(meta+16) ||
+        ota_rd32(stage+4)!=ST_COPY || ota_rd32(stage+8)>0x3000 ||
+        ota_rd16(stage)!=ota_crc16(stage+2,30,0) ||
+        !pending(stage+0x3f00) || !ota_rd16(stage+0x3f00) ||
+        ota_rd32(stage+0x3f48)!=ST_COPY) return -2;
+
+    for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
+        if (ldr_fread(a,actual,ST_BLOCK)) return -3;
+        const uint8_t *p=actual;
+        if (a==ST_VM && meta[20]) {
+            if (vm_source()) return -4;
+            p=target;
+        } else if (writable(a)) {
+            if (receive(a,target,ST_BLOCK)) return -3;
+            p=target;
+        } else if (a>=ST_COPY && a<ST_COPY+sizeof stage) {
+            // The browser requires an erased window in the original capture.
+            if (ota_rd32(meta+32+4*(a/ST_BLOCK))!=0xf154670au) return -4;
+            continue;
+        }
+        if (!expected(a,p) || (a>=0x1000 && a<0xff000 && pending(p+0xf00))) return -4;
+        if ((a==ST_VM || (a==ST_SAVED && !erased(p,ST_BLOCK))) &&
+            ota_rd32(p)!=0x55aaaa55) return -4;
+        if (a==0xbe000 && ((ota_rd32(actual)>>8)!=0x6066 ||
+            (ota_crc16(actual+4,6,0)&255)!=actual[0])) return -4;
+        if (a<0xa5000) app=stock_crc(app,p,ST_BLOCK);
+        if (a>=ST_BANK && a<ST_END)
+            bank=stock_crc(bank,p,a==0xfc000 ? 7370-4096 : ST_BLOCK);
+        if ((a==0xe7000 || a==0xe8000) && ota_rd32(actual)==0x55aaaa55) return -4;
+    }
+    // CRC32 of official flash.bin (including the existing head and tail)
+    // and both complete AM4 files including PATCHEND.
+    if (app!=0x9d4b2065u || bank!=0x178e91dcu) return -5;
+    return 0;
+}
+
+static int relocate(void)
+{
+    if (copy_valid()) return 0;
+    stage_at(OTA_AREA);
+    for (unsigned i=0;i<0x3000;i+=ST_BLOCK)
+        if (!matches(OTA_AREA+i,stage+i)) return -6;
+    if (ldr_fread(OTA_RES,actual,80) || !ota_memeq(actual,stage+0x3f00,80)) return -6;
+    stage_at(ST_COPY);
+    // Before invalidating the app, prove all four temporary sectors are empty.
+    // On retry, a torn copy may contain only a subset of our programmed bits.
+    if (ldr_fread(0x4000,actual,ST_BLOCK)) return -6;
+    int retry=erased(actual,ST_BLOCK);
+    for (unsigned i=0;i<sizeof stage;i+=ST_BLOCK) {
+        if (ldr_fread(ST_COPY+i,actual,ST_BLOCK)) return -6;
+        for (unsigned j=0;j<ST_BLOCK;j++)
+            if (!retry ? actual[j]!=255 : (actual[j]&stage[i+j])!=stage[i+j]) return -6;
+    }
+    if (!retry) {
+        uint8_t invalid[2]={0,0};
+        if (ldr_prog(0x4000,invalid,2) || ldr_fread(0x4000,actual,32)) return -7;
+        ldr_sfc(actual,32,0,0x980f);
+        if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) return -7;
+    }
+    if (!retry && (ldr_erase(0x4000) || ldr_fread(0x4000,actual,ST_BLOCK) ||
+                   !erased(actual,ST_BLOCK))) return -7;
+    for (unsigned i=0;i<sizeof stage;i+=ST_BLOCK)
+        if (program(ST_COPY+i,stage+i)) return -7;
+    return copy_valid() ? 0 : -7;
+}
+
+static int install_sector(uint32_t a)
+{
+    if (!writable(a) || receive(a,target,ST_BLOCK) || !expected(a,target)) return -8;
+    if (ldr_fread(a,actual,ST_BLOCK)) return -9;
+    if (!ota_memeq(actual,target,ST_BLOCK) && program(a,target)) return -9;
+    ldr_progress(a,ST_META);
+    return 0;
+}
+
+static int stock_session(void)
+{
+    int rc=preflight();
+    if (rc || (rc=relocate()) || (rc=mirror_vm())) return rc;
+    // Replace the old record before replacing the loader that it references.
+    // No COMPUTE boot cleanup can run while the directory is absent.
+    if ((rc=install_sector(0xe4000))) return rc;
+    for (uint32_t a=ST_BANK;a<ST_END;a+=ST_BLOCK)
+        if (a!=0xe4000 && (rc=install_sector(a))) return rc;
+    for (uint32_t a=0x5000;a<0xa3000;a+=ST_BLOCK)
+        if ((rc=install_sector(a))) return rc;
+    // Recheck the entire bank, app and preserved data before publication.
+    for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
+        if (a==0x4000 || (a>=ST_COPY && a<ST_COPY+sizeof stage)) continue;
+        if (ldr_fread(a,actual,ST_BLOCK) || !expected(a,actual)) return -10;
+        ldr_progress(a,ST_META);
+    }
+    if ((rc=install_sector(0x4000))) return rc;
+    // V20 now mounts. Retire the alternate request first. No OTA cleanup
+    // of 0xe0000..0xe4fff is permitted after this point.
+    for (uint32_t end=ST_COPY+sizeof stage;end>ST_COPY;) {
+        end-=ST_BLOCK;
+        if (ldr_erase(end) || ldr_fread(end,actual,ST_BLOCK) || !erased(actual,ST_BLOCK)) return -11;
+    }
+    ldr_record_clear();
+    (void)ota_read(0xf0000000u,target,8);
+    return 0;
+}

@@ -106,3 +106,8 @@ The NAM Layer Split hand-off and moving layer boundary adapt EttoreBox v40.5 pxn
 MIDIMASCHINE adapts bitstream autocorrelation and edge-based pitch detection
 from Cycfi Q by Joel de Guzman. See modules/midimaschine-MIT.txt for the MIT
 notice and the COMPUTE repository for corresponding source.
+
+Stock sound readback in stock-sounds.js adapted from isod89/openpocket
+995c84b, docs/pxfactory.js, GPL-3.0-only. The RAM service builds on the
+MPL-2.0 Felucca / OpenPocket loader. See firmware/loader and LICENSES.
+No M-VAVE firmware or AM4 factory sound files are distributed here.

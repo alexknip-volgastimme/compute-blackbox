@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=recovery-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-dma-live-04-default";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-adaptive-recovery-01";
@@ -26,7 +26,7 @@ function progress(kind, n) {
 }
 
 const picker = $("firmware-version");
-let updater, device, build;
+let updater, device, build, renderStock;
 let writing = false, probing = false, selection = 0;
 
 function log(text) {
@@ -40,6 +40,7 @@ const session=pedalSession(log, ()=>{
 });
 function render() {
   const id = device?.id;
+  renderStock?.(id?.text,writing || probing);
   const loader = id && IS_OTA(id);
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
@@ -69,7 +70,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
-    if (!installerChoices().some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
+    if (!choices.some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
     const verified = await loadBuild(picker.value);
     if (token !== selection) return;
     build = verified;
@@ -321,6 +322,12 @@ $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const choices = installerChoices();
+const experimentalStock=new URLSearchParams(window.location.search).get("restore")==="experimental";
+if (experimentalStock) {
+  // Allow the existing Resume flow to finish an interrupted preparation.
+  choices.push({version:"m12-nor-dump-02",series:"M12",title:"Experimental · m12-nor-dump-02 · Preparation"});
+  choices.push({version:"m5-dma16-01",title:"Experimental · M5 DMA16 · Bridge from V20"});
+}
 $("firmware-m12").hidden = !choices.some(build => build.series === "M12");
 $("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
 for (const { version, title, series } of choices)
@@ -330,3 +337,15 @@ picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();
+
+if (experimentalStock) {
+  const {stockUI}=await import("./stock.js?v=stock-20-1");
+  renderStock=stockUI($,async action=>{
+    if (writing || probing || !device) return;
+    writing=true;
+    render();
+    try { await action({selected:device,session,updater,lock:usePedal}); }
+    finally { writing=false; await connect(); }
+  });
+  render();
+}

@@ -786,3 +786,46 @@ index 37c1447..ef59562 100644
                      pending = Some((d[2], u16::from_le_bytes([d[4], d[5]])));
                  }
              }
+diff --git a/crates/fm1-core/src/lib.rs b/crates/fm1-core/src/lib.rs
+--- a/crates/fm1-core/src/lib.rs
++++ b/crates/fm1-core/src/lib.rs
+@@ -3677,4 +3677,14 @@
+                 let signed = (raw >> 28) & 1 != 0;
+                 match raw & 0xff {
++                    0xd2 => {
++                        // pi32v2 r3: rD = rH_rL >>> n (round), e.g. V20
++                        // 0x0204d624 (d2 f1 41 4d, paired with a load).
++                        let q = ((raw >> 20) & 14) as usize;
++                        let x = (self.regs[q+1] as u64) << 32 | self.regs[q] as u64;
++                        let n = ((raw >> 16) & 15) | (((raw >> 24) & 3) << 4);
++                        let y = ((x as i64 as i128 + (1i128 << (n-1))) >> n) as u32;
++                        self.set_pshr_flags(x, n as u32, y);
++                        self.regs[(raw >> 28) as usize] = y;
++                    }
+                     0xd4 | 0xdc => {
+                         let n = if raw & 0xff == 0xdc { self.regs[((raw >> 24) & 0xf) as usize] & 63 }
+@@ -4084,4 +4094,6 @@
+         // 20 and 26 / 17..19 clear), `d4` rP <>= n (bits 26..28 clear), `dc` rP <>= rN (bits
+         // 16..23 clear)
++        (0xd2, 0xe1) if raw & 0x0c10_0000 == 0x0c00_0000 && raw & 0x030f_0000 != 0 =>
++            pick(&PAIR_OP_RAW, &PAIR_OP_PAIR_RAW),
+         (0xde, 0xe1) if raw & 0x0410_0000 == 0 => pick(&PAIR_OP_RAW, &PAIR_OP_PAIR_RAW),
+         (0xdf, 0xe1) if raw & 0x001e_0000 == 0 => pick(&PAIR_OP_RAW, &PAIR_OP_PAIR_RAW),
+@@ -7479,4 +7491,11 @@
+     while let Some((mut pc, mut left)) = todo.pop() {
+         while left > 0 && visits < FLAG_VISITS {
++            // COMPUMULATOR: JIT look-ahead can follow a computed branch
++            // placeholder to zero. A speculative fetch must never assert the
++            // guest AXI fault. Keep flags live outside Black Box code memory.
++            if !(0x01c0_0000..=0x01c7_fff8).contains(&pc)
++                && !(0x0200_0000..=0x020f_fff8).contains(&pc) {
++                return true;
++            }
+             left -= 1;
+             visits += 1;
+@@ -8251,4 +8270,5 @@
+         40 => one(0xff << (8 * ((raw >> 26) & 3))),
+         21 if matches!(raw & 0xff, 0xde | 0xdf) => one(u32::MAX),
++        21 if raw & 255 == 0xd2 => [((raw >> 28) as usize, u32::MAX), (0, 0)],
+         21 => {
+             let p = ((raw >> 29) & 7) as usize;

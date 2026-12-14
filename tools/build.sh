@@ -29,6 +29,14 @@ if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m9-editor-events-dir ]; then echo "build/$events_id"; exit 0; fi
 if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
+# Separate, immutable preparation package. Same M12 application, only
+# the existing read-only command 61 is enabled. Stock code stays in RAM.
+dump_id=m12-nor-dump-01
+if [ "${1:-}" = m12-restore ]; then
+    test "$#" -eq 1
+    dump_id=m12-nor-dump-02
+    set -- m12-nor-dump
+fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
     adaptive|wet|m6|m8|m9-ble|m9-editor-events|m12-llfx-colors|m12-sequence-editor|m12-ble-storage|m12-sequence-live|m12-para-edit|m12-qm-opt|m12-dma-admission|m12-tuner-bass|m12-llfx-release|m12-bypass|m12-master-range|m12-battery-adc|m12-live-edit|m12-dma-policy|m12-bypass-state|m12-fx-controls|m12-replace|m12-keep-state|m12-adaptive-recovery|m12-flash-headroom|m12-nor-dump|m12-memory|m12-sync-labels|m12-dma-live)
@@ -61,7 +69,7 @@ case "${1:-default}" in
             if [ "$1" = m12-fx-controls ]; then id=m12-fx-controls-01; fi
             if [ "$1" = m12-bypass-state ]; then id=m12-bypass-state-01; fi
             if [ "$1" = m12-flash-headroom ]; then id=m12-flash-headroom-01; fi
-            if [ "$1" = m12-nor-dump ]; then id=m12-nor-dump-01; fi
+            if [ "$1" = m12-nor-dump ]; then id=$dump_id; fi
             if [ "$1" = m12-memory ] || [ "$1" = m12-sync-labels ]; then id=$1-01; fi
             if [ "$1" = m12-dma-live ]; then id=m12-dma-live-04; fi
             b=build/$id

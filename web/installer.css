@@ -75,3 +75,13 @@ dialog { background:var(--panel); color:var(--ink); max-width:min(32rem,90vw); b
 dialog::backdrop { background:#000b; }
 label.chk { font-size:1rem; margin-block:1rem; }
 #download-backup { color:var(--ink); }
+
+#stock-card h2 { flex-wrap:wrap; }
+#stock-card a { color:var(--ink); }
+#stock-files { display:grid; gap:10px; min-width:0; }
+#stock-files input { min-width:0; }
+#stock-files input::file-selector-button {
+  background:var(--panel); color:var(--ink); font:inherit;
+  border:1px solid var(--line); padding:8px 10px; cursor:pointer;
+}
+#stock-message { margin:0; overflow-wrap:anywhere; }

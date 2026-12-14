@@ -89,6 +89,58 @@ fn apply(m: &mut Machine, event: &Value) -> Result<()> {
     Ok(())
 }
 
+// Factory firmware uses its own clock and USB stack. Drive the real guest
+// from the web client's SysEx requests, independently of COMPUTE's 48 kHz
+// capture contract. Each line is one complete request or response.
+fn stock_probe(m: &mut Machine, path: &str, job: &Value) -> Result<()> {
+    use std::io::BufRead;
+    let service = job["ram_service"].as_str();
+    if let Some(binary) = service {
+        // Model the SPL handoff to a separately linked RAM service.
+        // Never patch the guest app, SPL or physical flash to enter it.
+        let code = fs::read(binary)?;
+        if code.is_empty() || code.len() > 0x14000 {
+            return Err("invalid OTA RAM image size".into());
+        }
+        m.cpu.pc = 0x01c0a800;
+        for (i, b) in code.iter().enumerate() {
+            m.soc.write8(m.cpu.pc + i as u32, *b);
+        }
+    }
+    m.soc.usb_plug();
+    while m.soc.periph.ms() < if service.is_some() { 250 } else { 1500 } {
+        run(m, 4096, &mut None)?;
+    }
+    let b = &m.soc.periph.blackbox;
+    println!("{}", json!({"product": m.soc.usb.product(), "rate": b.rate,
+        "blocks": b.blocks, "amp": b.amp, "irq": b.irq_count, "dma": b.last_words/2}));
+    for line in std::io::stdin().lock().lines() {
+        let request: Vec<u8> = serde_json::from_str(&line?)?;
+        m.soc.usb.midi_take();
+        m.soc.usb.midi_send(&request);
+        let deadline = m.soc.periph.ms() + 1800;
+        loop {
+            run(m, 4096, &mut None)?;
+            // fm1_core_reset latches PWR_CON. The emulator does not execute
+            // the ROM or SPL on that write. Capture the handoff explicitly.
+            if job["update_probe"] == true && m.soc.read32(0x10000) & 16 != 0 {
+                fs::write(path, &m.soc.flash.mem)?;
+                println!("{}", json!({"reset_requested":true}));
+                return Ok(());
+            }
+            if let Some(reply) = m.soc.usb.midi_take().iter().find(|msg| msg.first() == Some(&0xf0)) {
+                println!("{}", serde_json::to_string(reply)?);
+                break;
+            }
+            if m.soc.periph.ms() >= deadline {
+                return Err("stock MIDI timeout".into());
+            }
+        }
+    }
+    fs::write(path, &m.soc.flash.mem)?;
+    Ok(())
+}
+
 fn main_run() -> Result<()> {
     let path = std::env::args().nth(1).ok_or("expected a prepared job")?;
     let j: Value = serde_json::from_slice(&fs::read(path)?)?;
@@ -151,6 +203,9 @@ fn main_run() -> Result<()> {
 
     m.soc.periph.adc_value[2] = 512;
     m.soc.periph.adc_value[9] = 1023;
+    if let Some(path) = j["stock_probe"].as_str() {
+        return stock_probe(&mut m, path, &j);
+    }
     let usb_rate = j["usb_rate"].as_u64().unwrap_or(48000);
     if !matches!(usb_rate, 44100 | 48000) {
         return Err("unsupported USB sample rate".into());

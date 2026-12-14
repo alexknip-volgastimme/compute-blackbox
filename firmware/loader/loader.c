@@ -17,7 +17,9 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_M6
+#if COMPUTE_STOCK
+#define FELUCCA_ID "ota-COMPUTE-Stock_020"
+#elif COMPUTE_M6
 #define FELUCCA_ID "ota-OpenPocket_902"
 #else
 #define FELUCCA_ID "ota-OpenPocket_900"   /* hosts look for "ota-" */
@@ -27,7 +29,11 @@
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records (above the app area); never the head [0, 0x4000)
  * nor the key_mac sector 0xFF000 */
-#if COMPUTE_M6
+#if COMPUTE_STOCK
+// Only the separate stock service uses this window. The temporary copy
+// requires four erased sectors and is retired before leaving the service.
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xb5000u,0xb9000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#elif COMPUTE_M6
 #include "../core/m6_layout.h"
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, M6_STORE_LO) || FL_IN(off, n, 0xe4000u, 0xe5000u))
 #else
@@ -74,6 +80,9 @@ static void ota_commit(const uint8_t *parm) { (void)parm; }
 static int ldr_fread(uint32_t off, void *p, uint32_t n) { return fl_read_ram(off, p, n); }
 static int ldr_erase(uint32_t off)
 {
+#if COMPUTE_STOCK
+    if (off==0xa5000u) return -1; // one-way local VM copy only
+#endif
     uint32_t took;
     return fl_erase4k_ram(off, &took);
 }
@@ -88,6 +97,9 @@ static void ldr_record_clear(void)
 }
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; ldr_poll(); }
 #include "ldr_core.c"
+#if COMPUTE_STOCK
+#include "stock.c"
+#endif
 
 extern uint32_t _bss_start[], _bss_end[];
 
@@ -108,7 +120,16 @@ void ldr_main(void)
         if (usb.ota_req) {
             int rc;
             usb.ota_req = 0;
+#if COMPUTE_STOCK
+            rc = stock_session();
+            if (rc) {
+                uint8_t reason[8];
+                (void)ota_read(0xF1000000u + (uint32_t)-rc, reason, 8);
+                continue;
+            }
+#else
             rc = ldr_session();
+#endif
             if (rc == 0 || rc <= LDR_REFUSED) {     /* written; or (1b) the device's head refused, nothing written */
                 fm1_delay_ms(200);                  /* the "success" reply (or the refusal's read) leaves */
                 usb_detach();

@@ -23,11 +23,11 @@ def head(dcrc, a, b, attr, name):
     return struct.pack("<H", crc16(body)) + body
 
 
-def wrap(image):
+def wrap(image, mark=b"FELUCCA-LOADER-1"):
     if not image or len(image) > MAX_IMAGE:
         raise SystemExit(f"mkloader: image of {len(image)} B (1..{MAX_IMAGE})")
-    if image[2:18] != b"FELUCCA-LOADER-1":
-        raise SystemExit("mkloader: no FELUCCA-LOADER-1 mark after _start (crt0_ldr.S)")
+    if image[2:18] != mark:
+        raise SystemExit("mkloader: incorrect loader mark after _start (crt0_ldr.S)")
     blocks = bytearray()
     for i in range(0, len(image), 4096):
         raw = image[i:i + 4096]

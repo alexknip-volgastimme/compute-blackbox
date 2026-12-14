@@ -562,7 +562,7 @@ def verify(plan, args, base):
     if system:
         check("make", "-k", "m9-ble-test", "CC=gcc")
         check("make", "-k", *SYSTEM_HOST)
-        if args.profile == "m12-nor-dump":
+        if args.profile in ("m12-nor-dump", "m12-restore"):
             if check(
                 "cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"
             ):
