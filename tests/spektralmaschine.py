@@ -92,6 +92,22 @@ if __name__=="__main__":
             size,code,entry=struct.unpack_from("<HHH",blob,26)
             assert size==STATE and blob[60]==128 and blob[61]==2
             offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
+            # A physical numeric Hz table, never an enumerated menu.
+            desc=68+24*4
+            assert blob[desc:desc+12].split(b"\0")[0]==b"RATE"
+            assert blob[desc+19:desc+22]==bytes((9,48,8))
+            taboff=struct.unpack_from("<H",blob,desc+22)[0]
+            assert taboff
+            start=68+24*blob[32]+taboff-1
+            assert list(struct.unpack_from("<126H",blob,start))==[13,13,13,13,14,14,15,16,16,17,18,19,21,22,24,25,27,29,30,32,34,37,39,41,44,47,49,52,55,58,61,65,68,71,75,79,83,87,91,95,99,103,108,112,117,122,127,132,137,142,147,153,158,164,170,175,181,187,194,200,206,213,219,226,233,240,247,254,261,269,276,284,291,299,307,315,323,331,340,348,357,365,374,383,392,401,410,419,429,438,448,458,468,477,487,498,508,518,529,539,550,568,586,604,622,640,658,676,694,712,730,748,766,784,802,820,838,856,874,892,910,928,946,964,982,1000]
+            # This is a metadata-only revision. Compare native text with the
+            # published v4 if it is still present in this checkout.
+            prev=(ROOT/"web/modules/pedal-effects-v1/spektralmaschine.llfx").read_bytes()
+            if struct.unpack_from("<I",prev,16)[0]==4:
+                old_code,old_entry=struct.unpack_from("<HH",prev,28)
+                old_offset=(68+24*prev[32]+int.from_bytes(prev[64:68],"little")+15)&~15
+                assert entry==old_entry and blob[offset:offset+code]==prev[old_offset:old_offset+old_code]
+            print("PASS: RATE numeric Hz slider, all 126 values preserved",flush=True)
             native=work/"native";native.mkdir()
             model=translate(blob[offset:offset+code],entry,native,STATE,44,max_frames=128,count_instructions=True)
             counter=C.c_uint.in_dll(model,"instruction_count")

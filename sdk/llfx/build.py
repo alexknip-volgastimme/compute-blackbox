@@ -303,6 +303,12 @@ def display_table(spec, low, high, step):
             y = (a*(middle/a)**((value-low)/(b-low)) if value <= b else
                  middle*(end/middle)**((value-b)/(high-b)))
         elif curve == "polynomial": y = a + b*x + points[2]*x*x
+        elif curve == "piecewise_quadratic_linear":
+            middle, end = points[2:]
+            if not low < b < high:
+                raise ValueError("invalid quadratic/linear breakpoint")
+            y = (a+(middle-a)*((value-low)/(b-low))**2 if value <= b else
+                 middle+(end-middle)*(value-b)/(high-b))
         elif curve == "piecewise":
             middle, end = points[2:]
             y = a+(middle-a)*(value-low)/(b-low) if value <= b else middle+(end-middle)*(value-b)/(high-b)
