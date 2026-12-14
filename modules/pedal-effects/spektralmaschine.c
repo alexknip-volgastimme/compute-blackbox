@@ -10,6 +10,7 @@ typedef struct {
     float f, a, want_f, want_a, x, y, c, s;
     float phase, panphase, rate, panrate, gl, gr, dl, dr;
     float f_step; unsigned glide_left;
+    float atom_gain;
 } Voice;
 typedef struct {
     float re[N], im[N], sine[N/4+1], hist[8];
@@ -21,8 +22,11 @@ typedef struct {
     unsigned input_active, pending, sustain, held, cancel, cancel_block;
     float edge_fast, edge_slow;
     unsigned onset_armed, onset_cooldown, onset_age;
+    uint32_t atom_mask, atom_available, atom_seed;
+    unsigned atom_limit;
+    float atom_phase;
 } State;
-_Static_assert(sizeof(State)==21180,"manifest state size");
+_Static_assert(sizeof(State)==21328,"manifest state size");
 INL float absf(float x){return x<0?-x:x;}
 INL float clamp(float x,float a,float b){return x<a?a:x>b?b:x;}
 INL float wrap(float p){return p>=1.f?p-1.f:p<0.f?p+1.f:p;}
@@ -38,10 +42,11 @@ static void reset(State*s){
     s->init=1;s->table_at=0;s->phase=s->hist_at=s->tick=0;s->seed=271;s->mode=3;s->stage=IDLE;
     s->pos=s->rev=s->wait=s->size=s->butterfly=s->scan=s->count=s->have=s->jobs=0;
     s->transforms=s->max_butterflies=0;
+    s->atom_mask=s->atom_available=s->atom_limit=0;s->atom_seed=0x5e9f23a1u;s->atom_phase=0.f;
     s->edge_fast=s->edge_slow=0.f;s->onset_armed=1;s->onset_cooldown=0;s->onset_age=24000;
     s->input_active=s->pending=s->sustain=s->held=s->cancel=s->cancel_block=0;s->since=24000;s->fast=s->slow=s->activity=s->env=s->left=s->right=s->in0=0.f;
     for(unsigned i=0;i<8;++i)s->hist[i]=0;
-    for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;}
+    for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->atom_gain=0.f;}
 }
 static void table_chunk(State*s){
     // Generate precise quarter-wave with a bounded polynomial in radians.
@@ -120,6 +125,35 @@ static void apply(State*s,unsigned glide_ticks){
 static void forget_voices(State*s){
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->a=v->want_a=v->f=v->want_f=v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->x=1;v->y=0;}
     s->have=0;s->left=s->right=0;
+    s->atom_mask=s->atom_available=s->atom_limit=0;s->atom_phase=0.f;
+    for(unsigned i=0;i<V;++i)s->voice[i].atom_gain=0.f;
+}
+// Select at most ATOMS real partials without changing their frequencies,
+// phase, amplitude tracking or pan. A random odd stride visits each voice
+// once. Separate RNG means the full bank keeps the original motion phases.
+static void atom_tick(State*s,unsigned limit,float hz){
+    if(limit>=V){s->atom_limit=V;s->atom_phase=0.f;s->atom_available=0;s->atom_mask=0xffffffffu;return;}
+    uint32_t available=0;unsigned n=0;
+    for(unsigned i=0;i<V;++i)if(s->voice[i].want_a>.000001f){available|=1u<<i;++n;}
+    unsigned changed=limit!=s->atom_limit||available!=s->atom_available;
+    s->atom_limit=limit;s->atom_available=available;
+    if(n<=limit){s->atom_mask=available;s->atom_phase=0.f;return;}
+    s->atom_phase+=hz*(1.f/375.f);
+    if(!changed&&s->atom_phase<1.f)return;
+    s->atom_phase=changed?0.f:s->atom_phase-1.f;
+    unsigned r=rand32(&s->atom_seed),j=r&31u,step=((r>>5)&31u)|1u;
+    uint32_t next=0;unsigned left=limit;
+    for(unsigned i=0;i<V&&left;++i){
+        uint32_t bit=1u<<j;
+        if(available&bit){next|=bit;--left;}
+        j=(j+step)&31u;
+    }
+    // A refresh must change at least one selected partial when possible.
+    if(next==s->atom_mask){
+        uint32_t extra=available&~next;
+        next=(next&(next-1u))|(extra&(0u-extra));
+    }
+    s->atom_mask=next;
 }
 static void motion_tick(State*s,const uint8_t*p){
     float depth=p[5]*.01f,rate=p[6]*.01f,variation=p[7]*.01f,width=p[8]*.008f;
@@ -127,6 +161,9 @@ static void motion_tick(State*s,const uint8_t*p){
     float high=rate<=1.f?.13f+5.37f*rate*rate:5.5f+18.f*(rate-1.f);
     float lo=high*(1.f-.79f*clamp(variation,0.f,1.f));
     float extreme=clamp(variation-1.f,0.f,1.f);
+    unsigned atoms=p[13];if(!atoms||atoms>V)atoms=V;
+    atom_tick(s,atoms,high);
+    float atom_slew=.22f+.58f*clamp(depth*.5f,0.f,1.f);
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];float target=v->want_a;
         if(v->glide_left && u16(p,11)) {
             v->f+=v->f_step;if(!--v->glide_left)v->f=v->want_f;
@@ -159,6 +196,12 @@ static void motion_tick(State*s,const uint8_t*p){
         // Only during release keep a -54 dB minimum per partial.
         if(!s->sustain && g<.002f)g=.002f;
         float pan=clamp(width*sn(s,v->panphase),-1.f,1.f);float a=v->a*g;
+        if(atoms<V){
+            float target_atom=(s->atom_mask&(1u<<i))?1.f:0.f;
+            v->atom_gain+=(target_atom-v->atom_gain)*atom_slew;
+            if(v->atom_gain<.00001f)v->atom_gain=0.f;
+            a*=v->atom_gain;
+        }else v->atom_gain=1.f;
         v->dl=(a*sqrtf0(1.f-pan)-v->gl)*(1.f/CTRL);v->dr=(a*sqrtf0(1.f+pan)-v->gr)*(1.f/CTRL);
     }
 }
@@ -166,7 +209,7 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     State*s=state;if(!s->init||p[16])reset(s);++s->jobs;
     unsigned mode=p[0]==2?2:1,attack=u16(p,1),release=u16(p,3);
     unsigned glide_ticks=(u16(p,11)*3u+4u)/8u;
-    unsigned raw_hold=p[14] && (p[18]&2u);
+    unsigned raw_hold=p[15] && (p[18]&2u);
     if(p[21]!=s->cancel){s->cancel=p[21];s->cancel_block=raw_hold;}
     if(!raw_hold)s->cancel_block=0;
     unsigned hold=raw_hold&&!s->cancel_block;
@@ -228,5 +271,7 @@ unsigned captures(void*state){return ((State*)state)->transforms;}
 unsigned max_butterflies(void*state){return ((State*)state)->max_butterflies;}
 float envelope(void*state){return ((State*)state)->env;}
 float strongest_frequency(void*state){State*s=state;unsigned j=0;for(unsigned i=1;i<V;++i)if(s->voice[i].a>s->voice[j].a)j=i;return s->voice[j].f;}
+uint32_t atom_selection(void*state){return ((State*)state)->atom_mask;}
+uint32_t atom_available(void*state){return ((State*)state)->atom_available;}
 unsigned voice_count(void*state){State*s=state;unsigned n=0;for(unsigned i=0;i<V;++i)n+=s->voice[i].a>.000015f;return n;}
 #endif

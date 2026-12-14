@@ -6,11 +6,11 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"modules/pedal-effects/spektralmaschine.c"
 FS=8388608
 B=128
-STATE=21180
+STATE=21328
 def run(fn, rate=42, mode=1, silence=False, count=None):
     state=C.create_string_buffer(STATE)
     p=(C.c_uint8*44)()
-    p[:15]=[mode,950&255,950>>8,8000&255,8000>>8,80,rate,100,72,53,61,0,0,1,0]
+    p[:16]=[mode,950&255,950>>8,8000&255,8000>>8,80,rate,100,72,53,61,0,0,32,1,0]
     peak=stereo=tail=worst=0
     for block in range(520):
         p[16]=int(block in (0,450))
@@ -34,7 +34,7 @@ def run(fn, rate=42, mode=1, silence=False, count=None):
 def regression(fn, inspect):
     state=C.create_string_buffer(STATE)
     p=(C.c_uint8*44)()
-    p[:15]=[1,0,0,200,0,0,42,100,0,53,61,0,0,1,1]
+    p[:16]=[1,0,0,200,0,0,42,100,0,53,61,0,0,32,1,1]
     inspect.envelope.restype=C.c_float
     inspect.strongest_frequency.restype=C.c_float
     def blocks(n,hz=0,hold=False):
@@ -78,7 +78,7 @@ def retrig_width_tail(fn, inspect):
     inspect.envelope.restype=C.c_float
     state=C.create_string_buffer(STATE)
     p=(C.c_uint8*44)()
-    p[:15]=[1,0,0,0x40,0x1f,0,42,100,0,58,61,0,0,1,0]
+    p[:16]=[1,0,0,0x40,0x1f,0,42,100,0,58,61,0,0,32,1,0]
     at=0
     def play(n,hz,amp):
         nonlocal at
@@ -123,6 +123,65 @@ def retrig_width_tail(fn, inspect):
     assert play(300,0,0)[0]==0
     print("PASS: quiet notes, no periodic RETRIG on steady tone, new attacks, width and release",flush=True)
 
+def atoms_regression(fn, inspect):
+    state=C.create_string_buffer(STATE)
+    p=(C.c_uint8*44)()
+    p[:16]=[1,0,0,0x40,0x1f,0,125,100,72,58,61,0,0,32,1,1]
+    inspect.atom_selection.restype=C.c_uint32
+    inspect.atom_available.restype=C.c_uint32
+    at=0
+    def block(source):
+        nonlocal at
+        pcm=(C.c_int32*(2*B))()
+        if source:
+            for i in range(B):
+                t=(at+i)/48000
+                v=int(FS*.022*sum(math.sin(2*math.pi*f*t) for f in (110,165,220,330,440,550,660,770,880,990,1100,1320)))
+                pcm[2*i]=pcm[2*i+1]=v
+        at+=B
+        fn(state,p,pcm,B)
+        return max(map(abs,pcm))
+    for _ in range(240): block(True)
+    p[18]=2
+    for limit in (8,1,32,4):
+        p[13]=limit
+        masks=set();peak=0
+        for _ in range(180):
+            peak=max(peak,block(False))
+            mask=inspect.atom_selection(state)
+            avail=inspect.atom_available(state)
+            if limit==32:
+                assert mask==0xffffffff
+            else:
+                assert avail.bit_count()>8,avail
+                assert not mask&~avail and mask.bit_count()==limit,(mask,avail,limit)
+                masks.add(mask)
+        assert peak>100
+        if limit<32: assert len(masks)>1,(limit,masks)
+    print("PASS: ATOMS cardinality, rotation, HOLD and live full-bank return",flush=True)
+
+def default_parity(new,old):
+    a=C.create_string_buffer(STATE);b=C.create_string_buffer(21180)
+    p=(C.c_uint8*44)()
+    p[:16]=[1,950&255,950>>8,8000&255,8000>>8,80,42,100,72,58,61,0,0,32,1,1]
+    q=(C.c_uint8*44)()
+    for block in range(470):
+        p[16]=int(block==0)
+        if block==220: p[6]=125;p[5]=200;p[7]=180;p[8]=180
+        if block==320:p[18]=2
+        if block==400:p[18]=0
+        q[:13]=p[:13];q[13]=p[14];q[14]=p[15];q[15]=0;q[16:]=p[16:]
+        x=(C.c_int32*(2*B))()
+        if block<320:
+            for i in range(B):
+                t=(block*B+i)/48000
+                v=int(FS*.05*sum(math.sin(2*math.pi*f*t) for f in (82.4,123.5,164.8,246.9,329.6)))
+                x[2*i]=x[2*i+1]=v
+        y=(C.c_int32*(2*B))(*x)
+        new(a,p,x,B);old(b,q,y,B)
+        assert bytes(x)==bytes(y),("ATOMS=32 must preserve v6 PCM",block)
+    print("PASS: ATOMS=32 bit-identical to published v6 PI32 PCM",flush=True)
+
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
@@ -134,6 +193,7 @@ if __name__=="__main__":
         run(host.llfx_process,silence=True)
         regression(host.llfx_process,host)
         retrig_width_tail(host.llfx_process,host)
+        atoms_regression(host.llfx_process,host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -151,6 +211,10 @@ if __name__=="__main__":
             assert struct.unpack_from("<H",blob,68+24*7+16)[0]==58
             assert struct.unpack_from("<H",blob,68+24*6+14)[0]==200
             assert struct.unpack_from("<H",blob,62)[0]==750
+            atoms_desc=68+24*10
+            assert blob[atoms_desc:atoms_desc+12].split(b"\0")[0]==b"ATOMS"
+            assert struct.unpack_from("<3H",blob,atoms_desc+12)==(1,32,32)
+            assert blob[atoms_desc+18:atoms_desc+22]==bytes((1,0,104,8))
             assert taboff
             start=68+24*blob[32]+taboff-1
             assert list(struct.unpack_from("<126H",blob,start))==[13,13,13,13,14,14,15,16,16,17,18,19,21,22,24,25,27,29,30,32,34,37,39,41,44,47,49,52,55,58,61,65,68,71,75,79,83,87,91,95,99,103,108,112,117,122,127,132,137,142,147,153,158,164,170,175,181,187,194,200,206,213,219,226,233,240,247,254,261,269,276,284,291,299,307,315,323,331,340,348,357,365,374,383,392,401,410,419,429,438,448,458,468,477,487,498,508,518,529,539,550,568,586,604,622,640,658,676,694,712,730,748,766,784,802,820,838,856,874,892,910,928,946,964,982,1000]
@@ -162,4 +226,12 @@ if __name__=="__main__":
             run(model.process,125,count=counter)
             regression(model.process,host)
             retrig_width_tail(model.process,host)
+            atoms_regression(model.process,host)
+            prev=(ROOT/"web/modules/pedal-effects-v1/spektralmaschine.llfx").read_bytes()
+            if struct.unpack_from("<I",prev,16)[0]==6:
+                old_code,old_entry=struct.unpack_from("<HH",prev,28)
+                old_offset=(68+24*prev[32]+int.from_bytes(prev[64:68],"little")+15)&~15
+                olddir=work/"v6";olddir.mkdir()
+                old=translate(prev[old_offset:old_offset+old_code],old_entry,olddir,21180,44,max_frames=128)
+                default_parity(model.process,old.process)
         print("PASS: alpha smoke tests; physical timing not measured")

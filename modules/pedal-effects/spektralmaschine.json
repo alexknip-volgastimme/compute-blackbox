@@ -1,13 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 6,
+  "version": 7,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 21180,
+  "state_bytes": 21328,
   "latency_frames": 0,
   "optimize": "speed",
   "no_jump_tables": true,
@@ -117,6 +117,14 @@
       "unit": "ms"
     },
     {
+      "name": "ATOMS",
+      "min": 1,
+      "max": 32,
+      "default": 32,
+      "step": 1,
+      "bits": 8
+    },
+    {
       "name": "TAILS",
       "min": 0,
       "max": 1,
@@ -186,6 +194,10 @@
       "HOLD": [
         112,
         2
+      ],
+      "ATOMS": [
+        114,
+        6
       ]
     },
     "legacy": [
@@ -243,6 +255,7 @@
       "ATTACK",
       "RELEASE",
       "GLIDE",
+      "ATOMS",
       "MOTION",
       "RATE",
       "VARIATION",
