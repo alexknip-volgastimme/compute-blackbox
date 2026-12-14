@@ -743,6 +743,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1146048582,
+      "version": 1,
+      "name": "DOPPELFILTER",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/doppelfilter.llfx",
+      "sha256": "be8e1c7902044a1833ebfbece7a65b2516976fe621a5c736be024de1ffebcf2c",
+      "packageBytes": 1938,
+      "stateBytes": 92,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
