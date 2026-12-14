@@ -32,6 +32,7 @@ static int parked_mode = -1;
 enum { AMP_OFF, AMP_WARMING, AMP_READY };
 static unsigned amp_state;
 static uint32_t amp_enabled_at;
+static const char tx_reclaimed[] = "TX half reclaimed";
 static const char *audio_stop_reason; // retained by the foreground after stop_audio tears down DMA
 static uint32_t arena_mismatch[2]; // observed / expected, only used after a failed open-time check
 static volatile unsigned fallback_count;
@@ -336,8 +337,8 @@ static int open_audio(unsigned id)
     else if (!saw_rx && saw_tx) audio_stop_reason = "No RX callbacks";
     else if (!saw_tx && saw_rx) audio_stop_reason = "No TX callbacks";
     else if (s->bad_address != before.bad_address) audio_stop_reason = "DMA pointer or length";
-    else if (s->reclaimed != before.reclaimed) audio_stop_reason = "TX half reclaimed";
     else if (s->active_reject != before.active_reject) audio_stop_reason = "Active DMA half";
+    else if (s->reclaimed != before.reclaimed) audio_stop_reason = tx_reclaimed;
     else if (s->expired != before.expired) audio_stop_reason = "DMA pair timeout";
     else if (s->faults != before.faults) audio_stop_reason = "DMA startup fault";
     else audio_stop_reason = "Silent bank timeout";
@@ -404,12 +405,27 @@ static int activate_audio(unsigned requested)
 static uint8_t store_audio_restarted;
 static int8_t resume_mode = -1;
 static uint32_t resume_failed_at;
+#if COMPUTE_M7
+// One normal pair of attempts plus one deferred pair per outage. Keep the
+// failed mode latched until a validated restart or an explicit graph edit.
+enum { RESUME_ROUNDS = 2 };
+static uint8_t resume_rounds, resume_pressure;
+#endif
 static int store_resume_audio(int mode)
 {
     if (mode < 0) return mode == -1 && resume_mode < 0;
     // A transient driver failure gets one more attempt at the original DMA.
     // start_audio tears down a failed epoch and retains its diagnostic.
-    store_audio_restarted = start_audio(mode) || start_audio(mode);
+    store_audio_restarted = start_audio(mode);
+#if COMPUTE_M7
+    if (resume_mode<0) resume_rounds=0;
+    resume_pressure=!store_audio_restarted && audio_stop_reason==tx_reclaimed;
+#endif
+    if (!store_audio_restarted) store_audio_restarted=start_audio(mode);
+#if COMPUTE_M7
+    if (!store_audio_restarted) ++resume_rounds;
+    resume_pressure &= !store_audio_restarted && audio_stop_reason==tx_reclaimed;
+#endif
     resume_mode = store_audio_restarted ? -1 : mode;
     if (!store_audio_restarted) resume_failed_at = fm1_ticks();
     return store_audio_restarted;
@@ -420,6 +436,9 @@ static void recover_stalled_stream(void)
 {
     int mode = active_mode;
     ++stats[mode].stalls;
+#if COMPUTE_M7
+    resume_rounds=resume_pressure=0;
+#endif
     audio_stop_reason = "DMA stream stalled";
     stop_audio();
     resume_mode = mode;
@@ -430,6 +449,9 @@ static void store_recover_audio(void)
 {
     if (resume_mode < 0) return;
     if (active_mode >= 0) resume_mode = -1;
+#if COMPUTE_M7
+    else if (resume_rounds>=RESUME_ROUNDS) return;
+#endif
     else if (fm1_ticks()-resume_failed_at >= 1000000u*FM1_TICKS_PER_US)
         store_resume_audio(resume_mode);
 }

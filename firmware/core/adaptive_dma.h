@@ -556,6 +556,12 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     unsigned floor = 0;
     if (fixed<0 && active_mode>=0 && transition!=DMA_EDIT && transition!=DMA_RECHECK && transition!=DMA_RECOVER)
         floor=modes[active_mode].frames+pressure;
+#if COMPUTE_M7
+    if (pressure && active_mode<0 && resume_mode>=0) {
+        if (services&(LOAD_IN|LOAD_OUT)) return FX_MODE;
+        floor=modes[resume_mode].frames+1;
+    }
+#endif
     DmaDecision d;
     int keep_current=fixed<0;
 #if COMPUTE_M7
@@ -660,7 +666,8 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                 fm1_irq_off();
                 break;
             } else {
-                if (stats[d.mode].faults == before || transition==DMA_RECHECK || transition==DMA_RECOVER) {
+                if (s->faults == before || transition==DMA_RECHECK || transition==DMA_RECOVER ||
+                    (pressure && previous<0 && (s->bad_address!=bad || s->active_reject!=active))) {
                     failure = audio_stop_reason;
                     goto rollback;
                 }
@@ -747,7 +754,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         if (d.mode==DMA48_8) dma_recovery.pending=0;
         dma_recovery.requested=modes[d.mode].frames;
         dma_recovery.transition=startup_pressure ? "Start fault" : pressure ? "DSP pressure" : transition==DMA_RECOVER ? "Recovered" : d.reason;
-        if (startup_pressure || (pressure && previous>=0)) {
+        if (startup_pressure || pressure) {
             if (!dma_recovery.attempts || fm1_ticks()-dma_recovery.since>16000000u*FM1_TICKS_PER_US)
                 dma_recovery.backoff=dma_recovery.attempts=0;
             dma_recovery.pending=1;
@@ -802,7 +809,19 @@ static unsigned set_latency(int mode, unsigned limit)
 
 static __attribute__((noinline,minsize)) void adaptive_service(void)
 {
-    if (resume_mode >= 0 && active_mode < 0) return;
+    if (resume_mode >= 0 && active_mode < 0) {
+#if COMPUTE_M7
+        // Both cold starts lost TX. Reuse normal admission and its recovery
+        // backoff once, only for an unpinned MINIMAL graph. Never substitute
+        // a different size for a bad pointer, active bank or driver failure.
+        if (resume_pressure) {
+            resume_pressure=0;
+            if (fixed_mode<0 && resume_rounds<RESUME_ROUNDS)
+                commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_PRESSURE);
+        }
+#endif
+        return;
+    }
 #if COMPUTE_M7
     if (nam_lane.failed && nam_lane.owner) {
         FxSetup safe=fx_live;
