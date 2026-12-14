@@ -1253,13 +1253,13 @@
     },
     {
       "id": 1398035019,
-      "version": 9,
+      "version": 10,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/STRECKWERK.llfx",
-      "sha256": "1512be24de24b00b42615988f74a6b31fe5eaccfa02f1b260db7955d5ada26b6",
-      "packageBytes": 15496,
+      "sha256": "7b60cda9fe8ad40013126539af47d86ae09ec5051da08d4f7e044092ffd859b4",
+      "packageBytes": 15506,
       "stateBytes": 39012,
       "splitStateBytes": 0,
       "origin": "COMPUTE"
