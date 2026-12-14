@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4e45424c",
-  "version": 10,
+  "version": 11,
   "snapshot_bytes": 32,
   "name": "NEBELMASCHINE",
   "category": "SFX",
@@ -366,7 +366,7 @@
       "name": "FEEDBACK",
       "min": 0,
       "max": 100,
-      "default": 20,
+      "default": 55,
       "step": 1
     },
     {
