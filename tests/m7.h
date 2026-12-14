@@ -298,6 +298,22 @@ static void test_micro_resume(void)
     // Requalify the fixed mode after the injected failures.
     for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
+    // A mixed active-bank/TX failure and a pinned USB stream are both
+    // ineligible for promotion, even on a MINIMAL graph.
+    for (unsigned pinned=0;pinned<2;++pinned) {
+        assert(store_pause_audio()==DMA48_8);
+        lose_cold_tx=pinned ? 1 : 2;  // 2 also delivers an active TX half
+        adaptive_usb_request=pinned ? LOAD_IN|LOAD_OUT : 0;
+        unsigned reclaims=stats[DMA48_8].reclaimed;
+        assert(!store_resume_audio(DMA48_8));
+        assert(stats[DMA48_8].reclaimed>reclaims && resume_pressure==pinned);
+        adaptive_service();
+        assert(!running && !amp && active_mode<0 && resume_mode==DMA48_8);
+        lose_cold_tx=adaptive_usb_request=0;
+        assert(store_resume_audio(DMA48_8));
+        assert(!restore_output(10,0,50) && restore_output(30,0,50));
+        check_micro_output(gain);
+    }
     assert(store_pause_audio()==DMA48_8);
     lose_cold_tx=1;
     unsigned first=cold_tx_losses;

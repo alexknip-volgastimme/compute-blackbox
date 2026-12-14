@@ -11,6 +11,7 @@ enum { FM1_IRQ_ALNK0 = 11, FM1_TICKS_PER_US = 24 };
 static unsigned masked = 1, irqs = 1, amp, open_driver, running, banks;
 static unsigned opens, closes, silence_checks, enable_checks;
 static int fail_rate, fail_open, short_arena, no_events, reclaim;
+static int postwrite_only, postwrite_sample;
 static int drop_rx, drop_tx, short_rx, active_tx, pair_skew;
 static uint32_t clock_ticks = UINT32_MAX - 2000, next_event;
 static unsigned period, require_drained;
@@ -32,6 +33,7 @@ static unsigned warm_resumes;
 // Simulate a bank boundary at the post-write sample of the first TX pair
 // after each cold DMA8 open. A parked stream never re-enables the channels.
 static unsigned lose_cold_tx, cold_tx_armed, cold_tx_losses;
+static int reject_next_tx;
 static void alnk_clear_pending_pair(void)
 {
     assert(masked && !irqs && running && open_driver);
@@ -48,10 +50,15 @@ static void alnk_clear_pending_pair(void)
 #endif
 static unsigned alnk_banks(void)
 {
+    if (postwrite_sample) {
+        postwrite_sample=0;
+        return banks^2;
+    }
 #if COMPUTE_M7
     if (cold_tx_armed==2) {
         cold_tx_armed=0;
         ++cold_tx_losses;
+        reject_next_tx=lose_cold_tx==2;
         return banks^2;
     }
 #endif
@@ -82,6 +89,7 @@ static void dma_sync(void)
     if (cold_tx_armed && dma.silent_banks) cold_tx_armed=2;
 #endif
     if (reclaim) banks ^= 2;
+    postwrite_sample=postwrite_only;
 }
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
@@ -158,6 +166,12 @@ void iis_irq_handler(uint8_t index)
     unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
     if (active_tx) out = (uint8_t *)(jl_heap + n - offset);
+#if COMPUTE_M7
+    if (reject_next_tx) {
+        reject_next_tx=0;
+        out=(uint8_t *)(jl_heap+n-offset);
+    }
+#endif
     for (unsigned i = 0; i < n; ++i)
         jl_heap[2*n + offset + i] = (i & 1) && !mono_input ? -irq_input_level : irq_input_level;
 #if COMPUTE_M5
@@ -316,8 +330,18 @@ int main(void)
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "Active DMA half"));
     assert(!running && masked && !amp);
     active_tx = 0;
-    reclaim = 1;
+    // A post-write sample alone must keep the original diagnostic.
+    unsigned active=stats[BASELINE].active_reject, lost=stats[BASELINE].reclaimed;
+    postwrite_only=1;
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "TX half reclaimed"));
+    assert(stats[BASELINE].reclaimed>lost && stats[BASELINE].active_reject==active);
+    postwrite_only=0;
+    // Flipping the bank on every sync also invalidates the next callback.
+    // That mixed failure must not qualify as pure TX startup pressure.
+    lost=stats[BASELINE].reclaimed;
+    reclaim = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "Active DMA half"));
+    assert(stats[BASELINE].reclaimed>lost && stats[BASELINE].active_reject>active);
     reclaim = 0;
     assert(activate_audio(BASELINE) && !audio_stop_reason);
 #if COMPUTE_M5
