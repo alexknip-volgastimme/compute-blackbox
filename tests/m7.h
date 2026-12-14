@@ -311,6 +311,18 @@ static void test_micro_resume(void)
            cold_tx_losses-first,dma.mode->frames,clock_ticks-begin);
     assert(!restore_output(10,0,50) && restore_output(30,0,50));
     check_micro_output(gain);
+    // A real failed downshift rolls back to the healthy DMA. Keep playing
+    // there instead of repeatedly muting it to retry the same cold open.
+    for (unsigned i=0;i<48;++i) {run_periods(1); run_job();}
+    first=cold_tx_losses;
+    clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+    next_event=clock_ticks+period;
+    adaptive_service();
+    printf("Downshift losses=%u pending=%u mode=%d\n",cold_tx_losses-first,dma_recovery.pending,active_mode);
+    fflush(stdout);
+    assert(cold_tx_losses==first+1 && active_mode==DMA48_16 && running && !dma_recovery.pending);
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    check_micro_output(gain);
     lose_cold_tx=0;
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
 }

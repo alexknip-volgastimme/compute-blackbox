@@ -860,8 +860,12 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
             else if (dma_recovery.attempts>=3 && load+10>=dma_recovery.failed_load) blocked="Load repeated";
             else {
                 int before=active_mode;
-                commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECOVER);
-                if (active_mode!=before) {
+                if (commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECOVER)) {
+                    // A failed cold downshift has already cost an outage.
+                    // Do not mute the restored stream again on the same request.
+                    dma_recovery.pending=0;
+                    blocked=adaptive_reason;
+                } else if (active_mode!=before) {
                     dma_recovery.fingerprint=observing->key.parameters;
                     dma_recovery.failed_load=load;
                     if (dma_recovery.attempts<3) ++dma_recovery.attempts;
