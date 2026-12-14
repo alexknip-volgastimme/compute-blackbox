@@ -235,11 +235,22 @@ static void test_full_bank(const uint8_t *bytes)
     puts("PASS 40 stored presets, MIDI USB/BLE PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
 
+static void check_micro_output(int32_t gain)
+{
+    run_periods(20);
+    assert(gain && master.gain==gain && !master.remaining);
+    unsigned i=0;
+    while (i<2*dma.mode->words && !jl_heap[i]) ++i;
+    assert(i<2*dma.mode->words);
+}
+
 static void test_micro_resume(void)
 {
     assert(active_mode==DMA48_8 && fx_live.slot[0]);
+    master.position=50;
     assert(!restore_output(10,0,50) && restore_output(30,0,50));
     run_periods(20);
+    int32_t gain=master.gain;
     FxInstance *inst=fx_live.slot[0];
     unsigned value=fx_get(inst,0), mask=fx_live.enabled;
     unsigned started=opens, stopped=closes, faults=dma.stats->faults;
@@ -254,13 +265,43 @@ static void test_micro_resume(void)
     assert(!rc && opens==started && closes==stopped && amp && running);
     assert(warm_resumes==warm+1 && dma.stats->faults==faults && !cold_tx_losses);
     assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
+    check_micro_output(gain);
     MicroRecord saved=micro_bank.rows[0];
     micro_cached=0;
     assert(!micro_exchange(inst,(uint8_t[]){MP_EXPORT,MICRO_USER},2,out,&size));
     assert(size==micro_record_bytes(&saved) && !memcmp(out,&saved,size));
     assert(warm_resumes==warm+2 && opens==started && closes==stopped && amp);
+    check_micro_output(gain);
     assert(!micro_write(0,NULL) && !micro_bank.count && dma.stats->faults==faults);
+    // If I2S really stops, two cold reclaims must not loop forever.
+    // FIXED stays muted and retains its reason until an explicit restart.
+    assert(fixed_mode==DMA48_8 && store_pause_audio()==DMA48_8);
+    assert(!store_resume_audio(DMA48_8));
+    for (unsigned i=0;i<5;++i) {
+        clock_ticks+=1000000u*FM1_TICKS_PER_US;
+        store_recover_audio();
+        adaptive_service();
+        assert(!running && !amp && active_mode<0 && fixed_mode==DMA48_8);
+    }
+    printf("Fixed cold TX losses after 5 s: %u\n",cold_tx_losses);
+    fflush(stdout);
+    assert(cold_tx_losses==4 && !strcmp(audio_stop_reason,"TX half reclaimed"));
     lose_cold_tx=0;
+    assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
+    assert(!set_latency(-1,77) && active_mode==DMA48_8);
+    assert(store_pause_audio()==DMA48_8);
+    lose_cold_tx=1;
+    unsigned first=cold_tx_losses;
+    uint32_t begin=clock_ticks;
+    assert(!store_resume_audio(DMA48_8));
+    adaptive_service();
+    assert(cold_tx_losses==first+2 && active_mode==DMA48_16 && running && !amp);
+    assert(dma.silent_banks==3 && dma_recovery.pending && resume_mode<0);
+    assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
+    printf("MINIMAL reclaims=%u restart DMA%u in %u model ticks\n",
+           cold_tx_losses-first,dma.mode->frames,clock_ticks-begin);
+    lose_cold_tx=0;
+    assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
 }
 
 static int test_presets(unsigned k)
