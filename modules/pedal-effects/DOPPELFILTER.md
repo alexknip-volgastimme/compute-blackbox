@@ -1,0 +1,7 @@
+# DOPPELFILTER v1
+
+A mono envelope-controlled dual resonant filter, based on the 2-Dec-2002 EC-4250 Rev 2 schematic. The four controls are SENSITIVITY (50), DISTORTION (OFF), RESONANCE (50 = circuit damping), and LEVEL (0 dB). No additional controls, buffers, pitch detection, or FFT.
+
+Source: [EC-4250 Rev 2 schematic](https://guitar-gear.ru/forum/index.php?app=core&attach_id=4911&module=attach&section=attach). The two equal-capacitor shunt networks have transfer H(s)=-(G+2Cs)/(G+2Cs+Rf*C^2*s^2), with Rf=470k, C=22nF and 4.7nF. The clean path is inverted; the switched fuzz takes the half-wave clipped detector amplifier output through the resistive divider and coupling capacitor. The model uses a TPT realization and 8-frame coefficient updates. The transistor conductance vs voltage, input voltage scaling, rail clipping, and loaded release are engineering approximations, not measured hardware curves. The trim procedure anchors the calculated peak frequencies to 200/800 Hz at an assumed 3 V envelope reference. The 560 pF output load capacitors, finite op-amp bandwidth, transistor nonlinear conduction and production variation are not modeled in detail. Physical A/B and actual Black Box MINIMAL DMA8 admission/timing remain unverified until measured.
+
+Host and PI32 regression: `python3 tests/doppelfilter.py [build/modules/pedal-effects/doppelfilter.llfx]`. Native build: `make build/modules/pedal-effects/doppelfilter.llfx`. No firmware changes.
