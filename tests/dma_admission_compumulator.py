@@ -103,7 +103,7 @@ def main():
     smallfit = fixture(work, "SMALLFIT", 3, "0x444d4104")
     overload = fixture(work, "OVERLOAD", 1, "0x444d4102")
     comp, octave, quad, stimm = [MODULES/name for name in
-        ("computressor.llfx","poly-octave.llfx","quadramaschine.llfx","stimmaschine.llfx")]
+        ("computressor.llfx","poly-octave.llfx","quadramaschine.llfx","sc-02maschine.llfx")]
     source = work / "input.wav"
     with wave.open(str(source),"wb") as stream:
         stream.setparams((1,2,RATE,0,"NONE",""))

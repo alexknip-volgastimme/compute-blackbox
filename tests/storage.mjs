@@ -237,17 +237,23 @@ try {
   assert.deepEqual(streck.layout.sections.map(group=>group.title),
     ["Main","Amplitude","Playback","Trigger","Tweaks"]);
   const field=name=>streck.params.findIndex(param=>param.name===name);
-  assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
-  assert(streck.params[field("SYNC")].hidden);
-  assert.equal(streck.params[field("SIZE RAND")].value,0);
-  assert(!streck.params[field("SIZE RAND")].hidden);
-  for (const [name,value] of [["SIZE RAND",77],["DETUNE",83],["INITIAL ATK",37],["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
-                             ["SYNC",14],["WINDOW RAND",91],["CHANGE FADE",86],["POLY",1]])
-    await apply(edit.param,[0,field(name),value&255,value>>8]);
-  streck=await slot();
+  assert.equal(streck.params[field("ENGINE")].value,0);
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
+  assert(streck.params[field("SYNC")].hidden && streck.params[field("SIZE RAND")].hidden);
+  assert.equal(streck.params[field("SIZE RAND")].value,60);
+  assert.equal(streck.params[field("STRCH RAND")].value,49);
+  for (const [name,value] of [["WINDOW RAND",91],["CHANGE FADE",86],["ENGINE",1],["SIZE RAND",77],
+                             ["STRCH RAND",88],["DETUNE",83],["INITIAL ATK",37],["AMP RELEASE",4320],
+                             ["RETRIG RATE",1],["SYNC",14],["POLY",1]]) {
+    assert(field(name)>=0,name);
+    await apply(edit.param,[0,field(name),value&255,value>>8]);
+  }
+  streck=await slot();
+  assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
   assert(!streck.params[field("SYNC")].hidden && !streck.params[field("DETUNE")].hidden);
-  assert(streck.params[field("CHANGE FADE")].hidden && streck.params[field("SIZE RAND")].hidden);
+  assert(streck.params[field("CHANGE FADE")].hidden && !streck.params[field("SIZE RAND")].hidden);
+  assert(!streck.params[field("STRCH RAND")].hidden && streck.params[field("WINDOW RAND")].hidden);
+  assert.equal(streck.params[field("STRCH RAND")].value,88);
   const saved=streck.params.map(param=>param.value);
   await apply(edit.save,[0]);
   await apply(edit.param,[0,field("POLY"),0,0]);
@@ -255,9 +261,15 @@ try {
   assert.deepEqual((await slot()).params.map(param=>param.value),saved);
   // Schema 1 predates the new fields. Reserved bits can contain arbitrary values.
   const legacy=await readPreset(link,1,(await presetBank(link)).generation);
-  assert.equal(legacy[40+20],4);
+  assert.equal(legacy[40+20],5);
   const migrated=saved.slice();
-  migrated[field("SIZE RAND")]=0;
+  migrated[field("STRCH RAND")]=49;
+  legacy[40+20]=4;
+  sealPreset(legacy);
+  await writePreset(link,1,(await presetBank(link)).generation,legacy);
+  await apply(edit.load,[0]);
+  assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
+  migrated[field("SIZE RAND")]=60;
   legacy[40+20]=3;
   sealPreset(legacy);
   await writePreset(link,1,(await presetBank(link)).generation,legacy);
@@ -273,37 +285,75 @@ try {
   sealPreset(legacy);
   await writePreset(link,1,(await presetBank(link)).generation,legacy);
   await apply(edit.load,[0]);
-  migrated[field("DETUNE")]=migrated[field("WINDOW RAND")]=0;
+  migrated[field("DETUNE")]=0;
+  migrated[field("WINDOW RAND")]=50;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
-  console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2/3 recall");
-  const stimm=await bytes("modules/pedal-effects-v1/stimmaschine.llfx");
+  console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2/3/4 recall");
+  // Clock-aware LLP4 (stable Y and positional X). NEBEL SIZE VAR crosses bit 127.
+  // POLY24 also exercises fields entirely in the extension page.
+  for (const [file,fields] of [
+    ["nebelmaschine", [["RHYTHM",17],["SIZE VAR",87]]],
+    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",1]]]
+  ]) {
+    const image=await bytes("modules/pedal-effects-v1/"+file+".llfx");
+    assert.equal(image[33],3);
+    assert(image[4]&64);
+    const {id}=checkModule(image);
+    await upload(link,image,1,false,true);
+    const entry=(await installedEffects(link)).find(e=>e.id===id);
+    await apply(edit.replace,[...le32(id),...le32(entry.generation),0]);
+    const original=await slot();
+    const expected=original.params.map(p=>p.value);
+    for (const [name,value] of fields) {
+      const index=original.params.findIndex(p=>p.name===name);
+      assert(index>=0,name);
+      assert.notEqual(expected[index],value);
+      expected[index]=value;
+      await apply(edit.param,[0,index,value&255,value>>8]);
+    }
+    assert.deepEqual((await slot()).params.map(p=>p.value),expected);
+    await apply(edit.save,[0]);
+    const bytesOnDisk=await readPreset(link,1,(await presetBank(link)).generation);
+    assert.equal(bytesOnDisk[40+22],(file==="nebelmaschine" ? "Y" : "X").charCodeAt(0));
+    for (const [name] of fields) {
+      const index=original.params.findIndex(p=>p.name===name);
+      const old=original.params[index].value;
+      await apply(edit.param,[0,index,old&255,old>>8]);
+    }
+    await apply(edit.load,[0]);
+    assert.deepEqual((await slot()).params.map(p=>p.value),expected,file);
+    console.log("PASS Clock LLP4 extension page",file);
+  }
+  const stimm=await bytes("modules/pedal-effects-v1/sc-02maschine.llfx");
   const stimmId=checkModule(stimm).id;
+  assert.equal(stimmId,0x53433032);
   await upload(link,stimm,1,false,true);
   const stimmEntry=(await installedEffects(link)).find(entry=>entry.id===stimmId);
   await apply(edit.replace,[...le32(stimmId),...le32(stimmEntry.generation),0]);
   let voice=await slot();
+  assert.equal(voice.name,"STIMMASCHINE");
   const slew=voice.params.findIndex(param=>param.name==="SLEW");
   const talk=voice.params.findIndex(param=>param.name==="TALK");
-  assert(voice.params[slew].hidden && voice.params[slew].value===100);
+  assert(voice.params[slew].hidden && voice.params[slew].value===0);
   assert.equal(voice.layout.fields[slew].widget,1);
   await apply(edit.param,[0,talk,201,0]);
   assert(!(await slot()).params[slew].hidden);
-  await apply(edit.param,[0,slew,0,0]);
+  await apply(edit.param,[0,slew,87,0]);
   await apply(edit.save,[0]);
   await apply(edit.param,[0,slew,50,0]);
   await apply(edit.load,[0]);
-  assert.equal((await slot()).params[slew].value,0);
+  assert.equal((await slot()).params[slew].value,87);
   // Older stable snapshots leave the new byte at offset 13 absent.
   const beforeSlew=await readPreset(link,1,(await presetBank(link)).generation);
   assert.equal(beforeSlew[40+22],"S".charCodeAt(0));
-  assert.equal(beforeSlew[40+4+13],1);
+  assert.equal(beforeSlew[40+4+13],88);
   beforeSlew[40+4+13]=0;
   sealPreset(beforeSlew);
   await writePreset(link,1,(await presetBank(link)).generation,beforeSlew);
   await apply(edit.load,[0]);
   voice=await slot();
   assert.equal(voice.params[talk].value,201);
-  assert.equal(voice.params[slew].value,100);
+  assert.equal(voice.params[slew].value,0);
   console.log("PASS STIMMASCHINE SLEW slider, visibility, snapshot round trip and absent-field default");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");

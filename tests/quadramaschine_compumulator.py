@@ -93,7 +93,7 @@ def stress_sweep(out, firmware, source, module):
 def library_replacements(out, firmware, source):
     library=ROOT / "web/modules/pedal-effects-v1"
     compressor, stretch, formant, octave=[library/name for name in
-        ("computressor.llfx","STRECKWERK.llfx","stimmaschine.llfx","poly-octave.llfx")]
+        ("computressor.llfx","STRECKWERK.llfx","sc-02maschine.llfx","poly-octave.llfx")]
     events, replies, transitions=[], [], []
     for frame, effect in [(2000,MODULE),(12000,octave),(22000,MODULE)]:
         header=[7,frame//100,2,3,4,0,0]

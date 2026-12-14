@@ -49,7 +49,7 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row?.name,spec.name,file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
-const legacyModules=new Set(["CAB OPEN","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
+const legacyModules=new Set(["CAB OPEN","CE CHORUS","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
 for (const row of rows) {
   const bytes=await downloadModule(row);
   assert.deepEqual(moduleMemory(bytes),{

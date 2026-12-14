@@ -224,13 +224,13 @@ def check(path, work):
     blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
-    frames = 32 if wet else 16
+    frames = spec["async_wet"]["block_frames"] if wet else 16
     assert blob[:4] == b"LLFX" and blob[4] & 63 == (2 if spec.get("micro_presets") else 1), path.stem
     assert blob[5:8] == bytes([1,spec["abi_minor"],1])
     assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
-    assert blob[35] == wet and blob[60:62] == (bytes([32, 2]) if wet else bytes(2))
+    assert blob[35] == wet and blob[60:62] == (bytes([frames, spec["async_wet"]["return_blocks"]]) if wet else bytes(2))
     source = path.with_suffix(".c")
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
                     "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
@@ -280,11 +280,19 @@ def check(path, work):
         for k in range(1400):
             p[16] = int(k == 0)
             data = [0]*(2*frames)
-            if not k:
+            if path.stem == "spektralmaschine":
+                # Spectral capture needs a pitched window. An isolated
+                # impulse cannot establish a partial for resynthesis.
+                if k < 100:
+                    for i in range(frames):
+                        v = int(2000000 * math.sin(math.tau * 220 * (k*frames+i) / 48000))
+                        data[2*i:2*i+2] = [v, v]
+            elif not k:
                 data[:2] = [4194304, 2097152]
             tail = call(native, actual, p, data)
             assert tail == call(native, clean, p, data), (path.stem, k, "reset")
-            tail_energy += sum(abs(x) for x in tail)
+            if path.stem != "spektralmaschine" or k >= 100:
+                tail_energy += sum(abs(x) for x in tail)
         assert tail_energy > 0, (path.stem, "missing wet return")
     else:
         assert bytes(actual) == bytes(short), path.stem
