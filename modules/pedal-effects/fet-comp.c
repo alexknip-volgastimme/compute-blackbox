@@ -64,7 +64,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         en+=(s->enable_target-en)*.004158f;
         mk+=(s->makeup_target-mk)*.004158f;
         if (__builtin_fabsf(s->enable_target-en)<.00001f) en=s->enable_target;
-        if (__builtin_fabsf(s->makeup_target-mk)<.00001f) mk=s->makeup_target;
+        // The float smoother can stall about 1.5e-5 above unity; use a
+        // relative snap tolerance safely below audibility but above one ULP/k.
+        if (__builtin_fabsf(s->makeup_target-mk)<.0001f*s->makeup_target) mk=s->makeup_target;
         float l=pcm[0]*(1.f/8388608.f), rch=pcm[1]*(1.f/8388608.f);
         // 35 Hz first-order HPF on each sidechain only; stereo gain is linked.
         float sl=l-hl, sr=rch-hr;
