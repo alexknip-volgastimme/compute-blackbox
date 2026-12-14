@@ -555,8 +555,12 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     return 360;
 }
 
-// Recall runs in the foreground. Keep this decoder away from the ALNK hot path.
-static __attribute__((noinline,minsize,section(".xip_cold"))) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
+// Keep foreground recall away from ALNK on BLE images. On M8 the
+// default ordering avoids cache conflicts during NAM bypass.
+#if COMPUTE_BLE
+__attribute__((section(".xip_cold")))
+#endif
+static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 {
     uint8_t packed[LLFX_SNAPSHOT32_BYTES];
     memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);
