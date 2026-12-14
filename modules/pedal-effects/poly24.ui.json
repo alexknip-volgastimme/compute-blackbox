@@ -36,6 +36,7 @@
         "RESONANCE",
         "DECOUPLE",
         "WIDTH",
+        "ENV MODE",
         "ENV AMOUNT",
         "ENV SENS",
         "ENV ATTACK",

@@ -86,6 +86,49 @@ def verify_env(fn):
     opened=run(fn,params(filter=2,cutoff=15,env_amount=300,env_sens=36,env_attack=1,env_decay=2000),graph)
     assert sum((a-b)**2 for a,b in zip(full[2400:4800],opened[2400:4800]))<max(1,window(full,1200,2400)*1e-5)
     print("POLY24 AD: RAW routing, fast attack, held chord no retrigger, real retrigger, polarity, full opening, DMA8/16 OK",flush=True)
+def verify_follow(fn):
+    n=24000
+    graph=[int(FS*.025*math.sin(2*math.pi*880*i/48000)) for i in range(n) for _ in range(2)]
+    # Independent RAW input, steady signal and silence, with the
+    # graph signal unchanged throughout the test.
+    raw=[int(FS*.04*math.sin(2*math.pi*220*i/48000)) for i in range(n) for _ in range(2)]
+    opts=dict(filter=2,cutoff=33,env_amount=200,env_sens=24,env_attack=5,env_decay=100)
+    follow=params(**opts,env_mode=1)
+    ad=params(**opts,env_mode=0)
+    y=run(fn,follow,graph,8,raw=raw)
+    assert y==run(fn,follow,graph,16,raw=raw)
+    a=run(fn,ad,graph,raw=raw)
+    neutral=run(fn,params(**{**opts,"env_amount":100},env_mode=1),graph,raw=raw)
+    assert run(fn,follow,graph,raw=None)==neutral
+    assert energy(y)>4*energy(a), "FOLLOW did not sustain cutoff"
+    assert energy(y)>4*energy(neutral)
+    silent=raw[:n]+[0]*n
+    z=run(fn,follow,graph,raw=silent)
+    assert energy(z)<energy(y)/4, "FOLLOW did not close when RAW became silent"
+    assert z[:n]==y[:n]
+    neg=run(fn,params(**{**opts,"cutoff":65,"env_amount":0},env_mode=1),graph,raw=raw)
+    neg_base=run(fn,params(**{**opts,"cutoff":65,"env_amount":100},env_mode=1),graph,raw=raw)
+    assert energy(neg)<energy(neg_base)/2
+    # Change mode during a held note, without resetting the running VCF.
+    # Check the immediate continuation and the eventual AD decay.
+    split=12016
+    def switched(before,after):
+        state=S()
+        first=run(fn,before,graph[:2*split],8,state,raw=raw[:2*split])
+        second=run(fn,after,graph[2*split:],8,state,raw=raw[2*split:])
+        return first+second
+    f_to_a=switched(follow,ad)
+    a_to_f=switched(ad,follow)
+    assert f_to_a[:2*split]==y[:2*split]
+    assert a_to_f[:2*split]==a[:2*split]
+    # The switch occurs midway through a control interval; neither
+    # the envelope nor the filter history may be reset at that boundary.
+    assert f_to_a[2*split:2*(split+16)]==y[2*split:2*(split+16)]
+    assert a_to_f[2*split:2*(split+16)]==a[2*split:2*(split+16)]
+    assert energy(f_to_a)<energy(y)/2
+    assert energy(a_to_f)>energy(a)*4
+    print("POLY24 FOLLOW: RAW sidechain, sustained tracking, decay, negative sweep, smooth live mode switching, DMA8/16 OK",flush=True)
+
 def verify_resonance(fn,full):
     # Near the VCF center (cutoff control 33 = ~217 Hz).
     f=30*400**.33
@@ -260,6 +303,7 @@ def verify_v10(fn):
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
     verify_env(fn)
+    verify_follow(fn)
     verify_resonance(fn,full)
     verify_transpose(fn,full)
     if full:verify_v10(fn)
@@ -313,7 +357,7 @@ def compare_pcm(fn,count=None,references=None):
     # v10 intentionally changes modulated and release PCM. Keep the v7
     # default sound fixture and require native and DMA parity against the
     # independently rendered host output for all changed cases.
-    cases=("glide","switch","default","tails","split","parallel_mono","edit")
+    cases=("glide","switch","default","tails","split","parallel_mono","follow","edit")
     measured={}
     neutral="555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67"
     for dma in (8,16):
@@ -321,7 +365,7 @@ def compare_pcm(fn,count=None,references=None):
         for case in cases:
             state=S()
             settings={'default':{},'glide':GLIDE_BANK,'split':dict(FULL_BANK,vcf_mode=0),
-                      'parallel_mono':dict(FULL_BANK,spread=0)}.get(case,FULL_BANK)
+                      'parallel_mono':dict(FULL_BANK,spread=0),'follow':dict(FULL_BANK,env_mode=1)}.get(case,FULL_BANK)
             p=params(**settings)
             digest=hashlib.sha256()
             total=peak=0
@@ -332,7 +376,7 @@ def compare_pcm(fn,count=None,references=None):
                     k=i//256
                     p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
                         'filter':k%5,'drift_wave':k%4,'lfo_wave':k%6,
-                        'spread':k%101,'decouple':k%101,'vcf_mode':k%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
+                        'spread':k%101,'decouple':k%101,'vcf_mode':k%2,'env_mode':(k//3)%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
                         'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
                         'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
                 p[16]=int(case=='edit' and i==8192)

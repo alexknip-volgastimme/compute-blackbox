@@ -39,6 +39,7 @@ enum { NB=24 };
 #define P_LFO_WAVE(data) llfx_bits(data,215,3)
 #define P_DRY(data) llfx_bits(data,218,7)
 #define P_WET(data) llfx_bits(data,225,7)
+#define P_ENV_MODE(data) llfx_bits(data,232,1)
 typedef struct { float b0,a1,a2,w,nominal,offset; } Coeff;
 typedef struct {
     Coeff c;
@@ -69,10 +70,10 @@ typedef struct {
     float trans_octaves,trans_ratio,trans_time_inv;
     unsigned take_enabled,trans_time_ticks;
     unsigned fund_index,fund_pending,fund_count,take_ticks;
-    unsigned env_hold,env_cooldown,env_armed,env_capture,env_atk_left,env_atk_ticks,env_stage;
+    unsigned env_hold,env_cooldown,env_armed,env_capture,env_atk_left,env_atk_ticks,env_stage,env_mode;
     uint32_t keys[8];
 } State;
-_Static_assert(sizeof(State)==4552,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==4556,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
@@ -462,6 +463,15 @@ INLINE void envelope_tick(State *s) {
     if(peak>=prior){s->env_fast=peak;s->env_hold=23u;}
     else if(s->env_hold)--s->env_hold;
     else s->env_fast+=.055f*(peak-s->env_fast);
+    if(s->env_mode) {
+        // Classic asymmetric envelope follower. Share the fast peak
+        // detector with AD: the short hold suppresses rectifier ripple
+        // without delaying a rising peak or running a second envelope.
+        float target=clip(s->env_fast*s->envsens,0.f,1.f);
+        s->env+=(target-s->env)*(target>s->env?s->eattack:s->edecay);
+        if(s->env<1.e-6f)s->env=0.f;
+        return;
+    }
     if(s->env_cooldown)--s->env_cooldown;
     if(!s->env_cooldown&&s->env_fast<1.20f*s->env_slow+.0006f)s->env_armed=1;
     if(s->env_armed&&!s->env_cooldown&&peak>.0014f&&
@@ -591,8 +601,24 @@ INLINE void configure(State *s,const uint8_t *v) {
     s->res_sat=.85f*sat*sat*(3.f-2.f*sat)*(1.f-.5f*top);
     s->envamt=((int)clip(P_ENV_AMOUNT(v),0.f,300.f)-100)*.06f;
     if(first || P_ENV_SENS(dirty))s->envsens=exp2_control(clip(P_ENV_SENS(v),0.f,36.f)*.166096405f);
-    if(first||P_ENV_ATTACK(dirty))s->env_atk_ticks=(3u*P_ENV_ATTACK(v)+1u)/2u;
+    if(first||P_ENV_ATTACK(dirty)) {
+        s->env_atk_ticks=(3u*P_ENV_ATTACK(v)+1u)/2u;
+        s->eattack=envpole(clip(P_ENV_ATTACK(v),1.f,500.f));
+    }
     if(!s->env_atk_ticks)s->env_atk_ticks=1u;
+    unsigned env_mode=P_ENV_MODE(v);
+    if(env_mode!=s->env_mode) {
+        // Preserve the actual envelope and both cutoff smoothers.
+        // FOLLOW -> AD decays from the current level rather than
+        // fabricating a note-on on an already sounding chord.
+        s->env_capture=s->env_atk_left=0;
+        s->env_target=s->env;
+        s->env_stage=s->env>0.f?2u:0u;
+        s->env_slow=s->env_fast;
+        s->env_armed=1u;
+        s->env_cooldown=0u;
+        s->env_mode=env_mode;
+    }
     if(first || P_ENV_DECAY(dirty))s->edecay=envpole(clip(P_ENV_DECAY(v),5.f,2000.f));
     if(first || P_LFO_RATE(dirty))s->lrate=ratep(P_LFO_RATE(v),.02f,.099657843f);
     s->ldepth=.04f*clip(P_LFO_DEPTH(v),0.f,100.f);s->lwave=P_LFO_WAVE(v);
