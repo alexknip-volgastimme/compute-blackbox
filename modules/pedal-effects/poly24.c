@@ -7,34 +7,35 @@
 #include "levels.h"
 enum { NB=24 };
 #define P_DRIVE(data) llfx_bits(data,0,7)
-#define P_SUB(data) llfx_bits(data,7,7)
-#define P_OCT_UP(data) llfx_bits(data,14,7)
-#define P_Q(data) llfx_bits(data,21,6)
-#define P_FLATTEN(data) llfx_bits(data,27,7)
-#define P_ATTACK(data) llfx_bits(data,34,11)
-#define P_RELEASE(data) llfx_bits(data,45,14)
-#define P_DRIFT(data) llfx_bits(data,59,7)
-#define P_DRIFT_RATE(data) llfx_bits(data,66,7)
-#define P_DRIFT_PHASE(data) llfx_bits(data,73,11)
-#define P_DRIFT_WAVE(data) llfx_bits(data,84,2)
-#define P_FILTER(data) llfx_bits(data,86,3)
-#define P_POSITION(data) llfx_bits(data,89,1)
-#define P_CUTOFF(data) llfx_bits(data,90,7)
-#define P_RESONANCE(data) llfx_bits(data,97,7)
-#define P_ENV_AMOUNT(data) llfx_bits(data,104,8)
-#define P_ENV_SENS(data) llfx_bits(data,112,6)
-#define P_ENV_ATTACK(data) llfx_bits(data,118,9)
-#define P_ENV_DECAY(data) llfx_bits(data,127,11)
-#define P_LFO_SYNC(data) llfx_bits(data,138,5)
-#define P_LFO_RATE(data) llfx_bits(data,143,7)
-#define P_LFO_DEPTH(data) llfx_bits(data,150,7)
-#define P_LFO_WAVE(data) llfx_bits(data,157,3)
-#define P_DRY(data) llfx_bits(data,160,7)
-#define P_WET(data) llfx_bits(data,167,7)
-// Append controls without moving any of the existing snapshot fields.
-#define P_TRANS_RELEASE(data) llfx_bits(data,174,5)
-#define P_TRANS_DELAY(data) llfx_bits(data,179,10)
-#define P_TRANS_TIME(data) llfx_bits(data,189,14)
+#define P_FUNDAMENTAL(data) llfx_bits(data,7,7)
+#define P_SUB(data) llfx_bits(data,14,7)
+#define P_OCT_UP(data) llfx_bits(data,21,7)
+#define P_Q(data) llfx_bits(data,28,6)
+#define P_FLATTEN(data) llfx_bits(data,34,7)
+#define P_ATTACK(data) llfx_bits(data,41,11)
+#define P_TAKEOVER(data) llfx_bits(data,52,7)
+#define P_RELEASE(data) llfx_bits(data,59,14)
+#define P_DRIFT(data) llfx_bits(data,73,7)
+#define P_DRIFT_RATE(data) llfx_bits(data,80,7)
+#define P_CHAOS(data) llfx_bits(data,87,7)
+#define P_DRIFT_WAVE(data) llfx_bits(data,94,2)
+#define P_FILTER(data) llfx_bits(data,96,3)
+#define P_POSITION(data) llfx_bits(data,99,1)
+#define P_CUTOFF(data) llfx_bits(data,100,7)
+#define P_RESONANCE(data) llfx_bits(data,107,7)
+#define P_ENV_AMOUNT(data) llfx_bits(data,114,9)
+#define P_ENV_SENS(data) llfx_bits(data,123,6)
+#define P_ENV_ATTACK(data) llfx_bits(data,129,9)
+#define P_ENV_DECAY(data) llfx_bits(data,138,11)
+#define P_LFO_SYNC(data) llfx_bits(data,149,5)
+#define P_LFO_RATE(data) llfx_bits(data,154,7)
+#define P_LFO_DEPTH(data) llfx_bits(data,161,7)
+#define P_LFO_WAVE(data) llfx_bits(data,168,3)
+#define P_DRY(data) llfx_bits(data,171,7)
+#define P_WET(data) llfx_bits(data,178,7)
+#define P_TRANS_RELEASE(data) llfx_bits(data,185,5)
+#define P_TRANS_DELAY(data) llfx_bits(data,190,10)
+#define P_TRANS_TIME(data) llfx_bits(data,200,14)
 typedef struct { float b0,a1,a2,w,nominal,offset; } Coeff;
 typedef struct {
     Coeff c;
@@ -43,9 +44,9 @@ typedef struct {
     // Freeze ref at tail entry for the reattack gate. Tracking resumes
     // with a fresh reference when the oscillator releases the band.
     float ref,period,lastfrac,osc,inc,tailamp,mix,minenv;
-    float trans_inc;
-    uint16_t age,artage,trans_ticks;
-    uint8_t valid,tail;
+    float trans_inc,apz2,noise_phase,noise0,noise1,fund_weight;
+    uint16_t age,artage,trans_ticks,qualify;
+    uint8_t valid,tail,holding;
     unsigned seed;
 } Band;
 typedef struct { float s1,s2; } SVF;
@@ -53,16 +54,18 @@ typedef struct {
     Band b[NB]; LlfxLevels levels;
     SVF f1,f2;
     float input_pair,wet_now,dc_x,dc_y,band_peak;
-    float qinv,drive,sub,up,flatten,attack_inv,relcoef,drift,drate,dspread,dphase;
+    float qinv,drive,sub,up,flatten,attack_inv,relcoef,drift,drate,chaos,dphase;
+    float takeover,release_fade,fundamental,noise_step;
     float cutoff,res,envamt,envsens,eattack,edecay,env,envpeak,lrate,ldepth,lphase,lheld;
     float coeff_res,g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade,res_sat;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,position;
     unsigned lwave,lfo_tick,seed,filter_req,position_req,bank_only,clear_tails;
     float trans_octaves,trans_ratio,trans_time_inv;
     unsigned trans_delay_ticks,trans_time_ticks;
+    unsigned fund_index,fund_pending,fund_count,take_ticks;
     uint32_t keys[7];
 } State;
-_Static_assert(sizeof(State)==3496,"POLY24 manifest state size");
+_Static_assert(sizeof(State)==4104,"POLY24 manifest state size");
 INLINE float clip(float x,float lo,float hi) {return __builtin_fminf(__builtin_fmaxf(x,lo),hi);}
 INLINE float ab(float x) {return __builtin_fabsf(x);}
 INLINE float wrap(float x) {return x-(int)x;}
@@ -123,38 +126,75 @@ INLINE void track(Band *b,const Coeff *c,float y,float peak) {
 INLINE float drift_sample(State *s,Band *b,const Coeff *c,float x,unsigned update) {
     if(update) {
         float p=wrap(s->dphase+c->offset);
-        float m;
+        float m=0.f;
         if(s->dwave==2) {
             if(p<b->driftprev){b->rand0=b->rand1;b->rand1=rnd(&b->seed);}
             m=b->rand0+(b->rand1-b->rand0)*p*p*(3.f-2.f*p);
-        } else m=wave(p,s->dwave,0.f);
+        } else if(s->dwave!=3) m=wave(p,s->dwave,0.f);
         b->driftprev=p;
-        // Frequency-dependent first-order all-pass lattice. Modulate
-        // pole distance, not BPF centers. Bounded even at maximum depth.
-        float t=.5f*c->w*(1.f+.90f*s->drift*m);
-        float a=clip(1.f-2.f*t*(1.f-t+t*t),.25f,.9997f);
+        // Independent band-limited random phase motion. RATE sets its
+        // bandwidth; CHAOS increases bandwidth and replaces coherent LFO
+        // motion with independent random motion, not additive audio noise.
+        if(s->chaos>0.f||s->dwave==3) {
+            float np=b->noise_phase+s->noise_step*(.8f+.4f*c->offset);
+            if(np>=1.f){np-=1.f;b->noise0=b->noise1;b->noise1=rnd(&b->seed);}
+            b->noise_phase=np;
+            float n=b->noise0+(b->noise1-b->noise0)*np;
+            if(s->dwave==3)m=n;
+            else m+=s->chaos*(n-m);
+        }
+        // Sweep pole distance more deeply and cascade a second all-pass
+        // at high depth. Keep both lattices stable at every control value.
+        float q=1.f+.98f*s->drift*m;
+        float t=clip(.5f*c->w*q*q,.0001f,.55f);
+        float a=clip(1.f-2.f*t*(1.f-t+t*t),.10f,.9997f);
         b->apa+=.35f*(a-b->apa);
     }
-    float old=b->apz, d=b->apa*(old-x);
-    b->apz=x+d;return old+d;
+    float old=b->apz,d=b->apa*(old-x);
+    b->apz=x+d;
+    float y=old+d;
+    old=b->apz2;d=b->apa*(old-y);
+    b->apz2=y+d;
+    return y+s->drift*((old+d)-y);
 }
 // The reciprocal is needed only by a sounding or crossfading oscillator.
-INLINE void release_gate(Band *b,const Coeff *c,float previous_peak) {
+INLINE void release_gate(State *s,Band *b,const Coeff *c,float previous_peak) {
     if(!b->tail) {
         b->ref+=(b->env-b->ref)*(b->env>b->ref?.12f:.002f);
-        if(b->valid>=3u&&b->ref>.0004f&&
-           b->env<.60f*b->ref&&b->ref>.015f*previous_peak&&
-           b->age<2.f*c->nominal) {
-            b->tail=1;b->inc=1.f/b->period;b->tailamp=b->env;
-            b->minenv=b->env;
-            b->osc=wrap(((float)b->age+b->lastfrac)*b->inc);
-            b->trans_ticks=0;b->trans_inc=b->inc;
-        }
+        // Zero takeover waits for a sustained fall. At halfway the settled
+        // sustain qualifies; at maximum a stable tracked period is enough.
+        float threshold=.55f+s->takeover;
+        if(b->valid>=3u&&b->ref>.0004f&&b->ref>.015f*previous_peak&&
+           b->age<2.f*c->nominal&&
+           (s->takeover>=1.f||b->env<threshold*b->ref)) {
+            if(++b->qualify>=s->take_ticks) {
+                b->tail=1;b->inc=1.f/b->period;b->tailamp=b->env;
+                b->holding=s->takeover>0.f&&b->env>.60f*b->ref;
+                b->minenv=b->env;b->qualify=0;
+                b->osc=wrap(((float)b->age+b->lastfrac)*b->inc);
+                b->trans_ticks=0;b->trans_inc=b->inc;
+            }
+        } else b->qualify=0;
+    } else if(b->holding) {
+        // Early takeover is a sustain voice, not a release timer. Follow
+        // the live envelope and tracked pitch until actual note decay.
+        b->ref+=(b->env-b->ref)*(b->env>b->ref?.12f:.002f);
+        b->tailamp+=.12f*(b->env-b->tailamp);
+        if(s->takeover==0.f||
+           (b->valid<3u&&b->env>.65f*b->ref&&b->age<2.f*c->nominal)) {
+            b->tail=b->holding=0;b->qualify=0;
+            b->trans_inc=b->inc;
+        } else if(b->env<.55f*b->ref||b->age>=2.f*c->nominal) {
+            if(++b->qualify>=24u) {
+                b->holding=0;b->minenv=b->env;b->qualify=0;
+                b->trans_ticks=0;b->trans_inc=b->inc;
+            }
+        } else b->qualify=0;
     } else {
         if(b->env<b->minenv)b->minenv=b->env;
         if(b->env>.0002f&&b->env>.28f*b->ref&&
            b->env>1.8f*b->minenv) {
-            b->tail=0;b->ref=b->env;b->valid=0;
+            b->tail=0;b->ref=b->env;b->valid=0;b->qualify=0;
         }
     }
 }
@@ -190,14 +230,29 @@ INLINE void sub_phase(Band *b,float u) {
     if(u>=0.f && b->lastout<0.f)b->ff=b->ff>0.f?-1.f:1.f;
     b->lastout=u;
 }
+// Select the lowest persistent local spectral maximum, rather than the
+// lowest nonzero band (which would select filter leakage). Existing bank
+// signals are used directly; no added oscillator, pitch shift or SUB change.
+INLINE void fundamental_tick(State *s,float peak) {
+    unsigned candidate=NB;
+    float threshold=__builtin_fmaxf(.00015f,.08f*peak);
+    for(unsigned j=0;j<NB;++j) {
+        float e=s->b[j].env;
+        if(e>=threshold&&(j==0||e>=s->b[j-1].env)&&
+           (j==NB-1||e>=s->b[j+1].env)){candidate=j;break;}
+    }
+    if(candidate!=s->fund_pending){s->fund_pending=candidate;s->fund_count=1;}
+    else if(s->fund_count<3u)++s->fund_count;
+    if(s->fund_count>=3u)s->fund_index=candidate;
+}
 INLINE float half(State *s,float x,int bank_only) {
     if(s->clear_tails) {
         s->clear_tails=0;
         for(unsigned j=0;j<NB;++j) {
             Band *b=&s->b[j];
-            if(b->tail||b->mix>0.f) {
-                b->tail=b->valid=0;b->mix=b->tailamp=b->ref=0.f;
-            }
+            b->tail=b->valid=b->holding=0;
+            b->age=b->qualify=b->trans_ticks=0;
+            b->mix=b->tailamp=b->ref=b->period=b->lastfrac=0.f;
         }
     }
     if(s->qpass&&!(s->tick&7u)) {
@@ -237,9 +292,10 @@ INLINE float half(State *s,float x,int bank_only) {
         Band *b=&s->b[j];Coeff *c=&b->c;
         float y=analyze(b,x);
         peak=__builtin_fmaxf(peak,b->env);
-        if(release && !b->tail)track(b,c,y,previous_peak);
+        if(release && (!b->tail||b->holding))track(b,c,y,previous_peak);
         b->prev=y;
     }
+    if(s->fundamental>0.f&&!(tick&127u))fundamental_tick(s,peak);
     // Each control tick visits three bands. The other 21 use the
     // previously held inverse, articulation, release gate and lift.
     for(unsigned j=(-tick)&7u;j<NB;j+=8) {
@@ -254,9 +310,11 @@ INLINE float half(State *s,float x,int bank_only) {
         } else b->lift+=.12f*(0.f-b->lift);
         b->lift_gain=1.f+flatten*b->lift;
         if(attack)art(b,previous_peak,attack_inv);
+        if(s->fundamental>0.f)
+            b->fund_weight+=.018f*((j==s->fund_index?1.f:0.f)-b->fund_weight);
         if(release) {
-            release_gate(b,c,previous_peak);
-            if(b->tail)release_trans_tick(s,b);
+            release_gate(s,b,c,previous_peak);
+            if(b->tail&&!b->holding)release_trans_tick(s,b);
         }
     }
     for(unsigned j=0;j<NB;++j) {
@@ -266,21 +324,23 @@ INLINE float half(State *s,float x,int bank_only) {
         float u=b->prev*b->inv;
         // Disabling RELEASE has already cleared the tail and its fade.
         if(b->tail||b->mix>0.f) {
-            if(b->tail)b->mix+=.0125f*(1.f-b->mix);
+            if(b->tail)b->mix+=s->release_fade*(1.f-b->mix);
             else {
-                b->mix+=.0125f*(0.f-b->mix);
+                b->mix+=.008f*(0.f-b->mix);
                 if(b->mix<.0001f)b->mix=0.f;
             }
-            b->osc+=s->trans_octaves!=0.f?b->trans_inc:b->inc;
+            b->osc+=s->trans_octaves!=0.f&&!b->holding?b->trans_inc:b->inc;
             if(b->osc>=1.f)b->osc-=1.f;
             u+=b->mix*(sine(b->osc)-u);
             amplitude+=b->mix*(b->tailamp-amplitude);
-            b->tailamp*=s->relcoef;
+            if(!b->holding)b->tailamp*=s->relcoef;
             if(b->tailamp<.000001f) {
                 b->tailamp=0.f;
-                if(b->tail){b->tail=0;b->valid=0;b->ref=b->env;}
+                if(b->tail){b->tail=b->holding=0;b->valid=0;b->qualify=0;b->ref=b->env;}
             }
         }
+        if(s->fundamental>0.f)
+            sum+=2.f*s->fundamental*b->fund_weight*b->prev;
         if(amplitude<1.e-5f)continue;
         if(drift>0.f)u=drift_sample(s,b,c,u,update);
         sub_phase(b,u);
@@ -288,7 +348,7 @@ INLINE float half(State *s,float x,int bank_only) {
         o+=sub*b->ff;
         o+=up*(2.f*ab(u)-.9f);
         amplitude*=b->lift_gain;
-        if(attack&&!b->tail)amplitude*=b->artgain;
+        if(attack)amplitude*=b->artgain+(1.f-b->artgain)*b->mix;
         sum+=o*amplitude;
     }
     s->band_peak=peak;++s->tick;
@@ -341,7 +401,7 @@ INLINE void control_tick(State *s,float hz) {
     }
     float oct=s->envamt*s->env;
     if(s->ldepth>0.f)oct+=s->ldepth*wave(s->lphase,s->lwave,s->lheld);
-    float target=clip(oct==0.f?s->cutoff:s->cutoff*exp2_control(clip(oct,-8.f,8.f)),30.f,12000.f);
+    float target=clip(oct==0.f?s->cutoff:s->cutoff*exp2_control(clip(oct,-16.f,16.f)),30.f,12000.f);
     float next=s->cut_smooth+.25f*(target-s->cut_smooth);
     if(next!=s->cut_smooth || s->res!=s->coeff_res) {
         s->cut_smooth=next;filter_coeff(s);
@@ -372,10 +432,23 @@ INLINE void configure(State *s,const uint8_t *v) {
     if(first||q!=s->q){s->q=q;s->qinv=1.f/q;s->qpass=1;s->qindex=0;}
     s->attack=3u*P_ATTACK(v);
     if(first || P_ATTACK(dirty))s->attack_inv=1.f/(s->attack?s->attack:1u);
-    if(!P_RELEASE(v) && s->release)s->clear_tails=1;
-    if(P_RELEASE(v))s->clear_tails=0;
-    s->release=P_RELEASE(v);
-    if(first || P_RELEASE(dirty))s->relcoef=s->release?exp2_control(-9.965784285f/(24.f*s->release)):0.f;
+    s->takeover=.01f*clip(P_TAKEOVER(v),0.f,100.f);
+    float take_wait=1.f-s->takeover;
+    s->take_ticks=1u+(unsigned)(24.f*take_wait*take_wait);
+    unsigned next_release=P_RELEASE(v);
+    if((next_release==0u)!=(s->release==0u))s->clear_tails=1;
+    s->release=next_release;
+    if(first || P_RELEASE(dirty)) {
+        s->relcoef=s->release?exp2_control(-9.965784285f/(24.f*s->release)):0.f;
+        float fade_ms=clip(.15f*s->release,8.f,35.f);
+        s->release_fade=1.f-exp2_control(-4.321928095f/(24.f*fade_ms));
+    }
+    float fund=.01f*clip(P_FUNDAMENTAL(v),0.f,100.f);
+    if((fund==0.f)!=(s->fundamental==0.f)) {
+        s->fund_index=s->fund_pending=NB;s->fund_count=0;
+        for(unsigned j=0;j<NB;++j)s->b[j].fund_weight=0.f;
+    }
+    s->fundamental=fund;
     if(first || P_TRANS_RELEASE(dirty)) {
         s->trans_octaves=((int)clip(P_TRANS_RELEASE(v),0.f,24.f)-12)*(1.f/12.f);
         s->trans_ratio=exp2_control(s->trans_octaves);
@@ -387,11 +460,8 @@ INLINE void configure(State *s,const uint8_t *v) {
     }
     s->drift=.01f*clip(P_DRIFT(v),0.f,100.f);
     if(first || P_DRIFT_RATE(dirty))s->drate=ratep(P_DRIFT_RATE(v),.05f,.079068906f)*(1.f/24000.f);
-    float spread=P_DRIFT_PHASE(v)*(1.f/(360.f*23.f));
-    if(first || spread!=s->dspread) {
-        s->dspread=spread;
-        for(unsigned j=0;j<NB;++j)s->b[j].c.offset=j*spread;
-    }
+    s->chaos=.01f*clip(P_CHAOS(v),0.f,100.f);
+    s->noise_step=s->drate*8.f*(4.f+12.f*s->chaos);
     s->dwave=P_DRIFT_WAVE(v);
     s->filter_req=P_FILTER(v);s->position_req=P_POSITION(v);
     if(first || P_CUTOFF(dirty))s->cutoff=ratep(P_CUTOFF(v),30.f,.086438562f);
@@ -399,22 +469,26 @@ INLINE void configure(State *s,const uint8_t *v) {
     // Continuous onset at RESONANCE 65; no extra per-sample work below it.
     float sat=clip((s->res-.65f)*(1.f/.35f),0.f,1.f);
     s->res_sat=.85f*sat*sat*(3.f-2.f*sat);
-    s->envamt=((int)clip(P_ENV_AMOUNT(v),0.f,200.f)-100)*.06f;
+    s->envamt=((int)clip(P_ENV_AMOUNT(v),0.f,300.f)-100)*.06f;
     if(first || P_ENV_SENS(dirty))s->envsens=exp2_control(clip(P_ENV_SENS(v),0.f,36.f)*.166096405f);
     if(first || P_ENV_ATTACK(dirty))s->eattack=envpole(clip(P_ENV_ATTACK(v),1.f,500.f));
     if(first || P_ENV_DECAY(dirty))s->edecay=envpole(clip(P_ENV_DECAY(v),5.f,2000.f));
     if(first || P_LFO_RATE(dirty))s->lrate=ratep(P_LFO_RATE(v),.02f,.099657843f);
     s->ldepth=.04f*clip(P_LFO_DEPTH(v),0.f,100.f);s->lwave=P_LFO_WAVE(v);
     llfx_levels_set(&s->levels,P_DRY(v),P_WET(v));
-    s->bank_only=!(s->release || s->attack || s->drift || s->sub || s->up || s->flatten);
+    s->bank_only=!(s->release || s->attack || s->drift || s->sub || s->up || s->flatten || s->fundamental);
     if(first) {
         float w=.0209439510239f,nom=300.f;
         for(unsigned j=0;j<NB;++j) {
             Band *b=&s->b[j];Coeff *c=&b->c;c->w=w;c->nominal=nom;coeff(c,s->qinv);
             b->apa=clip(1.f-w,.25f,.9997f);b->seed=0x97e2c34du+12347u*j;
+            c->offset=j*(1.f/23.f);
             b->rand0=rnd(&b->seed);b->rand1=rnd(&b->seed);
+            b->noise_phase=wrap(.5f+.5f*rnd(&b->seed));
+            b->noise0=rnd(&b->seed);b->noise1=rnd(&b->seed);
             w*=1.12246204830937f;nom*=.89089871814f;
         }
+        s->fund_index=s->fund_pending=NB;
         s->seed=0x4af23b61u;s->lheld=rnd(&s->seed);
         s->filter=s->filter_req;s->position=s->position_req;s->wetfade=1.f;
         s->cut_smooth=s->cutoff;filter_coeff(s);s->qpass=0;s->init=1;

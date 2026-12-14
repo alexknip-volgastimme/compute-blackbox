@@ -48,7 +48,12 @@ def verify_env(fn):
     assert 4*energy(high)<energy(low),(energy(high),energy(low))
     p=params(filter=2,env_amount=200,env_sens=36,env_attack=1,env_decay=5)
     assert run(fn,p,x,8)==run(fn,p,x,16)
-    print("POLY24 ENV: -30 dBFS positive/negative sweeps, neutral unity, DMA8/16 OK",flush=True)
+    # Full positive sweep opens to the 12 kHz maximum from ~74 Hz.
+    x=[int(FS*.12*math.sin(2*math.pi*880*i/48000)) for i in range(12000) for _ in range(2)]
+    full=run(fn,params(filter=2,cutoff=100,env_amount=100),x)
+    opened=run(fn,params(filter=2,cutoff=15,env_amount=300,env_sens=36,env_attack=1),x)
+    assert sum((a-b)**2 for a,b in zip(full[-2048:],opened[-2048:])) < max(1,energy(full)*1e-5)
+    print("POLY24 ENV: positive/negative sweeps, 12 kHz opening, neutral unity, DMA8/16 OK",flush=True)
 def verify_resonance(fn,full):
     # Near the VCF center (cutoff control 33 = ~217 Hz).
     f=30*400**.33
@@ -113,11 +118,55 @@ def verify_transpose(fn,full=True):
         assert glide==run(fn,p,x,16)
     print("POLY24 transpose: neutral, up/down octave, delay and glide"+(", DMA8/16" if full else ""),flush=True)
 
+def verify_v8(fn):
+    # An unshaped fundamental branch should add predominantly the lower
+    # note, not alter the octave controls or become an independent tone.
+    n=24000
+    x=[int(FS*(.06*math.sin(2*math.pi*82.4*i/48000)+.06*math.sin(2*math.pi*330*i/48000))) for i in range(n) for _ in range(2)]
+    base=run(fn,params(drive=30),x)
+    fund=run(fn,params(drive=30,fundamental=100),x)
+    diff=[a-b for a,b in zip(fund[-16384::2],base[-16384::2])]
+    def power(z,hz):
+        re=im=0.
+        for i,v in enumerate(z):
+            w=.5-.5*math.cos(2*math.pi*i/(len(z)-1))
+            p=2*math.pi*hz*i/48000
+            re+=v*w*math.cos(p);im+=v*w*math.sin(p)
+        return re*re+im*im
+    assert power(diff,82.4)>10*max(1,power(diff,330)), "fundamental branch is not bass selective"
+    assert run(fn,params(fundamental=100),[0]*512)==[0]*512
+    assert run(fn,params(fundamental=100),x,8)==run(fn,params(fundamental=100),x,16)
+    # Early takeover changes the steady sound without requiring note-off.
+    x=[int(FS*.065*math.sin(2*math.pi*220*i/48000)) for i in range(n) for _ in range(2)]
+    live=run(fn,params(drive=30,release=4000,takeover=0),x)
+    early=run(fn,params(drive=30,release=4000,takeover=100),x)
+    assert sum((a-b)**2 for a,b in zip(live[-4096:],early[-4096:]))>1e8
+    assert run(fn,params(takeover=100),x)==run(fn,params(),x)
+    # Transpose timer starts with decay, not during early sustain takeover.
+    p=params(drive=30,release=4000,takeover=100,transrelease=24)
+    shifted=run(fn,p,x)
+    steady=shifted[-16384::2]
+    assert power(steady,220)>5*max(1,power(steady,440)), "early sustain transposed before decay"
+    assert run(fn,p,x+[0]*12000,8)==run(fn,p,x+[0]*12000,16)
+    # Drift and chaos are inaudible with DRIFT disabled; all waves are
+    # bounded, distinct and deterministic across supported DMA blocks.
+    x=tone(12000)
+    assert run(fn,params(chaos=100,drift_wave=3),x)==run(fn,params(),x)
+    a=run(fn,params(drift=100,drift_rate=100,chaos=0),x)
+    b=run(fn,params(drift=100,drift_rate=100,chaos=100),x)
+    assert a!=b
+    for wave in range(4):
+        p=params(drift=100,drift_rate=100,chaos=75,drift_wave=wave)
+        y=run(fn,p,x,8)
+        assert y==run(fn,p,x,16) and amp(y)<=8*FS
+    print("POLY24 v8: fundamental, takeover, chaos, noise, DMA8/16 OK",flush=True)
+
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
     verify_env(fn)
     verify_resonance(fn,full)
     verify_transpose(fn,full)
+    if full:verify_v8(fn)
     x=tone(4800 if full else 1024)
     assert run(fn,params(dry=61,wet=0),x)==x
     p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)
@@ -140,11 +189,10 @@ def verify(fn,full=True):
                     lfo_wave=f,lfo_depth=100,env_amount=200,release=1000),tone(2400))
                 assert max(y)<=8*FS and min(y)>=-8*FS
     print("POLY24: silence, dry unity, DMA8/16, filter, drift, sync"+(", release" if full else ""),flush=True)
-# Captured from the shipped v3 PI32 package at 8c78d6e. Exciting every
-# center and then decaying brings all 24 release oscillators into play.
-FULL_BANK=dict(release=10000,sub=100,oct_up=100,q=40,attack=2000,drive=100,
-               flatten=100,drift=100,drift_rate=100,drift_phase=1440,drift_wave=2,
-               filter=2,position=1,cutoff=70,resonance=100,env_amount=200,
+# Excite the complete bank with the new controls at high load.
+FULL_BANK=dict(release=10000,takeover=100,fundamental=100,sub=100,oct_up=100,q=40,attack=2000,drive=100,
+               flatten=100,drift=100,drift_rate=100,chaos=100,drift_wave=3,
+               filter=2,position=1,cutoff=70,resonance=100,env_amount=300,
                env_sens=36,env_attack=1,env_decay=5,lfo_depth=100,lfo_rate=100,lfo_wave=5)
 
 def bank_excitation():
@@ -159,23 +207,22 @@ def bank_excitation():
 
 GLIDE_BANK=dict(FULL_BANK,transrelease=24,transdelay=10,transtime=2000)
 
-def compare_pcm(fn,count=None):
+def compare_pcm(fn,count=None,references=None):
     signal=bank_excitation()
     # Also guard the v6 release glide and the state carried across changes
     # between the single-pass bank and the tracked/articulated bank.
     transitions=(GLIDE_BANK,{},dict(drift=90,drift_wave=2),
                  dict(GLIDE_BANK,transrelease=0,oct_up=0),dict(sub=60,oct_up=50),
                  {},dict(GLIDE_BANK,transrelease=0),dict(drift=100,drift_wave=1))
-    references={
-        'glide':'54e81d2965b087b29ee3198764a765e8e1e8c55cf7618ec3d69c2f664350e871',
-        'switch':'f54ee012f798eb1c95bdaa4718c35495e25f1d441c29816295267c85270382f9',
-        'default':'555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67',
-        'tails':'64f44fae88db660408bc4fece27f3f346fd43b82a9514e964dc9ea8a6c7c5afd',
-        'edit':'79d3db7f32ac1eb70e71e14949bc115b225c9ac229434bb4b466dc738d7abe34',
-    }
+    # v8 intentionally changes modulated and release PCM. Keep the v7
+    # default sound fixture and require native and DMA parity against the
+    # independently rendered host output for all changed cases.
+    cases=("glide","switch","default","tails","edit")
+    measured={}
+    neutral="555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67"
     for dma in (8,16):
         Block=C.c_int32*(dma*2)
-        for case,expected in references.items():
+        for case in cases:
             state=S()
             settings={'default':{},'glide':GLIDE_BANK}.get(case,FULL_BANK)
             p=params(**settings)
@@ -187,7 +234,8 @@ def compare_pcm(fn,count=None):
                 if case=='edit' and i%256==0:
                     k=i//256
                     p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
-                        'filter':k%5,'drift_wave':k%3,'position':k%2,'lfo_wave':k%6,
+                        'filter':k%5,'drift_wave':k%4,'position':k%2,'lfo_wave':k%6,
+                        'takeover':k%101,'fundamental':100 if k%3 else 0,'chaos':k%101,
                         'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
                         'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
                 p[16]=int(case=='edit' and i==8192)
@@ -198,9 +246,14 @@ def compare_pcm(fn,count=None):
                 if count is not None:
                     total+=count.value
                     peak=max(peak,count.value)
-            assert digest.hexdigest()==expected,(dma,case,digest.hexdigest())
+            actual=digest.hexdigest()
+            expected=references.get(case) if references is not None else measured.get(case)
+            if expected is not None:assert actual==expected,(dma,case,actual,expected)
+            if case=="default":assert actual==neutral,(dma,case,actual)
+            measured[case]=actual
             if count is not None:
                 print(f"PCM parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
+    return measured
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
@@ -210,7 +263,7 @@ if __name__=="__main__":
             "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
         host=C.CDLL(str(lib)).llfx_process
         verify(host)
-        compare_pcm(host)
+        host_references=compare_pcm(host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -224,7 +277,7 @@ if __name__=="__main__":
             verify(fn,False)
             count=C.c_uint.in_dll(model,"instruction_count")
             s=S();p=params(drift=100,release=2000,filter=2,resonance=100,lfo_depth=100,flatten=100,attack=100)
-            compare_pcm(fn,count)
+            compare_pcm(fn,count,host_references)
             worst=0
             x=tone(2048)
             for i in range(0,len(x),16):
