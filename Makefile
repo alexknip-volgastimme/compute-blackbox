@@ -240,6 +240,8 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/ring-mod.llfx: $(PEDAL_FX)/ring-mod.ui.json
+build/modules/pedal-effects/computressor.llfx: $(PEDAL_FX)/computressor.ui.json
+build/modules/pedal-effects/organoid.llfx: $(PEDAL_FX)/organoid.ui.json
 build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h

@@ -61,6 +61,20 @@ for (const row of rows) {
     (row.category==="Reverb" && row.name!=="SCHWARZLOCH") || legacyModules.has(row.name);
   assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (["ORGANOID","COMPUTRESSOR"].includes(row.name)) {
+    const {decodeModuleUI}=await import("../web/module-ui.js");
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const count=bytes[32], end=68+24*count+v.getUint32(64,true);
+    assert(bytes[4]&128,row.name+" has UI metadata");
+    const meta=end-v.getUint16(end-2,true), size=v.getUint16(end-4,true);
+    assert(bytes[meta+9]&16,row.name+" has declarative UI");
+    const ui=decodeModuleUI(bytes.subarray(end-2-size,end-4),count);
+    const index=row.name==="ORGANOID"?6:0, at=68+24*index;
+    assert.equal(ui.fields[index].widget,1,row.name+" threshold is a slider");
+    assert.equal(v.getUint16(at+12,true),0);
+    assert.equal(v.getUint16(at+14,true),45);
+    assert.equal(v.getUint16(at+16,true),25);
+  }
   if (row.name==="USBMASCHINE") {
     assert.throws(()=>checkModule(bytes,...Array(18).fill(true),false),/resource declarations/);
   }

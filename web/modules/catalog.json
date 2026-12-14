@@ -3,14 +3,14 @@
   "modules": [
     {
       "id": 1129337427,
-      "version": 3,
+      "version": 4,
       "name": "COMPUTRESSOR",
       "category": "Comp",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/computressor.llfx",
-      "sha256": "a9938fae5eb045723725100477ad63085895e5dfb363e420c34e2d8565f4f336",
-      "packageBytes": 2578,
+      "sha256": "413f6e424a4f19e76f4be8fdc809a13978dfc286790c2369ef590e2cf2a60312",
+      "packageBytes": 2690,
       "stateBytes": 68,
       "splitStateBytes": 0
     },
@@ -1097,14 +1097,14 @@
     },
     {
       "id": 1330792271,
-      "version": 3,
+      "version": 4,
       "name": "ORGANOID",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/organoid.llfx",
-      "sha256": "3b1d944aecc896e3825e96139c6738da867ca4f0dac191a3bfe8c9c73fb60059",
-      "packageBytes": 3096,
+      "sha256": "5d2795a87e5bba8d8f4c9bd1ed4a28df0671dc89692de55a3e7aa2f78b8ec6fe",
+      "packageBytes": 3272,
       "stateBytes": 8428,
       "splitStateBytes": 0
     },

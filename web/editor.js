@@ -653,7 +653,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
       const choiceText=label=>paired ? syncChoice(label,synced) : label;
       const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
-        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dB|%))$/i.test(label));
+        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dBFS|dB|%))$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
         // The metadata promotion changes presentation order only. USB edits
         // keep the original wire value.

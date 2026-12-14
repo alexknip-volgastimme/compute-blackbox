@@ -1,0 +1,7 @@
+{
+  "controls": {
+    "THRESHOLD": {
+      "widget": "slider"
+    }
+  }
+}

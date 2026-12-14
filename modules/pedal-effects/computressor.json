@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x43505253",
-  "version": 3,
+  "version": 4,
   "name": "COMPUTRESSOR",
   "category": "CMP",
   "origin": "COMPUTE",
