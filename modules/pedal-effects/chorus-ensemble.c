@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
 
-// Shared fractional-delay histories, one master LFO, at most twelve taps per input.
-// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-39 ms including CHOIR.
-enum { RING=2048, MASK=2047, VOICES=12, TICK=16 };
+// Shared fractional-delay histories, one master LFO, at most six taps per input.
+// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-39 ms including DECOUPLE.
+enum { RING=2048, MASK=2047, VOICES=6, TICK=16 };
 typedef struct {
     float ring[RING], low, tone, dc;
 } Channel;
@@ -13,13 +13,13 @@ typedef struct {
 typedef struct {
     Channel ch[2];
     Voice voice[VOICES];
-    unsigned key[4], mode, n, write, age, tick, active, last_n;
+    unsigned key[3], mode, n, write, age, tick, active, last_n;
     float phase, rate, depth, decouple, width;
     float fb, lp, hp, cut, dry, wet;
     float fb_t, lp_t, hp_t, cut_t, dry_t, wet_t;
     float ensemble, ensemble_t;
 } Chorus;
-_Static_assert(sizeof(Chorus)==16960, "manifest state size");
+_Static_assert(sizeof(Chorus)==16740, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
@@ -34,24 +34,25 @@ INLINE float target(const Chorus *s,const Voice *v,float phase) {
     return v->base+s->depth*lfo_sin(wrap1(phase));
 }
 INLINE void configure(Chorus *s,const uint8_t *p) {
-    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8),d=p[12];
-    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c && s->key[3]==d) return;
+    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8);
+    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c) return;
     unsigned first=!s->mode, mode=1u+(p[9]&1u);
     unsigned structural=first || s->mode!=mode;
-    s->key[0]=a;s->key[1]=b;s->key[2]=c;s->key[3]=d;
+    s->key[0]=a;s->key[1]=b;s->key[2]=c;
     s->mode=mode;
     s->n=bounded(p[2],VOICES);
     if(!s->n)s->n=1;
-    // 0-24 ms spread. Shift the center later with CHOIR so even at
-    // maximum DEPTH the earliest tap stays safely above zero (3 ms).
-    float choir=s->n>1?(float)bounded(d,100):0.f;
-    float span=11.52f*choir;
+    // DECOUPLE jointly controls LFO phase spacing and 0-24 ms base
+    // delay spread. Keep v4 delay limits (3-39 ms at maximum DEPTH).
+    unsigned decouple=bounded(p[3],100);
+    float spread=s->n>1?(float)decouple:0.f;
+    float span=11.52f*spread;
     float spacing=s->n>1?span/(float)(s->n-1):0.f;
-    for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-1.44f*choir+spacing*i;
+    for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-1.44f*spread+spacing*i;
     // Keep the 1/N feedback sum unchanged; compensate only the wet output
     // by sqrt(N/2) for N>2. Constants avoid sqrt or tables in executable data.
     // Newton approximation to sqrt(n/2), control rate only. Starting at
-    // 2.5 gives float accuracy over the supported interval [1.5,6].
+    // 2.5 gives float accuracy over the supported interval [1.5,3].
     float e=1.f;
     if(s->n>2) {
         float a=.5f*s->n;
@@ -61,7 +62,7 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     s->ensemble_t=e;
     s->rate=.02f*exp2_control(bounded(p[0],100)*.08965784285f);
     s->depth=2.88f*bounded(p[1],100);
-    s->decouple=.01f*bounded(p[3],100);
+    s->decouple=.01f*decouple;
     // Normalized tap average with loop gain strictly below unity.
     s->fb_t=((int)bounded(p[4],200)-100)*.009f;
     unsigned cut=bounded(p[5],77);
