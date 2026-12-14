@@ -42,7 +42,7 @@ index 277d578..41c2a70 100644
          }
      }
 diff --git a/crates/fm1-soc/src/lib.rs b/crates/fm1-soc/src/lib.rs
-index 2ab57f5..43e10f6 100644
+index bbccae2..b98e1e6 100644
 --- a/crates/fm1-soc/src/lib.rs
 +++ b/crates/fm1-soc/src/lib.rs
 @@ -238,12 +238,14 @@ pub enum Board {
@@ -60,7 +60,7 @@ index 2ab57f5..43e10f6 100644
          if ["SMK", "MKE", "STARRYKEY"].iter().any(|p| u.starts_with(p)) {
              Board::Smk37
          } else {
-@@ -801,6 +803,41 @@ impl Soc {
+@@ -808,6 +810,41 @@ impl Soc {
              self.periph.set_usb_irqs(u.irq_lines());
              self.usb = u;
          }
@@ -102,7 +102,7 @@ index 2ab57f5..43e10f6 100644
          if let Some((adr, words)) = due.audio_half {
              if self.audio_trace {
                  eprintln!("half {} ms {}", self.periph.ms(), self.periph.cycles);
-@@ -914,6 +951,7 @@ impl Soc {
+@@ -921,6 +958,7 @@ impl Soc {
              a if a >= SRAM2_BASE && (a - SRAM2_BASE) < self.sram2.len() as u32 => Region::Sram2,
              0x1eee000..=0x1eee0ff => Region::Irqc,
              0x1eef000..=0x1eef3ff => Region::Irqc2,
@@ -110,7 +110,7 @@ index 2ab57f5..43e10f6 100644
              0x1eee240..=0x1eee24f => Region::Dbg,
              hwdsp::BASE..=hwdsp::END => Region::HwDsp,
              0x1eee250..=0x1eee3ff => Region::Guard,
-@@ -933,8 +971,11 @@ impl Soc {
+@@ -940,8 +978,11 @@ impl Soc {
      /// A flash cache miss's ticks: core 1's own time while it runs, else the clock's
      #[inline(always)]
      fn xip_charge(&mut self, t: u64) {
@@ -123,7 +123,7 @@ index 2ab57f5..43e10f6 100644
          } else {
              self.periph.cycles += t;
          }
-@@ -1066,6 +1107,7 @@ impl Soc {
+@@ -1073,6 +1114,7 @@ impl Soc {
      /// IOMAP_CON1 bit 4 picks pin group A), or None: the SMK-37's pad LEDs (group B).
      fn lcd_dc(&mut self) -> Option<bool> {
          match self.board {
@@ -131,7 +131,7 @@ index 2ab57f5..43e10f6 100644
              Board::Fm1 => Some(self.sfr_get(0x50080) & 0x100 != 0),
              Board::Smk37 => (self.sfr_get(0x51020) & 0x10 == 0).then(|| self.sfr_get(0x50040) & 0x20 != 0),
          }
-@@ -1213,7 +1255,7 @@ impl Bus for Soc {
+@@ -1234,7 +1276,7 @@ impl Bus for Soc {
      }
      #[inline]
      fn add_ticks(&mut self, n: u64) {
@@ -140,7 +140,7 @@ index 2ab57f5..43e10f6 100644
      }
      #[inline]
      fn next_tick_due(&self) -> bool {
-@@ -1419,6 +1461,8 @@ impl Soc {
+@@ -1440,6 +1482,8 @@ impl Soc {
              }
              // DBG_MSG: the causes of the guards that tripped (`guard_trip`); a word written there
              // goes to the console (the emulator's own channel) and is not read back
@@ -149,7 +149,7 @@ index 2ab57f5..43e10f6 100644
              Region::Dbg => if addr == 0x1eee244 { self.dbg_cause } else { self.sfr_get(addr) },
              Region::Guard => self.sfr_get(addr),
              Region::Crc => if addr == 0x13504 { self.crc as u32 } else { 0 },
-@@ -1468,6 +1512,15 @@ impl Soc {
+@@ -1489,6 +1533,15 @@ impl Soc {
 
      #[inline(never)]
      fn write32_slow(&mut self, addr: u32, value: u32) {
@@ -165,7 +165,7 @@ index 2ab57f5..43e10f6 100644
          match self.region(addr) {
              Region::Xip | Region::XipFlash => self.log_unknown(addr, 4, true, value), // flash writes go via the ROM
              Region::Ram => self.ram.write32_end(addr - RAM_BASE, value),
-@@ -1536,6 +1589,9 @@ impl Soc {
+@@ -1557,6 +1610,9 @@ impl Soc {
                  }
              }
              Region::Clk => {
@@ -175,7 +175,17 @@ index 2ab57f5..43e10f6 100644
                  if addr == 0x10008 && value & 8 != 0 && self.sfr_get(addr) & 8 == 0 && !self.cpu1_released_once {
                      // (once, as C1_CON's: set again later, with core 1 running, nothing would take
                      // the latch, and the runner would stop cpu0 after every block call)
-@@ -1682,7 +1738,7 @@ pub fn stock_from_package(pkg: &[u8], syx: Option<&[u8]>) -> Result<Stock, Strin
+@@ -1692,6 +1748,9 @@ pub struct Stock {
+ pub fn stock_from_package(pkg: &[u8], syx: Option<&[u8]>) -> Result<Stock, String> {
+     let u = fwsc::unpack(pkg)?;
+     let board = Board::of_identity(&u.identity);
++    if board == Board::BlackBox && u.area != XIP_FLASH_OFFSET {
++        return Err(format!("unsupported Black Box app offset {:#x} (expected {:#x})", u.area, XIP_FLASH_OFFSET));
++    }
+     let mut flash = fwsc::full_flash(&u.raw, FLASH_SIZE);
+     // the app's resource region, which the update loader writes after the app (Polly 0.6.4's
+     // band styles, Melodee 1.6's factory sounds): without it the firmware boots, and does without
+@@ -1703,7 +1762,7 @@ pub fn stock_from_package(pkg: &[u8], syx: Option<&[u8]>) -> Result<Stock, Strin
      // the patch bank real units carry from the factory (the SMK-37 Pro's stock firmware loads
      // its current patch from an erased area as it is, and plays nothing); any package with a USR
      // entry gets it, community firmwares too (none tested reads that area)
@@ -184,7 +194,7 @@ index 2ab57f5..43e10f6 100644
      let usr_layout = fwsc::UsrLayout::of(board);
      if let Some(usr) = usr {
          fwsc::usr_fill_defaults(&mut flash, usr, usr_layout);
-@@ -1698,6 +1754,11 @@ pub fn stock_from_package(pkg: &[u8], syx: Option<&[u8]>) -> Result<Stock, Strin
+@@ -1719,6 +1778,11 @@ pub fn stock_from_package(pkg: &[u8], syx: Option<&[u8]>) -> Result<Stock, Strin
  /// parameters at `params`. Returns the value for r0.
  pub fn stock_boot(soc: &mut Soc, flash: &[u8], params: u32, board: Board) -> u32 {
      soc.set_board(board);
@@ -197,10 +207,10 @@ index 2ab57f5..43e10f6 100644
      soc.xip_flash = true;
      write_boot_info(soc, params, flash)
 diff --git a/crates/fm1-soc/src/machine.rs b/crates/fm1-soc/src/machine.rs
-index 2d8d6fe..0322a23 100644
+index eb785df..9f113a8 100644
 --- a/crates/fm1-soc/src/machine.rs
 +++ b/crates/fm1-soc/src/machine.rs
-@@ -562,12 +562,34 @@ pub fn cpu0_between(cpu: &mut Cpu, soc: &mut Soc) {
+@@ -833,12 +833,34 @@ pub fn cpu0_between(cpu: &mut Cpu, soc: &mut Soc) {
          soc.pc_guard_dirty = false;
          cpu.pc_win = soc.pc_windows();
      }
@@ -235,16 +245,16 @@ index 2d8d6fe..0322a23 100644
                  // the handler's first instruction may stay in compiled code (a micro-op now):
                  // TIMER4's idle skip must see "in an ISR" from that instruction on
                  soc.periph.in_isr = true;
-@@ -624,7 +646,7 @@ pub fn run_blocks(cpu: &mut Cpu, soc: &mut Soc, n: u32, pending_tick: &mut bool)
+@@ -897,7 +919,7 @@ pub fn run_blocks(cpu: &mut Cpu, soc: &mut Soc, n: u32, pending_tick: &mut bool)
          // tick (the cost model: each its own), its loads from XIP would move the flash cache and
          // charge its misses, and a misaligned access raised in a probe that is then undone would
          // stay raised
 -        let exact = soc.xip_cache.is_none() && !soc.strict_align && !cpu.cost_model;
 +        let exact = soc.periph.blackbox.clock.mhz() == 360 && soc.xip_cache.is_none() && !soc.strict_align && !cpu.cost_model;
-         if soc.loop_skip.enabled && exact && !soc.cpu1_release && n - done >= PROBE_MIN && !soc.periph.any_pending() && soc.loop_skip.may_probe(now) {
+         let beyond = soc.loop_skip.beyond;
+         if soc.loop_skip.enabled && exact && !soc.cpu1_release && (n - done).saturating_add(beyond) >= PROBE_MIN && !soc.periph.any_pending() && soc.loop_skip.may_probe(now) {
              if soc.periph.next_due < soc.periph.cycles + PROBE_MIN as u64 {
-                 soc.loop_skip.next_try = soc.periph.next_due; // too close to the next event
-@@ -774,6 +796,7 @@ fn run_cpu1_in(c1: &mut Cpu, soc: &mut Soc, cycles: u64, probe: (u32, [u32; 16],
+@@ -1064,6 +1086,7 @@ fn run_cpu1_in(c1: &mut Cpu, soc: &mut Soc, cycles: u64, probe: (u32, [u32; 16],
              c1.stop_pc = probe.0;
              c1.stop_io = 0;
          }
@@ -252,7 +262,7 @@ index 2d8d6fe..0322a23 100644
          let k = c1.run_fast(&mut bus, chunk as u32);
          c1.stop_pc = 0;
          let k = match k {
-@@ -794,6 +817,12 @@ fn run_cpu1_in(c1: &mut Cpu, soc: &mut Soc, cycles: u64, probe: (u32, [u32; 16],
+@@ -1084,6 +1107,12 @@ fn run_cpu1_in(c1: &mut Cpu, soc: &mut Soc, cycles: u64, probe: (u32, [u32; 16],
          } else {
              k
          };
@@ -265,12 +275,11 @@ index 2d8d6fe..0322a23 100644
          if c1.cost_model && k > left {
              soc.core1_debt += k - left;
          }
-@@ -904,9 +933,10 @@ fn run_dual_from(
-         // and instructions stay what they are, retries counted as instructions.
+@@ -1195,8 +1224,10 @@ fn run_dual_from(
          let mut k = (n - done).min(SLICE);
          while k > 0 {
--            let c0 = soc.periph.cycles;
-+            let c0 = soc.periph.blackbox.clock.core_at(soc.periph.cycles);
+             let c0 = soc.periph.cycles;
++            let core_start = soc.periph.blackbox.clock.core_at(c0);
              let ran = if soc.core_paused(0) && !soc.reset_due() {
 -                soc.advance(k as u64); // held by cpu1 (C0_CON bit 2): time runs on
 +                let wall = soc.periph.blackbox.clock.wall_cost(k as u64, false);
@@ -278,16 +287,40 @@ index 2d8d6fe..0322a23 100644
                  if soc.reset_due() {
                      run0(soc, 0)?; // (a reset is cpu0's to carry out, held or not)
                  }
-@@ -919,7 +949,7 @@ fn run_dual_from(
-             }
-             done += ran;
-             k -= ran;
--            let dt = soc.periph.cycles - c0;
-+            let dt = soc.periph.blackbox.clock.core_at(soc.periph.cycles) - c0;
+@@ -1210,7 +1241,8 @@ fn run_dual_from(
+                 // nothing, so the next waits, twice as long each time.
+                 let beyond = n - done - k;
+                 let ls = &soc.loop_skip;
+-                let look = beyond > 0 && k == SLICE && ls.cut && ls.enabled && ls.credit > 0 && c0 >= ls.next_try && c0 >= ls.c1_next
++                // A skipped pass accounts instructions but has no per-PC cost samples.
++                let look = !soc.periph.blackbox.record && soc.periph.blackbox.clock.mhz() == 360 && beyond > 0 && k == SLICE && ls.cut && ls.enabled && ls.credit > 0 && c0 >= ls.next_try && c0 >= ls.c1_next
+                     && !soc.periph.any_pending() && soc.periph.next_due >= c0 + PROBE_MIN as u64;
+                 if look {
+                     core1_quiet(c1, soc, beyond);
+@@ -1236,18 +1268,18 @@ fn run_dual_from(
+             // core 1 for the slice's cycles: the last slice's, where a skip passed some, whose
+             // runs of core 1 (its round each time) count as run; and what is left of the slice
+             // is that last slice's
+-            let from = match soc.loop_skip.passed.take() {
++            let core_from = match soc.loop_skip.passed.take() {
+                 Some((from, before, left)) => {
+                     c1.insn_count += before as u64 * soc.loop_skip.c1_round as u64;
+                     k = left;
+-                    from
++                    soc.periph.blackbox.clock.core_at(from)
+                 }
+                 None => {
+                     k -= ran;
+-                    c0
++                    core_start
+                 }
+             };
+-            let dt = soc.periph.cycles - from;
++            let dt = soc.periph.blackbox.clock.core_at(soc.periph.cycles) - core_from;
              run_cpu1_on(c1, soc, dt, None)?;
              // (a denial at the slice's last instruction: taken, and the next slice's try sets it again or not)
              let wait = soc.waits[0].take();
-@@ -937,7 +967,8 @@ fn run_dual_from(
+@@ -1265,7 +1297,8 @@ fn run_dual_from(
                  spun = k as u64; // core 1 stopped still holding it (asleep, polling, a lock of its own): the rest of the slice would spin too
              }
              if spun > 0 {
@@ -314,7 +347,7 @@ index 4480ddb..0ed8205 100644
      pub const DAT: u32 = 0x13e0c;
      pub const RST_SRC: u16 = 0x12;
 diff --git a/crates/fm1-soc/src/periph.rs b/crates/fm1-soc/src/periph.rs
-index 9e03b6e..42a591c 100644
+index ce8bdfa..cacb3a6 100644
 --- a/crates/fm1-soc/src/periph.rs
 +++ b/crates/fm1-soc/src/periph.rs
 @@ -175,6 +175,94 @@ const ENC: [[u8; 4]; 7] = [
@@ -412,7 +445,7 @@ index 9e03b6e..42a591c 100644
  pub struct Periph {
      pub cycles: u64,
      /// Emulated CPU clock (cycles per second of firmware time).
-@@ -215,6 +303,7 @@ pub struct Periph {
+@@ -217,6 +305,7 @@ pub struct Periph {
      t5_prd: u32,
      t5_next: u64,
      t5_pending: bool,
@@ -420,7 +453,7 @@ index 9e03b6e..42a591c 100644
      // ALNK0
      alnk_con0: u32,
      alnk_con1: u32,
-@@ -394,6 +483,7 @@ impl Default for Periph {
+@@ -401,6 +490,7 @@ impl Default for Periph {
              t5_prd: 0,
              t5_next: u64::MAX,
              t5_pending: false,
@@ -428,7 +461,7 @@ index 9e03b6e..42a591c 100644
              alnk_con0: 0,
              alnk_con1: 0,
              alnk_con3: 0,
-@@ -468,6 +558,7 @@ impl Default for Periph {
+@@ -476,6 +566,7 @@ impl Default for Periph {
  pub struct Due {
      /// A half buffer finished playing: (RAM address, words).
      pub audio_half: Option<(u32, u32)>,
@@ -436,7 +469,7 @@ index 9e03b6e..42a591c 100644
      /// A UART byte the RX DMA wrote: (address, byte).
      pub uart_rx: Option<(u32, u8)>,
      /// A USB frame is due (the SoC runs the host's millisecond: usb.rs).
-@@ -541,6 +632,9 @@ impl Periph {
+@@ -549,6 +640,9 @@ impl Periph {
      }
 
      fn half_period(&self) -> u64 {
@@ -446,7 +479,7 @@ index 9e03b6e..42a591c 100644
          (self.alnk_len.max(2) as u64 / 2 * FRAME_T4 * self.hz / T4_HZ).max(1)
      }
 
-@@ -619,7 +713,32 @@ impl Periph {
+@@ -627,7 +721,32 @@ impl Periph {
                  self.tick_next = self.cycles + self.tick_period();
              }
          }
@@ -480,7 +513,7 @@ index 9e03b6e..42a591c 100644
              let words = self.alnk_len.max(2);
              due.audio_half = Some((self.alnk_adr.wrapping_add(self.alnk_half * words * 4), words));
              self.alnk_half ^= 1;
-@@ -840,7 +959,7 @@ impl Periph {
+@@ -853,7 +972,7 @@ impl Periph {
      /// One cycle; true when something timed is due (call `advance(0)`).
      #[inline(always)]
      pub fn tick(&mut self) -> bool {
@@ -489,7 +522,7 @@ index 9e03b6e..42a591c 100644
          self.cycles >= self.next_due
      }
 
-@@ -1004,6 +1123,10 @@ impl Periph {
+@@ -1018,6 +1137,10 @@ impl Periph {
                  }
              }
              0x10908 => self.t5_prd,
@@ -500,7 +533,7 @@ index 9e03b6e..42a591c 100644
              0x12e00 => (self.alnk_con0 & !0x8000) | (self.alnk_half << 15),
              0x12e04 => self.alnk_con1,
              0x12e08 => self.alnk_pend,
-@@ -1120,6 +1243,7 @@ impl Periph {
+@@ -1134,6 +1257,7 @@ impl Periph {
                  self.alnk_con0 = v & 0xffff & !0x8000;
                  if was == 0 && v & 0x800 != 0 {
                      self.alnk_half = 0;
@@ -508,7 +541,7 @@ index 9e03b6e..42a591c 100644
                      self.alnk_next = self.cycles + self.half_period();
                  } else if v & 0x800 == 0 {
                      self.alnk_next = u64::MAX;
-@@ -1128,6 +1252,7 @@ impl Periph {
+@@ -1142,6 +1266,7 @@ impl Periph {
              0x12e04 => self.alnk_con1 = v & 0xffff,
              0x12e08 => self.alnk_pend &= !((v & 0xf) << 4), // bits 0-3 clear pendings 4-7
              0x12e0c => self.alnk_con3 = v & 0xff,
@@ -516,7 +549,7 @@ index 9e03b6e..42a591c 100644
              0x12e1c => self.alnk_adr = v,
              0x12e20 => self.alnk_len = v & 0xffff,
              0x13100 => {
-@@ -1229,6 +1354,10 @@ impl Periph {
+@@ -1243,6 +1368,10 @@ impl Periph {
                  self.pa_out = v;
              }
              0x501c0 if self.board == crate::Board::Smk37 => self.ph_out = v,
@@ -539,6 +572,85 @@ index fcf8b7f..8679685 100644
              });
              if let (Ok(t), Some(id)) = (t.trim().parse::<u64>(), id) {
                  let at = soc.periph.cycle_of_ms(t);
+diff --git a/crates/fm1-soc/src/spiflash.rs b/crates/fm1-soc/src/spiflash.rs
+index 14f4817..db60cc7 100644
+--- a/crates/fm1-soc/src/spiflash.rs
++++ b/crates/fm1-soc/src/spiflash.rs
+@@ -55,7 +55,17 @@ impl FlashPart {
+     }
+ }
+
++/// One physical SPI0 data command. The runner drains events after each CPU slice.
++pub struct FlashEvent {
++    pub kind: &'static str,
++    pub address: usize,
++    pub requested: usize,
++    pub completed: usize,
++    pub cut_index: Option<u32>,
++}
++
+ pub struct SpiFlash {
++    pub events: Option<Vec<FlashEvent>>,
+     pub mem: Vec<u8>,
+     pub con: u32,
+     pub buf: u32,
+@@ -90,6 +100,7 @@ impl Default for SpiFlash {
+ impl SpiFlash {
+     pub fn new() -> Self {
+         Self {
++            events: None,
+             mem: vec![0xff; FLASH_SIZE],
+             con: 0,
+             buf: 0,
+@@ -116,7 +127,17 @@ impl SpiFlash {
+
+     pub fn busy(&self) -> bool { self.cs_low }
+
++    fn record(&mut self, kind: &'static str, address: usize, requested: usize, completed: usize, cut_index: Option<u32>) {
++        if let Some(events) = self.events.as_mut() {
++            events.push(FlashEvent { kind, address, requested, completed, cut_index });
++        }
++    }
++
+     pub fn set_cs(&mut self, low: bool) {
++        if !low && self.cs_low && self.events.is_some() && matches!(self.cmd, 0x03 | 0x0b) && self.nbytes >= 4 {
++            let bytes = self.nbytes.saturating_sub(if self.cmd == 0x0b { 5 } else { 4 });
++            self.record("read", self.addr as usize & (FLASH_SIZE - 1), bytes, bytes, None);
++        }
+         if !low && self.cs_low && self.trace && self.nbytes > 0 {
+             eprintln!("flash cmd {:02x} addr {:06x} bytes {}", self.cmd, self.addr, self.nbytes);
+         }
+@@ -127,7 +148,14 @@ impl SpiFlash {
+         }
+         if !low && self.cs_low && self.cmd == 0x02 {
+             // page program commits on CS release
+-            let n = match self.op() { Some(true) => self.pending_prog.len(), Some(false) => self.pending_prog.len() / 2, None => 0 };
++            let requested = self.pending_prog.len();
++            let armed = self.wel && requested > 0;
++            let n = match armed.then(|| self.op()).flatten() {
++                Some(true) => requested,
++                Some(false) => requested / 2,
++                None => 0,
++            };
++            self.record("program", self.addr as usize & (FLASH_SIZE - 1), requested, n, armed.then_some(self.ops));
+             for (i, b) in self.pending_prog.iter().take(n).enumerate() {
+                 let a = (self.addr as usize + i) & (FLASH_SIZE - 1);
+                 self.mem[a] &= *b;
+@@ -223,11 +251,13 @@ impl SpiFlash {
+     pub fn cut(&self) -> bool { self.cut_at.is_some_and(|c| self.ops >= c) }
+
+     fn erase(&mut self, size: usize) {
++        let base = (self.addr as usize) & !(size - 1) & (FLASH_SIZE - 1);
+         if !self.wel {
++            self.record("erase", base, size, 0, None);
+             return;
+         }
+         let n = match self.op() { Some(true) => size, Some(false) => size / 2, None => 0 };
+-        let base = (self.addr as usize) & !(size - 1) & (FLASH_SIZE - 1);
++        self.record("erase", base, size, n, Some(self.ops));
+         self.wel = false;
+         if n == 0 {
+             return;
 diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
 index 37c1447..ef59562 100644
 --- a/crates/fm1-soc/src/usb.rs

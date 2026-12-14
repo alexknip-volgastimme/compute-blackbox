@@ -35,8 +35,18 @@ fn snapshot(m: &mut Machine, watches: &Watches) -> BTreeMap<String, u32> {
         .collect()
 }
 
-fn run(m: &mut Machine, n: u32) -> Result<()> {
-    m.run(n)?;
+fn run(m: &mut Machine, n: u32, trace: &mut Option<std::io::BufWriter<fs::File>>) -> Result<()> {
+    let result = m.run(n);
+    if let (Some(events), Some(file)) = (&mut m.soc.flash.events, trace) {
+        for e in events.drain(..) {
+            writeln!(file, "{}", json!({"op":e.kind, "address":e.address, "requested":e.requested,
+                "completed":e.completed, "operation":e.cut_index}))?;
+        }
+    }
+    if m.soc.flash.cut() {
+        return Err("power cut during NOR mutation".into());
+    }
+    result?;
     if m.soc.resets != 0 {
         return Err("firmware reset during test".into());
     }
@@ -98,13 +108,6 @@ fn main_run() -> Result<()> {
     if stock.board != Board::BlackBox {
         return Err("expected BlackBox firmware".into());
     }
-    if let Some(path) = j["elf_image"].as_str() {
-        let image = fs::read(path)?;
-        let start = (stock.entry - XIP_BASE) as usize;
-        if stock.xip.get(start..start + image.len()) != Some(&image) {
-            return Err("ELF load segments do not match the packaged app".into());
-        }
-    }
     if let Some(file) = j["fixture"].as_str() {
         if stock.app_end > 0x40000 {
             return Err("firmware has no M6 library partition".into());
@@ -116,7 +119,36 @@ fn main_run() -> Result<()> {
             .ok_or("fixture size")?
             .copy_from_slice(&data);
     }
+    let physical = j["flash_in"].as_str().map(fs::read).transpose()?;
+    if let Some(image) = &physical {
+        if image.len() != stock.flash.len() || image.len() != 1 << 20 {
+            return Err("expected exactly 1 MiB of physical SPI NOR".into());
+        }
+        // The package supplies the SPL handoff and SFC window. Check its head
+        // and encrypted app directory before attributing execution to this build.
+        if image[0x4000..0x4120] != stock.flash[0x4000..0x4120]
+            || (image[..0x4000] != stock.flash[..0x4000] && j["verified_spl"] != true) {
+            return Err("unverified physical SPL or app directory differs from selected FWSC".into());
+        }
+        // Real units keep their own SPL and isd_config when an app is installed.
+        // Build boot parameters from that physical head before restoring XIP.
+        stock.flash[..0x4000].copy_from_slice(&image[..0x4000]);
+    }
+    let entry = stock.entry;
     let mut m = Machine::from_stock(stock, &opts);
+    if let Some(image) = physical {
+        m.soc.restore_flash(&image);
+    }
+    if let Some(path) = j["elf_image"].as_str() {
+        let image = fs::read(path)?;
+        let start = (entry - XIP_BASE) as usize;
+        if m.soc.xip.get(start..start + image.len()) != Some(&image) {
+            return Err("ELF load segments do not match the installed NOR app".into());
+        }
+    }
+    let mut flash_trace = j["flash_trace"].as_str().map(fs::File::create).transpose()?.map(std::io::BufWriter::new);
+    if flash_trace.is_some() { m.soc.flash.events = Some(Vec::new()); }
+
     m.soc.periph.adc_value[2] = 512;
     m.soc.periph.adc_value[9] = 1023;
     let usb_rate = j["usb_rate"].as_u64().unwrap_or(48000);
@@ -136,7 +168,7 @@ fn main_run() -> Result<()> {
     let boot = (|| -> Result<()> {
         let warm = j["warmup_ms"].as_u64().ok_or("warmup_ms")?;
         loop {
-            run(&mut m, 4096)?;
+            run(&mut m, 4096, &mut flash_trace)?;
             if !plugged && m.soc.periph.ms() >= attach_ms {
                 m.soc.usb_plug();
                 plugged = true;
@@ -158,7 +190,7 @@ fn main_run() -> Result<()> {
         let blocks = m.soc.periph.blackbox.blocks;
         let timeout = m.soc.periph.ms() + 10;
         while m.soc.periph.blackbox.blocks == blocks {
-            run(&mut m, 211)?;
+            run(&mut m, 211, &mut flash_trace)?;
             if m.soc.periph.ms() > timeout {
                 return Err("DMA stopped before capture".into());
             }
@@ -293,7 +325,7 @@ fn main_run() -> Result<()> {
             }
         }
         // Vary the deterministic sample interval so it does not lock to a DMA period.
-        if let Err(e) = run(&mut m, 97 + samples % 157) {
+        if let Err(e) = run(&mut m, 97 + samples % 157, &mut flash_trace) {
             failure = Some(e.to_string());
             break;
         }
@@ -385,6 +417,8 @@ fn main_run() -> Result<()> {
                 .collect::<Vec<_>>(),
         )?;
     }
+    if let Some(trace) = &mut flash_trace { trace.flush()?; }
+    if let Some(path) = j["flash_out"].as_str() { fs::write(path, &m.soc.flash.mem)?; }
     if let Some(path) = j["save_nor"].as_str() {
         fs::write(path, &m.soc.flash.mem[0x40000..0xa3000])?;
     }
@@ -403,7 +437,7 @@ fn main_run() -> Result<()> {
         "instructions":[m.cpu.insn_count-instructions[0],m.cpu1.as_ref().map_or(0,|c|c.insn_count)-instructions[1]],
         "final_pc":[m.cpu.pc,m.cpu1.as_ref().map(|c|c.pc)],"ticks_per_second":hz,"capture_ticks":end_tick.saturating_sub(start_tick),
         "sampled_stack_peak_bytes":stack_use,"epochs":epochs,"module_ranges":ranges,"before":before,"after":after,
-        "events":history,"usb":usb_report});
+        "events":history,"usb":usb_report,"flash_ops":m.soc.flash.ops,"power_cut":m.soc.flash.cut()});
     fs::write("machine.json", serde_json::to_vec(&report)?)?;
     Ok(())
 }

@@ -426,6 +426,10 @@ compumulator:
 compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
 	python3 tests/compumulator.py $(M8_DIR)
 
+.PHONY: compumulator-flash-test
+compumulator-flash-test: m8
+	python3 tests/compumulator_flash.py $(M8_DIR)/*-BlackBox.fwsc
+
 compumulator-example: m8
 	tools/compumulator.sh run --mode strict --firmware $(M8_DIR)/*-BlackBox.fwsc \
 	    --module build/modules/DIGITAL-DELAY-TEMPO.llfx --scenario tools/compumulator/scenarios/wet.json

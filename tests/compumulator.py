@@ -173,9 +173,21 @@ def main():
         assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
         assert r["after"]["usb_audio.capture.rate"] == r["after"]["usb_audio.playback.rate"] == 44100
         # POLYHARM formerly pushed this preset past the executable arena.
-        heavy.write_text(json.dumps(dsp_scenario("full-harm", 8)))
-        r = run(dest / "cab-sram", "--scenario", heavy, "--mode", "strict",
-                "--usb-playback", "--usb-capture", "--mhz", 360)
+        six = dsp_scenario("full-harm", 8)
+        heavy.write_text(json.dumps(six))
+        # On this firmware the cold 360 MHz graph admits only USB OUT.
+        # Keep the refused IN request observable as a failed audio test.
+        usb_args = ("--scenario", heavy, "--mode", "strict", "--usb-playback", "--usb-capture", "--mhz", 360)
+        cold = run(dest / "cold-cab", *usb_args, status=1)
+        assert [d["reason"] for d in cold["diagnostics"]] == [
+            "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
+        assert cold["after"]["adaptive_warning"] and not cold["after"]["usb_audio.capture.enabled"]
+        assert cold["usb"]["out_packets"] == 250 and cold["usb"]["packets"] == 0
+        # Plug in after the guest has profiled the graph; allow enumeration
+        # to finish before capturing the full 250 ms duplex window.
+        six["usb_attach_ms"] = 1100
+        heavy.write_text(json.dumps(six))
+        r = run(dest / "cab-sram", *usb_args, "--warmup-ms", 2200)
         after = r["after"]
         assert after["fx_live.enabled"] == 63 and after["spl.long_on"] == 1
         assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0

@@ -103,7 +103,15 @@ def capture(args):
         if args.mhz and "overclock" in script:
             raise ValueError("choose either --mhz or scenario overclock")
         policy = script.get("overclock", "on" if args.mhz == 396 else "off")
-        if dma or modules or library_modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
+        if args.flash_in:
+            layout_fields = {"bindings", "scenes", "mappings", "parallel", "parameters", "presets",
+                             "overclock", "ir", "long_tap_mute", "midi_bpm", "dsp_limit"}
+            if args.nor or args.legacy_preset or args.mhz or layout_fields.intersection(script):
+                raise ValueError("--flash-in uses the presets in the image; omit initial fixture settings")
+            # Modules identify resident binaries for profiling. DMA selects the
+            # expected capture size, as the guest has already stored its preset.
+            job["dma"] = 0 if dma == "minimal" else dma
+        elif dma or modules or library_modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
             bindings = script.get("bindings")
             if bindings is not None and (
                 len(bindings) != len(modules) or any(type(v) != int or not 0 <= v < 64 for v in bindings)
@@ -147,6 +155,28 @@ def capture(args):
             if args.nor.stat().st_size not in (0x5B000,0x61000,0x63000):
                 raise ValueError("expected 0x5b000, 0x61000 or 0x63000 bytes of M6/LLP/panel NOR data")
             job["fixture"] = str(args.nor.resolve())
+        if args.flash_in:
+            if args.flash_in.stat().st_size != 1 << 20:
+                raise ValueError("--flash-in requires a 1 MiB physical NOR")
+            import flash
+            physical = args.flash_in.read_bytes()
+            (tmp / "physical.nor").write_bytes(physical)
+            job["flash_in"] = str(tmp / "physical.nor")
+            try:
+                flash.boot_profile(physical)
+            except ValueError:
+                job["verified_spl"] = False  # package-generated SPL placeholders must match byte for byte
+            else:
+                job["verified_spl"] = True
+        cut = args.flash_cut
+        if cut is None and "FM1_FLASH_CUT" in os.environ:
+            cut = int(os.environ["FM1_FLASH_CUT"])
+        if cut is not None:
+            scenario.integer(cut, 1, 0xffffffff)
+        if args.save_flash or cut is not None:
+            job["flash_out"] = str(out / "physical.nor")
+        if args.trace_flash:
+            job["flash_trace"] = str(out / "flash.jsonl")
         if args.save_nor:
             job["save_nor"] = str(out / "settings.nor")
         job["stacks"] = stacks
@@ -155,7 +185,10 @@ def capture(args):
         job["needs_usb"] = args.usb_capture or job["usb_playback"] or any("midi" in e for e in job["events"])
         (tmp / "input.pcm").write_bytes(pcm.little(samples))
         write_json(tmp / "job", job)
-        subprocess.run([exe, tmp / "job"], check=True, cwd=out)
+        env = os.environ.copy()
+        if cut is not None:
+            env["FM1_FLASH_CUT"] = str(cut)
+        subprocess.run([exe, tmp / "job"], check=True, cwd=out, env=env)
     r = json.loads((out / "machine.json").read_text())
     raw = out / "output.pcm"
     output = pcm.words(raw.read_bytes())
@@ -211,6 +244,9 @@ def capture(args):
         "upstream": UPSTREAM,
         "emulator_sha256": digest(exe),
         "warmup_ms": args.warmup_ms,
+        "physical_input_sha256": sha256(physical).hexdigest() if args.flash_in else None,
+        "physical_output_sha256": digest(out / "physical.nor") if "flash_out" in job else None,
+        "flash_cut": cut,
         "nor_sha256": digest(args.nor) if args.nor else None,
         "reamp": args.reamp,
         "usb_capture": args.usb_capture,
@@ -231,6 +267,8 @@ def capture(args):
     problems = []
     if args.mhz and r["capture_clock_mhz"] != args.mhz:
         problems.append((0, f"preset requested {args.mhz} MHz, PLL2 at {r['capture_clock_mhz']} MHz"))
+    if cut is not None and not r["power_cut"]:
+        problems.append((0, f"requested NOR cut at operation {cut} was not reached"))
     if r["failure"]:
         problems.append((0, r["failure"]))
     if r["frames"] != frames or not r["irqs"]:
@@ -314,6 +352,9 @@ def compare(args):
     for key in ("di_pcm_sha256", "scenario_sha256", "reamp", "usb_capture", "warmup_ms"):
         if a["provenance"][key] != b["provenance"][key]:
             raise ValueError("incompatible test input or scenario")
+    for key in ("physical_input_sha256", "nor_sha256", "flash_cut"):
+        if a["provenance"].get(key) != b["provenance"].get(key):
+            raise ValueError("incompatible initial NOR or flash cut")
     if a["provenance"].get("usb_rate", 48000) != b["provenance"].get("usb_rate", 48000):
         raise ValueError("incompatible USB sample rates")
     for key in ("usb_playback", "ir_sha256"):
@@ -387,6 +428,10 @@ def main():
     p.add_argument(
         "--legacy-preset", action="store_true", help="encode initial presets in the older LLP1 format"
     )
+    p.add_argument("--flash-in", type=Path, help="restore the whole physical 1 MiB chip before boot")
+    p.add_argument("--save-flash", action="store_true", help="export physical.nor on completion or guest failure")
+    p.add_argument("--trace-flash", action="store_true", help="write SPI0 read/program/erase transactions to flash.jsonl")
+    p.add_argument("--flash-cut", type=int, help="cut upstream NOR mutation N in half and export the chip")
     p.add_argument("--nor", type=Path, help="initial LIB2, LLP and panel sectors from --save-nor")
     p.add_argument(
         "--save-nor", action="store_true", help="save resulting settings.nor in output directory"
@@ -414,7 +459,15 @@ def main():
     c.add_argument("candidate", type=Path)
     c.add_argument("--exact-pcm", action="store_true")
     c.add_argument("--max-peak-increase-us", type=float)
+    f = sub.add_parser("flash-check", help="check physical ranges (default: recovery-protected sectors)")
+    f.add_argument("before", type=Path)
+    f.add_argument("after", type=Path)
+    f.add_argument("--preserve", action="append", metavar="START:END", help="end exclusive, repeatable")
+    f.add_argument("--trace", type=Path, help="also reject transient writes in the protected ranges")
     args = parser.parse_args()
+    if args.cmd == "flash-check":
+        import flash
+        return flash.check(args)
     if args.cmd == "build":
         print(binary())
         return 0

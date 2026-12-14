@@ -11,7 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE.parents[1] / "build" / "compumulator"
-UPSTREAM = "3e94cf0170479ca49b8d6a2228c84d41cfb4cf0f"
+UPSTREAM = "59842cab93571ad73a763165e5e730c0c946f928"
 URL = "https://github.com/joakimeriksson/fm1-emu.git"
 
 
