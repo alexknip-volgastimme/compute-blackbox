@@ -33,7 +33,7 @@ INLINE float target(const Chorus *s,const Voice *v,float phase) {
     return v->base+s->depth*lfo_sin(wrap1(phase));
 }
 INLINE void configure(Chorus *s,const uint8_t *p) {
-    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8),d=bounded(p[12],100);
+    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8),d=p[12];
     if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c && s->key[3]==d) return;
     unsigned first=!s->mode, mode=1u+(p[9]&1u);
     unsigned structural=first || s->mode!=mode;
@@ -43,7 +43,7 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     if(!s->n)s->n=1;
     // CHOIR is a static, symmetric 0-6 ms spread; no extra ring or LFO.
     // Precalculate only the requested taps, outside the audio loop.
-    float span=s->n>1?2.88f*d:0.f;
+    float span=s->n>1?2.88f*bounded(d,100):0.f;
     float spacing=s->n>1?span/(float)(s->n-1):0.f;
     for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-.5f*span+spacing*i;
     s->rate=.02f*exp2_control(bounded(p[0],100)*.08965784285f);
