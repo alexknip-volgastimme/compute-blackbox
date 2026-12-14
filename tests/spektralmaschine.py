@@ -6,11 +6,11 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"modules/pedal-effects/spektralmaschine.c"
 FS=8388608
 B=128
-STATE=20880
-def run(fn, rate=42, mode=0, silence=False, count=None):
+STATE=21160
+def run(fn, rate=42, mode=1, silence=False, count=None):
     state=C.create_string_buffer(STATE)
     p=(C.c_uint8*44)()
-    p[:12]=[mode,950&255,950>>8,8000&255,8000>>8,80,rate,100,72,53,61,1]
+    p[:15]=[mode,950&255,950>>8,8000&255,8000>>8,80,rate,100,72,53,61,0,0,1,0]
     peak=stereo=tail=worst=0
     for block in range(520):
         p[16]=int(block in (0,450))
@@ -31,6 +31,48 @@ def run(fn, rate=42, mode=0, silence=False, count=None):
     if not silence:
         assert peak>1000 and stereo>1000 and tail>1000,(peak,stereo,tail)
     print("rate",rate,"peak",peak,"stereo",stereo,"tail",tail,"peak model instructions/job",worst,flush=True)
+def regression(fn, inspect):
+    state=C.create_string_buffer(STATE)
+    p=(C.c_uint8*44)()
+    p[:15]=[1,0,0,200,0,0,42,100,0,53,61,0,0,1,1]
+    inspect.envelope.restype=C.c_float
+    inspect.strongest_frequency.restype=C.c_float
+    def blocks(n,hz=0,hold=False):
+        p[18]=2 if hold else 0
+        maxout=0
+        for block in range(n):
+            pcm=(C.c_int32*(2*B))()
+            if hz:
+                for i in range(B):
+                    x=int(FS*.15*math.sin(2*math.pi*hz*(block*B+i)/48000))
+                    pcm[2*i]=pcm[2*i+1]=x
+            fn(state,p,pcm,B)
+            maxout=max(maxout,max(map(abs,pcm)))
+        return maxout
+    # Capture and then fully release; fresh attack must not resurrect old spectrum.
+    assert blocks(260,220)>1000
+    blocks(300)
+    assert inspect.envelope(state)==0 and inspect.voice_count(state)==0
+    assert blocks(80,440)==0
+    assert blocks(180,440)>1000
+    # Momentary hold preserves the pad with silent input; release expires it.
+    assert blocks(220,0,True)>1000 and inspect.envelope(state)>.9
+    blocks(300)
+    assert inspect.envelope(state)==0 and inspect.voice_count(state)==0
+    # Long release permits audible old partials to glide to the new spectrum.
+    p[3]=0x40;p[4]=0x1f # 8000 ms
+    p[11]=0xe8;p[12]=3 # 1000 ms
+    blocks(260,220)
+    assert 210<inspect.strongest_frequency(state)<230
+    blocks(90)
+    blocks(200,440)
+    mid=inspect.strongest_frequency(state)
+    assert 225<mid<435,mid
+    blocks(450,440)
+    end=inspect.strongest_frequency(state)
+    assert 430<end<450,end
+    print("PASS: stale-spectrum suppression, momentary hold and independent glide",mid,end,flush=True)
+
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
@@ -40,10 +82,11 @@ if __name__=="__main__":
         assert host.state_size()==STATE
         for rate in (28,60,100): run(host.llfx_process,rate)
         run(host.llfx_process,silence=True)
+        regression(host.llfx_process,host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
-            assert blob[:4]==b"LLFX" and blob[6]==4 and blob[35]==1
+            assert blob[:4]==b"LLFX" and blob[6]==4 and blob[35]==1 and blob[33]==3
             assert struct.unpack_from("<I",blob,12)[0]==0x5350454b
             assert zlib.crc32(blob[:-4])==struct.unpack_from("<I",blob,len(blob)-4)[0]
             size,code,entry=struct.unpack_from("<HHH",blob,26)
@@ -53,5 +96,6 @@ if __name__=="__main__":
             model=translate(blob[offset:offset+code],entry,native,STATE,44,max_frames=128,count_instructions=True)
             counter=C.c_uint.in_dll(model,"instruction_count")
             run(model.process,42,count=counter)
-            run(model.process,100,count=counter)
+            run(model.process,125,count=counter)
+            regression(model.process,host)
         print("PASS: alpha smoke tests; physical timing not measured")
