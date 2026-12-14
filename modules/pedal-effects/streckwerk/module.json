@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5354524b",
-  "version": 7,
+  "version": 8,
   "name": "STRECKWERK",
   "category": "SFX",
   "sample_rate": 48000,
@@ -9,7 +9,7 @@
   "snapshot_bytes": 32,
   "raw_input": true,
   "host_controls": true,
-  "state_bytes": 38984,
+  "state_bytes": 39012,
   "latency_frames": 0,
   "parameters": [
     {"name": "ENGINE", "min": 0, "max": 1, "default": 1, "step": 1, "choices": ["LOOP", "GRAIN"]},
@@ -32,13 +32,14 @@
     {"name": "SENS", "min": 0, "max": 100, "default": 55, "step": 1},
     {"name": "CHANGE FADE", "min": 0, "max": 100, "default": 20, "step": 1, "unit": "ms"},
     {"name": "POLY", "min": 0, "max": 1, "default": 0, "step": 1, "choices": ["OFF", "ON"]},
-    {"name": "SIZE RAND", "min": 0, "max": 100, "default": 0, "step": 1}
+    {"name": "SIZE RAND", "min": 0, "max": 100, "default": 0, "step": 1},
+    {"name": "STRETCH RAND", "min": 0, "max": 100, "default": 0, "step": 1}
   ],
   "metadata": {
-    "order": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "XFADE", "MIX", "SPREAD", "INITIAL ATK", "AMP ATTACK", "AMP RELEASE", "GRAIN SIZE", "SIZE RAND", "DETUNE", "HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD", "SENS", "CHANGE FADE", "POLY"],
-    "visible": {"SIZE RAND": [["ENGINE", 1]], "CHANGE FADE": [["POLY", 0]], "STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
-    "stable_schema": 4,
-    "stable_since": {"WINDOW RAND": 2, "DETUNE": 2, "POLY": 3, "SIZE RAND": 4},
+    "order": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "STRETCH RAND", "XFADE", "MIX", "SPREAD", "INITIAL ATK", "AMP ATTACK", "AMP RELEASE", "GRAIN SIZE", "SIZE RAND", "DETUNE", "HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD", "SENS", "CHANGE FADE", "POLY"],
+    "visible": {"WINDOW RAND": [["ENGINE", 0]], "STRETCH RAND": [["ENGINE", 1]], "SIZE RAND": [["ENGINE", 1]], "CHANGE FADE": [["POLY", 0]], "STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
+    "stable_schema": 5,
+    "stable_since": {"WINDOW RAND": 2, "DETUNE": 2, "POLY": 3, "SIZE RAND": 4, "STRETCH RAND": 5},
     "stable": {
       "ENGINE": [0, 1],
       "CAPTURE": [1, 8],
@@ -60,7 +61,8 @@
       "SENS": [155, 7],
       "CHANGE FADE": [177, 7],
       "POLY": [198, 1],
-      "SIZE RAND": [199, 7]
+      "SIZE RAND": [199, 7],
+      "STRETCH RAND": [206, 7]
     }
   }
 }

@@ -62,7 +62,7 @@ def main():
                 knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
                 knobs.update({"CAPTURE": 80, "WINDOW RAND": 100, "CHANGE FADE": 100,
-                              "XFADE": 63, "GRAIN SIZE": 5, "SIZE RAND": 100,
+                              "XFADE": 63, "GRAIN SIZE": 5, "SIZE RAND": 100, "STRETCH RAND": 100,
                               "RETRIG RATE": 122, "SPREAD": 100,
                               "DETUNE": 100})
             if mode == "loop-overlap":
@@ -73,7 +73,7 @@ def main():
                               "HOLD MODE": 0, "CHANGE FADE": 0,
                               "SIZE RAND": 100 if mode.endswith("-rand") else 0})
             if mode == "grain-window":
-                knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "WINDOW RAND": 100})
+                knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "STRETCH RAND": 100, "SIZE RAND": 100})
             if mode == "grain-learn":
                 # From PLAY, open the FX group and edit its first field.
                 # PARA + MOD learns the next CC for ENGINE on the pedal.

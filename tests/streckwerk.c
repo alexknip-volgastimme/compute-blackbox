@@ -147,6 +147,8 @@ static void partition(unsigned engine, unsigned max_risk)
     set(F_XFADE, max_risk ? 50 : 0);
     set(F_GRAIN_SIZE, max_risk ? 5 : 200);
     set(F_SIZE_RAND, max_risk ? 100 : 0);
+    set(F_STRETCH_RAND, max_risk ? 100 : 0);
+    set(F_WINDOW_RAND, max_risk ? 100 : 0);
     set(F_DETUNE, max_risk ? 100 : 0);
     set(F_RETRIG_RATE, max_risk ? 122 : 1);
     float hz = 7.5f;
@@ -346,49 +348,84 @@ static float loop_splice(unsigned control, unsigned cents, unsigned *max_voices)
     return largest;
 }
 
-// Vary the control during a single held capture, with retrig disabled.
-static void live_windows(unsigned engine, unsigned capture_ms, unsigned grain_ms)
+// A capture chooses one random window (LOOP) or scan rate (GRAIN).
+// Internal repeats/grains must not consume random draws; actual accepted
+// RETRIG events must choose new values without writing the capture again.
+static void retrig_randomization(unsigned engine)
 {
     reset();
-    set(F_ENGINE,engine);
-    set(F_CAPTURE,capture_ms);
-    set(F_GRAIN_SIZE,grain_ms);
-    set(F_XFADE,63);
-    set(F_HOLD_MODE,1);
-    tone(10400,110,1600000);
-    unsigned bank=state.latest;
-    assert(state.valid && state.size[bank]==capture_ms*MS);
-    unsigned base=engine==GRAIN ? min_u(grain_ms,capture_ms)*MS : capture_ms*MS;
-    unsigned floor=min_u(base,MIN_CAPTURE);
-    const unsigned depths[]={0,100,50,0};
-    for (unsigned k=0;k<4;++k) {
-        set(F_WINDOW_RAND,depths[k]);
-        unsigned lo=base,hi=0;
-        Player *p=&state.player[state.primary];
-        for (unsigned events=0;events<24;) {
-            unsigned before=p->newest;
-            tone(8,0,0);
-            assert(state.latest==bank && state.capture==IDLE && p->length==capture_ms*MS);
-            if (before==p->newest) continue;
-            // Undo the frames read since this repeat/grain began (unison).
-            unsigned age=engine==GRAIN ? (unsigned)roundf(p->blend / p->blend_step) :
-                                         (unsigned)p->head[p->newest].pos;
-            unsigned hop=p->hop+age;
-            unsigned window=hop+p->release_frames;
-            unsigned minimum=base-(base-floor)*depths[k]/100;
-            assert(window>=minimum && window<=base);
-            assert(engine==GRAIN || p->voices<=4);
-            lo=min_u(lo,window);
-            hi=max_u(hi,window);
-            ++events;
+    set(F_ENGINE, engine);
+    set(F_CAPTURE, 154);
+    set(F_GRAIN_SIZE, 40);
+    set(F_STRETCH, 32);
+    set(F_HOLD_MODE, 1);
+    set(F_XFADE, 0);
+    set(F_WINDOW_RAND, 100);
+    set(F_STRETCH_RAND, 100);
+    tone(10400, 110.f, 1600000);
+    unsigned bank = state.latest;
+    assert(state.valid && state.size[bank] == 154*MS);
+    Player *p = &state.player[state.primary];
+    unsigned first_window = p->loop_window;
+    float first_step = p->scan_step;
+    uint32_t seed = state.random;
+    for (unsigned i = 0; i < 2400; ++i) {
+        tone(8, 0, 0);
+        assert(state.latest == bank && state.capture == IDLE && p->length == 154*MS);
+        assert(state.random == seed);
+        if (engine == GRAIN) {
+            assert(p->scan_step == first_step);
+            assert(first_step >= 1.f/128.f && first_step <= 1.f);
+            // WINDOW RAND must never shorten a grain; SIZE RAND is off.
+            assert(p->hop + p->release_frames <= 40*MS);
+        } else {
+            assert(p->loop_window == first_window);
+            assert(first_window >= MIN_CAPTURE && first_window <= p->length);
         }
-        if (depths[k] && floor<base) assert(hi>lo);
-        else assert(lo==base && hi==base);
+    }
+    set(F_RETRIG_RATE, 122);
+    unsigned events = 0, changed = 0;
+    unsigned primary = state.primary;
+    for (unsigned i = 0; i < 2400; ++i) {
+        tone(8, 0, 0);
+        assert(state.latest == bank && state.capture == IDLE);
+        if (state.primary == primary) continue;
+        primary = state.primary;
+        p = &state.player[primary];
+        ++events;
+        if (engine == GRAIN) {
+            assert(p->scan_step >= 1.f/128.f && p->scan_step <= 1.f);
+            changed += p->scan_step != first_step;
+            first_step = p->scan_step;
+        } else {
+            assert(p->loop_window >= MIN_CAPTURE && p->loop_window <= p->length);
+            changed += p->loop_window != first_window;
+            first_window = p->loop_window;
+        }
+    }
+    assert(events > 30 && changed > 20);
+    if (engine == GRAIN) {
+        set(F_STRETCH, 129);
+        tone(8, 0, 0);
+        assert(state.player[state.primary].scan_step == 0.f);
+        set(F_STRETCH_RAND, 0);
+        set(F_STRETCH, 32);
+        tone(8, 0, 0);
+        assert(state.player[state.primary].scan_step == 1.f/32.f);
     }
 }
 
-// Full-depth draws must reach both fast and slow windows without altering
-// capture length. Stress the four-head overlap under live depth changes.
+static void logarithmic_ranges(void)
+{
+    assert(fabsf(logarithmic_draw(32.f, 1.f, 128.f, .5f, 0.f) - 5.656854f) < .002f);
+    assert(fabsf(logarithmic_draw(32.f, 1.f, 128.f, .5f, 1.f) - 64.f) < .002f);
+    assert(logarithmic_draw(32.f, 1.f, 128.f, 0.f, .1f) == 32.f);
+    assert(fabsf(logarithmic_draw(32.f, 1.f, 128.f, 1.f, 0.f) - 1.f) < .002f);
+    assert(fabsf(logarithmic_draw(32.f, 1.f, 128.f, 1.f, 1.f) - 128.f) < .002f);
+}
+
+// Full-depth draws must reach fast and slow windows without altering
+// capture length. Stress four-head overlap across randomized player starts.
 static void wide_window_stress(void)
 {
     reset();
@@ -414,7 +451,10 @@ static void wide_window_stress(void)
     start_player(&state,p,0,0,CAPACITY);
     unsigned shortest=CAPACITY, longest=0;
     for (unsigned j=0;j<480000;++j) {
-        if (j==160000 || j==320000) state.window_random=1.f-state.window_random;
+        if (j && j % 9600 == 0) {
+            state.window_random = j % 57600 ? 1.f : 0.f;
+            start_player(&state, p, 0, 0, CAPACITY);
+        }
         unsigned newest=p->newest;
         Output out;
         if (!p->hop && p->release_frames) assert(p->voices<4);
@@ -424,7 +464,7 @@ static void wide_window_stress(void)
         assert(fabsf(out.mid-1200.f)<.01f);
         if (p->newest!=newest && state.window_random) {
             unsigned w=p->hop+1+p->release_frames;
-            assert(w>=MIN_CAPTURE && w<=CAPACITY);
+            assert(w >= (unsigned)(p->loop_window / 1.059464f) && w <= p->loop_window);
             shortest=min_u(shortest,w);
             longest=max_u(longest,w);
         }
@@ -536,17 +576,17 @@ static void grain_size_variation(void)
     tone(6000, 110.f, 1800000);
     Player *p = &state.player[state.primary];
     assert(state.active && p->length == 82*MS);
-    unsigned lo = 60*MS, hi = 20*MS;
-    for (unsigned i = 0; i < 80; ++i) {
+    unsigned lo = 82*MS, hi = 5*MS;
+    for (unsigned i = 0; i < 256; ++i) {
         p->hop = 0;
         Output out;
         grain_tick(&state, p, &out);
         unsigned size = p->hop + 1 + p->release_frames;
-        assert(size >= 20*MS && size <= 60*MS);
+        assert(size >= 5*MS && size <= 82*MS);
         lo = min_u(lo, size);
         hi = max_u(hi, size);
     }
-    assert(lo < 25*MS && hi > 55*MS);
+    assert(lo < 8*MS && hi > 72*MS);
     unsigned hop = p->hop;
     set(F_SIZE_RAND, 0);
     tone(8, 110.f, 1800000);
@@ -674,11 +714,9 @@ int main(void)
     raw_trigger_and_slot_capture(0);
     loop_repeats();
     wide_window_stress();
-    live_windows(0,154,177);
-    live_windows(GRAIN,154,177);
-    live_windows(0,20,40);
-    live_windows(GRAIN,154,5);
-    live_windows(GRAIN,154,36);
+    logarithmic_ranges();
+    retrig_randomization(0);
+    retrig_randomization(GRAIN);
     const float guitar_chord[] = {82.41f, 123.47f, 164.81f, 207.65f, 246.94f, 329.63f};
     for (unsigned i = 0; i < 2; ++i) {
         unsigned size = i ? 35 : 177;

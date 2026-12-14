@@ -1,6 +1,6 @@
 {
   "sections": [
-    {"title": "Main", "fields": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "XFADE", "MIX", "SPREAD"]},
+    {"title": "Main", "fields": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "STRETCH RAND", "XFADE", "MIX", "SPREAD"]},
     {"title": "Amplitude", "fields": ["INITIAL ATK", "AMP ATTACK", "AMP RELEASE"]},
     {"title": "Playback", "fields": ["GRAIN SIZE", "SIZE RAND", "DETUNE"]},
     {"title": "Trigger", "fields": ["HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD"]},

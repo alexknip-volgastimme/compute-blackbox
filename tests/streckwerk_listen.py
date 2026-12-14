@@ -24,6 +24,10 @@ int main(int argc, char **argv)
     set(F_ENGINE, engine);
     set(F_CAPTURE, 120);
     set(F_WINDOW_RAND, 100);
+#ifdef F_STRETCH_RAND
+    set(F_STRETCH_RAND, 100);
+    set(F_SIZE_RAND, 100);
+#endif
     set(F_GRAIN_SIZE, 100);
     set(F_STRETCH, 32);
     set(F_XFADE, 20);
@@ -92,9 +96,9 @@ def main():
         def pcm(a): return array.array("h",(round(s*gain) for s in a))
         for mode,label in enumerate(("LOOP","GRAIN")):
             assert old[mode]!=new[mode]
-            with wave.open(str(args.output/f"STRECKWERK-{label}-v6-v7.wav"),"wb") as w:
+            with wave.open(str(args.output/f"STRECKWERK-{label}-v6-v8.wav"),"wb") as w:
                 w.setparams((2,2,48000,0,"NONE","not compressed"))
                 w.writeframes((pcm(old[mode])+gap+pcm(new[mode])).tobytes())
-        print("Rendered v6 then v7, each 4 seconds; same input and common peak scaling.")
+        print("Rendered v6 then v8, each 4 seconds; same input and common peak scaling.")
 if __name__=="__main__":
     main()

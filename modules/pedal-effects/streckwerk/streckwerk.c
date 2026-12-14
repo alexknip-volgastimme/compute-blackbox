@@ -22,6 +22,7 @@ enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
 #define PEDAL_HOLD(p) llfx_bits(p, 107, 1)
 #define SENS(p) llfx_bits(p, 108, 7)
 #define SIZE_RAND(p) llfx_bits(p, 123, 7)
+#define STRETCH_RAND(p) llfx_bits(p, 130, 7)
 #define POLY(p) llfx_bits(p, 122, 1)
 #define CHANGE_FADE(p) llfx_bits(p, 115, 7)
 
@@ -44,7 +45,8 @@ typedef struct {
     struct { unsigned left; float step; } fade[4];
     unsigned voices, release_frames;
     float scan, blend, blend_step;
-    unsigned engine, bank, length, newest, overlap, hop;
+    float scan_step, stretch_draw;
+    unsigned engine, bank, length, newest, overlap, hop, loop_window;
 } Player;
 
 typedef struct { float mid, side; } Output;
@@ -71,11 +73,11 @@ typedef struct {
     float recent_crest, crest_window;
     unsigned crest_slices;
     float attack_gain, mix, loop_fade, scan_step, window_random, spread;
-    float detune, grain_variation;
+    float detune, grain_variation, stretch_random;
     float retrig_step, retrig_phase;
 } Streckwerk;
 
-_Static_assert(sizeof(Streckwerk) == 38984, "manifest state size");
+_Static_assert(sizeof(Streckwerk) == 39012, "manifest state size");
 
 INLINE unsigned max_u(unsigned a, unsigned b) { return a > b ? a : b; }
 INLINE unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }
@@ -96,6 +98,37 @@ INLINE float ramp_tick(Ramp *r)
     return r->value;
 }
 
+// Positive finite arguments only. Normalize the mantissa and approximate
+// log2 without a libm dependency; these calculations run at control changes
+// and grain/retrigger boundaries, never at audio sample rate.
+INLINE float log2_positive(float value)
+{
+    union { float value; uint32_t bits; } x = {value};
+    int exponent = (int)((x.bits >> 23) & 255u) - 127;
+    x.bits = (x.bits & 0x7fffffu) | 0x3f800000u;
+    float y = (x.value - 1.f) / (x.value + 1.f);
+    float y2 = y * y;
+    return exponent + 2.88539008f * y *
+        (1.f + y2 * (1.f / 3 + y2 * (1.f / 5 + y2 * (1.f / 7 + y2 / 9))));
+}
+
+INLINE float logarithmic_draw(float base, float low, float high, float depth, float u)
+{
+    if (!depth || low == high) return base;
+    float center = log2_positive(base);
+    float lo = center + depth * (log2_positive(low) - center);
+    float hi = center + depth * (log2_positive(high) - center);
+    return max_f(low, min_f(high, exp2_control(lo + (hi - lo) * u)));
+}
+
+INLINE float grain_scan_step(const Streckwerk *s, float draw)
+{
+    // INF is a true freeze. A disabled random control retains live STRETCH.
+    if (!s->scan_step || !s->stretch_random || draw < 0.f) return s->scan_step;
+    float stretch = 1.f / s->scan_step;
+    return 1.f / logarithmic_draw(stretch, 1.f, 128.f, s->stretch_random, draw);
+}
+
 static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
 {
     unsigned rate = RETRIG_RATE(p), stretch = STRETCH(p);
@@ -107,14 +140,19 @@ static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
     s->capture_frames = MS * max_u(20, min_u(200, CAPTURE(p)));
     s->swap_frames = max_u(TRANSITION, MS * CHANGE_FADE(p));
     s->grain_frames = MS * GRAIN_SIZE(p);
-    s->grain_variation = SIZE_RAND(p) * .005f;
+    s->grain_variation = SIZE_RAND(p) * .01f;
     s->amp_attack = max_u(TRANSITION, MS * AMP_ATTACK(p));
     s->amp_release = max_u(TRANSITION, MS * AMP_RELEASE(p));
     s->attack_gain = INITIAL_ATK(p) * .01f;
     s->mix = MIX(p) * .01f;
     unsigned fade = XFADE(p);
     s->loop_fade = (fade <= 50 ? fade : min_u(75, 50 + 2 * (fade - 50))) * .01f;
-    s->scan_step = stretch == 129 ? 0.f : 1.f / max_u(1, stretch);
+    s->scan_step = stretch == 129 ? 0.f : 1.f / max_u(1, min_u(128, stretch));
+    s->stretch_random = STRETCH_RAND(p) * .01f;
+    // Reuse the same draw on live control changes; only a restart draws again.
+    for (unsigned i = 0; i < 2; ++i)
+        if (s->player[i].engine == GRAIN)
+            s->player[i].scan_step = grain_scan_step(s, s->player[i].stretch_draw);
     s->window_random = WINDOW_RAND(p) * .01f;
     s->detune = DETUNE(p) * (1.f / 1200);
     s->spread = SPREAD(p) * .01f;
@@ -141,8 +179,8 @@ INLINE void pan_head(Streckwerk *s, Head *h)
     h->pan = s->spread ? (2.f * random_unit(s) - 1.f) * s->spread : 0.f;
 }
 
-// Draw once per loop repeat or grain. At full depth the effective window
-// may shrink to 5 ms; a squared draw gives short, fast repeats more weight.
+// Draw one source window per LOOP player start (new capture or RETRIG).
+// At full depth it may shrink to 5 ms; a squared draw favors short repeats.
 INLINE unsigned window_length(Streckwerk *s, unsigned available)
 {
     if (!s->window_random || available <= MIN_CAPTURE) return available;
@@ -167,11 +205,11 @@ static __attribute__((noinline)) void loop_head(Streckwerk *s, Player *p)
     p->voices = attack ? p->voices + 1 : 1;
     Head *h = &p->head[p->newest];
     start_head(s, h, 0.f);
-    unsigned duration = window_length(s, (unsigned)(p->length / h->speed));
+    unsigned duration = (unsigned)(p->loop_window / h->speed);
     unsigned fade = (unsigned)(duration * s->loop_fade);
-    // Keep the legacy overlap spacing at zero randomization. With wide
-    // windows, spacing follows the chosen repeat instead of the capture.
-    unsigned spacing = s->window_random ? duration : p->length;
+    // Keep legacy overlap spacing for a full capture. A shortened source
+    // window stays fixed until RETRIG, with duration adjusted for head pitch.
+    unsigned spacing = p->loop_window < p->length ? duration : p->length;
     p->hop = max_u(duration - fade, (spacing + 3) / 4);
     p->release_frames = duration - p->hop;
     // The incoming transition cannot outlive this repeat. With four live
@@ -193,12 +231,14 @@ INLINE void start_grain(Streckwerk *s, Player *p)
     unsigned limit = (unsigned)(p->length / h->speed);
     unsigned span = min_u(s->grain_frames, limit);
     if (s->grain_variation) {
-        unsigned delta = (unsigned)(span * s->grain_variation);
-        unsigned lo = max_u(span - delta, min_u(span, 5 * MS));
-        unsigned hi = min_u(span + delta, min_u(CAPACITY, limit));
-        span = lo + (unsigned)((hi - lo + 1) * random_unit(s));
+        unsigned lo = min_u(MIN_CAPTURE, limit);
+        unsigned hi = min_u(CAPACITY, limit);
+        span = (unsigned)(logarithmic_draw(span, lo, hi, s->grain_variation,
+                                          random_unit(s)) + .5f);
+        span = max_u(lo, min_u(hi, span));
     }
-    unsigned window = window_length(s, span);
+    // SIZE RAND is the only grain-duration randomizer. WINDOW RAND is LOOP-only.
+    unsigned window = span;
     float travel = p->length - window * h->speed;
     if (travel < 1.f) p->scan = 0.f;
     else if (p->scan >= travel) p->scan -= (unsigned)(p->scan / travel) * travel;
@@ -217,8 +257,11 @@ static __attribute__((noinline)) void start_player(Streckwerk *s, Player *p,
     p->scan = p->blend = p->blend_step = 0.f;
     p->overlap = 0;
     if (engine == GRAIN) {
+        p->stretch_draw = s->stretch_random && s->scan_step ? random_unit(s) : -1.f;
+        p->scan_step = grain_scan_step(s, p->stretch_draw);
         start_grain(s, p);
     } else {
+        p->loop_window = window_length(s, length);
         p->release_frames = 0;
         loop_head(s, p);
     }
@@ -268,7 +311,7 @@ static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
         out->side = sample * head->pan;
     }
     head->pos += head->speed;
-    p->scan += s->scan_step;
+    p->scan += p->scan_step;
     --p->hop;
 }
 
@@ -509,7 +552,7 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
         p->hop -= frames;
         float scan = p->scan;
         for (unsigned j = 0; j < frames; ++j)
-            scan += s->scan_step;
+            scan += p->scan_step;
         p->scan = scan;
     } else {
         if (p->voices != 1 || p->hop < frames) return 0;
