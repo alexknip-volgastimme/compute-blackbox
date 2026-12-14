@@ -18,6 +18,20 @@ static unsigned micro_record_bytes(const MicroRecord *r)
     return r->reserved[1] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
 }
 
+// Like preset recall, keep I2S repeating the drained zero banks while NOR
+// owns the bus. A warm resume has already validated two new silent halves
+// and the serializer. The amp never went cold, so start the normal fade now.
+static unsigned micro_resume(int mode,unsigned result)
+{
+    if (!store_resume_audio(mode)) return FX_MODE;
+    if (mode>=0 && amp_state==AMP_READY) {
+        fm1_irq_off();
+        master_ramp(&master,master.position);
+        fm1_irq_on();
+    }
+    return result;
+}
+
 static unsigned micro_open(void)
 {
     if (!store_ready) return FX_IO;
@@ -32,11 +46,10 @@ static unsigned micro_open(void)
     if (micro_cached && micro_generation==e->generation) return FX_OK;
     micro_cached=0;
     if (e->size>12+MICRO_USERS*MICRO2_RECORD_BYTES) return FX_DAMAGED;
-    int mode=store_pause_audio();
+    int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     fx_upload.id=0;
-    unsigned rc=store_file(slot,fx_transfer,NULL);
-    if (!store_resume_audio(mode)) return FX_MODE;
+    unsigned rc=micro_resume(mode,store_file(slot,fx_transfer,NULL));
     if (rc) return rc;
     micro_bank.count=fx_u32(fx_transfer+4);
     unsigned offset=8;
@@ -217,7 +230,7 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
     unsigned count=micro_bank.count;
     if (index>count || (!r && index==count)) return FX_BOUNDS;
     if (index==count && count==MICRO_USERS) return FX_FULL;
-    int mode=store_pause_audio();
+    int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     micro_cached=0;
     if (!r) {
@@ -252,7 +265,7 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
         }
     }
     if (!rc) llp_work_checkpoint(1);
-    return store_resume_audio(mode) ? rc : FX_MODE;
+    return micro_resume(mode,rc);
 }
 
 enum { MP_LIST, MP_EXPORT, MP_LOAD, MP_SAVE, MP_REPLACE, MP_RENAME, MP_DELETE, MP_IMPORT };
