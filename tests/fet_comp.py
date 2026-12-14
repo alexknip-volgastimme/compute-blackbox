@@ -88,6 +88,7 @@ with tempfile.TemporaryDirectory() as work:
         p=settings(100,0,0,12)
         counts=[]
         for i in range(0,len(note),16):
+            process.instructions.value=0
             call(process,st,p,note[i:i+16])
             counts.append(process.instructions.value)
         print("DMA8 PI32 instructions max / steady",max(counts),max(counts[1:]))
