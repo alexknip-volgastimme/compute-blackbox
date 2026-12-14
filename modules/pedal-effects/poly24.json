@@ -375,7 +375,8 @@
         "+10 dB",
         "+11 dB",
         "+12 dB"
-      ]
+      ],
+      "lcd_name": "RESYNTHGAIN"
     },
     {
       "name": "TRANSRELEASE",
