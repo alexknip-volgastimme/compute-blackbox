@@ -13,8 +13,8 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const diagnosticBuild = "m12-sync-labels-01";
-const defaultBuild = "m12-memory-01";
+const diagnosticBuild = "m12-memory-01";
+const defaultBuild = "m12-dma-live-02";
 assert.equal(defaultVersion, installerChoices()[0].version);
 assert.equal(defaultVersion, defaultBuild);
 assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, diagnosticBuild]);

@@ -62,7 +62,8 @@ case "${1:-default}" in
             if [ "$1" = m12-bypass-state ]; then id=m12-bypass-state-01; fi
             if [ "$1" = m12-flash-headroom ]; then id=m12-flash-headroom-01; fi
             if [ "$1" = m12-nor-dump ]; then id=m12-nor-dump-01; fi
-            if [ "$1" = m12-memory ] || [ "$1" = m12-sync-labels ] || [ "$1" = m12-dma-live ]; then id=$1-01; fi
+            if [ "$1" = m12-memory ] || [ "$1" = m12-sync-labels ]; then id=$1-01; fi
+            if [ "$1" = m12-dma-live ]; then id=m12-dma-live-02; fi
             b=build/$id
         fi
         version=72; slot=0x3A740; package_flags=--m6

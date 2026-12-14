@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=recovery-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-sync-labels-01";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-dma-live-02";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-adaptive-recovery-01";
