@@ -646,7 +646,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/small-stone.llfx",
       "sha256": "cfcf3d77e8c2ccb18a5e2fb9918b8ac138a820fd5d024d20949ea8ba391be8cf",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 838,
       "stateBytes": 44,
       "splitStateBytes": 0
