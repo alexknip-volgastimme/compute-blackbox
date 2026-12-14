@@ -304,19 +304,28 @@ const store={
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
   {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true,metadata:true,rawInput:true,nativeClock:true,classicPitch:true,audioHeadroom:true},()=>{});
-await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
+const item=row=>`• ${row.name} v${row.version}`;
+await assert.rejects(batch(),error=>{
+  const [message,...completed]=error.message.split("\n");
+  assert.match(message,/Updated 1\/2.*storage I\/O error/);
+  assert.deepEqual(completed,[item(pitch)]);
+  return true;
+});
 assert.deepEqual(written,[pitch.id]);
 commitError=7;
 await assert.rejects(batch(),/Pedal storage is full.*Remove an unused module or impulse/);
 assert.deepEqual(written,[pitch.id]);
 commitError=0;
-assert.match(await batch(),/Updated 1 of 1/);
-assert.match(await batch(),/up to date/);
+assert.equal(await batch(),`Updated 1 of 1 modules.\n${item(harmony)}`);
+assert.equal(await batch(),"All installed modules are up to date.");
 assert.deepEqual(written,[pitch.id,harmony.id]);
 directory[0].damaged=true;
 directory[2].damaged=true; // even a damaged newer version must not be downgraded
 assert.match(await batch(),/Updated 1 of 1/);
 assert.deepEqual(written,[pitch.id,harmony.id,pitch.id]);
+directory[0].version--;
+directory[1].version--;
+assert.deepEqual((await batch()).split("\n"),["Updated 2 of 2 modules.",item(pitch),item(harmony)]);
 directory.length=0;
 assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");

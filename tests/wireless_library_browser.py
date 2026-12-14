@@ -123,6 +123,8 @@ def run(browser, supported):
     expect(page.locator("#library-update-all")).to_have_text("Update all (1)")
     page.locator("#library-update-all").click()
     expect(page.locator("#library-status")).to_contain_text("Updated 1 of 1 modules.")
+    status = page.locator("#library-status")
+    assert status.inner_text().splitlines() == ["Updated 1 of 1 modules.", f"• KENTAUR v{version}"]
     assert pedal.modules[key][0]==version
     prompts = []
     def accept(dialog):

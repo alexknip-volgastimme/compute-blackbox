@@ -132,6 +132,7 @@ button,summary {cursor:pointer}
 #settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start;gap:10px}
 #settings .dev {display:grid;grid-template-columns:auto 1fr;margin:0;font:inherit}
 #settings fieldset {margin:0}
+#library-status {white-space:pre-line;overflow-wrap:anywhere}
 #settings pre {max-height:50vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem}
 #settings :is(p,pre,output):empty,.package-status:empty {display:none}
 #usb-note {color:var(--dim);margin:6px 0}

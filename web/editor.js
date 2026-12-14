@@ -65,15 +65,19 @@ export async function updateInstalled(link,catalog,device,status,send) {
   const installed=await installedEffects(link);
   if (!installed.length) return "No modules installed on the pedal.";
   const updates=availableUpdates(catalog,installed);
-  for (const [i,row] of updates.entries()) {
-    status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
+  if (!updates.length) return "All installed modules are up to date.";
+  const completed=[];
+  const summary=message=>[message,...completed].join("\n");
+  for (const row of updates) {
+    status(`Updating ${completed.length+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
       await installOnline(link,row,device,send,installed);
+      completed.push(`• ${row.name} v${row.version}`);
     } catch (error) {
-      throw new Error(`Updated ${i}/${updates.length}. Stopped at ${row.name}: ${error.message}`);
+      throw new Error(summary(`Updated ${completed.length}/${updates.length}. Stopped at ${row.name}: ${error.message}`));
     }
   }
-  return updates.length ? `Updated ${updates.length} of ${updates.length} modules.` : "All installed modules are up to date.";
+  return summary(`Updated ${completed.length} of ${updates.length} modules.`);
 }
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
