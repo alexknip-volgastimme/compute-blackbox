@@ -33,11 +33,12 @@ static unsigned warm_resumes;
 // Simulate a bank boundary at the post-write sample of the first TX pair
 // after each cold DMA8 open. A parked stream never re-enables the channels.
 static unsigned lose_cold_tx, cold_tx_armed, cold_tx_losses;
-static int reject_next_tx, suppress_drain;
+static int reject_next_tx, suppress_drain, fail_warm;
 static void alnk_clear_pending_pair(void)
 {
     assert(masked && !irqs && running && open_driver);
     ++warm_resumes;
+    if (fail_warm) { reject_next_tx=1; fail_warm=0; }
     // Hardware kept clocking while its IRQ was masked. The next callback
     // belongs to the current bank and cannot replay a pre-recall event.
     unsigned overdue = clock_ticks - next_event;

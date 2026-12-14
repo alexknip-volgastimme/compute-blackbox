@@ -18,20 +18,6 @@ static unsigned micro_record_bytes(const MicroRecord *r)
     return r->reserved[1] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
 }
 
-// Like preset recall, keep I2S repeating the drained zero banks while NOR
-// owns the bus. A warm resume has already validated two new silent halves
-// and the serializer. The amp never went cold, so start the normal fade now.
-static unsigned micro_resume(int mode,unsigned result)
-{
-    if (!store_resume_audio(mode)) return FX_MODE;
-    if (mode>=0 && amp_state==AMP_READY) {
-        fm1_irq_off();
-        master_ramp(&master,master.position);
-        fm1_irq_on();
-    }
-    return result;
-}
-
 static unsigned micro_open(void)
 {
     if (!store_ready) return FX_IO;
@@ -49,7 +35,7 @@ static unsigned micro_open(void)
     int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     fx_upload.id=0;
-    unsigned rc=micro_resume(mode,store_file(slot,fx_transfer,NULL));
+    unsigned rc=preset_resume(mode,store_file(slot,fx_transfer,NULL));
     if (rc) return rc;
     micro_bank.count=fx_u32(fx_transfer+4);
     unsigned offset=8;
@@ -259,7 +245,7 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
         }
     }
     if (!rc) llp_work_checkpoint(1);
-    return micro_resume(mode,rc);
+    return preset_resume(mode,rc);
 }
 
 enum { MP_LIST, MP_EXPORT, MP_LOAD, MP_SAVE, MP_REPLACE, MP_RENAME, MP_DELETE, MP_IMPORT };

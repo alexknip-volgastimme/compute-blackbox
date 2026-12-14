@@ -419,7 +419,7 @@ static void llp_panel_foot(int step)
     else {llp_message=0; panel_dirty=1;}
 }
 
-static void llp_panel_draw(void)
+static __attribute__((noinline,minsize)) void llp_panel_draw(void)
 {
     char text[32]="Preset ";
     char *end=text+7;

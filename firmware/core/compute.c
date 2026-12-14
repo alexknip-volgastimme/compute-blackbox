@@ -163,7 +163,7 @@ static unsigned knob_position(int sample, unsigned previous)
 #if COMPUTE_M5
 static int foreground_due(uint32_t serviced_ms)
 {
-    return usb_ms != serviced_ms || sx_ready || usb.ota_req || usb.uboot_req ||
+    return usb_ms != serviced_ms || (sx_ready | usb.ota_req | usb.uboot_req) ||
            (tuning && tuner_ready(&tuner));
 }
 #endif

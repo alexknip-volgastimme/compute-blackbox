@@ -269,6 +269,10 @@ static void llp_remember(unsigned group, int side, unsigned offset)
     }
 }
 
+// Separate infrequent preset operations from the ALNK hot path in the XIP cache.
+#if COMPUTE_BLE
+__attribute__((section(".xip_cold")))
+#endif
 static unsigned llp_mount(void)
 {
     llp_ready = 0;

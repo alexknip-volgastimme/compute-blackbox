@@ -14,7 +14,7 @@ cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.s
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
 dma_admission.attempts dma_admission.frames dma_admission.estimate dma_admission.selected dma_admission.peak dma_admission.interval
 dma_admission.faults dma_admission.blocks dma_admission.result
-dma_recovery.pending dma_recovery.stable dma_recovery.requested dma_recovery.backoff dma_recovery.attempts runtime_deadline_misses
+dma_recovery.pending dma_recovery.stable dma_recovery.requested dma_recovery.backoff dma_recovery.attempts dma_recovery.retry_from runtime_deadline_misses
 topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 battery analog_key foreground_max_ticks adc_max_ticks
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks

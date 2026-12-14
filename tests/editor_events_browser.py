@@ -417,9 +417,78 @@ def verify_memory(browser, bluetooth):
     page.close()
 
 
+def verify_report(browser):
+    class Diagnostics(EventPedal):
+        reads = 0
+
+        def request(self, body):
+            if body[0] != 58:
+                return super().request(body)
+            assert body[5:7] == [1, 0]
+            self.reads += 1
+            fields = [0]*34
+            fields[4] = 100+self.reads
+            data = b"" if self.reads == 3 else struct.pack("<34I", *fields)
+            return [*body[:7], 0, *data]
+
+    pedal = Diagnostics()
+    page, errors = connect(browser, False, pedal)
+    page.locator("#tab-settings").click()
+    page.evaluate("""() => {
+      window.copies=[];
+      Object.defineProperty(navigator,'clipboard',{value:{async writeText(text) {
+        if (window.deny) throw new Error('denied');
+        copies.push(text);
+      }}});
+    }""")
+    button, report, message = [page.locator("#"+i) for i in ("copy-bt", "bt-report", "bt-message")]
+    for count in (1, 2):
+        button.evaluate("b=>{b.click(); b.click()}")
+        expect(message).to_contain_text("Report copied. Read at")
+        copies = page.evaluate("window.copies")
+        assert pedal.reads == len(copies) == count
+        assert copies[-1] == report.text_content() and f"operation {100+count}" in copies[-1]
+    button.click()
+    expect(message).to_contain_text("Read failed")
+    expect(report).to_be_empty()
+    page.evaluate("window.deny=true")
+    button.click()
+    expect(message).to_contain_text("Report selected")
+    assert page.evaluate("getSelection().toString()") == report.text_content()
+    expect(report).to_contain_text("operation 104")
+    page.evaluate("""() => {
+      const wire=window.modelWire;
+      window.modelWire=async frame=>{
+        const reply=await wire(frame);
+        if (reply.length<140) return reply;
+        window.modelWire=wire;
+        await new Promise(resolve=>window.releaseReply=resolve);
+        return reply;
+      };
+    }""")
+    button.click()
+    page.wait_for_function("!!window.releaseReply")
+    expect(button).to_be_disabled()
+    expect(message).to_contain_text("Reading")
+    page.evaluate("window.unplug();window.releaseReply()")
+    expect(message).to_contain_text("Reconnect")
+    expect(report).to_be_empty()
+    assert pedal.reads == 5 and page.evaluate("window.copies") == copies
+    page.evaluate("window.plug();window.deny=false")
+    page.locator("#connect").click()
+    button.click()
+    expect(message).to_contain_text("Report copied")
+    expect(report).to_contain_text("operation 106")
+    assert page.evaluate("window.copies") == copies+[report.text_content()]
+    assert not errors, errors
+    page.close()
+    print("PASS fresh diagnostics, double click, failed read, clipboard fallback and late reply on reconnect")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        verify_report(browser)
         for bluetooth in (False, True):
             verify_sync(browser, bluetooth)
             verify(browser, bluetooth)

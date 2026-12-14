@@ -45,13 +45,17 @@ enum { TOPOLOGY_SETTLE_TICKS = 2000000u * FM1_TICKS_PER_US };
 static struct {
     uint32_t since, peak, fingerprint;
     uint16_t failed_load;
-    uint8_t pending, backoff, attempts, stable, requested;
+    uint8_t pending, backoff, retry_from, stable, requested;
     const char *blocked, *transition;
 } dma_recovery;
 static unsigned runtime_deadline_misses;
 
 static const FxSetup *staged_graph;
+// Budget excursions may settle while the foreground is busy. A repeated
+// hardware fault must survive that interval until this epoch is serviced.
+enum { DMA_BUDGET_PENDING=1, DMA_FAULT_PENDING=2 };
 static volatile unsigned adaptive_pending;
+static const char peak_warning[]="Peak exceeds limit";
 static uint8_t retry_services, retry_shift; // mask + 1, zero when no failed attempt
 static uint32_t retry_since;
 static const uint32_t SERVICE_RETRY_TICKS = 250000u * FM1_TICKS_PER_US;
@@ -517,12 +521,13 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
                 if (fault) observing->faults |= bit;
                 else if (fixed_mode < 0) observing->budget |= bit;
             }
-            if (strikes == 3) adaptive_pending = 1;
+            if (strikes==3 || adaptive_pending)
+                adaptive_pending |= fault ? DMA_FAULT_PENDING : DMA_BUDGET_PENDING;
             strikes = 3;
         }
     } else if (strikes && ++clean_blocks >= 32) {
         strikes = clean_blocks = 0;
-        adaptive_pending=0;
+        adaptive_pending &= DMA_FAULT_PENDING;
         if (dma_recovery.pending) dma_recovery.since=fm1_ticks();
     }
 }
@@ -597,7 +602,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         (m3_load() & io) == io) {
         d.mode = active_mode;
         d.warning = 1;
-        d.reason = "Peak exceeds limit";
+        d.reason = peak_warning;
     }
 #endif
     dma_recovery.requested=d.mode>=0 ? modes[d.mode].frames : 0;
@@ -711,7 +716,12 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
 #endif
     if (record != observing && !restart)
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
+    // A same-route publication is not a new DMA epoch. Do not lose an
+    // interrupt that happened during foreground planning.
+    if (restart || record!=observing || fixed!=fixed_mode)
+        strikes = clean_blocks = adaptive_pending = 0;
     observing = record;
+    if (d.reason==peak_warning) record->clean[d.mode]=0;
     budget_changed=0;
 #if COMPUTE_WET
     sync_tail_commit(next);
@@ -746,21 +756,20 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     fixed_mode = fixed;
     dsp_limit = limit;
     last_stream_mode = d.mode;
-    strikes = clean_blocks = adaptive_pending = 0;
     retry_services = 0;
     if (restart) {
         resume_mode = -1;
         store_audio_restarted = 1;
     }
-    if (fixed>=0 || transition==DMA_EDIT) dma_recovery.pending=dma_recovery.attempts=dma_recovery.backoff=0;
+    if (fixed>=0 || transition==DMA_EDIT) dma_recovery.pending=dma_recovery.retry_from=dma_recovery.backoff=0;
     if (restart) {
         record->clean[d.mode]=0;
         if (d.mode==DMA48_8) dma_recovery.pending=0;
         dma_recovery.requested=modes[d.mode].frames;
         dma_recovery.transition=startup_pressure ? "Start fault" : pressure ? "DSP pressure" : transition==DMA_RECOVER ? "Recovered" : d.reason;
         if (startup_pressure || pressure) {
-            if (!dma_recovery.attempts || fm1_ticks()-dma_recovery.since>16000000u*FM1_TICKS_PER_US)
-                dma_recovery.backoff=dma_recovery.attempts=0;
+            if (previous<0 || dma_recovery.retry_from!=modes[d.mode].frames)
+                dma_recovery.backoff=dma_recovery.retry_from=0;
             dma_recovery.pending=1;
             dma_recovery.since=fm1_ticks();
             dma_recovery.peak=0;
@@ -859,9 +868,10 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
             dma_recovery.peak=0;
             fm1_irq_on();
             unsigned load=100*peak/modes[active_mode].period_ticks;
-            if (observing->key.parameters!=dma_recovery.fingerprint) dma_recovery.attempts=0;
+            if (observing->key.parameters!=dma_recovery.fingerprint ||
+                dma_recovery.retry_from!=modes[active_mode].frames) dma_recovery.retry_from=0;
             if (!load || load>MINIMAL_DSP_LIMIT-5) blocked="Low headroom";
-            else if (dma_recovery.attempts>=3 && load+10>=dma_recovery.failed_load) blocked="Load repeated";
+            else if (dma_recovery.retry_from && load+10>=dma_recovery.failed_load) blocked="Load repeated";
             else {
                 int before=active_mode;
                 if (commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECOVER)) {
@@ -872,7 +882,10 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
                 } else if (active_mode!=before) {
                     dma_recovery.fingerprint=observing->key.parameters;
                     dma_recovery.failed_load=load;
-                    if (dma_recovery.attempts<3) ++dma_recovery.attempts;
+                    // Only a promotion back to this same period makes
+                    // this downshift a failed attempt. Further steps from a
+                    // smaller period have a different measured load.
+                    dma_recovery.retry_from=modes[before].frames;
                     dma_recovery.pending=active_mode!=DMA48_8;
                 } else blocked="No smaller DMA";
             }
@@ -888,6 +901,12 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     }
     if (!adaptive_pending && services == adaptive_services) {
         retry_services=0;
+        if (adaptive_reason==peak_warning && !strikes && active_mode>=0 && observing &&
+            observing->clean[active_mode]==SHORT_PROVEN_BLOCKS) {
+            adaptive_warning=0;
+            adaptive_reason="Within limit";
+            ++adaptive_revision;
+        }
         return;
     }
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;
@@ -895,22 +914,27 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     int pressure = adaptive_pending;
     adaptive_pending = 0;
     fm1_irq_on();
-    if (pressure && (fixed_mode >= 0 || (services & (LOAD_IN | LOAD_OUT))) &&
-        services == adaptive_services) {
-        adaptive_notice(active_mode >= 0 && observing && (observing->faults & (1u << active_mode)) ?
-                        "DMA faults" : "Peak exceeds limit");
-        return;
+    int pressure_only=pressure && services==adaptive_services;
+    if (pressure_only) {
+        if (fixed_mode>=0 || (services & (LOAD_IN|LOAD_OUT))) {
+            adaptive_notice(pressure & DMA_FAULT_PENDING ? "DMA faults" : peak_warning);
+            return;
+        }
+        // No candidate can satisfy a 129-frame floor. Keep the stream live.
+        if (active_mode==DMA48_128) {
+            adaptive_notice("No larger DMA");
+            return;
+        }
     }
-    // A rejected estimate leaves the active graph and DMA epoch usable.
-    // Keep rendering and reporting pressure. The transfer watchdog still
-    // handles a stalled driver and callbacks still validate bank ownership.
-    int pressure_only = pressure && services == adaptive_services;
     if (commit_latency(&fx_live, &guitar_route, fixed_mode, dsp_limit,
                        pressure_only ? DMA_PRESSURE : DMA_SERVICES)) {
+        // A rejected size or a rolled-back start must not keep remuting
+        // the restored graph. A new burst can arm a fresh request. Only
+        // an outstanding service change requires a timed retry.
+        if (pressure_only) return;
         if (retry_services != services + 1) retry_shift = 0;
         else if (retry_shift < 5) ++retry_shift;
         retry_services = services + 1;
         retry_since = fm1_ticks();
-        if (pressure_only) adaptive_pending = 1;
     }
 }

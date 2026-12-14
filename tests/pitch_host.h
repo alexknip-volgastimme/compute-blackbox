@@ -103,7 +103,8 @@ static int test_pitch_chain(char **argv)
     }
     mode_is(128);
     unsigned before = dma.stats->transfers, starts = opens;
-    assert(running && adaptive_warning);
+    assert(running && adaptive_warning && !adaptive_pending);
+    assert(!strcmp(adaptive_reason,"No larger DMA"));
     assert(!editor_action(ED_PARAM, (uint8_t[]){3,0,50,0}, 4));
     run_periods(40);
     adaptive_service();

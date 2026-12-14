@@ -169,6 +169,8 @@ static void usb_admission_test(void)
     adaptive_observe(window * MINIMAL_DSP_LIMIT / 100, 1, 0);
     adaptive_service();
     assert(adaptive_services == (LOAD_IN | LOAD_OUT) && adaptive_warning);
+    adaptive_service();
+    assert(adaptive_warning && !strcmp(adaptive_reason, "Peak exceeds limit"));
     capture->demand[mode] = peak;
     run_periods(SHORT_PROVEN_BLOCKS + 2);
     assert(set_interface(UAC_AS_IF,0) == 0x48);

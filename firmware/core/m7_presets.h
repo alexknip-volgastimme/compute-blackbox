@@ -140,7 +140,7 @@ static void llp_bind_chain(void) { llp_bind_defaults(&llp_edit); }
 
 static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image);
 
-static void llp_stabilize_midi(LlpPreset *p,unsigned slot,const FxInstance *inst,const uint8_t *layout)
+static __attribute__((noinline,minsize)) void llp_stabilize_midi(LlpPreset *p,unsigned slot,const FxInstance *inst,const uint8_t *layout)
 {
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&p->midi[i];
@@ -186,15 +186,15 @@ static void llp_capture(LlpPreset *p)
         unsigned tag=s->reserved[0];
         int stable=tag=='S' || tag=='Q' || tag=='Y';
         const uint8_t *layout=inst ? fx_legacy_layout(inst->image,tag,s->count,0) : NULL;
-        if (inst && s->id==fx_u32(inst->image+12) && !stable && !layout &&
-            (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) {
-            llp_missing &= ~(1u<<i);
-            mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
-            continue;
+        unsigned id=inst ? fx_u32(inst->image+12) : 0;
+        if (inst) {
+            unsigned bit=1u<<i;
+            llp_missing &= ~bit;
+            mask=(mask&~bit) | (fx_live.enabled&bit);
         }
-        if (inst && s->id==fx_u32(inst->image+12) && stable) {
-            llp_missing &= ~(1u<<i);
-            mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
+        if (inst && s->id==id && !stable && !layout &&
+            (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) continue;
+        if (inst && s->id==id && stable) {
             if (!fx_has_stable(inst->image)) continue; // Do not erase an unreadable snapshot.
             uint8_t bytes[LLFX_SNAPSHOT32_BYTES];
             memcpy(bytes,s->parameter,FX_CONTROL_BYTES);
@@ -224,10 +224,7 @@ static void llp_capture(LlpPreset *p)
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
             continue;
         }
-        llp_missing &= ~(1u<<i);
-        mask &= ~(1u<<i);
-        mask |= fx_live.enabled & (1u<<i);
-        s->id=fx_u32(inst->image+12);
+        s->id=id;
         s->count=inst->image[32];
         if (fx_has_stable(inst->image)) {
             uint8_t bytes[LLFX_SNAPSHOT32_BYTES]={0};
@@ -309,13 +306,27 @@ static void llp_idle_service(void)
     }
 }
 
+// Like preset recall, keep I2S repeating the drained zero banks while NOR
+// owns the bus. A warm resume has already validated two new silent halves
+// and the serializer. The amp never went cold, so start the normal fade now.
+static unsigned preset_resume(int mode,unsigned result)
+{
+    if (!store_resume_audio(mode)) return FX_MODE;
+    if (mode>=0 && amp_state==AMP_READY) {
+        fm1_irq_off();
+        master_ramp(&master,master.position);
+        fm1_irq_on();
+    }
+    return result;
+}
+
 static unsigned store_working_preset(unsigned slot,int create,const uint8_t *name,unsigned n,unsigned color)
 {
     if (name) {
         if (slot==(unsigned)llp_active || n>FX_SLOTS || color>=8) return FX_BOUNDS;
         for (unsigned i=0;i<n;++i) if (name[i]<32 || name[i]>126) return FX_FORMAT;
     }
-    int previous=llp_pause();
+    int previous=store_supported ? park_preset_audio() : -2;
     if (previous==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
     if (!rc && (slot>=LLP_SLOTS || (create && llp_exists(slot)))) rc=FX_ORDER;
@@ -332,7 +343,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
         rc=llp_write(slot,p.scene,&p);
         if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_quiet_frames=-1; }
     }
-    return store_resume_audio(previous) ? rc : FX_MODE;
+    return preset_resume(previous,rc);
 }
 
 static unsigned llp_save(unsigned slot,int create)
@@ -752,6 +763,10 @@ static unsigned llp_load(unsigned slot,int create_empty)
     return llp_recall(slot,&preset,old_mode,1,create_empty);
 }
 
+// Separate infrequent preset operations from the ALNK hot path in the XIP cache.
+#if COMPUTE_BLE
+__attribute__((section(".xip_cold")))
+#endif
 static unsigned llp_new(void)
 {
     int mode=store_supported ? park_preset_audio() : -2;

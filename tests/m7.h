@@ -280,6 +280,21 @@ static void test_micro_resume(void)
     assert(warm_resumes==warm+2 && opens==started && closes==stopped && amp);
     check_micro_output(gain);
     assert(!micro_write(0,NULL) && !micro_bank.count && dma.stats->faults==faults);
+    // A regular Save uses the same zero-bank park. Neither a rejected
+    // request nor an interrupted write may strand the live graph in mute.
+    lose_cold_tx=0;
+    unsigned slot=llp_active;
+    unsigned writes=mutations;
+    warm=warm_resumes;
+    assert(llp_save(LLP_SLOTS,0)==FX_ORDER && writes==mutations);
+    check_micro_output(gain);
+    cut_at=mutations+1;
+    assert(llp_save(slot,0)==FX_IO);
+    cut_at=0;
+    assert(amp && running && opens==started && warm_resumes==warm+2);
+    check_micro_output(gain);
+    assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
+    lose_cold_tx=1;
     // If I2S really stops, two cold reclaims must not loop forever.
     // FIXED stays muted and retains its reason until an explicit restart.
     assert(fixed_mode==DMA48_8 && store_pause_audio()==DMA48_8);
@@ -350,7 +365,16 @@ static void test_micro_resume(void)
     started=opens;
     unsigned timeouts=dma.stats->drain_timeouts;
     suppress_drain=1;
-    adaptive_pending=1;
+    // Three genuine losses followed by clean periods while foreground
+    // is busy must still be serviced. A transient estimate may expire.
+    for (unsigned j=0;j<3;++j) adaptive_observe(period,0,1);
+    assert(adaptive_pending & DMA_FAULT_PENDING);
+    assert(!fx_publish_route(&fx_live,DMA_HOLD));
+    assert(active_mode==DMA48_8 && (adaptive_pending & DMA_FAULT_PENDING));
+    dma_meter.previous_service=period/2;
+    dma_meter.block_window=period;
+    for (unsigned j=0;j<40;++j) adaptive_observe(period/2,1,0);
+    assert(adaptive_pending);
     adaptive_service();
     assert(!suppress_drain && stats[DMA48_8].drain_timeouts==timeouts+1);
     assert(opens==started+1 && active_mode==DMA48_16 && !amp && running);
@@ -486,7 +510,9 @@ static int test_presets(unsigned k)
     llp_midi(0x0037b20b);
     llp_midi(0x7f37b20b);
     assert(fx_get(b,0)==fx_control(b->image,0).max);
+    unsigned cold=opens, parks=warm_resumes;
     assert(!llp_save(0,0));
+    assert(opens==cold && warm_resumes==parks+1 && running);
     uint16_t masks[]={7,2,5,4};
     assert(!memcmp(llp_bank.preset[0].enabled,masks,sizeof masks));
     unsigned opened=opens, closed=closes, waited=foreground_waits, written=mutations;
@@ -769,6 +795,7 @@ static int test_presets(unsigned k)
     // Flash commits the new preset even when both I2S reopen attempts fail.
     int restore_mode=active_mode;
     unsigned writes_before=mutations;
+    fail_warm=1;
     fail_open=2;
     assert(llp_save(3,0)==FX_MODE && llp_active==3 && mutations>writes_before);
     assert(active_mode==-1 && !store_audio_restarted && !strcmp(audio_stop_reason,"I2S open failed"));
