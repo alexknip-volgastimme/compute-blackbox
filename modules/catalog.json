@@ -1370,15 +1370,15 @@
     },
     {
       "id": 1345467441,
-      "version": 7,
+      "version": 12,
       "name": "POLY24",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly24.llfx",
-      "sha256": "69283eb066d7409684dd018e21dce1dd52a9387b7002cb25f4b4564431997c56",
-      "packageBytes": 14088,
-      "stateBytes": 3496,
+      "sha256": "61855a3f00378b49f58813371d9587e94094e5a031e7f7f4143a1195d32a1b6c",
+      "packageBytes": 23066,
+      "stateBytes": 4460,
       "splitStateBytes": 0
     },
     {
