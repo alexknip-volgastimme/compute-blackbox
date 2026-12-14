@@ -757,15 +757,15 @@
     },
     {
       "id": 1128809806,
-      "version": 1,
+      "version": 2,
       "name": "CHORUS ENSEMBLE",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/chorus-ensemble.llfx",
-      "sha256": "b0287de5258ddc3f85f71fc529d9c4c37f690f66492fa4694fe2cc43cb109095",
-      "packageBytes": 6492,
-      "stateBytes": 8508,
+      "sha256": "cbf311d322075b419a64d27ad79bce1fe23aef6264479e109a91e1dac0e45371",
+      "packageBytes": 6702,
+      "stateBytes": 8760,
       "splitStateBytes": 0
     },
     {
