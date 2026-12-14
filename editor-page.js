@@ -10,6 +10,7 @@ import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
 import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=ble-storage-01";
+let readingReport=false;
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
   const prior=wireless;
@@ -26,7 +27,7 @@ function connectedLink(selected) {
 const session=pedalSession(()=>{},port=>{
   if (device?.transport==="Bluetooth") return;
   if (device && port.id && port.id!==device.inputId && port.id!==device.outputId) return;
-  if (writing || probing) return;
+  if ((writing && !readingReport) || probing) return;
   device=null; $("state").textContent=stage ? "USB disconnected · reconnect" : "Check USB connection"; render();
 });
 async function selectedLink(selected) {
@@ -61,7 +62,12 @@ function render(){
     : "USB required for module and resource transfers, preset files, diagnostics and firmware.";
   $("dump-nor").disabled=writing || probing || !device?.norDump || device.transport==="Bluetooth";
   $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
-  $("copy-bt").disabled=!$("bt-report").textContent;
+  $("copy-bt").disabled=$("read-bt").disabled;
+  $("diag-scope").disabled=readingReport;
+  if (!device) {
+    $("bt-report").textContent="";
+    $("bt-message").textContent=readingReport ? "Disconnected. Read the report again." : "";
+  }
   $("devinfo").hidden=!id;
   if (id) {
     $("d-model").textContent=id.model;
@@ -227,50 +233,62 @@ $("dump-nor").onclick=async ()=>{
   } catch(error) {result.textContent=error.message;}
   finally {writing=false;render();}
 };
-$("read-bt").onclick = async () => {
-  if (!device || probing || writing) return;
-  const selected=device;
-  const scope=$("diag-scope").value;
-  writing=true;
+$("read-bt").onclick=()=>readReport(false);
+$("copy-bt").onclick=()=>readReport(true);
+$("diag-scope").onchange=()=>{
   $("bt-report").textContent="";
-  $("bt-message").textContent="Reading…";
+  $("bt-message").textContent="";
+};
+async function readReport(copy) {
+  if (!device || device.transport==="Bluetooth" || probing || writing) return;
+  const selected=device, scope=$("diag-scope").value;
+  const current=()=>device===selected && $("diag-scope").value===scope;
+  const report=$("bt-report"), message=$("bt-message");
+  readingReport=writing=true;
+  report.textContent="";
+  message.textContent="Reading…";
   render();
   try {
     await editor?.idle();
-    await usePedal(async () => {
+    const diagnostic=await usePedal(async () => {
+      if (!current()) return;
       const link=await selectedLink(selected);
       try {
-        const diagnostic=await bluetoothDiagnostic(link,scope);
-        $("bt-report").textContent=formatBluetoothReport(diagnostic, selected, scope);
-        $("bt-message").textContent="Report ready.";
+        if (current()) return await bluetoothDiagnostic(link,scope);
       } finally {
-        if (link.lost) {
+        if (link.lost && device===selected) {
           device=null;
           $("state").textContent="Check USB connection";
         }
         link.close();
       }
     });
+    if (!current()) return;
+    const time=new Date().toISOString();
+    const text=formatBluetoothReport(diagnostic,selected,scope)+"\nRead at "+time;
+    report.textContent=text;
+    message.textContent="Read at "+time;
+    if (!copy) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (current()) message.textContent="Report copied. Read at "+time;
+    } catch {
+      if (!current()) return;
+      const range=document.createRange();
+      range.selectNodeContents(report);
+      const selection=window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      message.textContent="Read at "+time+". Report selected. Use your browser’s Copy command.";
+    }
   } catch (error) {
-    $("bt-message").textContent=error.message;
+    if (current()) message.textContent="Read failed. "+error.message;
   } finally {
-    writing=false;
+    readingReport=writing=false;
     render();
+    if (!device) message.textContent="Disconnected. Reconnect and read the report again.";
   }
-};
-$("copy-bt").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("bt-report").textContent);
-    $("bt-message").textContent="Report copied.";
-  } catch {
-    const range=document.createRange();
-    range.selectNodeContents($("bt-report"));
-    const selection=window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    $("bt-message").textContent="Report selected. Use your browser’s Copy command.";
-  }
-};
+}
 function selectTransport(value) {
   $("transport").value=$("cp-transport").value=value;
   $("nomidi").hidden=value==="Bluetooth" ? !!navigator.bluetooth : !!navigator.requestMIDIAccess;

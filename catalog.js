@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-dma-live-03";
+export const latestM12Version = "m12-dma-live-04";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · DMA recovery and soft mute", digest: "5ac48a8189dfdbb54293a02f6d68680a7546e30826d05dec092b75dbab7cf945" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
+  { version: "m12-dma-live-03", series: "M12", title: "Experimental M12 · DMA recovery and soft mute", digest: "5ac48a8189dfdbb54293a02f6d68680a7546e30826d05dec092b75dbab7cf945" },
   { version: "m12-memory-01", series: "M12", title: "Experimental M12 · USERSPACE Memory", digest: "9400b13a51c14d35d2a556a4a0468fdb9e32d497e836aa11ec7728b18520f50e" },
   { version: "m12-sync-labels-01", series: "M12", title: "Experimental M12 · Sync labels", digest: "f40cf1f33cc17f1201cb58823498120770e48b561d326760971c88c9bfdb4d76" },
   { version: "m12-nor-dump-01", series: "M12", title: "Experimental M12 · Memory test (USB NOR Flash dumper)", digest: "cc09161273736c3a1f708336a79afbf5e7051ea98d4d2e22fea3b8f45d91c6af" },
@@ -171,9 +172,9 @@ const builds = [
 // only the two most recent public builds in the browser installer.
 export function installerChoices() {
   const choices = builds.filter(build => !build.linkOnly).slice(0, 2);
-  // One-time exception: the NOR dump build is a diagnostic, not the regular default.
-  if (choices[0]?.version === "m12-nor-dump-01" &&
-      choices[1]?.version === "m12-flash-headroom-01") choices.reverse();
+  // Keep the proven default while the owner checks the new build on hardware.
+  if (choices[0]?.version === "m12-dma-live-04" &&
+      choices[1]?.version === "m12-dma-live-03") choices.reverse();
   return choices;
 }
 
