@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x4348454e",
-  "version": 3,
+  "version": 4,
   "name": "CHORUS ENSEMBLE",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 8760,
+  "state_bytes": 16960,
   "latency_frames": 0,
   "parameters": [
     {

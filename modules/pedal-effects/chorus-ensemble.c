@@ -2,8 +2,8 @@
 #include "dsp.h"
 
 // Shared fractional-delay histories, one master LFO, at most twelve taps per input.
-// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-21 ms including CHOIR.
-enum { RING=1024, MASK=1023, VOICES=12, TICK=16 };
+// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-39 ms including CHOIR.
+enum { RING=2048, MASK=2047, VOICES=12, TICK=16 };
 typedef struct {
     float ring[RING], low, tone, dc;
 } Channel;
@@ -17,8 +17,9 @@ typedef struct {
     float phase, rate, depth, decouple, width;
     float fb, lp, hp, cut, dry, wet;
     float fb_t, lp_t, hp_t, cut_t, dry_t, wet_t;
+    float ensemble, ensemble_t;
 } Chorus;
-_Static_assert(sizeof(Chorus)==8760, "manifest state size");
+_Static_assert(sizeof(Chorus)==16960, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
@@ -41,11 +42,23 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     s->mode=mode;
     s->n=bounded(p[2],VOICES);
     if(!s->n)s->n=1;
-    // CHOIR is a static, symmetric 0-6 ms spread; no extra ring or LFO.
-    // Precalculate only the requested taps, outside the audio loop.
-    float span=s->n>1?2.88f*bounded(d,100):0.f;
+    // 0-24 ms spread. Shift the center later with CHOIR so even at
+    // maximum DEPTH the earliest tap stays safely above zero (3 ms).
+    float choir=s->n>1?(float)bounded(d,100):0.f;
+    float span=11.52f*choir;
     float spacing=s->n>1?span/(float)(s->n-1):0.f;
-    for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-.5f*span+spacing*i;
+    for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-1.44f*choir+spacing*i;
+    // Keep the 1/N feedback sum unchanged; compensate only the wet output
+    // by sqrt(N/2) for N>2. Constants avoid sqrt or tables in executable data.
+    // Newton approximation to sqrt(n/2), control rate only. Starting at
+    // 2.5 gives float accuracy over the supported interval [1.5,6].
+    float e=1.f;
+    if(s->n>2) {
+        float a=.5f*s->n;
+        e=2.5f;
+        for(unsigned j=0;j<5;++j)e=.5f*(e+a/e);
+    }
+    s->ensemble_t=e;
     s->rate=.02f*exp2_control(bounded(p[0],100)*.08965784285f);
     s->depth=2.88f*bounded(p[1],100);
     s->decouple=.01f*bounded(p[3],100);
@@ -63,7 +76,7 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     s->width=.01f*bounded(p[10],100);
     if(first) {
         s->fb=s->fb_t;s->lp=s->lp_t;s->hp=s->hp_t;s->cut=s->cut_t;
-        s->dry=s->dry_t;s->wet=s->wet_t;
+        s->dry=s->dry_t;s->wet=s->wet_t;s->ensemble=s->ensemble_t;
     }
     if(structural) {
         s->write=s->age=s->tick=0;
@@ -143,7 +156,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     float inc=hz*(TICK/48000.f);
     unsigned stereo=s->mode==2,write=s->write,age=s->age;
     Channel *l=&s->ch[0],*r=&s->ch[1];
-    float fb=s->fb,lp=s->lp,hp=s->hp,cut=s->cut,dry=s->dry,wet=s->wet;
+    float fb=s->fb,lp=s->lp,hp=s->hp,cut=s->cut,dry=s->dry,wet=s->wet,ensemble=s->ensemble;
     for(unsigned i=0;i<frames;++i,pcm+=2) {
         if(!s->tick)next_tick(s,inc);
         --s->tick;
@@ -153,6 +166,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         if(cut!=s->cut_t)cut=slew(cut,s->cut_t);
         if(dry!=s->dry_t)dry=slew(dry,s->dry_t);
         if(wet!=s->wet_t)wet=slew(wet,s->wet_t);
+        if(ensemble!=s->ensemble_t)ensemble=slew(ensemble,s->ensemble_t);
         float x=(float)pcm[0],y=(float)pcm[1];
         float low_l=clean_low(l,x,hp,cut),low_r=clean_low(r,y,hp,cut);
         float a=0.f,b=0.f;
@@ -177,11 +191,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         }
         // Preserve the original low band even at MIX 100%.
         if(dry!=1.f || wet!=0.f) {
-            pcm[0]=pcm24(dry*x+wet*(left+low_l));
-            pcm[1]=pcm24(dry*y+wet*(right+low_r));
+            pcm[0]=pcm24(dry*x+wet*(ensemble*left+low_l));
+            pcm[1]=pcm24(dry*y+wet*(ensemble*right+low_r));
         }
         write=(write+1)&MASK;
         if(age<RING)++age;
     }
-    s->write=write;s->age=age;s->fb=fb;s->lp=lp;s->hp=hp;s->cut=cut;s->dry=dry;s->wet=wet;
+    s->write=write;s->age=age;s->fb=fb;s->lp=lp;s->hp=hp;s->cut=cut;s->dry=dry;s->wet=wet;s->ensemble=ensemble;
 }

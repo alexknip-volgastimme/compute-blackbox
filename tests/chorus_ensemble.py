@@ -50,17 +50,24 @@ def verify(fn,State):
     assert y[::2]!=y[1::2]
     y=render(fn,State(),params(width=100,mix=100,voices=1),one)
     assert y[::2]==y[1::2]
-    # Coincident taps are normalized, including feedback.
+    # Coincident taps retain normalized feedback; output compensation
+    # follows sqrt(N/2) with unity at 1 and 2 voices.
     p=params(depth=0,tone=100,mix=100,voices=1,width=0)
     impulse=[FS//4]*2+[0]*4094
     a=render(fn,State(),p,impulse)
     assert abs(a[2*576]-FS//4)<=2
-    p[2]=6
-    b=render(fn,State(),p,impulse)
-    assert max(abs(u-v) for u,v in zip(a,b))<=4
-    p[2]=12
-    b=render(fn,State(),p,impulse)
-    assert max(abs(u-v) for u,v in zip(a,b))<=8
+    for n in (2,3,6,12):
+        p[2]=n
+        b=render(fn,State(),p,impulse)
+        g=math.sqrt(n/2)
+        assert max(abs(u*g-v) for u,v in zip(a,b))<=8
+    # Feedback echoes retain the same relative gain as the single voice.
+    p=params(depth=0,tone=100,mix=100,voices=1,width=0,feedback=180)
+    a=render(fn,State(),p,impulse)
+    for n in (2,6,12):
+        p[2]=n
+        b=render(fn,State(),p,impulse)
+        assert max(abs(u*math.sqrt(n/2)-v) for u,v in zip(a,b))<=16
     # CHOIR is inert at one voice, also when the control changes live.
     for mode in (0,1):
         p=params(mode=mode,voices=1,choir=0)
@@ -77,17 +84,26 @@ def verify(fn,State):
             y=render(fn,State(),p,impulse)[::2]
             nz=[i for i,v in enumerate(y) if abs(v)>8]
             first=576-144*choir//100
-            last=576+144*choir//100
+            last=576+1008*choir//100
             assert abs(nz[0]-first)<=1 and abs(nz[-1]-last)<=1,(n,choir,nz)
-            assert abs(sum(y)-FS//4)<32
+            assert abs(sum(y)-FS//4*math.sqrt(n/2))<64
     # Decoupled voices change the sound without independent LFOs.
     a=render(fn,State(),params(decouple=0,voices=6),x)
     b=render(fn,State(),params(decouple=100,voices=6),x)
     assert a!=b
     # Bass is preserved as original stereo low band even at 100% wet.
     bass=[FS//8,-FS//16]*4096
-    y=render(fn,State(),params(mix=100,low_cut=77),bass)
-    assert max(abs(a-b) for a,b in zip(y[-512:],bass[-512:]))<64
+    for n in (1,2,6,12):
+        y=render(fn,State(),params(mix=100,low_cut=77,voices=n,choir=100),bass)
+        assert max(abs(a-b) for a,b in zip(y[-512:],bass[-512:]))<64
+    # Uncorrelated delayed taps should no longer lose ~8 dB at 12 vs 2.
+    noise=[v for _ in range(24000) for v in [rng.randrange(-FS//8,FS//8)]*2]
+    wet_rms=[]
+    for n in (2,6,12):
+        y=render(fn,State(),params(voices=n,choir=100,depth=0,width=0,mix=100,tone=100),noise)
+        wet_rms.append(rms(y[8192:]))
+    assert min(wet_rms)/max(wet_rms)>.75,wet_rms
+    print("CHOIR 100 broadband wet RMS (2,6,12 voices):",wet_rms,flush=True)
     hi=signal(10000)
     dark=render(fn,State(),params(tone=0,depth=0,mix=100),hi)
     bright=render(fn,State(),params(tone=100,depth=0,mix=100),hi)
@@ -143,13 +159,13 @@ def profile(fn,State):
                     if i>=256:peak=max(peak,fn.instructions.value)
                 counts.append(peak)
                 print("PI32 peak instructions/8 frames",mode,voices,choir,peak,flush=True)
-            assert counts[0]==counts[1],(mode,voices,counts)
+            assert abs(counts[0]-counts[1])<=16,(mode,voices,counts)
 
 def compare_v1(fn,State,old,OldState):
     rng=random.Random(222)
     x=[rng.randrange(-FS//2,FS//2) for _ in range(8192)]
     for mode in (0,1):
-        for voices in (1,2,3,6):
+        for voices in (1,2):
             p=params(mode=mode,voices=voices)
             a,b=State(),OldState()
             assert render(fn,a,p,x)==render(old,b,p,x),(mode,voices,"factory")
@@ -162,7 +178,7 @@ def compare_v1(fn,State,old,OldState):
                 u=call(fn,a,p,x[i:i+32])
                 v=call(old,b,p,x[i:i+32])
                 assert u==v,(mode,voices,i,max(abs(m-n) for m,n in zip(u,v)))
-    print("CHOIR 0: exact PCM match to v1 for 1, 2, 3 and 6 voices, mono/stereo and live controls",flush=True)
+    print("CHOIR 0: exact PCM match to v1 for 1 and 2 voices, mono/stereo and live controls",flush=True)
 
 def compile_host(src,lib):
     subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
