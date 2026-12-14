@@ -756,6 +756,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1128809806,
+      "version": 1,
+      "name": "CHORUS ENSEMBLE",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/chorus-ensemble.llfx",
+      "sha256": "b0287de5258ddc3f85f71fc529d9c4c37f690f66492fa4694fe2cc43cb109095",
+      "packageBytes": 6492,
+      "stateBytes": 8508,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
