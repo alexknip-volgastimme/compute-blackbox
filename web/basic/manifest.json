@@ -93,12 +93,12 @@
     },
     {
       "id": 1313161804,
-      "version": 9,
+      "version": 10,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "nebelmaschine.llfx",
-      "sha256": "02b9c905b86339d8070cd5ce6f47b929f50680bb3010611d9c22dc4862890a7b"
+      "sha256": "925907822f82556009f468be7ec5996659e19d08a99ebdb39730a470209aabe9"
     },
     {
       "id": 1396918362,
