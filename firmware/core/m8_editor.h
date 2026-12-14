@@ -7,26 +7,19 @@ enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
 static unsigned editor_midi_config(unsigned clock,unsigned thru);
 #endif
 
-static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
-{
-    const uint8_t *p=data;
-    while (n--) hash=(hash ^ *p++)*16777619u;
-    return hash;
-}
-
 // Called only in foreground. No Flash reads or audio locks for polling.
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
     uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm};
-    uint32_t hash=editor_hash(2166136261u,stamp,sizeof stamp);
+    uint32_t hash=preset_hash(2166136261u,stamp,sizeof stamp);
 #if COMPUTE_BLE
     unsigned midi=midi_clock_source | (midi_thru<<2);
-    hash=editor_hash(hash,&midi,sizeof midi);
+    hash=preset_hash(hash,&midi,sizeof midi);
 #endif
     for (unsigned i=0; i<FX_SLOTS; ++i)
-        if (fx_live.slot[i]) hash=editor_hash(hash,&fx_live.slot[i]->crc,4);
-    return editor_hash(hash,&llp_edit,sizeof llp_edit);
+        if (fx_live.slot[i]) hash=preset_hash(hash,&fx_live.slot[i]->crc,4);
+    return preset_hash(hash,&llp_edit,sizeof llp_edit);
 }
 
 static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
@@ -154,7 +147,7 @@ static unsigned copilot_exchange(const uint8_t *p,unsigned n,unsigned index,uint
         }
     } else if (p[0]!=CP_STATE || (n!=7 && n!=11) || index>1) return FX_FORMAT;
     *size=copilot_state(out,extended);
-    if (p[0]==CP_STATE && n==11 && fx_u32(p+7)==editor_hash(2166136261u,out,*size))
+    if (p[0]==CP_STATE && n==11 && fx_u32(p+7)==preset_hash(2166136261u,out,*size))
         *size=0;
     return FX_OK;
 }
@@ -170,7 +163,7 @@ static __attribute__((noinline)) unsigned editor_slot_values(unsigned index,unsi
     FxInstance *inst=fx_live.slot[index];
     if (!inst || (first && first>=inst->image[32])) return FX_ORDER;
     const uint8_t *image=inst->image;
-    uint32_t signature=editor_hash(inst->crc,inst->value+fx_parameter_offset(image),fx_snapshot_bytes(image));
+    uint32_t signature=preset_hash(inst->crc,inst->value+fx_parameter_offset(image),fx_snapshot_bytes(image));
     if (known && !first && signature==fx_u32(known)) return FX_OK;
     memcpy(out,&inst->crc,4); memcpy(out+4,&signature,4);
     out[8]=image[32]; *size=9;

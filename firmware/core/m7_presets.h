@@ -341,7 +341,7 @@ static unsigned llp_save(unsigned slot,int create)
 }
 
 // Decode the old bit positions only for fields whose packing actually moved.
-static unsigned llp_clock_value(const FxInstance *inst,const LlpInstance *s,unsigned k)
+static __attribute__((noinline,minsize)) unsigned llp_clock_value(const FxInstance *inst,const LlpInstance *s,unsigned k)
 {
     const uint8_t *v=(const uint8_t *)s->parameter;
     const uint8_t *d=fx_param(inst->image,k);
@@ -555,7 +555,7 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     return 360;
 }
 
-static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
+static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 {
     uint8_t packed[LLFX_SNAPSHOT32_BYTES];
     memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);
@@ -768,12 +768,17 @@ static __attribute__((noinline,minsize)) void llp_capture_work(LlpWorking *work)
     work->preset.scene=scene;
 }
 
+// Same FNV-1a fold for checkpoints, Micro schema and editor revisions.
+static __attribute__((noinline,minsize)) uint32_t preset_hash(uint32_t hash,const void *data,unsigned n)
+{
+    const uint8_t *p=data;
+    while (n--) hash=(hash ^ *p++)*16777619u;
+    return hash;
+}
+
 static uint32_t llp_work_hash(const LlpWorking *work)
 {
-    const uint8_t *bytes=(const uint8_t *)&work->bank;
-    uint32_t hash=2166136261u;
-    for (unsigned i=0;i<sizeof *work-12;++i) hash=(hash^bytes[i])*16777619u;
-    return hash;
+    return preset_hash(2166136261u,&work->bank,sizeof *work-12);
 }
 
 enum { WORK_POLL_MS=1000, WORK_WRITE_MS=30000, WORK_QUIET_LIMIT=4096 };

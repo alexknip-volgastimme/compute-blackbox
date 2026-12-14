@@ -128,7 +128,7 @@ static unsigned llp_crc(const void *p, unsigned n)
     return ota_crc16((const uint8_t *)p+4,n-8,0);
 }
 
-static int llp_packed(const LlpInstance *s)
+static __attribute__((noinline,minsize)) int llp_packed(const LlpInstance *s)
 {
     return (s->reserved[0]=='P' || s->reserved[0]=='N' || s->reserved[0]=='W' || s->reserved[0]=='S' || s->reserved[0]=='Q' || s->reserved[0]=='X' || s->reserved[0]=='Y') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
 }

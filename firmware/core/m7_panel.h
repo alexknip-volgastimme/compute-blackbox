@@ -1184,7 +1184,7 @@ static uint32_t confirmation_revision(void)
 {
     llp_capture(&llp_edit);
     uint32_t stamp[]={preset_epoch,library.revision,llp_missing};
-    return editor_hash(editor_hash(2166136261u,stamp,sizeof stamp),&llp_edit,sizeof llp_edit);
+    return preset_hash(preset_hash(2166136261u,stamp,sizeof stamp),&llp_edit,sizeof llp_edit);
 }
 
 static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigned slot)

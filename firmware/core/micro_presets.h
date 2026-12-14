@@ -65,26 +65,20 @@ static unsigned micro_open(void)
     return FX_OK;
 }
 
-static uint32_t micro_hash(uint32_t h,const uint8_t *p,unsigned n)
-{
-    while (n--) h=(h ^ *p++)*16777619u;
-    return h;
-}
-
 // Hash the prefix's meaning and packing, excluding defaults and table offsets.
 static uint32_t micro_schema(const uint8_t *p,unsigned count)
 {
-    uint32_t h=micro_hash(2166136261u,p+6,1);
+    uint32_t h=preset_hash(2166136261u,p+6,1);
     for (unsigned i=0;i<count;++i) {
         const uint8_t *d=fx_param(p,i);
         unsigned name=p[6]==2 || p[6]==3 ? 8 : 12;
         unsigned word=p[6]==1 ? 1 : 2;
-        h=micro_hash(h,d,name+2*word);
-        h=micro_hash(h,d+name+3*word,p[6]==4 ? 4 : word);
+        h=preset_hash(h,d,name+2*word);
+        h=preset_hash(h,d+name+3*word,p[6]==4 ? 4 : word);
         if (p[6]==4 && fx_u16(d+22)) {
             FxControl c=fx_control(p,i);
             const uint8_t *table=fx_param(p,p[32])+fx_u16(d+22)-1;
-            h=micro_hash(h,table,(1+(c.max-c.min)/c.step)*(c.unit>=LLFX_UNIT_HZ_TABLE ? 2 : 12));
+            h=preset_hash(h,table,(1+(c.max-c.min)/c.step)*(c.unit>=LLFX_UNIT_HZ_TABLE ? 2 : 12));
         }
     }
     return h;
