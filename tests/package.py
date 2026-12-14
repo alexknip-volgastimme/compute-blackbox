@@ -10,7 +10,7 @@ out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build")
 build_id = "dma-start" if out.name == "build" else out.name
 m6 = build_id.startswith(("m6-", "m7-", "m8-", "m9-", "m12-"))
 slot = 0x3a740 if m6 else 0x9d740
-if build_id in ("m12-flash-headroom-01", "m12-nor-dump-01", "m12-memory-01", "m12-sync-labels-01", "m12-dma-live-01", "m12-dma-live-02"):
+if build_id in ("m12-flash-headroom-01", "m12-nor-dump-01", "m12-memory-01", "m12-sync-labels-01", "m12-dma-live-01", "m12-dma-live-02", "m12-dma-live-03"):
     slot = 0x3b740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
