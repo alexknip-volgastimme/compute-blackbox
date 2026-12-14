@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
 
-// Shared fractional-delay histories, one master LFO, at most six taps per input.
-// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 6-18 ms.
-enum { RING=1024, MASK=1023, VOICES=6, TICK=16 };
+// Shared fractional-delay histories, one master LFO, at most twelve taps per input.
+// No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-21 ms including CHOIR.
+enum { RING=1024, MASK=1023, VOICES=12, TICK=16 };
 typedef struct {
     float ring[RING], low, tone, dc;
 } Channel;
 typedef struct {
-    float delay[2], step[2], weight, wstep, side, sstep;
+    float delay[2], step[2], weight, wstep, side, sstep, base;
 } Voice;
 typedef struct {
     Channel ch[2];
     Voice voice[VOICES];
-    unsigned key[3], mode, n, write, age, tick;
+    unsigned key[4], mode, n, write, age, tick, active, last_n;
     float phase, rate, depth, decouple, width;
     float fb, lp, hp, cut, dry, wet;
     float fb_t, lp_t, hp_t, cut_t, dry_t, wet_t;
 } Chorus;
-_Static_assert(sizeof(Chorus)==8508, "manifest state size");
+_Static_assert(sizeof(Chorus)==8760, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
@@ -29,18 +29,23 @@ INLINE float slew(float x,float y) {
 INLINE float pole(float hz) {
     return 1.f-exp2_control(-.000188846256f*hz);
 }
-INLINE float target(const Chorus *s,float phase) {
-    return 576.f+s->depth*lfo_sin(wrap1(phase));
+INLINE float target(const Chorus *s,const Voice *v,float phase) {
+    return v->base+s->depth*lfo_sin(wrap1(phase));
 }
 INLINE void configure(Chorus *s,const uint8_t *p) {
-    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8);
-    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c) return;
+    unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8),d=bounded(p[12],100);
+    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c && s->key[3]==d) return;
     unsigned first=!s->mode, mode=1u+(p[9]&1u);
     unsigned structural=first || s->mode!=mode;
-    s->key[0]=a;s->key[1]=b;s->key[2]=c;
+    s->key[0]=a;s->key[1]=b;s->key[2]=c;s->key[3]=d;
     s->mode=mode;
     s->n=bounded(p[2],VOICES);
     if(!s->n)s->n=1;
+    // CHOIR is a static, symmetric 0-6 ms spread; no extra ring or LFO.
+    // Precalculate only the requested taps, outside the audio loop.
+    float span=s->n>1?2.88f*d:0.f;
+    float spacing=s->n>1?span/(float)(s->n-1):0.f;
+    for(unsigned i=0;i<s->n;++i)s->voice[i].base=576.f-.5f*span+spacing*i;
     s->rate=.02f*exp2_control(bounded(p[0],100)*.08965784285f);
     s->depth=2.88f*bounded(p[1],100);
     s->decouple=.01f*bounded(p[3],100);
@@ -62,17 +67,17 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     }
     if(structural) {
         s->write=s->age=s->tick=0;
+        s->active=s->last_n=s->n;
         for(unsigned j=0;j<2;++j)s->ch[j].low=s->ch[j].tone=s->ch[j].dc=0.f;
         const float inv=1.f/(float)s->n;
-        for(unsigned i=0;i<VOICES;++i) {
+        for(unsigned i=0;i<s->n;++i) {
             Voice *v=&s->voice[i];
-            unsigned on=i<s->n;
-            float offset=on?s->decouple*i*inv:0.f;
-            v->delay[0]=target(s,wrap1(s->phase+offset));
-            v->delay[1]=target(s,wrap1(s->phase+offset+.5f*inv));
+            float offset=s->decouple*i*inv;
+            v->delay[0]=target(s,v,wrap1(s->phase+offset));
+            v->delay[1]=target(s,v,wrap1(s->phase+offset+.5f*inv));
             v->step[0]=v->step[1]=v->wstep=v->sstep=0.f;
-            v->weight=on?inv:0.f;
-            v->side=on && s->n>1 && mode==1 ?
+            v->weight=inv;
+            v->side=s->n>1 && mode==1 ?
                 inv*s->width*(1.f-2.f*i/(float)(s->n-1)):0.f;
         }
     }
@@ -80,24 +85,31 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
 INLINE void next_tick(Chorus *s,float inc) {
     s->phase=wrap1(s->phase+inc);
     const float inv=1.f/(float)s->n;
-    for(unsigned i=0;i<VOICES;++i) {
+    // Previous removals have completed their 16-frame fade. Only the active
+    // taps, plus taps fading out this tick, enter either DSP loop.
+    unsigned old=s->last_n;
+    s->active=old>s->n?old:s->n;
+    s->last_n=s->n;
+    for(unsigned i=0;i<s->active;++i) {
         Voice *v=&s->voice[i];
         unsigned on=i<s->n;
-        if(!on && v->weight<1.e-6f) {
-            v->weight=v->side=v->wstep=v->sstep=0.f;
-            continue;
-        }
         float weight=on?inv:0.f;
         float side=on && s->n>1 && s->mode==1?
             inv*s->width*(1.f-2.f*i/(float)(s->n-1)):0.f;
-        // A 16-frame ramp avoids discontinuities when voices/width change.
-        v->wstep=(weight-v->weight)*(1.f/TICK);
-        v->sstep=(side-v->side)*(1.f/TICK);
         float offset=s->decouple*(on?i:0)*inv;
         float ph=wrap1(s->phase+offset);
-        v->step[0]=clamp((target(s,ph)-v->delay[0])*(1.f/TICK),-2.f,2.f);
+        float dl=target(s,v,ph);
+        if(i>=old) {
+            // A re-enabled tap starts at its live delay, with zero gain.
+            v->weight=v->side=0.f;
+            v->delay[0]=dl;
+            v->delay[1]=target(s,v,wrap1(ph+.5f*inv));
+        }
+        v->wstep=(weight-v->weight)*(1.f/TICK);
+        v->sstep=(side-v->side)*(1.f/TICK);
+        v->step[0]=clamp((dl-v->delay[0])*(1.f/TICK),-2.f,2.f);
         if(s->mode==2)
-            v->step[1]=clamp((target(s,wrap1(ph+.5f*inv))-v->delay[1])*(1.f/TICK),-2.f,2.f);
+            v->step[1]=clamp((target(s,v,wrap1(ph+.5f*inv))-v->delay[1])*(1.f/TICK),-2.f,2.f);
     }
     s->tick=TICK;
 }
@@ -144,9 +156,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         float x=(float)pcm[0],y=(float)pcm[1];
         float low_l=clean_low(l,x,hp,cut),low_r=clean_low(r,y,hp,cut);
         float a=0.f,b=0.f;
-        for(unsigned j=0;j<VOICES;++j) {
+        for(unsigned j=0;j<s->active;++j) {
             Voice *v=&s->voice[j];
-            if(j>=s->n && v->weight<1.e-6f && v->wstep<=0.f)continue;
             v->weight+=v->wstep;v->side+=v->sstep;
             v->delay[0]+=v->step[0];
             float t=tap(l,write,age,v->delay[0]);

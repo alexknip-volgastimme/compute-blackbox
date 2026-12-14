@@ -58,6 +58,28 @@ def verify(fn,State):
     p[2]=6
     b=render(fn,State(),p,impulse)
     assert max(abs(u-v) for u,v in zip(a,b))<=4
+    p[2]=12
+    b=render(fn,State(),p,impulse)
+    assert max(abs(u-v) for u,v in zip(a,b))<=8
+    # CHOIR is inert at one voice, also when the control changes live.
+    for mode in (0,1):
+        p=params(mode=mode,voices=1,choir=0)
+        q=params(mode=mode,voices=1,choir=100)
+        assert render(fn,State(),p,x)==render(fn,State(),q,x)
+        s,t=State(),State()
+        for i in range(0,len(x),32):
+            q[12]=(i//32)%101
+            assert call(fn,s,p,x[i:i+32])==call(fn,t,q,x[i:i+32])
+    # At zero depth, CHOIR alone separates the base delays.
+    for n in (2,3,6,12):
+        for choir in (50,100):
+            p=params(depth=0,tone=100,mix=100,voices=n,width=0,choir=choir)
+            y=render(fn,State(),p,impulse)[::2]
+            nz=[i for i,v in enumerate(y) if abs(v)>8]
+            first=576-144*choir//100
+            last=576+144*choir//100
+            assert abs(nz[0]-first)<=1 and abs(nz[-1]-last)<=1,(n,choir,nz)
+            assert abs(sum(y)-FS//4)<32
     # Decoupled voices change the sound without independent LFOs.
     a=render(fn,State(),params(decouple=0,voices=6),x)
     b=render(fn,State(),params(decouple=100,voices=6),x)
@@ -73,51 +95,97 @@ def verify(fn,State):
     # Stable feedback at either extreme; no self-oscillation.
     for fb in (0,200):
         seed=[FS//8]*2+[0]*47998
-        p=params(feedback=fb,depth=0,tone=100,mix=100,voices=6)
+        p=params(feedback=fb,depth=100,tone=100,mix=100,voices=12,choir=100)
         y=render(fn,State(),p,seed)
         assert max(map(abs,y))<FS
         assert rms(y[-4096:])<FS*.01
     # Block partition invariance with live control edits and sync.
     a,b=State(),State()
     for i in range(0,len(x),32):
-        p=params(rate=100,depth=(i//32)%101,voices=1+(i//64)%6,
+        p=params(rate=100,depth=(i//32)%101,voices=1+(i//64)%12,choir=(i//32)%101,
                  decouple=(i//16)%101,feedback=(i//32)%201,
                  low_cut=(i//32)%78,tone=(i//32)%101,mode=(i//256)&1,
                  width=(i//32)%101,sync=8)
         struct.pack_into("<f",p,28,5.25)
         assert render(fn,a,p,x[i:i+32],8)==render(fn,b,p,x[i:i+32],16)
     assert bytes(a)==bytes(b)
+    # Repeated expansion/contraction across 12 voices, including edits
+    # within an LFO tick: no stale inactive state or bad delay reads.
+    for mode in (0,1):
+        s,t=State(),State()
+        for i in range(0,len(x),32):
+            p=params(mode=mode,voices=(12,1,6,2)[(i//32)%4],
+                     choir=100,depth=100,feedback=200)
+            a=render(fn,s,p,x[i:i+32],8)
+            b=render(fn,t,p,x[i:i+32],16)
+            assert a==b and max(map(abs,a))<8*FS
+        assert bytes(s)==bytes(t)
     s=State()
-    p=params(mode=1,feedback=200,mix=100)
+    p=params(mode=1,feedback=200,mix=100,voices=12,choir=100)
     render(fn,s,p,x)
     p[16]=1
     assert call(fn,s,p,[0]*16)==[0]*16
     p[16]=0
     assert render(fn,s,p,[0]*4096)==[0]*4096
-    print("CHORUS ENSEMBLE: dry unity, normalized voices, fractional delay, width, stereo isolation, bass preservation, tone, feedback, sync, live edits and reset OK",flush=True)
+    print("CHORUS ENSEMBLE: dry unity, normalized voices, fractional delay, width, CHOIR spread, 12 voices, stereo isolation, bass preservation, tone, feedback, sync, live edits and reset OK",flush=True)
 
 def profile(fn,State):
     for mode in (0,1):
-        for voices in (1,2,6):
-            peak=0
-            s=State()
-            p=params(mode=mode,voices=voices,feedback=160,rate=100)
-            for i in range(300):
-                fn.instructions.value=0
-                call(fn,s,p,[FS//4,-FS//8]*8)
-                if i>=256:peak=max(peak,fn.instructions.value)
-            print("PI32 peak instructions/8 frames",mode,voices,peak,flush=True)
+        for voices in (1,2,6,12):
+            counts=[]
+            for choir in (0,100):
+                peak=0
+                s=State()
+                p=params(mode=mode,voices=voices,feedback=160,rate=100,choir=choir)
+                for i in range(300):
+                    fn.instructions.value=0
+                    call(fn,s,p,[FS//4,-FS//8]*8)
+                    if i>=256:peak=max(peak,fn.instructions.value)
+                counts.append(peak)
+                print("PI32 peak instructions/8 frames",mode,voices,choir,peak,flush=True)
+            assert counts[0]==counts[1],(mode,voices,counts)
+
+def compare_v1(fn,State,old,OldState):
+    rng=random.Random(222)
+    x=[rng.randrange(-FS//2,FS//2) for _ in range(8192)]
+    for mode in (0,1):
+        for voices in (1,2,3,6):
+            p=params(mode=mode,voices=voices)
+            a,b=State(),OldState()
+            assert render(fn,a,p,x)==render(old,b,p,x),(mode,voices,"factory")
+            # Existing controls may be edited without changing voice count.
+            for i in range(0,len(x),32):
+                p=params(mode=mode,voices=voices,rate=(i//32)%101,
+                         depth=(i//16)%101,decouple=(i//32)%101,
+                         feedback=2*((i//32)%101),low_cut=(i//32)%78,
+                         tone=(i//32)%101,mix=(i//32)%101,width=(i//32)%101)
+                u=call(fn,a,p,x[i:i+32])
+                v=call(old,b,p,x[i:i+32])
+                assert u==v,(mode,voices,i,max(abs(m-n) for m,n in zip(u,v)))
+    print("CHOIR 0: exact PCM match to v1 for 1, 2, 3 and 6 voices, mono/stereo and live controls",flush=True)
+
+def compile_host(src,lib):
+    subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
+                    "-ffp-contract=off","-shared","-fPIC","-DLLFX_HEADROOM=1","-DLLFX_SAMPLE_RATE=48000",
+                    "-I"+str(ROOT/"sdk/llfx"),"-I"+str(SRC.parent),str(src),"-o",str(lib)],check=True)
+    return C.CDLL(str(lib)).llfx_process
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        work=Path(tmp);lib=work/"host.so"
-        subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
-                        "-ffp-contract=off","-shared","-fPIC","-DLLFX_HEADROOM=1","-DLLFX_SAMPLE_RATE=48000",
-                        "-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
-        host=C.CDLL(str(lib)).llfx_process
-        verify(host,C.c_uint32*(SPEC["state_bytes"]//4))
+        work=Path(tmp)
+        host=compile_host(SRC,work/"host.so")
+        HostState=C.c_uint32*(SPEC["state_bytes"]//4)
+        verify(host,HostState)
+        reference=os.environ.get("CHORUS_V1_REFERENCE")
+        if reference:
+            oldsrc=Path(reference)/"chorus-ensemble.c"
+            oldhost=compile_host(oldsrc,work/"old.so")
+            compare_v1(host,HostState,oldhost,C.c_uint32*(8508//4))
         if len(sys.argv)>1:
             from latency_modules import module
             proc,State=module(sys.argv[1],work/"native",count_instructions=True)
             verify(proc,State)
+            if reference:
+                old,OldState=module(Path(reference)/"chorus-ensemble.llfx",work/"old-native")
+                compare_v1(proc,State,old,OldState)
             profile(proc,State)

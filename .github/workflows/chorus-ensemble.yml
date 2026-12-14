@@ -16,6 +16,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch immutable v1 comparison reference
+        run: |
+          git fetch --depth=1 origin 0b56b5a3cb6309bf7a6cee354336722c45afee71
+          mkdir -p "$RUNNER_TEMP/chorus-v1"
+          git show FETCH_HEAD:modules/pedal-effects/chorus-ensemble.c > "$RUNNER_TEMP/chorus-v1/chorus-ensemble.c"
+          git show FETCH_HEAD:web/modules/pedal-effects-v1/chorus-ensemble.llfx > "$RUNNER_TEMP/chorus-v1/chorus-ensemble.llfx"
+          echo "CHORUS_V1_REFERENCE=$RUNNER_TEMP/chorus-v1" >> "$GITHUB_ENV"
       - run: python3 tests/chorus_ensemble.py
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
