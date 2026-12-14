@@ -1409,14 +1409,14 @@
     },
     {
       "id": 1397769547,
-      "version": 8,
+      "version": 9,
       "name": "SPEKTRALMASCHINE",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/spektralmaschine.llfx",
-      "sha256": "be13c7fa8944b39d6af02d6c4111b7bb9253839fe2cad4690db2a37ea899e6f4",
-      "packageBytes": 7644,
+      "sha256": "c8e026967f14928feb65a2851bdee48450858f7a37b331692119d64a6897ad07",
+      "packageBytes": 7844,
       "stateBytes": 21456,
       "splitStateBytes": 0
     }
