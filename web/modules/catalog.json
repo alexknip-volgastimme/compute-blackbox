@@ -93,6 +93,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1330664515,
+      "version": 1,
+      "name": "OPTO COMP",
+      "category": "Comp",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/opto-comp.llfx",
+      "sha256": "9215a11170937db725b82d2c14b2294043f7a851fd2d13b6caeedc269b4861cd",
+      "packageBytes": 4898,
+      "stateBytes": 60,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1095585844,
       "version": 2,
       "name": "Ampere Distiortion",
