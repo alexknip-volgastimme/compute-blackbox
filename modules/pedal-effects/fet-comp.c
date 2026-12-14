@@ -43,7 +43,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->enable_target=comp ? 1.f : 0.f;
         // Static compensation at -18 dBFS peak; not a second AGC.
         float makeup = comp ? .75f*curve(-18.f*.166096405f-s->threshold_target) : 0.f;
-        s->makeup_target=exp2_control(makeup+((int)vol-18)*.166096405f);
+        s->makeup_target=(!comp && vol==18) ? 1.f : exp2_control(makeup+((int)vol-18)*.166096405f);
         float at=.05f*exp2_control(a*.086438562f);
         float rt=50.f*exp2_control(r*.04f);
         // exact one-pole time constant, including the sub-ms attack range.
@@ -71,7 +71,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         hl+=.004570f*sl; hr+=.004570f*sr;
         sl=__builtin_fabsf(sl); sr=__builtin_fabsf(sr);
         float peak=sl>sr ? sl : sr;
-        float target=peak>.000001f && en>0.f ? en*curve(log2_peak(peak)-th) : 0.f;
+        float target=peak>.000001f && en>0.f ? curve(log2_peak(peak)-th) : 0.f;
         // Long, deep compression charges a 180 ms memory, slowing release
         // continuously toward 2.5 times the knob setting.
         mem+=(gr-mem)*.000115734f;
@@ -80,7 +80,13 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         float k=target>gr ? s->attack : s->release*(1.f-.6f*weight);
         gr+=(target-gr)*k;
         if (gr<.000001f || en==0.f) gr=0.f;
-        float gain=gr>0.f ? exp2_control(-gr)*mk : mk;
+        // Fade out applied reduction, not only its target, on COMP=0.
+        // Explicit neutral path preserves all integer guard bits.
+        if (!comp && vol==18 && en==0.f && __builtin_fabsf(mk-1.f)<.00001f) {
+            mk=1.f; gr=0.f; mem=0.f;
+            continue;
+        }
+        float gain=gr>0.f && en>0.f ? exp2_control(-gr*en)*mk : mk;
         if (gain!=1.f) {
             pcm[0]=pcm24(pcm[0]*gain);
             pcm[1]=pcm24(pcm[1]*gain);
