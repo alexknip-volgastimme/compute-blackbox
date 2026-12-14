@@ -38,7 +38,7 @@ def regression(fn, inspect):
     inspect.envelope.restype=C.c_float
     inspect.strongest_frequency.restype=C.c_float
     def blocks(n,hz=0,hold=False):
-        p[18]=2 if hold else 0
+        p[18]=1 if hold else 0
         maxout=0
         for block in range(n):
             pcm=(C.c_int32*(2*B))()
@@ -142,7 +142,7 @@ def atoms_regression(fn, inspect):
         fn(state,p,pcm,B)
         return max(map(abs,pcm))
     for _ in range(240): block(True)
-    p[18]=2
+    p[18]=1
     for limit in (8,1,32,4):
         p[13]=limit
         masks=set();peak=0
@@ -180,7 +180,7 @@ def gain_detune_regression(fn, inspect):
         fn(state,p,pcm,B)
         return sum(v*v for v in pcm)
     for _ in range(250):block(True)
-    p[18]=2
+    p[18]=1
     for _ in range(120):block()
     full=sum(block() for _ in range(80))
     gains=[]
@@ -219,14 +219,12 @@ def gain_detune_regression(fn, inspect):
     print("PASS: energy-normalized ATOMS, +18 dB bound, detune curve and independent drift",gains,flush=True)
 
 def default_parity(new,old):
-    a=C.create_string_buffer(STATE);b=C.create_string_buffer(21328)
+    a=C.create_string_buffer(STATE);b=C.create_string_buffer(21456)
     p=(C.c_uint8*44)()
     p[:16]=[1,950&255,950>>8,8000&255,8000>>8,80,42,100,72,58,61,0,0,32,1,1]
     for block in range(470):
         p[16]=int(block==0)
         if block==220: p[6]=125;p[5]=200;p[7]=60;p[8]=180
-        if block==320:p[18]=2
-        if block==400:p[18]=0
         x=(C.c_int32*(2*B))()
         if block<320:
             for i in range(B):
@@ -236,7 +234,51 @@ def default_parity(new,old):
         y=(C.c_int32*(2*B))(*x)
         new(a,p,x,B);old(b,p,y,B)
         assert bytes(x)==bytes(y),("ATOMS=32 VARIATION<=100 must preserve v7 PCM",block)
-    print("PASS: ATOMS=32 VARIATION<=100 bit-identical to published v7 PI32 PCM",flush=True)
+    print("PASS: ATOMS=32 VARIATION<=100 bit-identical to published v8 PI32 PCM",flush=True)
+
+def hold_input_isolation(fn,inspect):
+    a=C.create_string_buffer(STATE);b=C.create_string_buffer(STATE)
+    p=(C.c_uint8*44)()
+    p[:16]=[2,0,0,200,0,80,42,100,72,58,61,0,0,32,1,1]
+    at=0
+    def block(state,hz,amplitude):
+        pcm=(C.c_int32*(2*B))()
+        if hz:
+            for i in range(B):
+                x=int(FS*amplitude*math.sin(2*math.pi*hz*(at+i)/48000))
+                pcm[2*i]=pcm[2*i+1]=x
+        fn(state,p,pcm,B)
+        return bytes(pcm)
+    def pair(n,hza,hzb,amp=.08):
+        nonlocal at
+        for _ in range(n):
+            x=block(a,hza,amp);y=block(b,hzb,amp);at+=B
+            assert x==y,("HOLD must isolate wet input",at)
+            assert bytes(a)==bytes(b),("HOLD input reached private DSP state",at)
+    # Right contact is UP/bit 0. No capture is allowed even if hold was
+    # engaged before the first spectrum existed.
+    p[18]=1
+    pair(300,660,0,.4)
+    assert inspect.captures(a)==0
+    p[18]=0
+    pair(250,220,220)
+    assert inspect.captures(a)>0
+    p[18]=1
+    before=inspect.captures(a)
+    pair(350,880,0,.4)
+    assert inspect.captures(a)==before
+    assert inspect.envelope(a)>.9
+    # Release reopens the input with a clean onset history.
+    p[18]=0
+    pair(250,440,440)
+    assert inspect.captures(a)>before
+    assert 430<inspect.strongest_frequency(a)<450
+    # DOWN/bit 1 is not the right contact; it must not freeze FOLLOW.
+    p[18]=2
+    before=inspect.captures(a)
+    pair(350,330,330)
+    assert inspect.captures(a)>before
+    print("PASS: actual right contact, input isolation, empty hold and clean resume",flush=True)
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
@@ -251,6 +293,7 @@ if __name__=="__main__":
         retrig_width_tail(host.llfx_process,host)
         atoms_regression(host.llfx_process,host)
         gain_detune_regression(host.llfx_process,host)
+        hold_input_isolation(host.llfx_process,host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -269,9 +312,13 @@ if __name__=="__main__":
             assert struct.unpack_from("<H",blob,68+24*6+14)[0]==200
             assert struct.unpack_from("<H",blob,62)[0]==750
             atoms_desc=68+24*10
-            assert blob[atoms_desc:atoms_desc+12].split(b"\0")[0]==b"ATOMS"
+            assert blob[atoms_desc:atoms_desc+12].split(b"\0")[0]==b"PARTICLES"
             assert struct.unpack_from("<3H",blob,atoms_desc+12)==(1,32,32)
             assert blob[atoms_desc+18:atoms_desc+22]==bytes((1,0,104,8))
+            hold_desc=68+24*12
+            assert blob[hold_desc:hold_desc+12].split(b"\0")[0]==b"PEDAL HOLD"
+            assert struct.unpack_from("<3H",blob,hold_desc+12)==(0,1,0)
+            assert blob[hold_desc+18:hold_desc+22]==bytes((1,8,120,8))
             assert taboff
             start=68+24*blob[32]+taboff-1
             assert list(struct.unpack_from("<126H",blob,start))==[13,13,13,13,14,14,15,16,16,17,18,19,21,22,24,25,27,29,30,32,34,37,39,41,44,47,49,52,55,58,61,65,68,71,75,79,83,87,91,95,99,103,108,112,117,122,127,132,137,142,147,153,158,164,170,175,181,187,194,200,206,213,219,226,233,240,247,254,261,269,276,284,291,299,307,315,323,331,340,348,357,365,374,383,392,401,410,419,429,438,448,458,468,477,487,498,508,518,529,539,550,568,586,604,622,640,658,676,694,712,730,748,766,784,802,820,838,856,874,892,910,928,946,964,982,1000]
@@ -285,11 +332,12 @@ if __name__=="__main__":
             retrig_width_tail(model.process,host)
             atoms_regression(model.process,host)
             gain_detune_regression(model.process,host)
+            hold_input_isolation(model.process,host)
             prev=(ROOT/"web/modules/pedal-effects-v1/spektralmaschine.llfx").read_bytes()
-            if struct.unpack_from("<I",prev,16)[0]==7:
+            if struct.unpack_from("<I",prev,16)[0]==8:
                 old_code,old_entry=struct.unpack_from("<HH",prev,28)
                 old_offset=(68+24*prev[32]+int.from_bytes(prev[64:68],"little")+15)&~15
-                olddir=work/"v7";olddir.mkdir()
-                old=translate(prev[old_offset:old_offset+old_code],old_entry,olddir,21328,44,max_frames=128)
+                olddir=work/"v8";olddir.mkdir()
+                old=translate(prev[old_offset:old_offset+old_code],old_entry,olddir,21456,44,max_frames=128)
                 default_parity(model.process,old.process)
         print("PASS: alpha smoke tests; physical timing not measured")

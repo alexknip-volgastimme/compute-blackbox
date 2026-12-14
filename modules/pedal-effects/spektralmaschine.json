@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 8,
+  "version": 9,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",
@@ -117,7 +117,7 @@
       "unit": "ms"
     },
     {
-      "name": "ATOMS",
+      "name": "PARTICLES",
       "min": 1,
       "max": 32,
       "default": 32,
@@ -134,7 +134,7 @@
       "unit": "tails"
     },
     {
-      "name": "HOLD",
+      "name": "PEDAL HOLD",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -191,11 +191,11 @@
         96,
         13
       ],
-      "HOLD": [
+      "PEDAL HOLD": [
         112,
         2
       ],
-      "ATOMS": [
+      "PARTICLES": [
         114,
         6
       ]
@@ -251,11 +251,11 @@
     ],
     "order": [
       "CAPTURE",
-      "HOLD",
+      "PEDAL HOLD",
       "ATTACK",
       "RELEASE",
       "GLIDE",
-      "ATOMS",
+      "PARTICLES",
       "MOTION",
       "RATE",
       "VARIATION",

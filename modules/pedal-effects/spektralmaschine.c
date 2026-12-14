@@ -128,7 +128,7 @@ static void forget_voices(State*s){
     s->atom_mask=s->atom_available=s->atom_limit=0;s->atom_phase=0.f;
     for(unsigned i=0;i<V;++i)s->voice[i].atom_gain=0.f;
 }
-// Select at most ATOMS real partials without changing their frequencies,
+// Select at most PARTICLES real partials without changing their frequencies,
 // phase, amplitude tracking or pan. A random odd stride visits each voice
 // once. Separate RNG means the full bank keeps the original motion phases.
 static void atom_tick(State*s,unsigned limit,float hz){
@@ -236,22 +236,32 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     State*s=state;if(!s->init||p[16])reset(s);++s->jobs;
     unsigned mode=p[0]==2?2:1,attack=u16(p,1),release=u16(p,3);
     unsigned glide_ticks=(u16(p,11)*3u+4u)/8u;
-    unsigned raw_hold=p[15] && (p[18]&2u);
+    // LLFX_FOOT_UP (bit 0) is the right physical contact.
+    unsigned raw_hold=p[15] && (p[18]&1u);
     if(p[21]!=s->cancel){s->cancel=p[21];s->cancel_block=raw_hold;}
     if(!raw_hold)s->cancel_block=0;
     unsigned hold=raw_hold&&!s->cancel_block;
     if(hold!=s->held){
-        s->held=hold;s->pending=0;
-        if(hold && s->have){s->stage=IDLE;s->sustain=1;}
-        else if(!hold){s->stage=IDLE;s->sustain=0;}
+        s->held=hold;s->pending=0;s->stage=IDLE;
+        // Abort even an unfinished capture. Nothing from the input while
+        // frozen may enter either the analysis window or the onset detector.
+        s->sustain=hold&&s->have;
+        s->fast=s->slow=s->activity=s->edge_fast=s->edge_slow=s->in0=0.f;
+        s->input_active=0;s->onset_armed=1;s->onset_cooldown=0;
+        s->onset_age=s->since=24000;s->hist_at=0;
+        for(unsigned j=0;j<8;++j)s->hist[j]=0;
     }
     float rise=attack?1.f/(24.f*attack):1.f,fall=release?1.f/(24.f*release):1.f;
     if(s->table_at<N/4+1)table_chunk(s);
     unsigned ready=s->table_at==N/4+1;
     s->mode=mode;
-    for(unsigned i=0;i<frames;++i){float input=((float)io[2*i]+(float)io[2*i+1])*(.5f/PCM),l=s->left,r=s->right;
-        s->hist_at=(s->hist_at+1)&7;s->hist[s->hist_at]=input;
+    for(unsigned i=0;i<frames;++i){float l=s->left,r=s->right;
+        if(!s->held){
+            float input=((float)io[2*i]+(float)io[2*i+1])*(.5f/PCM);
+            s->hist_at=(s->hist_at+1)&7;s->hist[s->hist_at]=input;
+        }
         if(s->phase){
+            if(!s->held){
             unsigned h=s->hist_at;
             float x=.5f*s->hist[(h-3)&7]+.28125f*(s->hist[(h-2)&7]+s->hist[(h-4)&7])-.03125f*(s->hist[h]+s->hist[(h-6)&7]);
             float a=absf(x),edge=absf(x-s->in0);s->in0=x;
@@ -272,15 +282,16 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
                  (s->fast>1.45f*s->slow+.00012f ||
                   s->edge_fast>1.7f*s->edge_slow+.00010f)));
             if(onset){s->onset_armed=0;s->onset_cooldown=960;s->onset_age=0;
-                if(!s->held||!s->have)s->pending=1;}
+                s->pending=1;}
             if(!active&&s->input_active&&!s->held){s->sustain=0;s->pending=0;}
             s->input_active=active;
-            if((!s->held||!s->have) && ready && s->stage==IDLE && active &&
+            if(ready && s->stage==IDLE && active &&
                (!s->have||s->pending||(mode==2&&s->since>12000))){
                 start_capture(s);s->pending=0;
             }
             if(s->stage==WAIT&&s->wait&&!--s->wait){s->pos=s->rev=0;s->stage=CAPTURE;}
             if(s->stage==CAPTURE)capture_sample(s,x);
+            }
             if(ready&&s->have){if(!s->tick)motion_tick(s,p);s->tick=(s->tick+1)&(CTRL-1);
                 float ll=0,rr=0;for(unsigned j=0;j<V;++j){Voice*v=&s->voice[j];float xx=v->x*v->c-v->y*v->s,yy=v->x*v->s+v->y*v->c;v->x=xx;v->y=yy;v->gl+=v->dl;v->gr+=v->dr;ll+=yy*v->gl;rr+=yy*v->gr;}
                 if(!s->held&&!s->input_active)s->sustain=0;
@@ -290,7 +301,9 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
             }
         }s->phase^=1;io[2*i]=pcm(l);io[2*i+1]=pcm(r);
     }
-    if(s->stage==FFT)fft_chunk(s);else if(s->stage==PEAKS)peaks_chunk(s);else if(s->stage==APPLY)apply(s,glide_ticks);
+    if(!s->held){
+        if(s->stage==FFT)fft_chunk(s);else if(s->stage==PEAKS)peaks_chunk(s);else if(s->stage==APPLY)apply(s,glide_ticks);
+    }
 }
 #ifdef HOST_TEST
 unsigned state_size(void){return sizeof(State);}
