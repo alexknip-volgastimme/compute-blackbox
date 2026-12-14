@@ -47,6 +47,21 @@ static int test_snapshot32(const char *file)
     assert(!memcmp(positional.slot[0].parameter,original.slot[0].parameter,16));
     assert(!memcmp(positional.extra[0],original.extra[0],16) && slot->reserved[0]=='X');
     llp_restore_controls(inst,&llp_edit,0);
+    // A clock-aware module can also use positional 32-byte snapshots.
+    // Model its descriptor without stable metadata. The high fields must
+    // survive recall just like the first 16 bytes, including bit 246.
+    FxInstance clocked=*inst;
+    clocked.image=bytes;
+    uint8_t flags=bytes[4], engine=bytes[33];
+    bytes[4]&=~128u;
+    bytes[33]=3;
+    assert(!fx_has_stable(bytes) && fx_wide(bytes));
+    llp_restore_controls(&clocked,&original,0);
+    assert(fx_get(&clocked,225)==mapped);
+    assert(!memcmp(clocked.value+fx_parameter_offset(bytes),original.slot[0].parameter,16));
+    assert(!memcmp(clocked.value+fx_parameter_offset(bytes)+16,original.extra[0],16));
+    bytes[4]=flags;
+    bytes[33]=engine;
     // A newer schema introduces a field. An earlier snapshot uses the new
     // default, while loading it on the earlier version keeps all other bits.
     uint8_t *schema=bytes+(fx_metadata(bytes)-bytes)+META_HEADER+META_CONTROL*bytes[32];
