@@ -14,8 +14,9 @@ typedef struct {
     DoppelFilter lo,hi;
     float input_lp,det_lp,env,fuzz_lp,out_lp,blend,gain,gain_target,sens,res;
     unsigned key,tick,ready;
+    float raw_input_lp,raw_det_lp;
 } Doppel;
-_Static_assert(sizeof(Doppel)==92,"DOPPELFILTER state");
+_Static_assert(sizeof(Doppel)==100,"DOPPELFILTER state");
 
 INLINE float bound(float x,float lo,float hi)
 { return x<lo?lo:x>hi?hi:x; }
@@ -67,6 +68,7 @@ INLINE void reset(Doppel *s)
 {
     s->lo.i1=s->lo.i2=s->hi.i1=s->hi.i2=0.f;
     s->input_lp=s->det_lp=s->env=s->fuzz_lp=s->out_lp=0.f;
+    s->raw_input_lp=s->raw_det_lp=0.f;
     s->key=s->tick=s->ready=0;
 }
 INLINE void controls(Doppel *s,const uint8_t *p)
@@ -90,6 +92,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if(p[LLFX_RESET]) reset(s);
     controls(s,p);
     float mode=p[1]?1.f:0.f;
+    const float discharge=p[4] ? .00005276967f : .00001343284f;
+    const int32_t *raw=p[5] ? llfx_raw_input(p) : 0;
     for(unsigned n=0;n<frames;++n,pcm+=2) {
         // Input buffer/coupling: about 15 Hz. The separate detector
         // coupling is C6=0.47u, R15=4.7k, about 72 Hz.
@@ -101,14 +105,28 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // produce half-wave clipping; the switch selects this same
         // waveform through R19/R6 and AC coupling for the audio path.
         float rect=bound(-46.80851f*s->sens*(x-s->det_lp),0.f,7.5f);
-        float charge=bound(rect-.62f,0.f,6.88f);
+        // RAW is only a sidechain. The fuzz signal remains the local rectifier.
+        float env_rect=rect;
+        if(raw) {
+            int32_t l=llfx_raw_input_sample(raw,n,0),r=llfx_raw_input_sample(raw,n,1);
+            float rx=((l+r)>>1)*(1.f/LLFX_FS);
+            s->raw_input_lp+=.00201f*(rx-s->raw_input_lp);
+            rx-=s->raw_input_lp;
+            s->raw_det_lp+=.00939f*(rx-s->raw_det_lp);
+            env_rect=bound(-46.80851f*s->sens*(rx-s->raw_det_lp),0.f,7.5f);
+        } else {
+            // Keep the sidechain state aligned with local input until needed.
+            s->raw_input_lp=s->input_lp;
+            s->raw_det_lp=s->det_lp;
+        }
+        float charge=bound(env_rect-.62f,0.f,6.88f);
         // 100 ohm * 4.7uF attack, as before. R17*C7 discharge plus
         // Q1 base current (~0.22 uA/V above 0.43 V from the DC solve).
-        // At 2 V this is an effective time constant of about 1.47 s.
+        // ORIGINAL: 330k (~1.47 s loaded); FUNK: 84k (~0.39 s loaded).
         if(charge>s->env) s->env+=.04335f*(charge-s->env);
         else {
             float base=bound(s->env-.43f,0.f,6.45f);
-            s->env-=.00001343284f*s->env+.00000097518f*base;
+            s->env-=discharge*s->env+.00000097518f*base;
         }
         float fuzz=.319728f*rect;
         s->fuzz_lp+=.00166f*(fuzz-s->fuzz_lp);

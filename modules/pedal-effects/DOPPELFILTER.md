@@ -1,8 +1,12 @@
-# DOPPELFILTER v3
+# DOPPELFILTER v4
 
 A mono envelope-controlled dual resonant filter based on the 2-Dec-2002 EC-4250 Rev 2 schematic. The four controls and their stored coordinates are unchanged: SENSITIVITY (50), DISTORTION (OFF), RESONANCE (50 = circuit damping), and LEVEL (0 dB). No additional controls, buffers, pitch detection, or FFT.
 
 Sources: [EC-4250 Rev 2 schematic](https://guitar-gear.ru/forum/index.php?app=core&attach_id=4911&module=attach&section=attach), [2N5088 model parameters](https://ltwiki.org/index.php?title=Standard.bjt), [Mark Hammer's discussion of decay and fuzz](https://effectslayouts.blogspot.com/2019/04/ehx-bassballs.html).
+
+## Revision 4: DECAY and ENV SOURCE
+
+DECAY ORIGINAL (default) retains the loaded 330k/4.7uF discharge model. FUNK models 84k/4.7uF (395 ms unloaded), keeping the same Q1 load and attack. ENV SOURCE INPUT (default) takes the current mono chain input. RAW uses signed physical ADC PCM24 before gate and all effects through the existing synchronous RAW INPUT port, and falls back to INPUT when no slice is available. Only the envelope detector source changes; the audio and distortion always use the local effect input. The first four control bytes, module ID and 16-byte preset snapshot remain unchanged; the two new selectors append at bytes 4 and 5, with default zero. Requires firmware with RAW INPUT capability. Two additional floats bring instance state to 100 bytes; no audio buffering or extra latency. Tests exercise sidechain isolation even with fuzz, signed PCM24, fallback and both release rates.
 
 ## Revision 3: fuzz output compensation
 

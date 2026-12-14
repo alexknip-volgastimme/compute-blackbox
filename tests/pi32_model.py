@@ -10,7 +10,7 @@ import re
 import subprocess
 
 
-def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, count_instructions=False, raw_input=False):
+def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, count_instructions=False, raw_input=False, raw_input_offset=76):
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home()/".jieli/toolchain"))
     (work/"text.bin").write_bytes(code)
     (work/"text.S").write_text('.text\n.globl module\n.type module,@function\nmodule:\n'
@@ -31,11 +31,12 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     if raw_input:
-        # Snapshot32 host pointers use sizeof(void *); PI32 uses four bytes.
+        # Host pointers use sizeof(void *); PI32 uses four bytes.
+        # Offset is the start of the pattern pointer (76 for snapshot32, 68 otherwise).
         # Relocate a borrowed read-only physical input slice into model SRAM.
-        output.insert(-1, f'const int32_t *raw; memcpy(&raw,params+76+sizeof(void*),sizeof(raw)); '
+        output.insert(-1, f'const int32_t *raw; memcpy(&raw,params+{raw_input_offset}+sizeof(void*),sizeof(raw)); '
                       f'if(raw) memcpy(mem+{raw_at//4},raw,frames*8); '
-                      f'mem[{(params_at+80)//4}]=raw ? {raw_at} : 0;')
+                      f'mem[{(params_at+raw_input_offset+4)//4}]=raw ? {raw_at} : 0;')
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
     memory = rf'([bh]?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
     def operand(expr):

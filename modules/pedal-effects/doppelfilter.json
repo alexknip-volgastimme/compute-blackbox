@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x444F5046",
-  "version": 3,
+  "version": 4,
   "name": "DOPPELFILTER",
   "category": "MOD",
   "abi_minor": 4,
   "host_controls": true,
-  "state_bytes": 92,
+  "state_bytes": 100,
   "optimize": "speed",
   "latency_frames": 0,
   "no_jump_tables": true,
@@ -73,6 +73,31 @@
         "+11 dB",
         "+12 dB"
       ]
+    },
+    {
+      "name": "DECAY",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "ORIGINAL",
+        "FUNK"
+      ]
+    },
+    {
+      "name": "ENV SOURCE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "INPUT",
+        "RAW"
+      ]
     }
-  ]
+  ],
+  "raw_input": true
 }
