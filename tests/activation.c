@@ -29,6 +29,9 @@ static void fm1_irq_attach(unsigned n, void (*handler)(void), unsigned prio)
 static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp = high; return 0; }
 #if COMPUTE_M7
 static unsigned warm_resumes;
+// Simulate a bank boundary at the post-write sample of the first TX pair
+// after each cold DMA8 open. A parked stream never re-enables the channels.
+static unsigned lose_cold_tx, cold_tx_armed, cold_tx_losses;
 static void alnk_clear_pending_pair(void)
 {
     assert(masked && !irqs && running && open_driver);
@@ -43,9 +46,19 @@ static void alnk_clear_pending_pair(void)
     }
 }
 #endif
-static unsigned alnk_banks(void) { return banks; }
+static unsigned alnk_banks(void)
+{
+#if COMPUTE_M7
+    if (cold_tx_armed==2) {
+        cold_tx_armed=0;
+        ++cold_tx_losses;
+        return banks^2;
+    }
+#endif
+    return banks;
+}
 static int32_t irq_input_level = 200000;
-static void dma_sync(void) { if (reclaim) banks ^= 2; }
+static void dma_sync(void);
 static uint32_t fm1_ticks(void);
 #if COMPUTE_M5
 #if COMPUTE_ADAPTIVE
@@ -61,6 +74,14 @@ static unsigned split_irq;
 #define BOOT_MODE 5
 #include "../firmware/core/m3_audio.h"
 #endif
+
+static void dma_sync(void)
+{
+#if COMPUTE_M7
+    if (cold_tx_armed && dma.silent_banks) cold_tx_armed=2;
+#endif
+    if (reclaim) banks ^= 2;
+}
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
 {
@@ -101,6 +122,9 @@ void iis_channel_on(uint8_t mask, uint8_t index)
 {
     assert(!index && mask == 3 && open_driver && !running && !amp);
     assert(!dma.pending[RX] && !dma.pending[TX] && !dma.previous[RX] && !dma.previous[TX]);
+#if COMPUTE_M7
+    cold_tx_armed=lose_cold_tx && settings->sr_points==16;
+#endif
     ++enable_checks;
     running = 1;
     banks = 0;

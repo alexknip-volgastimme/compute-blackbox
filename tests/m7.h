@@ -235,6 +235,34 @@ static void test_full_bank(const uint8_t *bytes)
     puts("PASS 40 stored presets, MIDI USB/BLE PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
 
+static void test_micro_resume(void)
+{
+    assert(active_mode==DMA48_8 && fx_live.slot[0]);
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    run_periods(20);
+    FxInstance *inst=fx_live.slot[0];
+    unsigned value=fx_get(inst,0), mask=fx_live.enabled;
+    unsigned started=opens, stopped=closes, faults=dma.stats->faults;
+    unsigned warm=warm_resumes;
+    uint8_t save[18]={MP_SAVE,0,'D','M','A'}, out[sizeof(MicroRecord)];
+    unsigned size=0;
+    lose_cold_tx=1;
+    unsigned rc=micro_exchange(inst,save,sizeof save,out,&size);
+    printf("Micro save rc=%u opens=%u warm=%u reclaimed=%u mode=%d amp=%u\n",
+           rc,opens-started,warm_resumes-warm,stats[DMA48_8].reclaimed,active_mode,amp);
+    fflush(stdout);
+    assert(!rc && opens==started && closes==stopped && amp && running);
+    assert(warm_resumes==warm+1 && dma.stats->faults==faults && !cold_tx_losses);
+    assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
+    MicroRecord saved=micro_bank.rows[0];
+    micro_cached=0;
+    assert(!micro_exchange(inst,(uint8_t[]){MP_EXPORT,MICRO_USER},2,out,&size));
+    assert(size==micro_record_bytes(&saved) && !memcmp(out,&saved,size));
+    assert(warm_resumes==warm+2 && opens==started && closes==stopped && amp);
+    assert(!micro_write(0,NULL) && !micro_bank.count && dma.stats->faults==faults);
+    lose_cold_tx=0;
+}
+
 static int test_presets(unsigned k)
 {
     // A synchronous bypass step ramps its residual over four DMA8 callbacks.
@@ -418,6 +446,7 @@ static int test_presets(unsigned k)
     // Cross-size recall must still reopen the driver. A failed read resumes
     // the same muted stream and keeps the current preset and gate settings.
     assert(!set_latency(DMA48_8,77));
+    test_micro_resume();
     opened=opens; closed=closes;
     assert(!llp_apply(0) && active_mode==DMA48_16 && opens==opened+1 && closes==closed+1);
     opened=opens; closed=closes;
