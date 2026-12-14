@@ -1,4 +1,4 @@
-name: Build and publish SC-02MASCHINE
+name: Build and publish STIMMASCHINE (SC-02)
 on:
   workflow_dispatch:
   push:
@@ -25,30 +25,35 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 1
-          name: SC-02MASCHINE
+          name: STIMMASCHINE
           path: build/modules/pedal-effects/sc-02maschine.llfx
           if-no-files-found: error
       - name: Publish verified module to Synth
         if: github.ref == 'refs/heads/main'
         run: |
           cp build/modules/pedal-effects/sc-02maschine.llfx web/modules/pedal-effects-v1/sc-02maschine.llfx
+          mkdir -p archive/llfx/stimmaschine
+          if [ -f web/modules/pedal-effects-v1/stimmaschine.llfx ]; then
+            git mv web/modules/pedal-effects-v1/stimmaschine.llfx archive/llfx/stimmaschine/STIMMASCHINE-v9.llfx
+          fi
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
           const path='web/modules/catalog.json',file='pedal-effects-v1/sc-02maschine.llfx';
           const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x53433032 || version!==1) throw Error('Unexpected package identity');
+          if(id!==0x53433032 || version!==2 || bytes.toString('ascii',40,60).split('\0')[0]!=='STIMMASCHINE') throw Error('Unexpected package identity');
           const catalog=JSON.parse(readFileSync(path,'utf8'));
           const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!=='SC-02MASCHINE'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'SC-02MASCHINE',category:'Synth',origin:'COMPUTE',panelButton:panelButton('FX'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing&&(!['SC-02MASCHINE','STIMMASCHINE'].includes(existing.name)||existing.version>version))throw Error('Module collision');
+          catalog.modules=catalog.modules.filter(m=>m.id!==0x53544d56);
+          const row={id,version,name:'STIMMASCHINE',category:'Synth',origin:'COMPUTE',panelButton:panelButton('FX'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
           if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
           else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Synth');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
           writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
           JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/sc-02maschine.llfx
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/sc-02maschine.llfx archive/llfx/stimmaschine
           if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish SC-02MASCHINE LLFX'
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish STIMMASCHINE SC-02 v2 and archive legacy v9'
             git push origin HEAD:main
           fi
