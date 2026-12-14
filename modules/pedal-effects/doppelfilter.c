@@ -130,6 +130,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         float y=.5f*(run_filter(&s->lo,input)+run_filter(&s->hi,input));
         // R13/R14 passive summing and C15 output coupling.
         s->out_lp+=.00043f*(y-s->out_lp);
-        pcm[0]=pcm[1]=llfx_audio_sample((y-s->out_lp)*s->gain*LLFX_FS);
+        // Match fuzz output level without changing its drive or envelope.
+        // Follow the existing mode crossfade to avoid switching clicks.
+        float comp=1.f-.748811357f*s->blend;
+        pcm[0]=pcm[1]=llfx_audio_sample((y-s->out_lp)*s->gain*comp*LLFX_FS);
     }
 }

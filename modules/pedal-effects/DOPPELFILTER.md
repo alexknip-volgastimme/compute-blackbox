@@ -1,8 +1,12 @@
-# DOPPELFILTER v2
+# DOPPELFILTER v3
 
 A mono envelope-controlled dual resonant filter based on the 2-Dec-2002 EC-4250 Rev 2 schematic. The four controls and their stored coordinates are unchanged: SENSITIVITY (50), DISTORTION (OFF), RESONANCE (50 = circuit damping), and LEVEL (0 dB). No additional controls, buffers, pitch detection, or FFT.
 
 Sources: [EC-4250 Rev 2 schematic](https://guitar-gear.ru/forum/index.php?app=core&attach_id=4911&module=attach&section=attach), [2N5088 model parameters](https://ltwiki.org/index.php?title=Standard.bjt), [Mark Hammer's discussion of decay and fuzz](https://effectslayouts.blogspot.com/2019/04/ehx-bassballs.html).
+
+## Revision 3: fuzz output compensation
+
+Apply a fixed -12 dB at the output when DISTORTION is fully on, interpolated with the existing mode crossfade. This is a practical gain-staging adjustment based on pedal listening feedback, not an original-circuit feature. The detector input, drive, control curves, resonance and LEVEL coordinates are unchanged. The detector uses the current effect's mono chain input, not the global raw ADC input. The original shared sensitivity/fuzz coupling remains intentional.
 
 ## Revision 2: control network
 

@@ -50,6 +50,18 @@ def verify(fn,S):
     assert a!=render(fn,S(),params(res=100),x)
     y=render(fn,S(),params(level=6),x)
     assert abs(math.sqrt(energy(y)/energy(a))-10**(-6/20))<.002
+    # Reconstruct the untrimmed output from live TPT state with zero
+    # input and known integrator states. Both modes use identical filter
+    # input here; fuzz must be exactly 12 dB lower at steady mode.
+    levels=[]
+    for mode in (0,1):
+        state=S()
+        struct.pack_into("<f",state,4,.2)
+        struct.pack_into("<f",state,24,.2)
+        result=call(fn,state,params(dist=mode),[0,0])[0]
+        levels.append(result)
+    assert levels[0]!=0
+    assert abs(levels[1]/levels[0]-10**(-12/20))<.00002,levels
     rng=random.Random(4250)
     x=[rng.randrange(-FS*7,FS*7) for _ in range(256)]
     sa,sb=S(),S()
