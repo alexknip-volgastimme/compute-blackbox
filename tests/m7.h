@@ -341,6 +341,23 @@ static void test_micro_resume(void)
     check_micro_output(gain);
     lose_cold_tx=0;
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
+    // Pressure must not roll back to DMA8 solely because the overloaded
+    // stream timed out while draining. The new epoch must still start muted.
+    for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
+    assert(!set_latency(-1,77) && active_mode==DMA48_8);
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    check_micro_output(gain);
+    started=opens;
+    unsigned timeouts=dma.stats->drain_timeouts;
+    suppress_drain=1;
+    adaptive_pending=1;
+    adaptive_service();
+    assert(!suppress_drain && stats[DMA48_8].drain_timeouts==timeouts+1);
+    assert(opens==started+1 && active_mode==DMA48_16 && !amp && running);
+    assert(dma.silent_banks==3 && !resume_pressure && dma_recovery.pending);
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    check_micro_output(gain);
+    assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
 }
 
 static int test_presets(unsigned k)

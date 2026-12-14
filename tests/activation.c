@@ -33,7 +33,7 @@ static unsigned warm_resumes;
 // Simulate a bank boundary at the post-write sample of the first TX pair
 // after each cold DMA8 open. A parked stream never re-enables the channels.
 static unsigned lose_cold_tx, cold_tx_armed, cold_tx_losses;
-static int reject_next_tx;
+static int reject_next_tx, suppress_drain;
 static void alnk_clear_pending_pair(void)
 {
     assert(masked && !irqs && running && open_driver);
@@ -142,6 +142,12 @@ void iis_channel_on(uint8_t mask, uint8_t index)
 void iis_channel_off(uint8_t mask, uint8_t index)
 {
     assert(!index && mask == 3 && masked && !amp && open_driver);
+#if COMPUTE_M7
+    if (suppress_drain) {
+        assert(!master.gain && !master.remaining && !dma.silent_banks);
+        suppress_drain=0;
+    } else
+#endif
     if (require_drained) {
         assert(dma.silent_banks == 3);
         for (unsigned i = 0; i < 2u * settings->sr_points; ++i) assert(jl_heap[i] == 0);
@@ -197,6 +203,10 @@ static uint32_t fm1_ticks(void)
         fm1_irq_on();
 #ifdef MODEL_AFTER_AUDIO_IRQ
         MODEL_AFTER_AUDIO_IRQ();
+#endif
+#if COMPUTE_M7
+        // Model a missed drain acknowledgement, only on the outgoing epoch.
+        if (suppress_drain) dma.silent_banks=0;
 #endif
         if (dma.silent_banks == 3 && !master.gain && !master.remaining) ++silence_checks;
     }

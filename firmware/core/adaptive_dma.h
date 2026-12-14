@@ -632,7 +632,11 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         staged_graph = next;
         adaptive_busy = 1;
         fm1_irq_on();
-        if (previous >= 0 && !drain_and_stop()) goto rollback;
+        // Under sustained MINIMAL pressure the old DMA may miss every
+        // deadline, including the silent drain. The driver is now stopped
+        // and hardware muted. Try the admitted larger size directly instead
+        // of reopening the overloaded stream. Still validate both new banks.
+        if (previous >= 0 && !drain_and_stop() && (!pressure || fixed>=0)) goto rollback;
         fm1_irq_off();
 #if COMPUTE_M7
         sync_prepare(next);
