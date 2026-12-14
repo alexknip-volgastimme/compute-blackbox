@@ -31,7 +31,6 @@
       "title": "Filter",
       "fields": [
         "FILTER",
-        "VCF MODE",
         "CUTOFF",
         "RESONANCE",
         "DECOUPLE",

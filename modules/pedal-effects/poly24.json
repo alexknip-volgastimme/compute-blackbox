@@ -1,14 +1,14 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 12,
+  "version": 13,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "snapshot_bytes": 32,
   "host_controls": true,
-  "state_bytes": 4460,
+  "state_bytes": 4416,
   "latency_frames": 1,
   "optimize": "size",
   "no_jump_tables": true,
@@ -490,18 +490,6 @@
         "LP24",
         "BP",
         "HP"
-      ]
-    },
-    {
-      "name": "VCF MODE",
-      "min": 0,
-      "max": 1,
-      "default": 0,
-      "step": 1,
-      "bits": 1,
-      "choices": [
-        "SPLIT",
-        "PARALLEL"
       ]
     },
     {
@@ -1072,17 +1060,6 @@
           ]
         ]
       ],
-      "VCF MODE": [
-        [
-          "FILTER",
-          [
-            1,
-            2,
-            3,
-            4
-          ]
-        ]
-      ],
       "ENV MODE": [
         [
           "FILTER",
@@ -1114,7 +1091,6 @@
       "UNSTABLE",
       "DRIFT WAVE",
       "FILTER",
-      "VCF MODE",
       "CUTOFF",
       "RESONANCE",
       "DECOUPLE",

@@ -274,31 +274,29 @@ def verify_v10(fn):
     # WIDTH is a wet-only mid/side law, with bit-identical full width
     # and matching channels when collapsed, including with FILTER off.
     for opts in (dict(spread=100),dict(filter=2,spread=100,decouple=50,cutoff=33),
-                 dict(filter=2,spread=100,decouple=50,cutoff=33,vcf_mode=1)):
+                 dict(filter=2,spread=0,decouple=50,cutoff=33)):
         wide=run(fn,params(**opts),x)
         narrow=run(fn,params(**opts,width=0),x)
         assert narrow[::2]==narrow[1::2]
         assert max(abs(2*m-l-r) for m,l,r in zip(narrow[::2],wide[::2],wide[1::2]))<=3
         assert wide==run(fn,params(**opts,width=100),x,8)
         assert narrow==run(fn,params(**opts,width=0),x,8)
-    # Parallel mode preserves stereo voices and has both cutoffs in
-    # both channels. With a mono bank only two VCFs are necessary.
+    # A always uses the base cutoff; B alone moves with DECOUPLE.
+    # WIDTH collapses the two processed paths, not the bank or dry path.
     for mode in (1,2,3,4):
         for spread in (0,100):
-            opts=dict(filter=mode,cutoff=33,resonance=20,decouple=50,spread=spread)
-            split=run(fn,params(**opts),x)
-            parallel=run(fn,params(**opts,vcf_mode=1),x)
-            assert parallel==run(fn,params(**opts,vcf_mode=1),x,8)
-            if spread==0:
-                assert parallel[::2]==parallel[1::2]
-                assert max(abs(2*m-l-r) for m,l,r in zip(parallel[::2],split[::2],split[1::2]))<=3
-            else:
-                assert parallel[::2]!=parallel[1::2]
-                assert parallel[::2]!=split[::2] and parallel[1::2]!=split[1::2]
-            opts["decouple"]=0
-            assert run(fn,params(**opts),x)==run(fn,params(**opts,vcf_mode=1),x)
+            opts=dict(filter=mode,cutoff=33,resonance=20,spread=spread)
+            base=run(fn,params(**opts),x)
+            wide=run(fn,params(**opts,decouple=50),x)
+            assert wide==run(fn,params(**opts,decouple=50),x,8)
+            assert wide[::2]==base[::2], "DECOUPLE changed the primary filter"
+            assert wide[1::2]!=base[1::2]
+            if spread==0:assert base[::2]==base[1::2]
+            narrow=run(fn,params(**opts,decouple=50,width=0),x)
+            assert narrow[::2]==narrow[1::2]
+            assert max(abs(2*m-l-r) for m,l,r in zip(narrow[::2],wide[::2],wide[1::2]))<=3
     assert run(fn,params(dry=61,wet=0,width=0,spread=100),x)==x
-    print("POLY24 v10: fundamental, resynth gain, LOWER/UPPER, parallel VCF, WIDTH, DMA8/16 OK",flush=True)
+    print("POLY24: fundamental, resynth gain, LOWER/UPPER, two VCFs, DECOUPLE, WIDTH, DMA8/16 OK",flush=True)
 
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
@@ -332,7 +330,7 @@ def verify(fn,full=True):
 # Excite the complete bank with the new controls at high load.
 FULL_BANK=dict(release=10000,takeover=1,fundamental=100,lower=100,upper=100,q=40,attack=2000,drive=100,
                flatten=100,drift=100,drift_rate=100,unstable=100,drift_wave=3,
-               filter=2,vcf_mode=1,cutoff=70,resonance=100,decouple=100,spread=100,resynth_gain=36,env_amount=300,
+               filter=2,cutoff=70,resonance=100,decouple=100,spread=100,resynth_gain=36,env_amount=300,
                env_sens=36,env_attack=1,env_decay=5,lfo_depth=100,lfo_rate=100,lfo_wave=5)
 
 def bank_excitation():
@@ -355,25 +353,22 @@ def compare_pcm(fn,count=None,references=None):
     transitions=(GLIDE_BANK,{},dict(drift=90,drift_wave=2),
                  dict(GLIDE_BANK,transrelease=0,upper=0),dict(lower=60,upper=50),
                  {},dict(GLIDE_BANK,transrelease=0),dict(drift=100,drift_wave=1))
-    # Exact signed PCM from v11, including live transitions between bank paths.
-    v11={
-        "glide": "aa47db51f53c4994cc033c692e7d8e82b1a84da75175e5c702e73c27c16f26cb",
-        "switch": "24dd2c1538290574223a49da3ebc1b7f0524c09971da17efd04343da76cf0dd4",
+    # Retain exact v11/v12 fingerprints for unchanged SPLIT paths.
+    # Cases formerly using the removed four-VCF topology now use SPLIT
+    # and are compared across host/native and DMA block sizes.
+    baseline={
         "default": "555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67",
-        "tails": "463dc1e866d514be018a0a16e4d47c0942cb08a432118e8a4c809dd4b9bf2455",
         "split": "41ec65a0acf98a96d1482c1d3669ca9f97c6cc0d82e5c7516953668213619d33",
-        "parallel_mono": "eccbe4f001d0b294370fcac3c407042f6584fbf4d0bb281595b15028ba1018d6",
-        "follow": "5ecb5276b16c7255a7be21c161d5d68a04b8e6f225f5b08ad2ed605887f64ea0",
-        "edit": "792b62e41a52f270e255fd24c581c46ca73f5c0545c515ec62713d3d69d6f0a6",
         "spread": "d3c44485958011a6d3e54d7593036874e891ae304f49d1d0620dbeed5f4ef4e4"
     }
+    cases=("glide","switch","default","split","decoupled_mono","follow","edit","spread")
     measured={}
     for dma in (8,16):
         Block=C.c_int32*(dma*2)
-        for case in v11:
+        for case in cases:
             state=S()
-            settings={'default':{},'glide':GLIDE_BANK,'spread':SPREAD_BANK,'split':dict(FULL_BANK,vcf_mode=0),
-                      'parallel_mono':dict(FULL_BANK,spread=0),'follow':dict(FULL_BANK,env_mode=1)}.get(case,FULL_BANK)
+            settings={'default':{},'glide':GLIDE_BANK,'spread':SPREAD_BANK,
+                      'decoupled_mono':dict(FULL_BANK,spread=0),'follow':dict(FULL_BANK,env_mode=1)}.get(case,FULL_BANK)
             p=params(**settings)
             digest=hashlib.sha256()
             total=peak=0
@@ -384,7 +379,7 @@ def compare_pcm(fn,count=None,references=None):
                     k=i//256
                     p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
                         'filter':k%5,'drift_wave':k%4,'lfo_wave':k%6,
-                        'spread':k%101,'decouple':k%101,'vcf_mode':k%2,'env_mode':(k//3)%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
+                        'spread':k%101,'decouple':k%101,'env_mode':(k//3)%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
                         'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
                         'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
                 p[16]=int(case=='edit' and i==8192)
@@ -400,7 +395,7 @@ def compare_pcm(fn,count=None,references=None):
             actual=digest.hexdigest()
             expected=references.get(case) if references is not None else measured.get(case)
             if expected is not None:assert actual==expected,(dma,case,actual,expected)
-            assert actual==v11[case],(dma,case,actual,v11[case])
+            if case in baseline:assert actual==baseline[case],(dma,case,actual,baseline[case])
             measured[case]=actual
             if count is not None:
                 print(f"PCM parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
