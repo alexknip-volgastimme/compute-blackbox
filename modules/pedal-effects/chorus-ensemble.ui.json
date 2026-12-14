@@ -1,0 +1,13 @@
+{
+  "controls": {
+    "LOW CUT": {
+      "widget": "slider"
+    },
+    "FEEDBACK": {
+      "widget": "slider"
+    },
+    "LEVEL": {
+      "widget": "slider"
+    }
+  }
+}
