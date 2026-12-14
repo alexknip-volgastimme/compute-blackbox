@@ -25,7 +25,7 @@ def main():
             pcm = bank_excitation()
             stream.writeframes(struct.pack(f"<{len(pcm)}h", *(v//256 for v in pcm)))
         for case, values in (("default", {}), ("post", FULL_BANK), ("glide", GLIDE_BANK),
-                             ("pre", {**FULL_BANK, "position": 0, "q": 4, "drift_wave": 0})):
+                             ("stereo", {**FULL_BANK, "q": 4, "drift_wave": 0})):
             # COMPUMULATOR addresses the on-device LCD labels.
             overrides = {name.replace("_", " ").upper(): value for name, value in values.items()}
             if "TRANSRELEASE" in overrides:

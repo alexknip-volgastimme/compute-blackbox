@@ -1,7 +1,7 @@
 {
   "sections": [
     {
-      "title": "Bank",
+      "title": "Voices",
       "fields": [
         "DRIVE",
         "FUNDAMENTAL",
@@ -10,11 +10,11 @@
         "Q",
         "FLATTEN",
         "ATTACK",
-        "TAKEOVER",
         "RELEASE",
+        "TAKEOVER",
         "TRANSRELEASE",
-        "TRANSDELAY",
-        "TRANSTIME"
+        "TRANSTIME",
+        "SPREAD"
       ]
     },
     {
@@ -22,7 +22,7 @@
       "fields": [
         "DRIFT",
         "DRIFT RATE",
-        "CHAOS",
+        "UNSTABLE",
         "DRIFT WAVE"
       ]
     },
@@ -30,9 +30,9 @@
       "title": "Filter",
       "fields": [
         "FILTER",
-        "POSITION",
         "CUTOFF",
         "RESONANCE",
+        "DECOUPLE",
         "ENV AMOUNT",
         "ENV SENS",
         "ENV ATTACK",
@@ -70,6 +70,9 @@
       "widget": "slider"
     },
     "TRANSRELEASE": {
+      "widget": "slider"
+    },
+    "TAKEOVER": {
       "widget": "slider"
     }
   }
