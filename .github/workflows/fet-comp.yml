@@ -1,0 +1,54 @@
+name: Build and verify FET COMP LLFX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fet-comp.yml'
+      - 'modules/pedal-effects/fet-comp.c'
+      - 'modules/pedal-effects/fet-comp.json'
+      - 'modules/pedal-effects/fet-comp.ui.json'
+      - 'tests/fet_comp.py'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/fet_comp.py
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/pedal-effects/fet-comp.llfx
+      - run: python3 tests/fet_comp.py build/modules/pedal-effects/fet-comp.llfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FET-COMP-LLFX
+          path: build/modules/pedal-effects/fet-comp.llfx
+          if-no-files-found: error
+      - name: Publish verified FET COMP
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/pedal-effects/fet-comp.llfx web/modules/pedal-effects-v1/fet-comp.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='pedal-effects-v1/fet-comp.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          if(id!==0x46455443||version!==JSON.parse(readFileSync('modules/pedal-effects/fet-comp.json','utf8')).version)throw Error('Unexpected package identity');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.find(m=>m.id===id);
+          if(existing&&(existing.name!=='FET COMP'||existing.version>version))throw Error('Module collision');
+          const row={id,version,name:'FET COMP',category:'Comp',origin:'COMPUTE',panelButton:panelButton('CMP'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Comp');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          JS
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/fet-comp.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified FET COMP LLFX'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

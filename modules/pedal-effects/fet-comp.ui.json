@@ -1,0 +1,16 @@
+{
+  "controls": {
+    "COMP": {
+      "widget": "slider"
+    },
+    "ATTACK": {
+      "widget": "slider"
+    },
+    "RELEASE": {
+      "widget": "slider"
+    },
+    "VOLUME": {
+      "widget": "slider"
+    }
+  }
+}
