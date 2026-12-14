@@ -564,6 +564,9 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
     unsigned tag=saved->reserved[0];
     int stable=tag=='S' || tag=='Q' || tag=='Y';
     const uint8_t *layout=fx_legacy_layout(inst->image,tag,saved->count,0);
+    // X is already the native 32-byte layout, including for clock-aware
+    // effects. The legacy clock decoder only has the first 128 bits.
+    int old_clock=inst->image[33]==3 && tag!='N' && tag!='X';
     int readable=!(fx_has_stable(inst->image) && !layout) && !llp_slot_schema(saved,inst->image);
     for (unsigned k=0;k<inst->image[32];++k) {
         FxControl c=fx_control(inst->image,k);
@@ -582,7 +585,7 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
             if (k==PS_FALL) v=0; // original GLISS TIME for both ramps
         } else if (llp_packed(saved)) {
             if (inst->image[6]==4 && k<saved->count)
-                v=inst->image[33]==3 && saved->reserved[0]!='N' ?
+                v=old_clock ?
                     llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
             else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
                 const uint8_t *bytes=(const uint8_t *)saved->parameter;
@@ -593,7 +596,7 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
         else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
             v=saved->parameter[0]*10u/101u;
         else if (k<saved->count) v=saved->parameter[k];
-        if (!stable && !layout && readable && inst->image[33]==3 && saved->reserved[0]!='N' && k<saved->count)
+        if (!stable && !layout && readable && old_clock && k<saved->count)
             v=fx_migrate_clock(saved->id,k,v);
         fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
     }
