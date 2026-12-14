@@ -58,7 +58,8 @@ def main():
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
                      "INITIAL ATK": 0, "CAPTURE": 80, "STRETCH": 32,
                      "AMP ATTACK": 20, "AMP RELEASE": 250, "GRAIN SIZE": 40,
-                     "DETUNE": 0, "POLY": 0, "SIZE RAND": 0, "STRETCH RAND": 0}
+                     "DETUNE": 0, "POLY": 0, "SIZE RAND": 0, "STRETCH RAND": 0,
+                     "WINDOW RAND": 0, "XFADE": 35}
             if "-pad" in mode:
                 knobs.update({"POLY": int("mono" not in mode), "CAPTURE": 40,
                               "AMP RELEASE": 3000, "XFADE": 63})

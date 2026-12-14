@@ -34,6 +34,9 @@ static void factory_reset(void)
 static void reset(void)
 {
     factory_reset();
+    set(F_ENGINE, GRAIN);
+    set(F_WINDOW_RAND, 0);
+    set(F_XFADE, 35);
     set(F_CAPTURE, 80);
     set(F_STRETCH, 32);
     set(F_STRETCH_RAND, 0);
@@ -69,17 +72,18 @@ static void factory_patch(void)
 {
     factory_reset();
     tone(9600, 110.f, 1800000);
-    assert(state.engine == GRAIN && state.polyphonic && state.valid && state.active);
-    assert(state.capture_frames == 129*MS && state.size[state.latest] == 129*MS);
-    assert(state.grain_frames == 102*MS && state.amp_attack == TRANSITION);
-    assert(state.amp_release == 120*MS && state.scan_step == 1.f);
-    assert(fabsf(state.stretch_random - .49f) < 1e-6f);
-    assert(fabsf(state.grain_variation - .60f) < 1e-6f);
-    assert(state.detune > 0.f && state.detune < .002f);
+    assert(state.engine == 0 && !state.polyphonic && state.valid && state.active);
+    assert(state.capture_frames == 152*MS && state.size[state.latest] == 152*MS);
+    assert(state.amp_attack == 20*MS && state.amp_release == 250*MS);
+    assert(fabsf(state.loop_fade - .24f) < 1e-6f);
+    assert(state.window_random == .5f && !state.detune);
     assert(state.mix == 1.f && state.attack_gain == 1.f && !state.spread);
     assert(!state.retrig_mode && !state.retrig_step && !state.next_trig && !state.foot_enabled);
     Player *p = &state.player[state.primary];
-    assert(p->scan_step >= 1.f/11.f && p->scan_step <= 1.f && p->stretch_draw >= 0.f);
+    assert(p->loop_window >= 114*MS && p->loop_window <= 152*MS);
+    unsigned window = p->loop_window;
+    tone(9600, 110.f, 1800000);
+    assert(state.active && p->loop_window == window);
     tone(RATE, 0.f, 0);
     assert(!state.active && !state.tail);
 }
@@ -415,7 +419,7 @@ static void retrig_randomization(unsigned engine)
             assert(p->hop + p->release_frames <= 40*MS);
         } else {
             assert(p->loop_window == first_window);
-            assert(first_window >= MIN_CAPTURE && first_window <= p->length);
+            assert(first_window >= max_u(MIN_CAPTURE, (p->length+1)/2) && first_window <= p->length);
         }
     }
     set(F_RETRIG_RATE, 122);
@@ -433,7 +437,7 @@ static void retrig_randomization(unsigned engine)
             changed += p->scan_step != first_step;
             first_step = p->scan_step;
         } else {
-            assert(p->loop_window >= MIN_CAPTURE && p->loop_window <= p->length);
+            assert(p->loop_window >= max_u(MIN_CAPTURE, (p->length+1)/2) && p->loop_window <= p->length);
             changed += p->loop_window != first_window;
             first_window = p->loop_window;
         }
@@ -459,24 +463,45 @@ static void logarithmic_ranges(void)
     assert(fabsf(logarithmic_draw(32.f, 1.f, 128.f, 1.f, 1.f) - 128.f) < .002f);
 }
 
-// Full-depth draws must reach fast and slow windows without altering
-// capture length. Stress four-head overlap across randomized player starts.
+// Check the relative floor, depth interpolation and unbiased distribution
+// for short, medium and long captures, including an early-ended 5 ms capture.
+static void relative_window_ranges(void)
+{
+    reset();
+    state.random = 719;
+    const unsigned lengths[] = {5*MS, 7*MS, 20*MS, 80*MS, 152*MS, CAPACITY};
+    const float depths[] = {0.f, .25f, .5f, 1.f};
+    for (unsigned a = 0; a < sizeof lengths/sizeof lengths[0]; ++a) {
+        unsigned length = lengths[a], floor = max_u(MIN_CAPTURE, (length+1)/2);
+        for (unsigned b = 0; b < sizeof depths/sizeof depths[0]; ++b) {
+            state.window_random = depths[b];
+            unsigned range = (unsigned)((length-floor)*depths[b]);
+            unsigned minimum = length-range, lo = length, hi = 0;
+            unsigned sum = 0;
+            for (unsigned j = 0; j < 1024; ++j) {
+                unsigned w = window_length(&state, length);
+                assert(w >= minimum && w <= length);
+                lo = min_u(lo, w);
+                hi = max_u(hi, w);
+                sum += w;
+            }
+            if (!range) assert(lo == length && hi == length);
+            else {
+                assert(lo <= minimum + range/20 + 1);
+                assert(hi >= length - range/20 - 1);
+                float midpoint = length - .5f*range;
+                assert(fabsf(sum/1024.f - midpoint) < .07f*range + 1.f);
+            }
+        }
+    }
+}
+
+// Stress four-head overlap across randomized player starts without
+// changing the recorded PCM or the selected window inside each player.
 static void wide_window_stress(void)
 {
     reset();
     state.random=719;
-    state.window_random=1.f;
-    unsigned lo=CAPACITY, hi=0;
-    for (unsigned j=0;j<512;++j) {
-        unsigned w=window_length(&state,CAPACITY);
-        assert(w>=MIN_CAPTURE && w<=CAPACITY);
-        lo=min_u(lo,w);
-        hi=max_u(hi,w);
-    }
-    assert(lo<8*MS && hi>175*MS);
-    assert(window_length(&state,MIN_CAPTURE)==MIN_CAPTURE);
-    state.window_random=0.f;
-    assert(window_length(&state,CAPACITY)==CAPACITY);
 
     for (unsigned i=0;i<CAPACITY;++i) state.pcm[0][i]=1200;
     state.loop_fade=.75f;
@@ -504,7 +529,8 @@ static void wide_window_stress(void)
             longest=max_u(longest,w);
         }
     }
-    assert(shortest<10*MS && longest>150*MS);
+    assert(shortest >= (unsigned)(CAPACITY / 2 / 1.059464f));
+    assert(shortest < 125*MS && longest > 170*MS);
 }
 
 static int compare_power(const void *a, const void *b)
@@ -749,6 +775,7 @@ int main(void)
     raw_trigger_and_slot_capture(GRAIN);
     raw_trigger_and_slot_capture(0);
     loop_repeats();
+    relative_window_ranges();
     wide_window_stress();
     logarithmic_ranges();
     retrig_randomization(0);

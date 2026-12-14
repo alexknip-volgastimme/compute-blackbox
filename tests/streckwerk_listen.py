@@ -96,9 +96,9 @@ def main():
         def pcm(a): return array.array("h",(round(s*gain) for s in a))
         for mode,label in enumerate(("LOOP","GRAIN")):
             assert old[mode]!=new[mode]
-            with wave.open(str(args.output/f"STRECKWERK-{label}-v6-v9.wav"),"wb") as w:
+            with wave.open(str(args.output/f"STRECKWERK-{label}-v6-v10.wav"),"wb") as w:
                 w.setparams((2,2,48000,0,"NONE","not compressed"))
                 w.writeframes((pcm(old[mode])+gap+pcm(new[mode])).tobytes())
-        print("Rendered v6 then v9, each 4 seconds; same input and common peak scaling.")
+        print("Rendered v6 then v10, each 4 seconds; same input and common peak scaling.")
 if __name__=="__main__":
     main()

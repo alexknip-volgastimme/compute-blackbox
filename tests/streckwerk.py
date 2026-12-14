@@ -17,11 +17,11 @@ def check(path):
     layout = json.loads((MODULE / "module.ui.json").read_text())
     params = spec["parameters"]
     expected_defaults = {
-        "ENGINE": 1, "CAPTURE": 129, "WINDOW RAND": 0, "STRETCH": 1,
-        "XFADE": 35, "MIX": 100, "SPREAD": 0, "INITIAL ATK": 100,
-        "AMP ATTACK": 0, "AMP RELEASE": 120, "GRAIN SIZE": 102, "DETUNE": 2,
+        "ENGINE": 0, "CAPTURE": 152, "WINDOW RAND": 50, "STRETCH": 1,
+        "XFADE": 24, "MIX": 100, "SPREAD": 0, "INITIAL ATK": 100,
+        "AMP ATTACK": 20, "AMP RELEASE": 250, "GRAIN SIZE": 102, "DETUNE": 0,
         "HOLD MODE": 0, "RETRIG RATE": 0, "SYNC": 5, "FOOT MODE": 0,
-        "PEDAL HOLD": 0, "SENS": 55, "CHANGE FADE": 20, "POLY": 1,
+        "PEDAL HOLD": 0, "SENS": 55, "CHANGE FADE": 20, "POLY": 0,
         "SIZE RAND": 60, "STRETCH RAND": 49,
     }
     assert {p['name']: p['default'] for p in params} == expected_defaults

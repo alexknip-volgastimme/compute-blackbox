@@ -180,13 +180,15 @@ INLINE void pan_head(Streckwerk *s, Head *h)
 }
 
 // Draw one source window per LOOP player start (new capture or RETRIG).
-// At full depth it may shrink to 5 ms; a squared draw favors short repeats.
+// Scale the lower limit with the actual captured material: long captures
+// must not collapse to tiny repeats, even at 100% depth. No short-window bias.
 INLINE unsigned window_length(Streckwerk *s, unsigned available)
 {
     if (!s->window_random || available <= MIN_CAPTURE) return available;
-    unsigned range = (unsigned)((available - MIN_CAPTURE) * s->window_random);
-    float u = random_unit(s);
-    return available - range + (unsigned)(range * u * u);
+    unsigned floor = max_u(MIN_CAPTURE, (available + 1) / 2);
+    unsigned range = (unsigned)((available - floor) * s->window_random);
+    if (!range) return available;
+    return available - range + (unsigned)(range * random_unit(s));
 }
 
 INLINE void start_head(Streckwerk *s, Head *h, float pos)
