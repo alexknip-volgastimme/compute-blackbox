@@ -744,14 +744,14 @@
     },
     {
       "id": 1146048582,
-      "version": 1,
+      "version": 2,
       "name": "DOPPELFILTER",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/doppelfilter.llfx",
-      "sha256": "be8e1c7902044a1833ebfbece7a65b2516976fe621a5c736be024de1ffebcf2c",
-      "packageBytes": 1938,
+      "sha256": "7545174958bda7dcb4029090f68e00bba88814c9b42d6f92fbb63fd8e5248aa7",
+      "packageBytes": 2700,
       "stateBytes": 92,
       "splitStateBytes": 0
     },
