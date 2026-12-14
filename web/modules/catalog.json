@@ -1148,19 +1148,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1398033750,
-      "version": 9,
-      "name": "STIMMASCHINE",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/stimmaschine.llfx",
-      "sha256": "07ffba0c7372e998903f9b6051415c0b17d527662389400f5f7b19dfdb30aba2",
-      "origin": "COMPUTE",
-      "packageBytes": 11946,
-      "stateBytes": 300,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1161956098,
       "version": 1,
       "name": "STRINGS",
@@ -1201,13 +1188,13 @@
     },
     {
       "id": 1396912178,
-      "version": 1,
-      "name": "SC-02MASCHINE",
+      "version": 2,
+      "name": "STIMMASCHINE",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/sc-02maschine.llfx",
-      "sha256": "2aa0fdfe6a67bfdf1ba3e1959885a15b80c32f2025a1701b495c100c716c88af",
+      "sha256": "f4f6101698cb5be788f6432f9c25b63143593d864a359a56745e813cac471b86",
       "packageBytes": 13794,
       "stateBytes": 300,
       "splitStateBytes": 0
