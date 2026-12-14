@@ -19,8 +19,10 @@ typedef struct {
     unsigned pos, rev, wait, size, butterfly, scan, count, since, have, jobs;
     unsigned transforms, max_butterflies;
     unsigned input_active, pending, sustain, held, cancel, cancel_block;
+    float edge_fast, edge_slow;
+    unsigned onset_armed, onset_cooldown, onset_age;
 } State;
-_Static_assert(sizeof(State)==21160,"manifest state size");
+_Static_assert(sizeof(State)==21180,"manifest state size");
 INL float absf(float x){return x<0?-x:x;}
 INL float clamp(float x,float a,float b){return x<a?a:x>b?b:x;}
 INL float wrap(float p){return p>=1.f?p-1.f:p<0.f?p+1.f:p;}
@@ -36,6 +38,7 @@ static void reset(State*s){
     s->init=1;s->table_at=0;s->phase=s->hist_at=s->tick=0;s->seed=271;s->mode=3;s->stage=IDLE;
     s->pos=s->rev=s->wait=s->size=s->butterfly=s->scan=s->count=s->have=s->jobs=0;
     s->transforms=s->max_butterflies=0;
+    s->edge_fast=s->edge_slow=0.f;s->onset_armed=1;s->onset_cooldown=0;s->onset_age=24000;
     s->input_active=s->pending=s->sustain=s->held=s->cancel=s->cancel_block=0;s->since=24000;s->fast=s->slow=s->activity=s->env=s->left=s->right=s->in0=0.f;
     for(unsigned i=0;i<8;++i)s->hist[i]=0;
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;}
@@ -46,7 +49,10 @@ static void table_chunk(State*s){
     for(unsigned i=s->table_at;i<end;++i){float x=i*(6.28318530718f/N),z=x*x;s->sine[i]=x*(1.f+z*(-1.f/6.f+z*(1.f/120.f+z*(-1.f/5040.f+z/362880.f))));}
     s->table_at=end;
 }
-static void start_capture(State*s){s->stage=WAIT;s->wait=3600;s->since=0;}
+static void start_capture(State*s){
+    // Do not repeat the full settling delay for an onset queued during FFT.
+    s->stage=WAIT;s->wait=s->onset_age<480u?480u-s->onset_age:1u;s->since=0;
+}
 INL void capture_sample(State*s,float x){
     unsigned i=s->pos,j=s->rev;s->re[j]=x*(.5f-.5f*tab(s,i+N/4));s->im[j]=0;
     unsigned b=N/2;while(b&&(j&b)){j^=b;b>>=1;}j^=b;s->rev=j;
@@ -148,7 +154,11 @@ static void motion_tick(State*s,const uint8_t*p){
         // negative gains or a pitch modulation. Keep peak gain bounded.
         float hard=clamp((z2*z2-.12f)*2.4f,0.f,1.55f);
         g+=(hard-g)*clamp(depth-1.f,0.f,1.f);
-        float pan=width*sn(s,v->panphase);float a=v->a*g;
+        // Extreme motion can otherwise create seconds of exact silence and
+        // make the host prematurely reclaim a still-decaying wet worker.
+        // Only during release keep a -54 dB minimum per partial.
+        if(!s->sustain && g<.002f)g=.002f;
+        float pan=clamp(width*sn(s,v->panphase),-1.f,1.f);float a=v->a*g;
         v->dl=(a*sqrtf0(1.f-pan)-v->gl)*(1.f/CTRL);v->dr=(a*sqrtf0(1.f+pan)-v->gr)*(1.f/CTRL);
     }
 }
@@ -172,17 +182,32 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     for(unsigned i=0;i<frames;++i){float input=((float)io[2*i]+(float)io[2*i+1])*(.5f/PCM),l=s->left,r=s->right;
         s->hist_at=(s->hist_at+1)&7;s->hist[s->hist_at]=input;
         if(s->phase){
-            unsigned h=s->hist_at;float x=.5f*s->hist[(h-3)&7]+.28125f*(s->hist[(h-2)&7]+s->hist[(h-4)&7])-.03125f*(s->hist[h]+s->hist[(h-6)&7]);float a=absf(x);s->fast+=(a-s->fast)*(a>s->fast?.018f:.003f);s->slow+=(a-s->slow)*.00035f;
-            s->activity+=(a-s->activity)*(a>s->activity?.009f:.0004f);if(s->since<24000)s->since++;
-            // Fast detector rearms capture after a real playing gap; the slow
-            // activity estimate otherwise masks short gaps and misses a new chord.
-            unsigned active=s->fast>(s->input_active?.0009f:.0015f);
-            if(active&&!s->input_active)s->pending=1;
+            unsigned h=s->hist_at;
+            float x=.5f*s->hist[(h-3)&7]+.28125f*(s->hist[(h-2)&7]+s->hist[(h-4)&7])-.03125f*(s->hist[h]+s->hist[(h-6)&7]);
+            float a=absf(x),edge=absf(x-s->in0);s->in0=x;
+            s->fast+=(a-s->fast)*(a>s->fast?.035f:.003f);
+            s->slow+=(s->fast-s->slow)*.0006f;
+            s->edge_fast+=(edge-s->edge_fast)*(edge>s->edge_fast?.05f:.006f);
+            s->edge_slow+=(s->edge_fast-s->edge_slow)*.0008f;
+            if(s->since<24000)++s->since;
+            if(s->onset_age<24000)++s->onset_age;
+            if(s->onset_cooldown)--s->onset_cooldown;
+            // Adaptive onset: amplitude OR change in high-frequency energy.
+            // Hysteresis and a 40 ms refractory period reject waveform ripple.
+            unsigned active=s->fast>(s->input_active?.00020f:.00035f);
+            if(!active || (s->fast<1.18f*s->slow+.00012f &&
+                           s->edge_fast<1.25f*s->edge_slow+.00006f))s->onset_armed=1;
+            unsigned onset=active && !s->onset_cooldown &&
+                (!s->input_active || (s->onset_armed &&
+                 (s->fast>1.45f*s->slow+.00012f ||
+                  s->edge_fast>1.7f*s->edge_slow+.00010f)));
+            if(onset){s->onset_armed=0;s->onset_cooldown=960;s->onset_age=0;
+                if(!s->held||!s->have)s->pending=1;}
             if(!active&&s->input_active&&!s->held){s->sustain=0;s->pending=0;}
             s->input_active=active;
-            if(!s->held||!s->have){
-                if(s->since>12000 && s->fast>.012f && s->fast>2.5f*s->slow && s->fast>1.5f*s->activity)s->pending=1;
-                if(ready&&s->stage==IDLE&&s->fast>.0015f&&(!s->have||s->pending||(mode==2&&s->since>12000))){start_capture(s);s->pending=0;}
+            if((!s->held||!s->have) && ready && s->stage==IDLE && active &&
+               (!s->have||s->pending||(mode==2&&s->since>12000))){
+                start_capture(s);s->pending=0;
             }
             if(s->stage==WAIT&&s->wait&&!--s->wait){s->pos=s->rev=0;s->stage=CAPTURE;}
             if(s->stage==CAPTURE)capture_sample(s,x);

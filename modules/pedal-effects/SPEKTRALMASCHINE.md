@@ -9,3 +9,7 @@ GLIDE 0–5000 ms applies finite, independently retargeted ramps (linear Hz) to 
 ## v5: RATE numeric control
 
 RATE uses the existing physical Hz numeric-table descriptor, not a choice table. The exact v4 rate mapping (0.13–10 Hz, all 126 detents), saved coordinates, DSP and state are unchanged. The SDK adds a generic quadratic-to-linear display curve; no firmware or editor changes are needed.
+
+## v6: responsive capture, width and tail release
+
+Adaptive local amplitude/edge envelopes with hysteresis and 40 ms onset refractory period replace the absolute 500 ms attack lockout. Capture settling is at most 20 ms, with the latest onset queued while the existing bounded FFT is busy. FFT2048 and its 256-butterfly work budget are unchanged; this is not a 40 ms spectral response or note tracker. FOLLOW periodic capture remains 500 ms. WIDTH extends to 200, preserving old values and allowing independent hard panning; WET default is -3 dB (existing saved values retained). The host quiet timeout after bypass is 750 ms rather than 11 seconds; a small -54 dB minimum on partial motion during release avoids long exact-zero gaps before the envelope expires. Active motion is unchanged. State 21,180 bytes. No new controls, firmware or parameter packing changes. Physical timing and musical retrigger sensitivity remain to be verified.

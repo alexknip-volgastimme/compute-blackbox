@@ -1,20 +1,20 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 5,
+  "version": 6,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 21160,
+  "state_bytes": 21180,
   "latency_frames": 0,
   "optimize": "speed",
   "no_jump_tables": true,
   "async_wet": {
     "block_frames": 128,
     "return_blocks": 2,
-    "tail_quiet_ms": 11000
+    "tail_quiet_ms": 750
   },
   "parameters": [
     {
@@ -84,7 +84,7 @@
     {
       "name": "WIDTH",
       "min": 0,
-      "max": 100,
+      "max": 200,
       "default": 72,
       "step": 1,
       "bits": 8
@@ -93,7 +93,7 @@
       "name": "WET",
       "min": 0,
       "max": 67,
-      "default": 53,
+      "default": 58,
       "step": 1,
       "bits": 8,
       "unit": "wet_db"
