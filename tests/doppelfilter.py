@@ -18,7 +18,7 @@ RAW_PTR=68+C.sizeof(C.c_void_p)
 P=C.c_uint8*(RAW_PTR+C.sizeof(C.c_void_p))
 State=C.c_uint32*(SPEC["state_bytes"]//4)
 
-def params(sens=50,dist=0,res=50,level=12,reset=0,decay=0,source=0):
+def params(sens=50,dist=0,res=50,level=12,reset=0,decay=0,source=1):
     p=P(sens,dist,res,level,decay,source)
     p[16]=reset
     return p
@@ -125,6 +125,7 @@ def sweep_and_release(fn,S):
           "3V after 1s",round(e,4),"82Hz low/high",lo,hi,flush=True)
 
 def sidechain_and_funk(fn,S):
+    assert next(p for p in SPEC["parameters"] if p["name"]=="ENV SOURCE")["default"]==1
     # The 84k resistor speeds discharge without changing the attack.
     normal,funk=S(),S()
     for state,decay in ((normal,0),(funk,1)):
@@ -145,11 +146,11 @@ def sidechain_and_funk(fn,S):
         assert max(map(abs,render(fn,c,params(dist=dist,source=1),x,raw=silence)))>100
         assert env_value(c)==0.
         # Missing raw slice gracefully falls back to local signal.
-        assert render(fn,S(),params(dist=dist,source=1),x)==render(fn,S(),params(dist=dist),x)
+        assert render(fn,S(),params(dist=dist,source=1),x)==render(fn,S(),params(dist=dist,source=0),x)
         # Raw PCM24 upper bits are unspecified. Matching raw and local
         # input should produce the same result, across both DMA sizes.
         noisy=[C.c_int32((v&0xffffff)|0xa5000000).value for v in x]
-        ref=render(fn,S(),params(dist=dist),x)
+        ref=render(fn,S(),params(dist=dist,source=0),x)
         assert ref==render(fn,S(),params(dist=dist,source=1),x,8,raw=noisy)
         assert ref==render(fn,S(),params(dist=dist,source=1),x,16,raw=noisy)
     print("DOPPELFILTER: FUNK release, RAW sidechain isolation, PCM24, null fallback, DMA8/16 OK",flush=True)
