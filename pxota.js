@@ -7,7 +7,7 @@
 // device sends cmd 0x30 read requests on the package's logical image and the page answers them.
 
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
-const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
+export const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const UBOOT_KEY = [0xF0, 0x22, 0x24, 0x35, 0x7D, 0xF7];
 const MAXDATA = 512;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -365,10 +365,12 @@ export class Updater {
   }
 
   // Enter the chip's UBOOT mode. The caller chooses which firmware supports the soft key.
-  async uboot(filter = IS_OPENPOCKET) {
+  async uboot(filter = IS_OPENPOCKET, selected = null) {
     const dev = await this.find(filter);
     if (!dev) throw fail("notfound", "pedal not found", this.seen());
     try {
+      if (selected && (dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId))
+        throw fail("lost", "Reconnect the selected pedal.");
       if (!dev.link.send(UBOOT_KEY)) throw fail("lost", "could not send the recovery key");
     } finally {
       dev.link.close();

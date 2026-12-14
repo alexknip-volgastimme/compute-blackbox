@@ -1,10 +1,11 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-dma-live-04-default";
+import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
+import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=recovery-01";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
+import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-adaptive-recovery-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -25,7 +26,7 @@ function progress(kind, n) {
 }
 
 const picker = $("firmware-version");
-let updater, device, build;
+let updater, device, build, renderStock;
 let writing = false, probing = false, selection = 0;
 
 function log(text) {
@@ -39,6 +40,7 @@ const session=pedalSession(log, ()=>{
 });
 function render() {
   const id = device?.id;
+  renderStock?.(id?.text,writing || probing);
   const loader = id && IS_OTA(id);
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
@@ -46,6 +48,8 @@ function render() {
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
+  for (const action of ["backup","restore","factory","legacy","rom"])
+    $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id));
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
@@ -66,7 +70,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
-    if (!installerChoices().some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
+    if (!choices.some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
     const verified = await loadBuild(picker.value);
     if (token !== selection) return;
     build = verified;
@@ -231,6 +235,86 @@ $("backup-file").onchange=event=>{
   event.target.value="";
   if (file) return manage("restore",file);
 };
+const recoveryResult = $("device-result");
+const tool = "python3 tools/device_recovery.py ";
+async function recovery(action, file) {
+  if (writing || probing) return;
+  const selected = device;
+  const bar = $("device-progress"), download = $("device-download");
+  if (download.href) URL.revokeObjectURL(download.href);
+  download.removeAttribute("href");
+  download.hidden = true;
+  recoveryResult.textContent = "";
+  writing = true;
+  render();
+  try {
+    if (action === "rom") {
+      if (!hasStore(selected?.id) || !window.confirm("Stop audio and enter USB ROM recovery? Start the local tool first.")) return;
+      await usePedal(()=>updater.uboot(id=>id.text===selected.id.text, selected));
+      device = null;
+      $("state").textContent = "USB ROM requested";
+      recoveryResult.textContent = "Follow the local tool. Reconnect after the pedal restarts.";
+    } else if (action === "backup") {
+      if (selected?.id.text !== "BlackBox_972")
+        throw new Error("Connect the USB NOR diagnostic build, or run "+tool+"backup in ROM mode.");
+      const result = await usePedal(async()=>{
+        const link = await session.selectedLink(selected);
+        try {
+          return await backupDevice(link,(jedec,size,pass,done)=>{
+            bar.hidden = false;
+            bar.value = pass*size+done;
+            recoveryResult.textContent = "JEDEC "+jedec.toString(16)+" · Pass "+(pass+1)+"/2 · "+Math.floor(done*100/size)+"%";
+          });
+        } finally {
+          if (link.lost) { device=null; $("state").textContent="Check USB connection"; }
+          link.close();
+        }
+      });
+      download.href = URL.createObjectURL(new Blob([result.bytes],{type:"application/octet-stream"}));
+      download.download = "COMPUTE-"+new Date().toISOString().slice(0,10)+".compute-device";
+      download.hidden = false;
+      download.click();
+      recoveryResult.textContent = result.info+" Verified 1 MiB · NOR SHA-256 "+result.hash;
+    } else {
+      const factory = action==="factory";
+      if (file.size > 2097152) throw new Error("File exceeds the recovery size limit.");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const raw = !factory && bytes.length === 1048576;
+      const hash = raw ? window.prompt("Enter the SHA-256 recorded when you captured this BIN.") : null;
+      const {info,kind} = factory ? {info:await inspectFactory(bytes),kind:"factory"} : await inspectDevice(bytes,hash);
+      if (kind==="unknown" || (kind==="stock" && action==="legacy")) {
+        recoveryResult.textContent = info+" Automatic restore unavailable.";
+        return;
+      }
+      const proof = kind==="stock" ? " --stock-proof ./BlackBox.fwsc" : "";
+      const args = factory ? "factory ./BlackBox.fwsc --assets ./M-EFCS.zip" :
+        action+" "+(raw ? "./COMPUTE-NOR.bin --sha256 "+hash.trim() : "./backup.compute-device");
+      const note = factory ? "Full recovery needs the official AM4 bank. Firmware alone may leave sounds unavailable." :
+        "The utility checks this backup against the connected pedal. Restore replaces firmware and user data.";
+      recoveryResult.textContent = info+" "+note+" Use your local paths in this dry run:\n"+tool+args+proof;
+    }
+  } catch (error) {
+    recoveryResult.textContent = error.message;
+  } finally {
+    bar.hidden = true;
+    writing = false;
+    render();
+  }
+}
+$("device-backup").onclick = ()=>recovery("backup");
+$("device-rom").onclick = ()=>recovery("rom");
+for (const action of ["restore","legacy","factory"]) {
+  $("device-"+action).onclick = ()=>{
+    const input = $("device-file");
+    input.accept = action==="factory" ? ".fwsc" : ".compute-device,.bin";
+    input.value = "";
+    input.onchange = ()=>input.files[0] && recovery(action,input.files[0]);
+    recoveryResult.textContent = action==="factory" ? "Select the official FWSC. The local tool reads M-EFCS from a folder or ZIP." :
+      action==="legacy" ? "Select your verified pre-expansion COMPUTE backup. This reverts the device to that snapshot." :
+      "Select a full device backup. For stock firmware use --stock-proof with the original FWSC.";
+    input.click();
+  };
+}
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 bindTelemetryPreference($("installation-statistics"));
@@ -238,6 +322,12 @@ $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const choices = installerChoices();
+const experimentalStock=new URLSearchParams(window.location.search).get("restore")==="experimental";
+if (experimentalStock) {
+  // Allow the existing Resume flow to finish an interrupted preparation.
+  choices.push({version:"m12-nor-dump-02",series:"M12",title:"Experimental · m12-nor-dump-02 · Preparation"});
+  choices.push({version:"m5-dma16-01",title:"Experimental · M5 DMA16 · Bridge from V20"});
+}
 $("firmware-m12").hidden = !choices.some(build => build.series === "M12");
 $("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
 for (const { version, title, series } of choices)
@@ -247,3 +337,15 @@ picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();
+
+if (experimentalStock) {
+  const {stockUI}=await import("./stock.js?v=stock-20-1");
+  renderStock=stockUI($,async action=>{
+    if (writing || probing || !device) return;
+    writing=true;
+    render();
+    try { await action({selected:device,session,updater,lock:usePedal}); }
+    finally { writing=false; await connect(); }
+  });
+  render();
+}

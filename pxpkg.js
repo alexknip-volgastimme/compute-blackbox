@@ -30,14 +30,14 @@ export async function sha256hex(bytes) {
 }
 
 // JieLi UFW header (ENC 0xFFFF, CRC16): the entries of a package, or null when it is not a well-formed one
-function enc(b, key = 0xFFFF) {
+export function enc(b, key = 0xFFFF) {
   for (let i = 0; i < b.length; i++) {
     b[i] ^= key & 0xFF;
     key = ((key << 1) ^ (key & 0x8000 ? 0x1021 : 0)) & 0xFFFF;
   }
   return b;
 }
-function crc16(b, c = 0) {
+export function crc16(b, c = 0) {
   for (const x of b) {
     c ^= x << 8;
     for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;

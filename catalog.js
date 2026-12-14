@@ -5,6 +5,7 @@ export const latestM12Version = "m12-dma-live-04";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m12-nor-dump-02", series: "M12", title: "Experimental M12 · Restore Stock preparation", digest: "77c48bca2ebacb1fb8a058ed56df418a9a93f00de661ea648afd0da25c3ebe03", linkOnly: true },
   { version: latestM12Version, series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
   { version: "m12-dma-live-03", series: "M12", title: "Experimental M12 · DMA recovery and soft mute", digest: "5ac48a8189dfdbb54293a02f6d68680a7546e30826d05dec092b75dbab7cf945" },
   { version: "m12-memory-01", series: "M12", title: "Experimental M12 · USERSPACE Memory", digest: "9400b13a51c14d35d2a556a4a0468fdb9e32d497e836aa11ec7728b18520f50e" },
