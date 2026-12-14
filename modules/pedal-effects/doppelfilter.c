@@ -6,8 +6,9 @@
 // per branch (22n/4.7n) and a variable shunt conductance G:
 // H(s)=-(G+2Cs)/(G+2Cs+R_f*C*C*s*s).
 // Q=sqrt(R_f*G)/2. The numerator is LP + damping*BP, not a pure BP.
-// BJT/control-voltage mapping and converter volts are estimates; the
-// 200/800 Hz trim targets anchor the model at the reference envelope.
+// The DC control network includes the Q1 emitter follower, R27 and both
+// loaded trim dividers. Conductance is a piecewise fit to a reduced
+// Ebers-Moll 2N5088 model, not measured large-signal hardware behavior.
 typedef struct { float i1,i2,g,a,k; } DoppelFilter;
 typedef struct {
     DoppelFilter lo,hi;
@@ -26,6 +27,25 @@ INLINE float root(float x)
     float r=seed.f;
     r=.5f*(r+x/r);
     return .5f*(r+x/r);
+}
+// G/(1/47k), with trim positions 0.589/0.506 and 2 V as a common
+// calibration reference. Piecewise interpolation avoids rodata and
+// relocations in a synchronous LLFX. Valid for 0..6.88 V.
+INLINE void conductance(float e,float *lo,float *hi)
+{
+    if(e<1.25f) { *lo=1.f; *hi=1.f; return; }
+    else if(e<1.5000000f) { float d=e-1.2500000f; *lo=1.0024100f+d*0.6853600f; *hi=1.0012800f+d*0.3025200f; }
+    else if(e<1.6250000f) { float d=e-1.5000000f; *lo=1.1737500f+d*6.9587200f; *hi=1.0769100f+d*3.2892800f; }
+    else if(e<1.7500000f) { float d=e-1.6250000f; *lo=2.0435900f+d*23.2371200f; *hi=1.4880700f+d*12.9676000f; }
+    else if(e<1.8750000f) { float d=e-1.7500000f; *lo=4.9482300f+d*42.7864800f; *hi=3.1090200f+d*30.4256800f; }
+    else if(e<2.0000000f) { float d=e-1.8750000f; *lo=10.2965400f+d*54.2595200f; *hi=6.9122300f+d*44.8854400f; }
+    else if(e<2.1250000f) { float d=e-2.0000000f; *lo=17.0789800f+d*60.1018400f; *hi=12.5229100f+d*52.8465600f; }
+    else if(e<2.2500000f) { float d=e-2.1250000f; *lo=24.5917100f+d*63.4049600f; *hi=19.1287300f+d*57.2106400f; }
+    else if(e<2.5000000f) { float d=e-2.2500000f; *lo=32.5173300f+d*66.1956000f; *hi=26.2800600f+d*60.7093200f; }
+    else if(e<3.0000000f) { float d=e-2.5000000f; *lo=49.0662300f+d*68.9474400f; *hi=41.4573900f+d*63.9545400f; }
+    else if(e<4.0000000f) { float d=e-3.0000000f; *lo=83.5399500f+d*71.1269200f; *hi=73.4346600f+d*66.3638300f; }
+    else if(e<5.0000000f) { float d=e-4.0000000f; *lo=154.6668700f+d*72.3082000f; *hi=139.7984900f+d*67.6099100f; }
+    else { float d=e-5.0000000f; *lo=226.9750700f+d*73.0136011f; *hi=207.4084000f+d*68.3324202f; }
 }
 INLINE void tune(DoppelFilter *f,float rest,float mult,float damping)
 {
@@ -82,22 +102,27 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // waveform through R19/R6 and AC coupling for the audio path.
         float rect=bound(-46.80851f*s->sens*(x-s->det_lp),0.f,7.5f);
         float charge=bound(rect-.62f,0.f,6.88f);
-        // 100 ohm * 4.7uF attack. Effective release includes transistor
-        // loading; unloaded 330k * 4.7uF is 1.55 s.
+        // 100 ohm * 4.7uF attack, as before. R17*C7 discharge plus
+        // Q1 base current (~0.22 uA/V above 0.43 V from the DC solve).
+        // At 2 V this is an effective time constant of about 1.47 s.
         if(charge>s->env) s->env+=.04335f*(charge-s->env);
-        else s->env-=.000028f*s->env;
+        else {
+            float base=bound(s->env-.43f,0.f,6.45f);
+            s->env-=.00001343284f*s->env+.00000097518f*base;
+        }
         float fuzz=.319728f*rect;
         s->fuzz_lp+=.00166f*(fuzz-s->fuzz_lp);
         fuzz-=s->fuzz_lp;
         s->blend+=.015625f*(mode-s->blend);
         s->gain+=.015625f*(s->gain_target-s->gain);
         // Fixed audio-frame cadence, independent of host DMA block size.
-        // 47k is the off-state shunt. Independent trim slopes are
-        // calibrated to peak at 200/800 Hz at env=3 V, RESONANCE=50.
+        // 47k is the off-state shunt. Each trim has its own nonlinear
+        // conductance curve, with the 200/800 Hz peaks at env=2 V.
         if(!s->tick) {
-            float e=s->env*(1.f/3.f);
-            tune(&s->lo,48.674286f,1.f+16.078883f*e,s->res);
-            tune(&s->hi,227.837085f,1.f+11.522949f*e,s->res);
+            float low,high;
+            conductance(s->env,&low,&high);
+            tune(&s->lo,48.674286f,low,s->res);
+            tune(&s->hi,227.837085f,high,s->res);
             s->tick=8;
         }
         --s->tick;
