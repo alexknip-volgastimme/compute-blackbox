@@ -58,6 +58,7 @@ static unsigned alnk_banks(void)
     return banks;
 }
 static int32_t irq_input_level = 200000;
+static int mono_input;
 static void dma_sync(void);
 static uint32_t fm1_ticks(void);
 #if COMPUTE_M5
@@ -158,7 +159,7 @@ void iis_irq_handler(uint8_t index)
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
     if (active_tx) out = (uint8_t *)(jl_heap + n - offset);
     for (unsigned i = 0; i < n; ++i)
-        jl_heap[2*n + offset + i] = (i & 1) ? -irq_input_level : irq_input_level;
+        jl_heap[2*n + offset + i] = (i & 1) && !mono_input ? -irq_input_level : irq_input_level;
 #if COMPUTE_M5
     if (split_irq) {
         if (split_irq == 1) rx(0, in, n*4, 1);

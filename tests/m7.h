@@ -237,7 +237,14 @@ static void test_full_bank(const uint8_t *bytes)
 
 static void check_micro_output(int32_t gain)
 {
-    run_periods(20);
+    // Feed the mono pedals a changing in-phase signal to avoid L/R cancellation.
+    mono_input=1;
+    for (unsigned i=0;i<32;++i) {
+        irq_input_level=-irq_input_level;
+        run_periods(1);
+        run_job();
+    }
+    mono_input=0;
     assert(gain && master.gain==gain && !master.remaining);
     unsigned i=0;
     while (i<2*dma.mode->words && !jl_heap[i]) ++i;
@@ -288,6 +295,8 @@ static void test_micro_resume(void)
     assert(cold_tx_losses==4 && !strcmp(audio_stop_reason,"TX half reclaimed"));
     lose_cold_tx=0;
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
+    // Requalify the fixed mode after the injected failures.
+    for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
     assert(store_pause_audio()==DMA48_8);
     lose_cold_tx=1;
@@ -300,6 +309,8 @@ static void test_micro_resume(void)
     assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
     printf("MINIMAL reclaims=%u restart DMA%u in %u model ticks\n",
            cold_tx_losses-first,dma.mode->frames,clock_ticks-begin);
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    check_micro_output(gain);
     lose_cold_tx=0;
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
 }
@@ -546,12 +557,16 @@ static int test_presets(unsigned k)
     assert(heard);
     // Scene edits use the same compatible-size decision as other enables.
     gate.enabled=0;
+    // Requalify the fixed mode after the injected failures.
+    for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
     unsigned old_ticks=delay->ticks8;
     delay->ticks8=modes[DMA48_8].period_ticks;
     assert(plan_graph(&(FxSetup){.slot={[2]=delay},.enabled=4},requested_services(),-1,77).mode!=DMA48_8);
     assert(!llp_scene(3) && active_mode!=DMA48_8 && fixed_mode==-1);
     delay->ticks8=old_ticks;
+    // Requalify the fixed mode after the injected failures.
+    for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
     opened=opens; closed=closes; waited=foreground_waits; written=mutations;
     assert(!llp_scene(2));
