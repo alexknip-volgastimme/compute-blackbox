@@ -17,3 +17,7 @@ Adaptive local amplitude/edge envelopes with hysteresis and 40 ms onset refracto
 ## v7: ATOMS
 
 ATOMS is a numeric 1–32 partial-count control, default 32. At full count the v6 audio path is unchanged. At lower counts select at most that many available spectral voices and rotate the set at RATE (0.13–10 Hz); the short gain ramps are softer at low MOTION and sharper at high MOTION. Existing oscillators retain phase and continue their original pitch tracking, GLIDE, amplitude and stereo motion. ATOMS changes amplitude selection, not pitch; GLIDE still operates on new spectrum captures. TAILS and HOLD keep their saved stable coordinates, although their worker-byte offsets shift one byte to append ATOMS before TAILS. Old stable snapshots default ATOMS to 32. State 21,328 bytes, fixed 32-voice bank, no FFT or firmware changes. Hardware deadline and musical audition outstanding.
+
+## v8: ATOMS energy compensation and VARIATION detune
+
+ATOMS below 32 normalizes against captured spectral energy before MOTION and RELEASE, capped at +18 dB. The compensated gain is interpolated separately per voice rather than applying an old global boost to a new selection. ATOMS=32 remains unnormalized. VARIATION retains its modulation-rate dispersion and adds slow independent drift above 100%, with a quadratic depth (±25 cents at 150%, ±100 at 200%); GLIDE and peak matching use the original undetuned frequencies. No new controls or preset layout changes. State 21,456 bytes. Physical deadline and musical audition remain outstanding.

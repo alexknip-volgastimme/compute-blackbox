@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"modules/pedal-effects/spektralmaschine.c"
 FS=8388608
 B=128
-STATE=21328
+STATE=21456
 def run(fn, rate=42, mode=1, silence=False, count=None):
     state=C.create_string_buffer(STATE)
     p=(C.c_uint8*44)()
@@ -160,17 +160,73 @@ def atoms_regression(fn, inspect):
         if limit<32: assert len(masks)>1,(limit,masks)
     print("PASS: ATOMS cardinality, rotation, HOLD and live full-bank return",flush=True)
 
+def gain_detune_regression(fn, inspect):
+    state=C.create_string_buffer(STATE)
+    p=(C.c_uint8*44)()
+    p[:16]=[1,0,0,0x40,0x1f,0,0,100,0,58,61,0,0,32,1,1]
+    for name in ("atom_voice_gain","atom_voice_target","atom_voice_freq","atom_voice_sin","atom_voice_cos"):
+        getattr(inspect,name).restype=C.c_float
+    inspect.atom_selection.restype=C.c_uint32
+    at=0
+    def block(source=False):
+        nonlocal at
+        pcm=(C.c_int32*(2*B))()
+        if source:
+            for i in range(B):
+                t=(at+i)/48000
+                v=int(FS*sum(a*math.sin(2*math.pi*f*t) for f,a in ((110,.05),(220,.025),(330,.02),(440,.018),(550,.012),(660,.01),(880,.009),(1100,.008))))
+                pcm[2*i]=pcm[2*i+1]=v
+        at+=B
+        fn(state,p,pcm,B)
+        return sum(v*v for v in pcm)
+    for _ in range(250):block(True)
+    p[18]=2
+    for _ in range(120):block()
+    full=sum(block() for _ in range(80))
+    gains=[]
+    for limit in (1,3,8):
+        p[13]=limit
+        for _ in range(120):block()
+        mask=inspect.atom_selection(state)
+        power=[inspect.atom_voice_target(state,i)**2 for i in range(32)]
+        chosen=sum(x for i,x in enumerate(power) if mask&(1<<i))
+        assert chosen>0
+        target=min(10**(.9),math.sqrt(sum(power)/chosen))
+        actual=[inspect.atom_voice_gain(state,i) for i in range(32)]
+        assert all(0<=g<=7.944 for g in actual)
+        assert all(abs(g-(target if mask&(1<<i) else 0))<.002 for i,g in enumerate(actual)),(limit,target,actual)
+        gains.append(target)
+        output=sum(block() for _ in range(80))
+        assert output>0 and output<full*1.5,(limit,output/full)
+    assert max(gains)>1.25,gains
+    p[13]=32
+    # Check oscillator coefficients (actual rendered pitch), not nominal GLIDE.
+    for variation,max_cents in ((100,0),(150,25),(200,100)):
+        p[7]=variation
+        observed=[]
+        for _ in range(220):
+            block()
+            for i in range(32):
+                f=inspect.atom_voice_freq(state,i)
+                if f<75 or inspect.atom_voice_target(state,i)<.001:continue
+                angle=math.atan2(inspect.atom_voice_sin(state,i),inspect.atom_voice_cos(state,i))
+                hz=angle*24000/(2*math.pi)
+                cents=1200*math.log2(hz/f)
+                observed.append(cents)
+        assert observed and max(map(abs,observed))<max_cents+.2,(variation,min(observed),max(observed))
+        if max_cents:
+            assert min(observed)<-max_cents*.45 and max(observed)>max_cents*.45,(variation,min(observed),max(observed))
+    print("PASS: energy-normalized ATOMS, +18 dB bound, detune curve and independent drift",gains,flush=True)
+
 def default_parity(new,old):
-    a=C.create_string_buffer(STATE);b=C.create_string_buffer(21180)
+    a=C.create_string_buffer(STATE);b=C.create_string_buffer(21328)
     p=(C.c_uint8*44)()
     p[:16]=[1,950&255,950>>8,8000&255,8000>>8,80,42,100,72,58,61,0,0,32,1,1]
-    q=(C.c_uint8*44)()
     for block in range(470):
         p[16]=int(block==0)
-        if block==220: p[6]=125;p[5]=200;p[7]=180;p[8]=180
+        if block==220: p[6]=125;p[5]=200;p[7]=60;p[8]=180
         if block==320:p[18]=2
         if block==400:p[18]=0
-        q[:13]=p[:13];q[13]=p[14];q[14]=p[15];q[15]=0;q[16:]=p[16:]
         x=(C.c_int32*(2*B))()
         if block<320:
             for i in range(B):
@@ -178,9 +234,9 @@ def default_parity(new,old):
                 v=int(FS*.05*sum(math.sin(2*math.pi*f*t) for f in (82.4,123.5,164.8,246.9,329.6)))
                 x[2*i]=x[2*i+1]=v
         y=(C.c_int32*(2*B))(*x)
-        new(a,p,x,B);old(b,q,y,B)
-        assert bytes(x)==bytes(y),("ATOMS=32 must preserve v6 PCM",block)
-    print("PASS: ATOMS=32 bit-identical to published v6 PI32 PCM",flush=True)
+        new(a,p,x,B);old(b,p,y,B)
+        assert bytes(x)==bytes(y),("ATOMS=32 VARIATION<=100 must preserve v7 PCM",block)
+    print("PASS: ATOMS=32 VARIATION<=100 bit-identical to published v7 PI32 PCM",flush=True)
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
@@ -194,6 +250,7 @@ if __name__=="__main__":
         regression(host.llfx_process,host)
         retrig_width_tail(host.llfx_process,host)
         atoms_regression(host.llfx_process,host)
+        gain_detune_regression(host.llfx_process,host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -227,11 +284,12 @@ if __name__=="__main__":
             regression(model.process,host)
             retrig_width_tail(model.process,host)
             atoms_regression(model.process,host)
+            gain_detune_regression(model.process,host)
             prev=(ROOT/"web/modules/pedal-effects-v1/spektralmaschine.llfx").read_bytes()
-            if struct.unpack_from("<I",prev,16)[0]==6:
+            if struct.unpack_from("<I",prev,16)[0]==7:
                 old_code,old_entry=struct.unpack_from("<HH",prev,28)
                 old_offset=(68+24*prev[32]+int.from_bytes(prev[64:68],"little")+15)&~15
-                olddir=work/"v6";olddir.mkdir()
-                old=translate(prev[old_offset:old_offset+old_code],old_entry,olddir,21180,44,max_frames=128)
+                olddir=work/"v7";olddir.mkdir()
+                old=translate(prev[old_offset:old_offset+old_code],old_entry,olddir,21328,44,max_frames=128)
                 default_parity(model.process,old.process)
         print("PASS: alpha smoke tests; physical timing not measured")

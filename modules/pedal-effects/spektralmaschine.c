@@ -10,7 +10,7 @@ typedef struct {
     float f, a, want_f, want_a, x, y, c, s;
     float phase, panphase, rate, panrate, gl, gr, dl, dr;
     float f_step; unsigned glide_left;
-    float atom_gain;
+    float atom_gain, detune_phase;
 } Voice;
 typedef struct {
     float re[N], im[N], sine[N/4+1], hist[8];
@@ -26,7 +26,7 @@ typedef struct {
     unsigned atom_limit;
     float atom_phase;
 } State;
-_Static_assert(sizeof(State)==21328,"manifest state size");
+_Static_assert(sizeof(State)==21456,"manifest state size");
 INL float absf(float x){return x<0?-x:x;}
 INL float clamp(float x,float a,float b){return x<a?a:x>b?b:x;}
 INL float wrap(float p){return p>=1.f?p-1.f:p<0.f?p+1.f:p;}
@@ -46,7 +46,7 @@ static void reset(State*s){
     s->edge_fast=s->edge_slow=0.f;s->onset_armed=1;s->onset_cooldown=0;s->onset_age=24000;
     s->input_active=s->pending=s->sustain=s->held=s->cancel=s->cancel_block=0;s->since=24000;s->fast=s->slow=s->activity=s->env=s->left=s->right=s->in0=0.f;
     for(unsigned i=0;i<8;++i)s->hist[i]=0;
-    for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->atom_gain=0.f;}
+    for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->atom_gain=0.f;v->detune_phase=wrap(v->phase+v->panphase);}
 }
 static void table_chunk(State*s){
     // Generate precise quarter-wave with a bounded polynomial in radians.
@@ -155,6 +155,22 @@ static void atom_tick(State*s,unsigned limit,float hz){
     }
     s->atom_mask=next;
 }
+// Normalize selected spectral energy, NOT the modulated audio envelope.
+ // Cap the boost before the division, so weak partials cannot cause runaway.
+ // Each voice interpolates its own normalized gain, avoiding an old boost
+ // being applied to a newly selected louder partial during a crossfade.
+static float atom_compensation(const State*s,unsigned atoms){
+    if(atoms>=V)return 1.f;
+    float all=0.f,selected=0.f;
+    for(unsigned i=0;i<V;++i){
+        float a=s->voice[i].want_a,e=a*a;
+        all+=e;if(s->atom_mask&(1u<<i))selected+=e;
+    }
+    if(all<=0.f||selected<=0.f||selected>=all)return 1.f;
+    // 10^(18/20) = 7.943282; compare squared gain to avoid tiny division.
+    if(selected*63.095734f<=all)return 7.943282f;
+    return clamp(sqrtf0(all/selected),1.f,7.943282f);
+}
 static void motion_tick(State*s,const uint8_t*p){
     float depth=p[5]*.01f,rate=p[6]*.01f,variation=p[7]*.01f,width=p[8]*.008f;
     // Retain v3 response through 100; extend only the upper range.
@@ -163,6 +179,10 @@ static void motion_tick(State*s,const uint8_t*p){
     float extreme=clamp(variation-1.f,0.f,1.f);
     unsigned atoms=p[13];if(!atoms||atoms>V)atoms=V;
     atom_tick(s,atoms,high);
+    float compensation=atom_compensation(s,atoms);
+    // ±100 cents at 200%, ±25 at 150%. Slow independent drift; the base
+    // spectral frequency remains untouched, including GLIDE matching.
+    float detune=.057762265f*extreme*extreme;
     float atom_slew=.22f+.58f*clamp(depth*.5f,0.f,1.f);
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];float target=v->want_a;
         if(v->glide_left && u16(p,11)) {
@@ -174,7 +194,14 @@ static void motion_tick(State*s,const uint8_t*p){
         }
         v->a+=(target-v->a)*(target>v->a?.025f:.10f);
         if(v->a<.000001f&&target==0)v->a=0;
-        float f=v->f*(1.f/24000.f);v->c=sn(s,f+.25f);v->s=sn(s,f);
+        float f=v->f*(1.f/24000.f);
+        if(detune>0.f){
+            v->detune_phase=wrap(v->detune_phase+(.035f+.165f*v->panrate)*(1.f/375.f));
+            float d=detune*sn(s,v->detune_phase);
+            // exp(d) through degree three; <0.002 cent error at ±100 cents.
+            f*=1.f+d+d*d*(.5f+d*(1.f/6.f));
+        }
+        v->c=sn(s,f+.25f);v->s=sn(s,f);
         // Correct the recurrent oscillator's radius at control rate.
         float norm=1.5f-.5f*(v->x*v->x+v->y*v->y);v->x*=norm;v->y*=norm;
         float speed=lo+(high-lo)*v->rate;
@@ -197,7 +224,7 @@ static void motion_tick(State*s,const uint8_t*p){
         if(!s->sustain && g<.002f)g=.002f;
         float pan=clamp(width*sn(s,v->panphase),-1.f,1.f);float a=v->a*g;
         if(atoms<V){
-            float target_atom=(s->atom_mask&(1u<<i))?1.f:0.f;
+            float target_atom=(s->atom_mask&(1u<<i))?compensation:0.f;
             v->atom_gain+=(target_atom-v->atom_gain)*atom_slew;
             if(v->atom_gain<.00001f)v->atom_gain=0.f;
             a*=v->atom_gain;
@@ -273,5 +300,10 @@ float envelope(void*state){return ((State*)state)->env;}
 float strongest_frequency(void*state){State*s=state;unsigned j=0;for(unsigned i=1;i<V;++i)if(s->voice[i].a>s->voice[j].a)j=i;return s->voice[j].f;}
 uint32_t atom_selection(void*state){return ((State*)state)->atom_mask;}
 uint32_t atom_available(void*state){return ((State*)state)->atom_available;}
+float atom_voice_gain(void*state,unsigned i){return ((State*)state)->voice[i&31u].atom_gain;}
+float atom_voice_target(void*state,unsigned i){return ((State*)state)->voice[i&31u].want_a;}
+float atom_voice_freq(void*state,unsigned i){return ((State*)state)->voice[i&31u].f;}
+float atom_voice_sin(void*state,unsigned i){return ((State*)state)->voice[i&31u].s;}
+float atom_voice_cos(void*state,unsigned i){return ((State*)state)->voice[i&31u].c;}
 unsigned voice_count(void*state){State*s=state;unsigned n=0;for(unsigned i=0;i<V;++i)n+=s->voice[i].a>.000015f;return n;}
 #endif
