@@ -555,7 +555,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/ce-chorus.llfx",
       "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 996,
       "stateBytes": 4648,
       "splitStateBytes": 0
@@ -620,7 +620,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "a53c74b57ae678b26fe02eca2abc9a72ae6d352f2f35b75fafefc4f65d89e1c5",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 766,
       "stateBytes": 36,
       "splitStateBytes": 0
