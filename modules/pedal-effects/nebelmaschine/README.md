@@ -2,7 +2,9 @@
 
 NEBELMASCHINE turns a rolling mono recording into a stereo cloud of up to 48 overlapping grains. Every grain has its own duration, read position, direction, glide and pan.
 
-Open **+ ADD FX → Source → GitHub** in the editor and select **NEBELMASCHINE** in **SFX**. Version 8 uses the 32-byte LLFX snapshot in COMPUTE `m8-snapshot32-02` or later. Recreate existing NEBEL slots and their settings with the new controls. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
+Choose **Reverb → NEBELMASCHINE** in the [editor library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) or press **REV** on the pedal. Update an installed copy to [v12](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx) to move it from SFX to Reverb. The audio code and preset layout are unchanged from v11.
+
+Version 8 introduced the 32-byte LLFX snapshot and requires COMPUTE `m8-snapshot32-02` or later. Recreate NEBEL slots and settings when migrating from versions before v8.
 
 ## Controls
 

@@ -27,6 +27,8 @@ const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
+const nebel=byId.get(0x4e45424c);
+assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
 for (const file of await readdir(root,{recursive:true})) {
   if (!file.endsWith(".llfx")) continue;
   const content=await readFile(new URL(file,root));
@@ -58,7 +60,7 @@ for (const row of rows) {
   assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.equal(row.category,categoryName(tag),row.name);
   const legacy=row.file.startsWith("ettorebox/") || row.category==="EQ" ||
-    (row.category==="Reverb" && row.name!=="SCHWARZLOCH") || legacyModules.has(row.name);
+    (row.category==="Reverb" && row!==nebel && row.name!=="SCHWARZLOCH") || legacyModules.has(row.name);
   assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
   if (["ORGANOID","COMPUTRESSOR"].includes(row.name)) {
@@ -81,7 +83,11 @@ for (const row of rows) {
   if (row.name==="ROTORMASCHINE" && row.version>=2) assert.throws(()=>checkModule(bytes,...Array(24).fill(true),false),/retained bypass state/);
   if (row.name==="CAB IR") assert.throws(()=>checkModule(bytes,...Array(19).fill(true),false),/RAW INPUT for SPL1/);
   if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
-  if (["Reverb","Delay"].includes(row.category)) {
+  if (row===nebel) {
+    // The granular engine keeps its original controls without a Tails switch.
+    assert.equal(bytes[32],24);
+    assert.doesNotThrow(()=>checkModule(bytes,true,true,true,true,true,false));
+  } else if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);
     const packed=bytes[6]===4, units=new Map();
     for (let k=0;k<bytes[32];++k) {

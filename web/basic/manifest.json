@@ -93,12 +93,12 @@
     },
     {
       "id": 1313161804,
-      "version": 11,
+      "version": 12,
       "name": "NEBELMASCHINE",
-      "category": "SFX",
-      "panelButton": "FX",
+      "category": "Reverb",
+      "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "1c93c9cf911378ef7b9c2640b7e7f1a556ef129b995537dcc1f9b662620b9d18"
+      "sha256": "6349b838f3d1970c51466531982234b6dc3f14de19c70bc14cef676849786dce"
     },
     {
       "id": 1396918362,

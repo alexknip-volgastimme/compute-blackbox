@@ -16,7 +16,7 @@ static int test_nebelmaschine_host(char **files)
     FxInstance *inst = fx_live.slot[0];
     assert(inst && !wet.owner && inst->image[32] == 24);
     assert(!strcmp(slot_title(0),"NEBELMASCHINE"));
-    assert(inst->category==LLFX_CAT_SFX);
+    assert(inst->category==LLFX_CAT_REV);
     MicroRecord preset_row;
     assert(!micro_row(inst,3,&preset_row) && !strcmp(preset_row.name,"AN-24"));
     assert(!micro_apply(inst,&preset_row) && fx_get(inst,1)==26 && fx_get(inst,23)==58);
