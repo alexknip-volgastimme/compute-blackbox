@@ -125,17 +125,20 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
 {
     AudioStats *s = p->stats;
     const unsigned words = p->mode->words;
-    unsigned active[] = {banks & 1u, (banks >> 1) & 1u};
-    const unsigned free_bank = 1u - active[dir];
+    // ALNK encodes RX in bit 0 and TX in bit 1. Keep the entry snapshot
+    // in registers. The caller separately samples ownership after writing.
+    _Static_assert(RX == 0 && TX == 1, "ALNK bank bit order");
+    const unsigned active = (banks >> dir) & 1u;
+    const unsigned free_bank = 1u - active;
     ++s->events[dir];
     if (bytes != (int)p->mode->half_bytes ||
         half != p->base[dir] + free_bank * words) {
 #if COMPUTE_BLE
         dma_input_rejected(dir,half,bytes);
 #endif
-        if (half == p->base[dir] + active[dir] * words) ++s->active_reject;
+        if (half == p->base[dir] + active * words) ++s->active_reject;
         else ++s->bad_address;
-        audio_fault(s,half==p->base[dir]+active[dir]*words ? AF_ACTIVE : AF_ADDRESS);
+        audio_fault(s,half==p->base[dir]+active*words ? AF_ACTIVE : AF_ADDRESS);
         discard(p);
         return 0;
     }
@@ -164,26 +167,27 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
         audio_fault(s,elapsed>=period/2 ? AF_EXPIRED : AF_UNPAIRED);
         discard(p);
     }
-    if (!p->pending[1-dir]) {
+    int32_t *partner = p->pending[1-dir];
+    if (!partner) {
         p->pending[dir] = half;
         p->since = ticks;
         // A TX-first callback leaves safe output if RX never arrives.
         return dir == TX ? silence(half, words) : 0;
     }
 
-    int32_t *rx = dir == RX ? half : p->pending[RX];
-    int32_t *tx = dir == TX ? half : p->pending[TX];
+    int32_t *rx = dir == RX ? half : partner;
+    int32_t *tx = dir == TX ? half : partner;
     p->pending[RX] = p->pending[TX] = 0;
-    if (rx != p->base[RX] + (1u-active[RX]) * words ||
-        tx != p->base[TX] + (1u-active[TX]) * words) {
-        if (rx == p->base[RX] + active[RX] * words ||
-            tx == p->base[TX] + active[TX] * words) ++s->active_reject;
+    if (rx != p->base[RX] + (1u-(banks & 1u)) * words ||
+        tx != p->base[TX] + (1u-((banks >> 1) & 1u)) * words) {
+        if (rx == p->base[RX] + (banks & 1u) * words ||
+            tx == p->base[TX] + ((banks >> 1) & 1u) * words) ++s->active_reject;
         else ++s->bad_address;
 #if COMPUTE_BLE
         dma_pair_rejected(rx,tx,words);
 #endif
         ++s->underruns;
-        audio_fault(s,(rx==p->base[RX]+active[RX]*words || tx==p->base[TX]+active[TX]*words) ? AF_ACTIVE : AF_ADDRESS);
+        audio_fault(s,(rx==p->base[RX]+(banks & 1u)*words || tx==p->base[TX]+((banks >> 1) & 1u)*words) ? AF_ACTIVE : AF_ADDRESS);
         return dir == TX ? silence(tx, words) : 0;
     }
     ++s->first[1-dir];
@@ -200,7 +204,7 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
 #else
     raw_transfer(m, rx, tx, words);
 #endif
-    if (silent) p->silent_banks |= 1u << (1u - active[TX]);
+    if (silent) p->silent_banks |= 1u << (1u - ((banks >> 1) & 1u));
     ++s->transfers;
     return tx;
 }

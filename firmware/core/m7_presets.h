@@ -555,7 +555,8 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     return 360;
 }
 
-static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
+// Recall runs in the foreground. Keep this decoder away from the ALNK hot path.
+static __attribute__((noinline,minsize,section(".xip_cold"))) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 {
     uint8_t packed[LLFX_SNAPSHOT32_BYTES];
     memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);

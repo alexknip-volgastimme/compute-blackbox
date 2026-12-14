@@ -63,7 +63,7 @@ static void callback(Direction dir, uint8_t *data, int len)
     AudioStats *s = dma.stats;
 #if COMPUTE_BLE
     // Validate the physical allocation independently of the SDK's callback pair.
-    if ((unsigned)active_mode >= MODE_COUNT) {
+    if (__builtin_expect((unsigned)active_mode >= MODE_COUNT,0)) {
         dma_reject(DMA_ARENA, dir==RX ? data : 0, dir==TX ? data : 0, len, 0, 0);
         return;
     }
@@ -95,12 +95,12 @@ static void callback(Direction dir, uint8_t *data, int len)
         m3_record_response(service);
 #endif
         if (service > s->max_service_ticks) s->max_service_ticks = service;
-        if (service >= dma.mode->period_ticks) {
+        if (__builtin_expect(service >= dma.mode->period_ticks,0)) {
             ++s->service_overruns;
             audio_fault(s,AF_SERVICE);
         }
     }
-    if (written && written == dma.base[TX] + ((after >> 1) & 1u) * dma.mode->words) {
+    if (__builtin_expect(written && written == dma.base[TX] + ((after >> 1) & 1u) * dma.mode->words,0)) {
         ++s->reclaimed; // ownership changed by the post-write sample
         audio_fault(s,AF_RECLAIM);
     }
@@ -144,7 +144,7 @@ void fm1_alnk0_irq(void)
     uint32_t end = fm1_ticks();
     uint32_t elapsed = end - begin;
     if (elapsed > s->max_irq_ticks) s->max_irq_ticks = elapsed;
-    if (elapsed >= dma.mode->period_ticks) {
+    if (__builtin_expect(elapsed >= dma.mode->period_ticks,0)) {
         ++s->overruns;
         audio_fault(s,AF_IRQ);
     }
@@ -157,7 +157,7 @@ void fm1_alnk0_irq(void)
         dma_meter.split_start = begin;
         dma_meter.split_valid = 1;
     }
-    if (s->faults != faults) {
+    if (__builtin_expect(s->faults != faults,0)) {
         dma_meter.gap = 0;
         dma_meter.have_gap = 1;
         dma_meter.consecutive = dma_meter.split_valid = 0;
