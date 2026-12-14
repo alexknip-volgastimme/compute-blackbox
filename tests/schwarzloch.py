@@ -69,7 +69,7 @@ def compare(native, host):
 
 def impulse(host, mode, left, right, pre=0, depth=65):
     knobs = Params(*defaults)
-    knobs[0], knobs[4], knobs[6] = mode, depth, pre
+    knobs[0], knobs[3], knobs[4], knobs[6] = mode, 140, depth, pre
     state = State()
     out = []
     for j in range(750):
@@ -139,7 +139,7 @@ def acoustics(host):
             seconds = (25 if decay == 62 else 70) if mode == 2 else 15
             x = np.zeros((seconds*48000, 2), dtype=np.int32)
             x[0,0] = 8000000
-            render(x, Params(mode, 65, decay, 40, 65, 32, 0, 61, 0))
+            render(x, Params(mode, 65, decay, 140, 65, 32, 0, 61, 0))
             low = sosfilt(band, x, axis=0)
             energy = (low.reshape(-1,4800,2)**2).sum(axis=(1,2))
             integrated = energy[::-1].cumsum()[::-1]
@@ -149,7 +149,7 @@ def acoustics(host):
             lo, hi = ((2,12), (6,25), (25,105))[mode]
             assert lo < rt60 < hi
             print(f"{name} Decay {decay}, 100–1000 Hz T20 extrapolated to 60 dB: {rt60:.1f} s")
-    def tone(freq, damping=0):
+    def tone(freq, damping=100):
         t = np.arange(48000*2)/48000
         x = np.zeros((len(t),2), dtype=np.int32)
         x[:,0] = (1000000*np.sin(2*np.pi*freq*t)).astype(np.int32)
@@ -170,7 +170,7 @@ def acoustics(host):
         fractions = []
         for depth in (0, 65, 100):
             x = np.column_stack((held, held))
-            render(x, Params(mode, 65, 62, 40, depth, 32, 12, 100, 80))
+            render(x, Params(mode, 65, 62, 140, depth, 32, 12, 100, 80))
             tail = x[-6*48000:]
             power = (np.abs(np.fft.rfft(tail*np.hanning(len(tail))[:,None], axis=0))**2).sum(axis=1)
             offset = np.abs(np.fft.rfftfreq(len(tail), 1/48000)-440)
@@ -179,17 +179,60 @@ def acoustics(host):
         print(name, "440 Hz wet sideband power fraction at Depth 0 / 65 / 100:",
               *(round(f,3) for f in fractions))
 
+    # A short 6 kHz excitation followed by silence: the feedback shelf
+    # must actually extend the treble tail, not just EQ the output.
+    n = 48000 * 3
+    t = np.arange(48000//2)/48000
+    excitation = (400000*np.sin(2*np.pi*6000*t)).astype(np.int32)
+    for mode, name in enumerate(modes):
+        energies = []
+        for damping in (0, 100, 200):
+            x = np.zeros((n,2), dtype=np.int32)
+            x[:len(t),0] = excitation
+            render(x, Params(mode, 65, 62, damping, 0, 32, 0, 61, 0))
+            assert np.abs(x.astype(np.int64)).max() <= return_ceiling
+            energies.append(np.mean(x[48000:2*48000].astype(float)**2))
+        assert energies[0] > energies[1] > energies[2], (name, energies)
+        print(name, "6 kHz tail energy bright / neutral / dark", *energies)
+
+    # Maximum bright feedback and a near-full-scale sustained high note.
+    t = np.arange(48000*12)/48000
+    x = np.zeros((len(t),2), dtype=np.int32)
+    x[:48000*6] = (8200000*np.sin(2*np.pi*6000*t[:48000*6]))[:,None]
+    render(x, Params(2, 100, 100, 0, 100, 100, 0, 61, 0))
+    assert np.abs(x.astype(np.int64)).max() <= return_ceiling
+    assert np.mean(x[-48000:].astype(float)**2) < np.mean(x[6*48000:7*48000].astype(float)**2)
+
     # Held low E, both channels near full scale, maximum feedback and return.
     t = np.arange(48000*12)/48000
     x = np.zeros((len(t),2), dtype=np.int32)
     x[:] = (8200000*np.sin(2*np.pi*82.41*t))[:, None]
-    render(x, Params(2, 100, 100, 0, 100, 100, 0, 61, 0))
+    render(x, Params(2, 100, 100, 100, 100, 100, 0, 61, 0))
     assert 7000000 * return_gain < np.abs(x).max() <= return_ceiling
+
+
+def compare_baseline(host, old):
+    # Keep every old damping value bit-identical with its new positive
+    # equivalent, including the new factory default (old zero).
+    rng = random.Random(712)
+    assert defaults[3] == 100
+    for mode in range(3):
+        for damping in (0, 1, 40, 100):
+            state, legacy_state = State(), State()
+            knobs = Params(*defaults)
+            knobs[0], knobs[3] = mode, damping + 100
+            legacy = Params.from_buffer_copy(knobs)
+            legacy[3] = damping
+            for _ in range(800):
+                pcm = [rng.randint(-4000000, 4000000) for _ in zero]
+                assert call(host, state, knobs, pcm) == call(old, legacy_state, legacy, pcm), (mode, damping)
+    print("PASS v6 Damping 0..100 matches v7 Damping 0..+100")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--acoustics", action="store_true", help="requires NumPy and SciPy")
+    cli.add_argument("--baseline", help="git revision containing the v6 source")
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -197,6 +240,14 @@ if __name__ == "__main__":
                         "-fPIC", "-shared", "-Isdk/llfx", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1",
                         "-DLLFX_WET_FRAMES=32", src/"schwarzloch.c", "-o", work/"host.so"], check=True)
         host = ct.CDLL(str(work/"host.so")).llfx_process
+        if args.baseline:
+            old_source = work/"v6.c"
+            old_source.write_bytes(subprocess.check_output(["git", "show", args.baseline+":"+str(src/"schwarzloch.c")]))
+            subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-ffp-contract=off",
+                            "-fPIC", "-shared", "-Isdk/llfx", "-I"+str(src),
+                            "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_WET_FRAMES=32",
+                            old_source, "-o", work/"v6.so"], check=True)
+            compare_baseline(host, ct.CDLL(str(work/"v6.so")).llfx_process)
         compare(packaged_entry(work), host)
         stereo_and_predelay(host)
         automation(host)

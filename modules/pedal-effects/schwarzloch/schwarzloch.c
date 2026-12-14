@@ -167,12 +167,13 @@ INLINE float limit_line(float x)
     return x < -134217728.f ? -134217728.f : x > 134217728.f ? 134217728.f : x;
 }
 
-INLINE float line(Reverb *r, unsigned base, unsigned i, const Taps *a, const Taps *b)
+INLINE float line(Reverb *r, unsigned base, unsigned i, const Taps *a, const Taps *b,
+                  float pole, float shelf, float trim)
 {
     float x = blended(r, base, a->len[i], b->len[i]);
-    float y = approach(r->s.pole[i], x, r->s.damping);
+    float y = approach(r->s.pole[i], x, pole);
     r->s.pole[i] = y;
-    return y;
+    return trim * (y + shelf * (x - y));
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -205,8 +206,28 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     mean += 234.f * (1.f - diffusion) / (1.f + diffusion);
     float feedback = exp2_control((-9.9657843f / 24000.f) * mean / rt);
     s->gain = approach(s->gain, feedback < .9985f ? feedback : .9985f, smooth);
-    float bright = 1.f - .0089f * p[3];
-    s->damping = approach(s->damping, .08f + .9f * bright * bright, smooth);
+    // Wire range 0..200, displayed as -100..+100%. At the centre
+    // reproduce the old DAMPING=0 coefficient, including its rounding.
+    const float neutral = .08f + .9f;
+    int damping = (int)p[3] - 100;
+    float bright = 1.f - .0089f * (damping > 0 ? damping : 0);
+    float target = damping < 0 ? neutral - .01f * damping : .08f + .9f * bright * bright;
+    s->damping = approach(s->damping, target, smooth);
+    float pole = s->damping, shelf = 0.f, trim = 1.f;
+    if (pole > neutral) {
+        // A first-order high shelf in each feedback arm, not an output EQ.
+        // Parameterize its DC and Nyquist gains, then cap the maximum
+        // combined feedback magnitude to keep even BLACKHOLE stable.
+        float t = pole - neutral;
+        pole = neutral - .90f * t / (.15f + .85f * t);
+        float low_nyquist = pole / (2.f - pole);
+        float high_nyquist = neutral / (2.f - neutral) + .40f * t;
+        shelf = (high_nyquist - low_nyquist) / (1.f - low_nyquist);
+        float ceiling = 1.f - (1.f - s->gain) * (1.f - .75f * t);
+        if (ceiling > .9985f) ceiling = .9985f;
+        float loop_peak = s->gain * larger(1.f, high_nyquist);
+        if (loop_peak > ceiling) trim = ceiling / loop_peak;
+    }
     s->diffusion = approach(s->diffusion, diffusion, smooth);
     s->early = approach(s->early, plate ? .52f : hall ? .27f : .08f, smooth);
     s->angle = approach(s->angle, plate ? .41f : hall ? .53f : .32f, smooth);
@@ -247,8 +268,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         in_l = diffuser(r, IN_L2, 127, diffuser(r, IN_L1, 53, in_l, g), g);
         in_r = diffuser(r, IN_R2, 163, diffuser(r, IN_R1, 79, in_r, g), g);
 
-        float y0 = line(r, F0, 0, a, b), y1 = line(r, F1, 1, a, b);
-        float y2 = line(r, F2, 2, a, b), y3 = line(r, F3, 3, a, b);
+        float y0 = line(r, F0, 0, a, b, pole, shelf, trim), y1 = line(r, F1, 1, a, b, pole, shelf, trim);
+        float y2 = line(r, F2, 2, a, b, pole, shelf, trim), y3 = line(r, F3, 3, a, b, pole, shelf, trim);
         float plus0 = y0 + y2, plus1 = y1 + y3, diff0 = y0 - y2, diff1 = y1 - y3;
         float w0 = sum_rotation.c * plus0 - sum_rotation.s * plus1;
         float w1 = diff_rotation.c * diff0 - diff_rotation.s * diff1;

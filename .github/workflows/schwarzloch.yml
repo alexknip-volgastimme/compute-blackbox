@@ -1,0 +1,60 @@
+name: Build and verify SCHWARZLOCH LLFX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/schwarzloch.yml'
+      - 'modules/pedal-effects/schwarzloch/**'
+      - 'tests/schwarzloch.py'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install numpy scipy
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make schwarzloch
+      - run: python3 tests/schwarzloch.py --acoustics --baseline 6cd35430a0c4d06751a8d4bc6624234225f6e4f5
+      - uses: actions/upload-artifact@v4
+        with:
+          retention-days: 7
+          name: SCHWARZLOCH-LLFX
+          path: build/modules/pedal-effects/schwarzloch.llfx
+          if-no-files-found: error
+      - name: Publish SCHWARZLOCH to the library
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/pedal-effects/schwarzloch.llfx web/modules/pedal-effects-v1/schwarzloch.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, categoryName, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='pedal-effects-v1/schwarzloch.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          const spec=JSON.parse(readFileSync('modules/pedal-effects/schwarzloch/module.json','utf8'));
+          if(id!==0x5343485a||version!==spec.version)throw Error('Unexpected package identity');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.filter(m=>m.id===id);
+          if(existing.length!==1||existing[0].name!=='SCHWARZLOCH'||existing[0].version>version)throw Error('Module collision or missing old release');
+          const row={...existing[0],id,version,name:'SCHWARZLOCH',category:categoryName(spec.category),origin:'COMPUTE',panelButton:panelButton(spec.category),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(row.stateBytes!==spec.state_bytes)throw Error('State size mismatch');
+          catalog.modules[catalog.modules.indexOf(existing[0])]=row;
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          console.log(JSON.stringify(row));
+          JS
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/schwarzloch.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified SCHWARZLOCH LLFX'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
