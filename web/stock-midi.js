@@ -119,24 +119,32 @@ function describe(input,output,id) {
 export async function identifyStock($,access,manual) {
   const ins=connected(access.inputs), outs=connected(access.outputs);
   const picker=$("stock-ports");
-  picker.hidden=false;
+  picker.hidden=true;
+  picker.open=false;
+  function showPorts() {
+    picker.hidden=false;
+    picker.open=true;
+  }
   for (const [select,ports] of [[$("stock-in"),ins],[$("stock-out"),outs]]) {
     const previous=select.value;
     select.replaceChildren(...ports.map((p,i)=>new Option((i+1)+" · "+(p.name||"Unnamed MIDI port"),p.id)));
     if (ports.some(p=>p.id===previous)) select.value=previous;
   }
-  picker.open=true;
-  if (!manual && (ins.length!==1 || outs.length!==1)) return null;
+  if (!manual && (ins.length!==1 || outs.length!==1)) {
+    showPorts();
+    return null;
+  }
   const input=manual ? access.inputs.get(manual.inputId) : ins[0];
   const output=manual ? access.outputs.get(manual.outputId) : outs[0];
-  const dev=await probe(input,output);
-  if (!dev) return null;
+  let dev;
+  try { dev=await probe(input,output); }
+  catch (error) { showPorts(); throw error; }
+  if (!dev) { showPorts(); return null; }
   try {
     const selected=describe(input,output,dev.id);
     try { selected.route=await capabilities(dev.link,dev.id); }
     catch (e) { selected.problem=e.message; }
-    picker.hidden=!!selected.route && ins.length===1 && outs.length===1;
-    picker.open=!selected.route;
+    if (!selected.route) showPorts();
     return selected;
   } finally { dev.link.close(); }
 }
