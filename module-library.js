@@ -39,6 +39,15 @@ function exchangeBytes(b,d,state) {
   return Math.ceil(state/16)*16+2*stride+16*b[d+15]*(b[61]+1);
 }
 
+export function minimumDmaDeclared(b) {
+  if (b.length<68 || b[6]!==4 || !(b[4]&128)) return false;
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const labels=68+24*b[32], end=labels+v.getUint32(64,true);
+  if (end>b.length-4 || end<labels+12) return false;
+  const start=end-v.getUint16(end-2,true);
+  return start>=labels && start+10<=end-2 && !!(b[start+9]&64);
+}
+
 export function moduleMemory(bytes) {
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const stateBytes=view.getUint16(26,true)+65536*view.getUint16(38,true);
@@ -236,8 +245,30 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
           throw Error("Invalid sequence playhead port");
       }
     }
-    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>63 ||
-        size!==base+extra+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    let dmaBytes=0;
+    if (b[start+9]&64) {
+      const at=start+base+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0);
+      const sizes=[8,16,32,64,128];
+      const count=b[at+1];
+      dmaBytes=2+5*count;
+      if (!sizes.includes(b[at]) || count>16 || at+dmaBytes>end-2-extra)
+        throw Error("Invalid LLFX minimum DMA declaration");
+      for (let d=at+2;d<at+dmaBytes;d+=5) {
+        const field=b[d+1]-1, kind=b[d+2], match=v.getUint16(d+3,true);
+        if (!sizes.includes(b[d]) || field<0 || field>=b[32] || kind>1 ||
+            (b[35]===2 && [b[payload+12],b[payload+13]].includes(field)))
+          throw Error("Invalid LLFX minimum DMA condition");
+        const control=68+24*field+12;
+        if (b[33]===5 && b[control+8]+b[control+9]>24)
+          throw Error("NAM DMA condition outside the copied port");
+        const min=v.getUint16(control,true), max=v.getUint16(control+2,true), step=b[control+6];
+        const values=kind ? Array.from({length:16},(_,i)=>i).filter(i=>match&(1<<i)) : [match];
+        if (!values.length || values.some(i=>i<min || i>max || (i-min)%step))
+          throw Error("Invalid LLFX minimum DMA value");
+      }
+    }
+    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>127 ||
+        size!==base+extra+dmaBytes+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
     if (b[start+9]&32) {
       if (!retainedBypassState) throw Error("Module requires firmware with retained bypass state (m12-bypass-state-01 or later).");
       if (b[35] || b[33]===5 || state<16) throw Error("Invalid retained bypass state profile");
