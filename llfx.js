@@ -1,7 +1,7 @@
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI} from "./module-library.js?v=ui-045";
-import {decodeModuleUI} from "./module-ui.js?v=ui-045";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI} from "./module-library.js?v=ui-046";
+import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
 
@@ -175,8 +175,8 @@ export async function executionCapabilities(link) {
   try {
     const page=await storageRequest(link,9,2,[],1);
     const flags=page.length===2 && page[0]===1 ? page[1] : 0;
-    return {spl2:!!(flags&1), minimumDma:!!(flags&2), menuUI:!!(flags&4)};
-  } catch { return {spl2:false,minimumDma:false,menuUI:false}; }
+    return {spl2:!!(flags&1), minimumDma:!!(flags&2), menuUI:!!(flags&4), panelUI:!!(flags&8)};
+  } catch { return {spl2:false,minimumDma:false,menuUI:false,panelUI:false}; }
 }
 
 async function requireExecution(link,files) {
@@ -185,6 +185,8 @@ async function requireExecution(link,files) {
   const menuUI=files.some(requiresMenuUI);
   if (!spl2 && !minimumDma && !menuUI) return;
   const capabilities=await executionCapabilities(link);
+  if (!capabilities.panelUI && files.some(requiresPanelUI))
+    throw Error("Update COMPUTE to 0.4.6 or later for inline groups and pedal settings.");
   if (menuUI && !capabilities.menuUI) throw Error("Update COMPUTE to 0.4.5 or later for LLFX UI 2.");
   if (spl2 && !capabilities.spl2) throw Error("Module requires firmware with SPL2 support.");
   if (minimumDma && !capabilities.minimumDma) throw Error("Module requires firmware with LLFX minimum DMA support.");

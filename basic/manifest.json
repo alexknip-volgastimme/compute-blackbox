@@ -111,15 +111,15 @@
     },
     {
       "id": 1381253453,
-      "version": 5,
+      "version": 6,
       "name": "RITMIK AMP",
       "category": "Amp",
       "panelButton": "AMP",
       "file": "ritmik-amp.llfx",
-      "sha256": "4ca18c6c2f75fdb7133d58eccbeb3fdaf5ae67fe49684e7ffe0166c4fd09543d",
+      "sha256": "57b2334b6cf35dd0c46047c1126bb7a6aa904867d24316759a5f3d07123e6ba5",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1128353616,
@@ -133,15 +133,15 @@
     },
     {
       "id": 1347703629,
-      "version": 11,
+      "version": 12,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "c91a3b56bacb958fea2887117c28ed092f764aed3b942282d43b6d3f25de1c17",
+      "sha256": "846eb015ac3e7a12f246958863543de5cef221ff6c8579e9428cab407968de97",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1296651092,
@@ -179,39 +179,39 @@
     },
     {
       "id": 1346917202,
-      "version": 6,
+      "version": 7,
       "name": "PHASER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "phaser.llfx",
-      "sha256": "62a824c14a39c272efd33f8e77d58c3818bae4e0e660a6645727912d05563c35",
+      "sha256": "b0731d64e01c5a0ff07eeaf1cf16b95dd643b1733f47e2d7bb6727f792f94bc4",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1179405895,
-      "version": 3,
+      "version": 4,
       "name": "FLANGER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "flanger.llfx",
-      "sha256": "569ee1d12de94465ff8375ba03ba07894a4e408fd845a4d4b505b9bef12b407f",
+      "sha256": "96c1ae323d68428d0b844b8fd9f4f1f5f590311fb8078708ed4c07695b931203",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1380930637,
-      "version": 5,
+      "version": 6,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "rotormaschine.llfx",
-      "sha256": "0ac01a0636f9a74bc299084f68ece5698224bcc2e266c2b0821724f46e0a60dd",
+      "sha256": "d49d9a0ccc94305eb0ff104f7526db535998f74bf6cfebc58e2337357782b9d4",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1380535879,
@@ -263,40 +263,40 @@
     },
     {
       "id": 1313161804,
-      "version": 13,
+      "version": 14,
       "name": "NEBELMASCHINE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "88855b8750372ae71dd3daddb4f0e9a112d045c6be221299513ebd765c7c6fa4",
+      "sha256": "c4ce7c9e29675296e5b582c1b1b7b95967096262aed4a502516bf473fe082a8c",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1396918362,
-      "version": 8,
+      "version": 9,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "6d90708b473d9a25e6be2d914f2636a98da0a30e85e8b6f6aa2e1faafbde00c7",
+      "sha256": "974e8b8638f1a799cbe0ff9c3d0158c85851ea2e3b6f001344224434a1dcbfc4",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5",
+      "minFirmware": "0.4.6",
       "variant": "CPU1 wet"
     },
     {
       "id": 1330792271,
-      "version": 5,
+      "version": 6,
       "name": "ORGANOID",
       "category": "Synth",
       "panelButton": "FX",
       "file": "organoid.llfx",
-      "sha256": "35f27b927f7404ee7de82e2c8a300e82d31fdbea4bf420412942df377620d955",
+      "sha256": "21d9f61f434c9155ae88579a6fb2e22512382bc93e03be6949e3362987e0b377",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1396912178,
@@ -324,39 +324,39 @@
     },
     {
       "id": 1397769547,
-      "version": 10,
+      "version": 11,
       "name": "SPEKTRALMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "spektralmaschine.llfx",
-      "sha256": "31c1d4eac2138d84210e035e45d5a977da170e6c75dc5dcbf1b628808a061072",
+      "sha256": "b6e9f63b9f20b4ff8fbc451a3ee66cb4c55beda4f9761f3fa5280116d69a6fb5",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1196181844,
-      "version": 8,
+      "version": 9,
       "name": "GLITSCHMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "d0185ebeaa853b53794594609e1a7a48e6758edeee823ee7e77244d042e93a5b",
+      "sha256": "58e0f694a43124fa179bd9b7daaa3bbf29c97ff385bebbbac4b43fec409c2011",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1398035019,
-      "version": 11,
+      "version": 12,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "STRECKWERK.llfx",
-      "sha256": "8e9cdeaef8d4da9da7df0a73e33c747cbeb57587d9a980670429c744264d9704",
+      "sha256": "ecf10027db44550d62871df9d9afce94d888af4c8ddb13894852fa183b286211",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     }
   ]
 }
