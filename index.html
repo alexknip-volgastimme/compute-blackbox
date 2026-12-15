@@ -73,6 +73,9 @@
   </section>
   <section class="card" id="stock-card" hidden>
     <h2>Backup &amp; Restore</h2>
+    <label id="stock-version-field" hidden>Target firmware
+      <select id="stock-version"><option value="20">V20</option><option value="23">V23</option></select>
+    </label>
     <div class="operation-actions" id="operation-actions" role="group" aria-label="Backup and restore operations">
       <button type="button" class="alt" id="action-full" disabled>Full Backup</button>
       <button type="button" class="alt" id="action-backup" disabled>Restore Backup</button>
@@ -100,13 +103,14 @@
       </label>
       <details id="stock-local" hidden>
         <summary>Use downloaded files</summary>
-        <p class="note">Optional. Choose files now or while they download. The installer checks every file.</p>
-        <label id="stock-fw-field"><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">Download V20 firmware</a>
+        <p class="note">Download the missing originals below, select them here and retry. The installer verifies each file.</p>
+        <label id="stock-fw-field" hidden><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">Download V20 firmware</a>
           <input type="file" id="stock-fw" accept=".fwsc" aria-label="Original V20 FWSC"></label>
-        <label id="stock-am4-field"><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">Download M-EFCS ZIP</a>
-          <input type="file" id="stock-am4" accept=".zip,.bin" multiple aria-label="M-EFCS ZIP or both AM4 files">
-        <span class="note">You can also select both Black Box AM4 files in place of the ZIP.</span></label>
+        <label id="stock-am4-field" hidden><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">Download M-EFCS ZIP</a>
+          <input type="file" id="stock-am4" accept=".zip" aria-label="M-EFCS ZIP"></label>
       </details>
+      <label id="stock-service-field" hidden><a id="stock-service-link" download></a>
+        <input type="file" id="stock-service" accept=".bin" aria-label="Verified USB service"></label>
     </div>
     <p id="stock-next" class="note" hidden></p>
     <div class="row"><button class="go" id="stock-go" disabled hidden>Restore Stock</button>
