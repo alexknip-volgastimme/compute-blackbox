@@ -1,0 +1,22 @@
+name: Check USB backup service
+on:
+  push:
+    branches: [backup-usb-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node tests/installer.mjs
+          sh tools/setup-toolchain.sh
+          sh tools/build-stock.sh usb
+          cmp build/stock-usb/stock-020.bin web/stock-usb-020.bin
