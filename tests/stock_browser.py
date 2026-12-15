@@ -25,9 +25,12 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#stock-card")).to_be_hidden()
     expect(page.locator("#advanced")).to_be_hidden()
     expect(page.locator("#installCard")).to_be_visible()
-    page.goto(ORIGIN + "/index.html?restore=experimental")
+    page.locator("#backup-restore-entry a").click()
+    expect(page).to_have_url(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
     expect(page.locator("#stock-heading")).to_contain_text("restore-6")
+    expect(page.locator("#backup-restore-entry")).to_be_hidden()
+    expect(page.locator("#stock-heading a")).to_have_attribute("href", "./")
     assert page.locator("#stock-local").evaluate("e => !e.hidden")
     for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
         expect(page.locator(element)).to_be_hidden()
