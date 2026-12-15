@@ -61,7 +61,7 @@ static int test_effect_menu(int count,char **files)
         fx_menu_build(&view,inst);
         const uint8_t *u=fx_ui(fx_transfer);
         int tree=u && (u[0]&UI_TREE);
-        if (tree) assert(view.items[view.setup]==total && view.count-view.setup<=3);
+        if (tree) assert(view.items[view.setup]==total && view.count-view.setup<=total+1);
         else assert(view.count && view.items[view.count-1]==total);
         unsigned initial=fx_field;
         char filename[32];
@@ -95,6 +95,13 @@ static int test_effect_menu(int count,char **files)
             panel_effect_turn(1,0);
         }
         assert(fx_field==initial);
+        if (tree && fx_u32(fx_transfer+12)==0x5254414d) {
+            fx_menu=1; fx_field=FX_BACK; // Open EQ when replacing the previous module.
+            fx_menu_build(&view,inst);
+            assert(!fx_menu && fx_field==initial && view.setup==9);
+            panel_effect_turn(4,0); menu_frame("ritmik-eq");
+            assert(!strcmp(glass[2][0].text,"BASS"));
+        }
         if (tree && fx_u32(fx_transfer+12)==0x4348454e) {
             menu_frame("chorus");
             assert(view.setup==4 && !strcmp(glass[5][0].text,"MORE"));
@@ -115,12 +122,25 @@ static int test_effect_menu(int count,char **files)
             panel_push();
             assert(page==SEQUENCE_VIEW);
             menu_frame("sequence");
+            panel_adjust(-1,ENC_PARA);
+            menu_frame("seq-held");
             fx_put(fx_transfer,inst->value,0,0);
             assert(!seq_current() && page==FX_VIEW);
             menu_frame(NULL);
             assert(fx_field_visible(inst,fx_field));
         }
-        if (tree && fx_u32(fx_transfer+12)==0x5354524b) menu_frame("streckwerk");
+        if (tree && fx_u32(fx_transfer+12)==0x5354524b) {
+            menu_frame("streckwerk");
+            for (unsigned k=0;k<total;k++) {
+                const char *label=(const char *)fx_param(fx_transfer,k);
+                if (!strcmp(label,"PEDAL HOLD") || !strcmp(label,"RETRIG RATE")) fx_put(fx_transfer,inst->value,k,1);
+            }
+            fx_menu_build(&view,inst);
+            assert(view.count-view.setup==5);
+            fx_field=view.items[view.setup]; menu_frame("setup1");
+            panel_effect_turn(4,0); menu_frame("setup2");
+            assert(!strcmp(glass[2][0].text,"HOLD MODE"));
+        }
         for (unsigned k=0;k<total;++k) if (tree && fx_control(fx_transfer,k).unit==LLFX_UNIT_TAILS) {
             assert(u[ui_header(u)+2*k]==UI_SETUP);
             fx_put(fx_transfer,inst->value,k,0);

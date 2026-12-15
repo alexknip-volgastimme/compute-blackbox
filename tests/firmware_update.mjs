@@ -34,7 +34,7 @@ async function dryRun(pkg) {
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate=read("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-const base="0.4.0-alpha.2";
+const base="0.4.5";
 for (const modern of [false,true]) {
   const current=await loadBuild(candidate,modern);
   const previous=await loadBuild(base,modern);

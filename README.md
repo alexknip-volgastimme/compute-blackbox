@@ -22,7 +22,7 @@ COMPUTE is independent, open-source firmware for guitarists, bassists and sound 
 
 The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to pitch sequencing, granular textures, stutter and formant synthesis.
 
-[COMPUTE 0.4.5](docs/evidence/0.4.5/) brings four-row effect pages, a final SETUP page and always-open controls in Sound Editor. Update firmware before updating the 41 COMPUTE modules. To keep installed effects, uncheck **Install basic modules** and use **Update all** in the library after reconnecting.
+[COMPUTE 0.4.6](docs/evidence/0.4.6/) adds inline effect groups, pedal behavior settings in SETUP and a compact sequencer. Hold and turn PARA to change length directly on the graph. HOME returns to the effect. Update firmware before updating the 14 changed COMPUTE modules. To keep installed effects, uncheck **Install basic modules** and use **Update all** in the library after reconnecting.
 
 > **Development preview · pre-alpha.** The installer offers the latest [COMPUTE release](web/catalog.js) for Legacy and Modern. The editor reads the installed firmware version from the connected pedal. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
 

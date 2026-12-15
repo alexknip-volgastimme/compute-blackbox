@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js?v=ui-045";
+import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -54,6 +54,14 @@ export function requiresMenuUI(b) {
   const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const end=68+24*b[32]+view.getUint32(64,true)-2;
   return !!(b[end-view.getUint16(end-2,true)]&64);
+}
+
+export function requiresPanelUI(b) {
+  if (!requiresMenuUI(b)) return false;
+  const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const end=68+24*b[32]+view.getUint32(64,true)-2;
+  const ui=decodeModuleUI(b.subarray(end-view.getUint16(end-2,true),end-2),b[32]);
+  return ui.fields.some(f=>f.group===62) || ui.sections.some(g=>g.inline);
 }
 
 export function moduleMemory(bytes) {

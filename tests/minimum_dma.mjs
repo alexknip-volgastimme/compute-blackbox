@@ -28,5 +28,8 @@ console.log("PASS browser LLFX minimum DMA validation, capability and diagnostic
 const current=await readFile("web/modules/pedal-effects-v1/KENTAUR.llfx");
 await assert.rejects(upload(link,current),/0.4.5 or later/);
 flags=7;
-assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true});
+await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/ritmik-amp.llfx")),/0.4.6 or later/);
+await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/midimaschine.llfx")),/0.4.6 or later/);
+flags=15;
+assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true});
 console.log("PASS UI 2 requires host capability before transfer");

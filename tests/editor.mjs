@@ -285,7 +285,7 @@ const store={
   send(frame) {
     const d=unpack7(frame.slice(1,-1)), op=d[6], offset=d[11]+256*d[12];
     let data=[], code=0;
-    if (op===9 && offset===2) data=[1,7];
+    if (op===9 && offset===2) data=[1,15];
     else if (op===5) {
       data=new Uint8Array(33*Math.min(4,directory.length-offset));
       const view=new DataView(data.buffer);

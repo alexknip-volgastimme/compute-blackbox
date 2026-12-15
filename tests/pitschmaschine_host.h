@@ -19,6 +19,15 @@ static int test_ui_probe(const char *path)
     assert(fx_writable(&inst,0) && fx_view_control(&inst,0).max==1 && !fx_writable(&inst,10));
     uint8_t *u=(uint8_t *)fx_ui(inst.image);
     assert(u[0]==2 && u[1]==3);
+    fx_live.slot[0]=&inst;
+    fx_selected=0;
+    fx_field=1;
+    seq_open(&inst);
+    assert(seq_current() && seq.length==16 && !seq.length_ref);
+    sequence_draw(100);
+    panel_adjust(-1,ENC_PARA);
+    assert(!seq.resizing && seq.length==16 && !seq.cursor);
+    seq_exit();
     u[6]=u[7]; // duplicate an assigned step, with a valid outer CRC
     uint32_t crc=fx_crc32(fx_transfer,n-4);
     memcpy(fx_transfer+n-4,&crc,4);
@@ -53,20 +62,28 @@ static int test_sequence32(const char *path)
         unsigned pixels=ui_pixels;
         mailbox=length; sequence_draw(400);
         assert(seq.cursor==length-1 && ui_pixels-pixels<=2*24*5);
-        keys_at(KEY_PUSH,500); keys_at(KEY_PUSH,1300); keys_at(0,1400);
-        assert(page==SEQUENCE_VIEW && seq.mode==SEQ_LENGTH);
-        if (length>2) seq_turn(-1);
+        keys_at(KEY_PUSH,500);
+        panel_adjust(-1,ENC_PARA);
+        sequence_draw(550);
+        assert(seq.resizing && seq.cursor==(length>2 ? length-2 : 1));
+        keys_at(0,600);
+        assert(page==SEQUENCE_VIEW && seq.mode==SEQ_VALUE && !seq.resizing);
+        assert(fx_get(&inst,last)==4);
         keys_at(KEY_PUSH,1500); keys_at(0,1540);
         assert(page==SEQUENCE_VIEW && seq.mode==SEQ_SELECT);
+        keys_at(KEY_PUSH,1550);
+        panel_adjust(1,ENC_PARA);
+        keys_at(0,1580);
+        assert(seq.mode==SEQ_SELECT && !seq.resizing && seq.length==(length==2 ? 3 : length));
         keys_at(FOOT_UP,1600); keys_at(0,1640);
         assert(page==FX_VIEW && fx_get(&inst,last)==4);
-        assert(fx_get(&inst,32)==(length>2 ? length-1 : length));
+        assert(fx_get(&inst,32)==(length==2 ? 3 : length));
         assert(!llfx_foot_held(inst.value,LLFX_FOOT_UP));
     }
     const unsigned exits[]={KEY_HOME,KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB,FOOT_DOWN,FOOT_UP,KEY_PUSH|KEY_FX};
     for (unsigned j=0;j<sizeof exits/sizeof *exits;++j) {
         fx_put(inst.image,inst.value,31,2);
-        seq_open(&inst); seq_click(); seq_turn(1);
+        seq_open(&inst); seq_click(); seq_adjust(1,0);
         assert(fx_get(&inst,31)==4);
         if (j&1) assert(!editor_action(ED_PARAM,(uint8_t[]){0,31,6,0},4));
         keys_at(exits[j],1800); keys_at(exits[j],2800); keys_at(0,2840);
@@ -170,7 +187,7 @@ static int test_pitsch_host(const char *path)
     ps_edit(PS_PATTERN,2);
     assert(!fx_writable(inst,PS_FIRST_STEP) && fx_display_value(inst,PS_FIRST_STEP)==0);
     panel_effect_open(0); fx_field=PS_FIRST_STEP;
-    panel_push(); seq_click(); seq_turn(1);
+    panel_push(); seq_click(); seq_adjust(1,0);
     assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==1);
     seq_exit();
     assert(page==FX_VIEW && fx_get(inst,PS_FIRST_STEP)==1);

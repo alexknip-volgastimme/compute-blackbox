@@ -32,7 +32,7 @@ class MenuPedal(EventPedal):
 def test(browser, path, mobile):
     pedal = MenuPedal(path)
     try:
-        page, errors = connect(browser, mobile, pedal, scale=2)
+        page, errors = connect(browser, mobile, pedal, scale=1)
         page.set_default_timeout(20000)
         block = page.locator("#block")
         expect(block.locator(".instance-setup")).to_be_visible(timeout=20000)
@@ -55,6 +55,23 @@ def test(browser, path, mobile):
         if "pitschmaschine" in path.lower():
             expect(block.locator(".pitch-step:visible").first).to_be_visible()
         filename = "build/host/"+Path(path).stem
+        page.evaluate("document.fonts.ready")
+        if "ritmik-amp" in path.lower():
+            assert "EQ" in block.locator("legend").all_text_contents()
+        if "glitschmaschine" in path.lower() or "pitschmaschine" in path.lower():
+            for width in ([350, 390] if mobile else [820, 1280]):
+                page.set_viewport_size({"width":width, "height":844})
+                page.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))")
+                title = page.locator("#live-chain article .tl").first
+                assert title.evaluate("el=>el.scrollWidth<=el.clientWidth && parseFloat(getComputedStyle(el).fontSize)>=14"), title.evaluate("el=>[el.innerText,el.scrollWidth,el.clientWidth]")
+                assert block.evaluate("(el)=>el.scrollWidth <= el.clientWidth")
+                if "pitschmaschine" in path.lower():
+                    row = block.locator(".pitch-steps.bipolar")
+                    columns = row.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                    assert columns == (4 if mobile else 8 if width==820 else 16), (width,columns)
+                    assert row.locator("input[type=range]").first.bounding_box()["height"] == 84
+            if not mobile:
+                page.locator("#live-chain").screenshot(path=filename+"-chain.png")
         if not mobile:
             page.set_viewport_size({"width":1280, "height":max(1200, block.evaluate("b=>b.scrollHeight")+500)})
             block.evaluate("b=>window.scrollTo(0,window.scrollY+b.getBoundingClientRect().top-80)")

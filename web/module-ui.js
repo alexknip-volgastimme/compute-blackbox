@@ -18,7 +18,7 @@ export function decodeModuleUI(bytes,count) {
   const fields=[];
   for (let i=0;i<count;++i) {
     const group=bytes[header+2*i], widget=bytes[header+1+2*i];
-    if ((group>groups && !(tree && group===63)) || widget>3) throw Error("Invalid LLFX widget");
+    if ((group>groups && !(tree && (group===62 || group===63))) || widget>3) throw Error("Invalid LLFX widget");
     fields.push({group,widget});
   }
   const sections=[];
@@ -31,11 +31,13 @@ export function decodeModuleUI(bytes,count) {
   }
   for (let i=0;i<groups;++i,at+=17) {
     const flags=bytes[at], panel=title(at+1);
-    if (tree ? (flags&63)>i : flags>2) throw Error("Invalid LLFX menu parent");
+    const parent=flags&31;
+    if (tree ? parent>i || (parent && ((flags&32) || sections[parent-1].inline)) : flags>2)
+      throw Error("Invalid LLFX menu parent");
     const editor=flags&128 ? title(alias) : panel==="MORE" ? "ADVANCED" : panel;
     if (flags&128) alias+=16;
     sections.push({kind:tree ? (flags>>6)&1 : flags,title:editor,
-      ...(tree ? {parent:flags&63,panel} : {})});
+      ...(tree ? {parent,inline:!!(flags&32),panel} : {})});
   }
   if (bytes.length!==alias) throw Error("Invalid LLFX UI size");
   for (let i=0;i<rules;++i,at+=8)

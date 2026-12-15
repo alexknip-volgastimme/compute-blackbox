@@ -37,7 +37,7 @@ button,summary {cursor:pointer}
   background:var(--bg);
 }
 #block :is(legend,summary) {font:600 .94rem/1.45 var(--control-font);color:var(--paper)}
-#editor-view #block h2 {font:normal 2.2rem/.95 var(--compute-font);color:var(--paper);overflow-wrap:anywhere}
+#editor-view #block h2 {font:normal 2.2rem/.95 var(--compute-font);color:var(--paper);overflow-wrap:normal}
 #block .pos {font-size:.82rem}
 #block .params {gap:12px 24px}
 #block .params fieldset {min-width:0}
@@ -92,11 +92,14 @@ button,summary {cursor:pointer}
   border-top-color:var(--c);
 }
 #live-chain .tile button {border:0;color:white;background:transparent}
-#live-chain .tsel {grid-column:1;grid-row:1;display:grid;align-content:center;gap:2px;min-height:54px}
+#live-chain .tsel {min-width:0;grid-template-columns:minmax(0,1fr);grid-column:1;grid-row:1;display:grid;align-content:center;gap:2px;min-height:54px}
 #live-chain .tile.on .tsel {text-shadow:0 1px 3px #000,0 0 4px #000,0 0 2px #000}
 
 .tile .tt {font:500 .73rem/1.3 var(--control-font)}
-.tile .tl {font:normal 1.28rem/1 var(--compute-font);overflow-wrap:anywhere}
+.tile .tl {font:normal 1.28rem/1 var(--compute-font);min-width:0;overflow-wrap:normal}
+@media (min-width:701px) {
+  #live-chain article.tile {min-width:max(106px,var(--name-min,0px));max-width:max(155px,var(--name-min,0px))}
+}
 #live-chain .tile .pw {grid-column:1/-1;grid-row:2;background:#555b62;color:#d4d8df;font:normal 1.15rem/1 var(--compute-font)}
 #live-chain .tile.on .pw {background:var(--c);color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000}
 #live-chain .tile .chain-remove {
@@ -193,9 +196,6 @@ dialog::backdrop {background:#000b}
 .package-row details[open]>* {margin-right:6px}
 
 footer {padding:10px 0}
-.pitch-steps { grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:.4rem }
-.pitch-step { display:grid; justify-items:center; gap:.3rem; font-variant-numeric:tabular-nums }
-.pitch-step input[type=range] { writing-mode:vertical-lr; direction:rtl; width:24px; height:7rem }
 .pitch-steps button { grid-column:1/-1; justify-self:start }
 
 .package-status:empty {display:none}
@@ -292,13 +292,12 @@ footer {padding:10px 0}
   grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))
 }
 #block .effect-group legend {color:var(--c);padding:0 12px 0 0;letter-spacing:.055em}
-#block .params :is(.prm,.choice,.pitch-step) {min-width:0;overflow-wrap:anywhere}
+#block .params :is(.prm,.choice,.pitch-step) {min-width:0;overflow-wrap:normal}
+#block :is(.prm,.choice)>span {min-width:0}
 #block .params .prm {grid-template-columns:minmax(5rem,1fr) minmax(4rem,1.5fr) 5.4rem}
 #block .params .prm output {text-align:right;font-variant-numeric:tabular-nums}
 #block .params .voice-columns .prm {grid-template-columns:minmax(0,1fr) 5rem}
 #block .params input[type=range] {touch-action:pan-y;accent-color:var(--c)}
-#block .params .pitch-steps {grid-template-columns:repeat(8,minmax(0,1fr))}
-#block .params .pitch-step input[type=range] {width:40px;touch-action:pan-x}
 #block .instance-scene {justify-self:start}
 #block .instance-scene[aria-pressed=true] {border-color:var(--c)}
 @media (max-width:700px) {
@@ -307,7 +306,22 @@ footer {padding:10px 0}
   #block .params .prm>:first-child {grid-column:1/-1}
   #block .params .choice {grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
   #block .params :is(select,button,input) {min-height:44px}
-  #block .params .pitch-steps {grid-template-columns:repeat(4,minmax(0,1fr))}
-  #block .params .pitch-step input[type=range] {writing-mode:horizontal-tb;direction:ltr;width:100%;height:44px;touch-action:pan-y}
-  #block .params .pitch-step input[type=number] {width:100%;min-width:0}
 }
+
+#block .params {container-type:inline-size}
+.pitch-steps {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:8px}
+@container (min-width:400px) {
+  .pitch-steps {grid-template-columns:repeat(8,minmax(0,1fr))}
+}
+@container (min-width:800px) {
+  .pitch-steps {grid-template-columns:repeat(16,minmax(0,1fr))}
+}
+.pitch-step {position:relative;display:grid;justify-items:center;align-items:center;
+  grid-template-rows:18px 84px auto;gap:1px;font-variant-numeric:tabular-nums}
+.pitch-step:nth-child(4n) {padding-right:8px}
+.pitch-step:nth-child(4n+1) {padding-left:8px}
+.pitch-step.inactive {opacity:.4}
+.bipolar .pitch-step::before {content:"";position:absolute;inset:61px 0 auto;height:1px;background:var(--steel)}
+#block .params .pitch-step input[type=range] {position:relative;writing-mode:vertical-lr;direction:rtl;
+  width:min(44px,100%);height:84px;touch-action:pan-x;margin:0}
+#block .params .pitch-step input[type=number] {width:100%;min-width:0;text-align:center;padding:0;appearance:textfield}

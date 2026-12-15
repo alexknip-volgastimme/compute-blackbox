@@ -1,14 +1,14 @@
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=ui-045";
+import {fetchDevPreset} from "./dev-preset.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-045";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-045";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-046";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-046";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=ui-045";
+import {localModule} from "./nam.js?v=ui-046";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -435,6 +435,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   }
   // EttoreBox sound view: the signal strip selects one block inspector.
   // Slot indices remain the device's actual indices, including missing LLFX.
+  // Measure the loaded typeface. Keep short labels at their CSS size and
+  // reserve space for the longest word at the readable minimum.
+  function fitNames() {
+    for (const label of document.querySelectorAll("#live-chain .tsel .tl, #block h2, #block legend, #block .prm>span, #block .choice>span")) {
+      if (!label.clientWidth) continue;
+      label.style.fontSize="";
+      const normal=parseFloat(getComputedStyle(label).fontSize);
+      for (let size=Math.floor(normal); size>=14 && label.scrollWidth>label.clientWidth; --size)
+        label.style.fontSize=size+"px";
+      const tile=label.closest("article.tile");
+      if (tile && label.scrollWidth>label.clientWidth)
+        tile.style.setProperty("--name-min",(label.scrollWidth+tile.offsetWidth-label.clientWidth)+"px");
+    }
+  }
+  const nameObserver=typeof ResizeObserver==="function" ? new ResizeObserver(fitNames) : null;
+  document.fonts?.ready.then(fitNames);
+
   function paintChain(s,slots) {
     const selected=slots.find(slot=>slot.i===focusSlot) || slots[0];
     focusSlot=selected?.i ?? 0;
@@ -549,6 +566,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }
     }
     chain.replaceChildren(...strip);
+    if (nameObserver) {
+      nameObserver.disconnect();
+      for (const button of chain.querySelectorAll(".tsel")) nameObserver.observe(button);
+      nameObserver.observe($("block"));
+      requestAnimationFrame(fitNames);
+    }
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     const block=$("block");
 
@@ -823,9 +846,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
       if (step>=0) {
-        if (!tree && sequence.length>=0 && step>=params[sequence.length].value) continue;
+        widget.firstChild.textContent=String(step+1).padStart(2,"0");
         widget.className="pitch-step"; steps[step]=widget;
-      } else if (group===63) setup.append(widget);
+      } else if (group>=62) setup.append(widget);
       else if (group) sections[group-1].append(widget);
       else if (primary) primary.append(widget);
       else ordered.push(widget);
@@ -836,6 +859,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     let copy;
     if (steps.some(Boolean)) {
       const row=h("div",{className:"pitch-steps"},...steps.filter(Boolean));
+      if (sequence.steps.every(k=>params[k].semitones)) row.classList.add("bipolar");
       if (sequence.pattern>=0) {
         copy=h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)});
         row.append(copy);
@@ -863,7 +887,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       for (const [k,widget] of fields.entries()) {
         if (!widget) continue;
         const step=sequence?.steps.indexOf(k)??-1;
-        widget.hidden=!!values[k].hidden || (step>=0 && sequence.length>=0 && step>=values[sequence.length].value);
+        widget.hidden=!!values[k].hidden;
+        if (step>=0) {
+          widget.inert=sequence.length>=0 && step>=values[sequence.length].value;
+          widget.classList.toggle("inactive",widget.inert);
+        }
       }
       if (copy) copy.hidden=values[sequence.pattern].value>=4;
       for (const group of [primary,...sections,stepGroup]) {
