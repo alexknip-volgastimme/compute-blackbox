@@ -1,37 +1,40 @@
 # RITMIK AMP
 
-Install firmware **m8-llfx-04** or a later build supporting LLFX 1.4. In the editor, open **LLFX library → Amp → RITMIK AMP**, choose **Install / update**, then **Add to chain**. [Effect package, version 4](../../../web/modules/pedal-effects-v1/ritmik-amp.llfx)
+Install RITMIK AMP from **LLFX Library → Amp** or the Basic Pack on COMPUTE 0.4.6 or later. [Package v7](../../../web/modules/pedal-effects-v1/ritmik-amp.llfx) · [SHA-256 inventory](../../../web/modules/pedal-effects-v1/SHA256SUMS)
 
-**CHANNEL** selects one of four preamps. **STOMP** independently switches the tone stack for the selected channel. Both controls have named values on the pedal and in the web editor.
-
-| CHANNEL | Voicing reference |
+| CHANNEL | Voicing and circuit reference |
 |---|---|
-| CLEAN | Fender Twin Reverb, black-panel |
-| BREAKUP | Fender Bassman 5F6-A |
-| CRUNCH | Orange Rockerverb, dirty channel |
-| LEAD | Soldano SLO-100, Overdrive channel |
+| CLEAN | Fender Twin Reverb Blackface. Early tone stack between the input and recovery triodes, stiff 6L6 output and stronger feedback. |
+| BREAKUP | Fender Bassman 5F6-A. Bypassed preamp gain stages before the tapped mid-pot stack, deeper supply sag and rounder transformer response. |
+| CRUNCH | Orange Rockerverb dirty channel. Three gain stages, different cathode shelves and a softer feedback loop. |
+| LEAD | Soldano SLO-100 Overdrive. Gain after the input stage, asymmetric 39 kΩ cold stage, AC-coupled recovery and follower-fed tone stack. |
+| ULTRA | Original Peavey 5150 Lead. Six pre-stack triodes, tighter coupling, 39 kΩ cold stage, V5A local feedback, a loaded 5150 tone stack and a stiff 6L6 output section. |
 
-GAIN sets preamp drive. BASS, MID and TREBLE control the channel’s passive three-capacitor stack. STOMP ON replaces it at the same point in the signal path with an active Baxandall circuit and a 750 Hz mid bell. Its three controls are flat at 50. PRESENCE adjusts the upper range entering power-stage saturation. VOLUME follows the power stage. LOW CUT sets the input high-pass corner in Hz, from 20 to 250.
+| MODE | Signal path and controls |
+|---|---|
+| AMP | Dynamic preamp, channel tone stack, phase inverter, push-pull power amp and electrical speaker load. MASTER drives the output section. PRESENCE and RESONANCE shape its feedback. Add CAB IR or another cabinet stage for a full mic'd sound. |
+| PREAMP | Dynamic preamp with the channel tone stack. PRESENCE acts as a high shelf with a flat midpoint. Route to an effects return, an external power amp or another processor. |
+| STOMP | Dynamic preamp with the active Baxandall BASS/TREBLE circuit and a 750 Hz MID bell. The three EQ knobs are flat at 50. PRESENCE has a flat midpoint. The output is scaled for another effect or amp input. |
 
-Version 3 raises the shared input sensitivity by 6 dB. CLEAN also compensates the stock tone stack’s insertion loss and uses a shallower VOLUME taper. At the default settings with STOMP OFF, CLEAN gained 13.3 dB RMS on the single-coil DI and 13.0 dB RMS on the humbucker DI compared with version 2. The humbucker peak reached −2.7 dBFS.
+LOW CUT sets the input high-pass corner from 20 to 250 Hz. BOOST follows it and runs before the first triode in all modes. BOOST 100 adds about 3 dB across the band and 6 dB more at 780 Hz, with Q 0.8. The control sweeps both gains together. BOOST 0 bypasses the bell after a transition of up to 8.3 ms. GAIN sets the selected channel's preamp drive, and VOLUME controls the final level. The panel and editor place BOOST next to GAIN and hide MASTER and RESONANCE outside AMP.
 
-LEAD places GAIN between the first two gain stages. A low shelf ahead of the second stage keeps a low E from overwhelming the following cold-biased stage. That stage models the asymmetric cutoff of the SLO’s 39 kΩ cathode circuit. AC coupling removes its DC shift before the recovery stage. The stock tone stack uses a low-impedance follower approximation and a 47 kΩ slope resistor. A fixed 4 dB output trim on LEAD leaves room for the cabinet’s resonances. It follows the power-stage model and applies to both tone stacks. Version 2 presets keep LEAD at channel index 3, with the saved Gain and Stomp settings. [SLO-100 circuit and stage analysis](https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm)
+## Implementation
 
-One amp processes the mono input with a single filter, clipping and supply-sag history. The gain stages share one piecewise-linear saturation table and its integral. First-order antiderivative antialiasing (ADAA) is applied at the input gain stage, followed by biased gain stages, interstage coupling, bandwidth limiting and a sagging power section. CLEAN places the tone stack before the recovery stage. BREAKUP, CRUNCH and LEAD place it after the preamp.
+Each route uses one set of coupling, cathode, grid-current and supply histories. The common-cathode stages use a smooth asymmetric transfer. Grid conduction loads the source and charges the coupling state, followed by slower grid-leak recovery. The preamp supply envelope runs in all modes. AMP adds a phase inverter, independent push-pull transfer histories, plate and screen supply envelopes, transformer flux and an electrical impedance peak in the feedback path. The cabinet convolution remains a separate effect.
 
-The module runs at native 48 kHz on CPU0, in place. The current input contributes to the current output frame. The ADAA stage averages the transfer function over two successive input values and has fractional small-signal group delay. There is no queued audio block, oversampling, cabinet, IR or NAM processing. Channel and Stomp changes fade out and back in over 64 frames each way. No second amp instance runs during a switch.
+Every triode, the phase inverter and both output branches use first-order ADAA with the closed-form integral of a fifth-degree, continuously differentiable transfer. A short causal compensation restores small-signal attack between nonlinear stages. CRUNCH, LEAD and ULTRA use local 2× processing around the earliest high-drive stages, with the existing COMPUTE polyphase IIR halfband coefficients. The remaining stages run at 48 kHz. Control changes use 8-frame ticks, and channel or mode switches fade 64 frames down, reset circuit histories and fade back up over 64 frames. The module has zero transport frames and no additional audio block. Filters introduce frequency-dependent group delay. [Timing and alias measurements](../../../docs/evidence/RITMIK-AMP-v7.md)
 
-Version 1 presets retain the seven knob settings. On recall the firmware derives the channel from the upper bits of the old MODE value and Stomp from its low bit. A MIDI assignment to MODE now selects the channel. Stomp can be learned independently.
+ULTRA uses the original Peavey drawing's V1/V2/V5 lead path, the V5A AC feedback and the 47 kΩ slope/50 kΩ mid network. The post-stack effects-loop and recovery circuit is represented by line and inverter drive gains. [Peavey EVH 5150 service schematic](https://www.thetubestore.com/lib/thetubestore/schematics/Peavey/Peavey-EVH5150-Schematic.pdf)
 
-## Build and verification
+## Updating and building
 
-Use the pinned JieLi toolchain and run `make abi14-test` for the DSP, loader, preset and editor regressions. The SDK builds the image in `build/modules/pedal-effects/ritmik-amp.llfx`. ABI 1.4, ID `0x5254414d`, version 4, 272 bytes of private state. [Release checksums](../../../web/modules/pedal-effects-v1/SHA256SUMS)
+The module keeps ID `0x5254414d`, native mono 48 kHz and synchronous CPU0 operation. Version 7 uses the existing 16-byte LLFX ABI 1.4 snapshot with 12 controls and 648 bytes of DSP state. Firmware initializes v6's nine-control snapshots to the new defaults. Save the preset to store new edits. Relearn any assignments to the former STOMP switch. [Archived v6 and rebuild instructions](../../../archive/llfx/ritmik-amp/)
 
-The regression runs the packaged pi32v2 instructions at 8 and 16 frames and compares PCM and final state with the native C build. It covers automation, channel switching, input rails, mono summing, silence, all tone-pot corners and gain response. In the isolated first-stage test, 9 kHz at a peak drive of 3 produced 6.5 dB less folded energy relative to the fundamental with ADAA enabled. The assembled amp was also exercised with Swanky Amp’s single-coil and humbucker DI recordings at their original levels. All four channels with each Stomp setting stayed inside the PCM rails at default controls. The firmware register model restored the module from Flash at DMA8. Sustained IRQ headroom and listening comparisons with the reference amplifiers require a physical pedal.
+With the pinned JieLi toolchain run `make ritmik-test`. The test compares shipped pi32v2 instructions and native C through steady state and automation, exercises all modes and EQ corners, and compares foldback with v6. `tests/ritmik_amp_compumulator.py` exercises firmware routing, CPU/DMA and USB. `tests/ritmik_amp_calibrate.py` renders the high-rate reference and loudness-matched listening WAVs.
 
 ## Model references
 
-- 0xFX provides the Fullerton Clean, Tweed Blues and Citrus Roar starting points. RITMIK uses its own embedded gain curves and a loaded passive network solver, with the black-panel Twin and 5F6-A component choices. [0xFX amp models](https://github.com/averagenative/0xFX/blob/5b248779c96dce6e64d0ed29cfa598014dc4d3c4/src/engine/internal/amp.c) · [MIT notice](LICENSE-0xFX.txt)
-- Swanky Amp informed the choice of asymmetric preamp stages and a power-supply envelope with distinct charge and recovery times. Its reference input files exercise string attacks and held chords. [Stage implementation](https://github.com/resonantdsp/SwankyAmp/blob/f9b206a074b1c87ba23137d223586ab5feeaefed/src/dsp/stage.rs) · [DI recordings](https://github.com/resonantdsp/SwankyAmp/tree/f9b206a074b1c87ba23137d223586ab5feeaefed/verification/reference/input)
-- ChowDSP documents a second-order ADAA implementation with an explicit sample delay and lookup-table cache. The LLFX uses a first-order divided difference with a midpoint fallback and eight shared curve segments. [ChowDSP waveshaper](https://github.com/Chowdhury-DSP/chowdsp_utils/blob/e97b826ef3de0b0fd92b15cb2e286076f678d8b9/modules/dsp/chowdsp_waveshapers/Waveshapers/chowdsp_ADAAWaveshaper.h)
-- The Stomp circuit uses the single-bass-cap active Baxandall topology. [Circuit diagram](https://github.com/why-trv/yet-another-tonestack-calculator/blob/main/resources/schematics/tex/BaxandallActiveSingleBassCap.tex) · [Bassman 5F6-A circuit](https://github.com/why-trv/yet-another-tonestack-calculator/blob/main/resources/schematics/tex/Bassman5F6-A.tex)
+- Channel voicings build on 0xFX's Fullerton Clean, Tweed Blues and Citrus Roar. [0xFX implementation](https://github.com/averagenative/0xFX/blob/5b248779c96dce6e64d0ed29cfa598014dc4d3c4/src/engine/internal/amp.c) · [MIT notice](LICENSE-0xFX.txt)
+- The original RITMIK SLO work and AMPERE informed cold clipping, grid-current recovery and coupling-capacitor state. [SLO-100 circuit analysis](https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm) · [AMPERE implementation](../ampere/ampere.c)
+- Swanky Amp informed the supply-envelope work and supplies the pickup fixtures. [Stage implementation](https://github.com/resonantdsp/SwankyAmp/blob/f9b206a074b1c87ba23137d223586ab5feeaefed/src/dsp/stage.rs) · [DI recordings](https://github.com/resonantdsp/SwankyAmp/tree/f9b206a074b1c87ba23137d223586ab5feeaefed/verification/reference/input)
+- The passive stack keeps RITMIK's loaded capacitor solver. STOMP uses the single-bass-cap Baxandall topology. [5F6-A tone stack](https://github.com/why-trv/yet-another-tonestack-calculator/blob/main/resources/schematics/tex/Bassman5F6-A.tex) · [Baxandall circuit](https://github.com/why-trv/yet-another-tonestack-calculator/blob/main/resources/schematics/tex/BaxandallActiveSingleBassCap.tex)

@@ -85,3 +85,7 @@ python3 tools/compumulator/profile_dsp.py build/m8-asrc-01/*-BlackBox.fwsc \
 ```
 
 Сценарии ограничений сохраняют диагностический отчёт и возвращают ненулевой код при отказе. В строках отклонённых пресетов поля нагрузки и задержки оставлены пустыми.
+
+## RITMIK AMP v7 · Modern 0.5.0-alpha-fft3
+
+Пять каналов RITMIK теперь измеряется отдельным сценарным набором на DMA8/16 и 360/396 МГц. Результаты для AMP, PREAMP и STOMP, переходов BOOST, цепочек с CAB и частотно-зависимой задержки приведены в отчёте. [RITMIK AMP v7 verification](evidence/RITMIK-AMP-v7.md)

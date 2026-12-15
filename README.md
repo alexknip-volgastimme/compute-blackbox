@@ -110,7 +110,7 @@ The [active catalog](web/modules/catalog.json) has over 110 entries, spanning or
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on the CPU1 wet worker. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
-| [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
+| [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Five algorithmic amplifier channels, AMP/PREAMP/STOMP modes, and separate speaker modelling. |
 | [KENTAUR](modules/kentaur/) / [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental dual-core A2-Lite capture playback. |
 

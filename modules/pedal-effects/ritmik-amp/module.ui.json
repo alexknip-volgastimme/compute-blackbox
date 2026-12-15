@@ -2,9 +2,10 @@
   "version": 2,
   "primary": [
     "CHANNEL",
+    "MODE",
     "GAIN",
+    "BOOST",
     "VOLUME",
-    "STOMP",
     {
       "title": "EQ",
       "fields": [
@@ -12,9 +13,25 @@
         "MID",
         "TREBLE",
         "PRESENCE",
+        "RESONANCE",
         "LOW CUT Hz"
       ],
       "panel": "inline"
+    },
+    "MASTER"
+  ],
+  "controls": {
+    "MASTER": {
+      "visible": [
+        "MODE",
+        0
+      ]
+    },
+    "RESONANCE": {
+      "visible": [
+        "MODE",
+        0
+      ]
     }
-  ]
+  }
 }

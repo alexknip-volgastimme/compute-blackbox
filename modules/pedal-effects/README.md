@@ -4,7 +4,7 @@ This source collection contains native 48 kHz effects, including circuit-inspire
 
 | Effect | Controls |
 |---|---|
-| [RITMIK AMP](ritmik-amp/README.md) | Four channels with stock or Stomp tone stacks, gain, bass, mid, treble, presence, volume and input low cut. |
+| [RITMIK AMP](ritmik-amp/README.md) | Five dynamic channels with AMP, PREAMP and STOMP modes, input BOOST and separate power-amp controls. |
 | [PITSCHMASCHINE](pitschmaschine/) | Poly/classic pitch shifting, Static/Sequence/Alternate, editable 16-step micro presets, retrigger and momentary gliss. |
 | STUTTER | Tempo/free-rate amplitude stutter with attack and tap retrigger. |
 | STIMMASCHINE | External-input VS-6-inspired formant tract with TALK and shift modulation. |

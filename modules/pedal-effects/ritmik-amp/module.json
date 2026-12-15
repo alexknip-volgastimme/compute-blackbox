@@ -1,24 +1,25 @@
 {
   "audio_headroom": true,
   "id": "0x5254414D",
-  "version": 6,
+  "version": 7,
   "name": "RITMIK AMP",
   "category": "AMP",
   "sample_rate": 48000,
-  "state_bytes": 272,
+  "state_bytes": 648,
   "latency_frames": 0,
   "parameters": [
     {
       "name": "CHANNEL",
       "min": 0,
-      "max": 3,
+      "max": 4,
       "default": 0,
       "step": 1,
       "choices": [
         "CLEAN",
         "BREAKUP",
         "CRUNCH",
-        "LEAD"
+        "LEAD",
+        "ULTRA"
       ],
       "bits": 8
     },
@@ -79,17 +80,102 @@
       "bits": 8
     },
     {
-      "name": "STOMP",
+      "name": "MODE",
       "min": 0,
-      "max": 1,
+      "max": 2,
       "default": 0,
       "step": 1,
       "choices": [
-        "OFF",
-        "ON"
+        "AMP",
+        "PREAMP",
+        "STOMP"
       ],
+      "bits": 8
+    },
+    {
+      "name": "BOOST",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MASTER",
+      "min": 0,
+      "max": 100,
+      "default": 55,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "RESONANCE",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
       "bits": 8
     }
   ],
-  "abi_minor": 4
+  "abi_minor": 4,
+  "metadata": {
+    "stable": {
+      "CHANNEL": [
+        0,
+        8
+      ],
+      "GAIN": [
+        8,
+        8
+      ],
+      "BASS": [
+        16,
+        8
+      ],
+      "MID": [
+        24,
+        8
+      ],
+      "TREBLE": [
+        32,
+        8
+      ],
+      "PRESENCE": [
+        40,
+        8
+      ],
+      "VOLUME": [
+        48,
+        8
+      ],
+      "LOW CUT Hz": [
+        56,
+        8
+      ],
+      "MODE": [
+        72,
+        8
+      ],
+      "BOOST": [
+        80,
+        8
+      ],
+      "MASTER": [
+        88,
+        8
+      ],
+      "RESONANCE": [
+        96,
+        8
+      ]
+    },
+    "legacy": [
+      {
+        "tag": "P",
+        "count": 9,
+        "schema": "0x0f4d87d7",
+        "fields": {}
+      }
+    ]
+  }
 }

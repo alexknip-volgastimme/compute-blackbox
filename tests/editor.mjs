@@ -203,9 +203,11 @@ const link={
 const slot=await editorSlot(link,3,17);
 assert.deepEqual(pages,[[36,0],[39,0],[36,4],[36,8],[39,8]]);
 assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
-assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
-assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
-console.log("PASS named Web MIDI channel and Stomp controls across three pages");
+assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD","ULTRA"]);
+assert.deepEqual(slot.params[8].choices,["AMP","PREAMP","STOMP"]);
+assert.equal(slot.params[9].name,"BOOST");
+assert.deepEqual([slot.params[9].min,slot.params[9].max,slot.params[9].value],[0,100,0]);
+console.log("PASS named RITMIK channels, modes and continuous boost across three pages");
 
 for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["POLY PITCH","poly-pitch.json"]]) {
   image=await readFile(new URL(rows.find(row=>row.name===name).file,root));
