@@ -104,3 +104,5 @@ label.chk { font-size:1rem; margin-block:1rem; }
 
 #image-files label, #image-files input { display:block; margin-top:8px; max-width:100%; }
 #image-files { min-width:0; }
+
+.recovery-link{display:inline-flex;align-items:center;min-height:44px;font:400 1rem/1 var(--compute-font),monospace;padding:11px 16px;border-radius:3px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
