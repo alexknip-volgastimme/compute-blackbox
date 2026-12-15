@@ -138,9 +138,11 @@ async function install(resume) {
       if (migrate) {
         const pair={...selected,input:dev.link.input,output:dev.link.output,auto:true};
         dev.link.close();
-        const {installUnified}=await import("./stock.js?v=unified-3");
-        const {uniqueTarget}=await import("./stock-midi.js?v=unified-3");
-        if (!await uniqueTarget(updater.access,pair)) throw Error("Connect just one pedal.");
+        const {installUnified}=await import("./stock.js?v=unified-ports-1");
+        const {conflictingTarget}=await import("./stock-midi.js?v=unified-ports-1");
+        const other=await conflictingTarget(updater.access,pair);
+        if (other) throw Error("Another MIDI route answered as "+other.id.text+" ("+
+          other.input.name+" / "+other.output.name+"). Disable duplicate routes or disconnect the other pedal and reconnect.");
         await installUnified(updater,pair,build,folder,(pct,label)=>{
           $("msg").textContent=label;
           progress(pct<24?"verify":pct<40?"loader":pct<96?"write":"reboot");
@@ -387,8 +389,8 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=unified-3");
-  const midi=await import("./stock-midi.js?v=unified-3");
+  const {stockUI}=await import("./stock.js?v=unified-ports-1");
+  const midi=await import("./stock-midi.js?v=unified-ports-1");
   identifyStock=midi.identifyStock;
   function reconnect(pair) {
     $("stock-message").textContent="";

@@ -196,20 +196,31 @@ export async function identifyStock($,updater,manual) {
   return null;
 }
 
-// A second responsive pedal requires explicit selection before any action.
-// Bound the scan even when a virtual MIDI driver never finishes opening.
-export async function uniqueTarget(access,device) {
-  if (!device.auto) return true;
-  const deadline=Date.now()+2000;
+// Silent MIDI ports are not evidence of another pedal. Probe independent
+// inputs concurrently, but keep a single Link (onmidimessage) per input.
+export async function conflictingTarget(access,device) {
+  if (!device.auto) return null;
+  const groups=new Map();
   for (const {input,output} of portPairs(access)) {
-    if (input===device.input && output===device.output) continue;
-    if (Date.now()>=deadline) return false;
-    const other=await probe(input,output,400,1).catch(()=>null);
-    if (!other) continue;
-    other.link.close();
-    if (other.id.model!=="PocketX" || other.id.text===device.id.text) return false;
+    if (input.id===device.input.id && output.id===device.output.id) continue;
+    if (!groups.has(input)) groups.set(input,[]);
+    groups.get(input).push(output);
   }
-  return true;
+  const replies=await Promise.all([...groups].map(async ([input,outputs])=>{
+    for (const output of outputs) {
+      const other=await probe(input,output,400,1).catch(()=>null);
+      if (!other) continue;
+      other.link.close();
+      if (other.id.model!=="PocketX" || other.id.text===device.id.text)
+        return describe(input,output,other.id);
+    }
+    return null;
+  }));
+  return replies.find(Boolean) || null;
+}
+
+export async function uniqueTarget(access,device) {
+  return !await conflictingTarget(access,device);
 }
 
 export async function operationRoute(device) {
