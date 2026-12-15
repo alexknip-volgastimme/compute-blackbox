@@ -6,6 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
+  release("0.4.0-alpha.2", "16e23c03d1764332c015b441ad536de58fb7bb70d0ab5d47c413ee40d44e72b9"),
   release("0.4.0-alpha.1", "9118d04f99b54410509646115aebd88bf9f89bc2ebfada745fd4412eef1f3cdf"),
   release("0.3.0", "a9fecf314b391573326211bfc579dd03e651c2ffbec1dc48a4df9b8161cd3cdd"),
   { version: "m12-unified-04", modern: archivedModern, series: "M12", title: "Experimental M12 · Unified 04 · IRQ & DMA recovery", digest: "d0816308c50055f7ce534f9b88cd39f4a8c2cdee12f92aa0eb21fe8e2b74433d" },
