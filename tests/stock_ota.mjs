@@ -7,6 +7,9 @@ import {createInterface} from "node:readline";
 import {once} from "node:events";
 import {readFileSync,writeFileSync} from "node:fs";
 import {Updater,UPGRADE,parseIdentity} from "../web/pxota.js";
+import {stageGuard} from "../web/stock.js";
+import {storageRequest,dumpNor} from "../web/llfx.js";
+import {usbID,serviceImage} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
 import {loaderID,stockPlan} from "../web/stock-plan.js";
 import {crc16,logicalImage,ufwEntries,sha256hex} from "../web/pxpkg.js";
@@ -16,7 +19,7 @@ const packagePath=id=>"web/firmware/"+id+"/COMPUTE-0.2.2-"+id+"-BlackBox.fwsc";
 const m12=packagePath("m12-nor-dump-02"), m5=packagePath("m5-dma16-01");
 const read=name=>new Uint8Array(readFileSync(dir+name));
 const [emu,v20]=process.argv.slice(2);
-async function stage(id,job,data,finish) {
+async function stage(id,job,data,finish,before) {
   writeFileSync(dir+"ota.json",JSON.stringify({verified_spl:job.firmware!==v20,update_probe:true,...job}));
   const proc=spawn(emu,[dir+"ota.json"],{stdio:["pipe","pipe","inherit"]});
   const done=once(proc,"exit");
@@ -36,9 +39,15 @@ async function stage(id,job,data,finish) {
     assert((await link.read()).product);
     link.send([240,0,50,69,0,0,0,64,127,247]);
     assert.equal(parseIdentity(await link.read()).text,id);
+    if (before) data=await before(link);
+    if (!data) {
+      link.send([240,0,50,69,0,0,0,64,127,247]);
+      assert((await link.read()).reset_requested);
+      return;
+    }
     link.send(UPGRADE);
     const updater=new Updater({},null,{perRequest:0});
-    const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);});
+    const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && process.argv[4]==="--usb" ? stageGuard(data.length) : undefined);
     console.log(id,result);
     assert(result.finished);
     assert((await link.read()).reset_requested);
@@ -102,6 +111,32 @@ assert(entry.crcOk && entry.len===0x40000);
 const initial=read("input");
 initial.set(src.subarray(entry.off+0x4000,entry.off+entry.len),0x4000);
 writeFileSync(dir+"public",initial);
+if (process.argv[4]==="--usb") {
+  const ufw=await serviceImage(new Uint8Array(readFileSync("web/stock-usb-020.bin")),usbID);
+  await stage("BlackBox_972",{firmware:current,flash_in:dir+"public",stock_probe:dir+"usb-stage"},ufw,0xe0000000);
+  const ram_service=handoff("usb-stage",0xe4f00,ufw);
+  const guest={firmware:current,flash_in:dir+"usb-stage",ram_service};
+  await stage(usbID,{...guest,stock_probe:dir+"cancel"},null,null,async link=>{
+    assert.equal((await storageRequest(link,9))[6],64);
+    await storageRequest(link,62,0x5354);
+  });
+  const cancelled=read("usb-stage");
+  cancelled.fill(0,0xe4f00,0xe4f02);
+  assert.deepEqual(read("cancel"),cancelled);
+  console.log("PASS guest pre-write cancel retires only the scratch record");
+  await stage(usbID,{...guest,stock_probe:dir+"usb-out"},null,0xf0000000,async link=>{
+    const snapshot=await dumpNor(link,(_,size,pass,n)=>{if(n===size) console.log("read pass",pass+1);});
+    assert.deepEqual(snapshot.bytes,read("usb-stage"));
+    const out=read("out");
+    return stockPlan(await deviceArchive(snapshot),out.slice(0,0xa5000),out.slice(0xbf000,0xbf000+253130),ufw);
+  });
+  assert.deepEqual(read("usb-out"),read("out"));
+  writeFileSync(dir+"usb-job",JSON.stringify({firmware:v20,flash_in:dir+"usb-out",stock_probe:dir+"usb-boot"}));
+  execFileSync("node",["tests/stock_probe.mjs",emu,dir+"usb-job"],{stdio:"inherit"});
+  assert.deepEqual(read("usb-boot"),read("after"));
+  console.log("PASS guest public → USB service → V20 without preparation firmware");
+  process.exit(0);
+}
 await update(current,"public","prepared","BlackBox_972","ota-OpenPocket_902","m12");
 const prepared=read("prepared");
 assert.deepEqual(prepared.slice(0,0xe0000),read("input").slice(0,0xe0000));

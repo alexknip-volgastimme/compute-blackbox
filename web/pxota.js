@@ -6,7 +6,7 @@
 // update loader, then resets into it. Step 2: the loader reads the whole image and writes it. In both steps the
 // device sends cmd 0x30 read requests on the package's logical image and the page answers them.
 
-const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
+export const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
 export const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const UBOOT_KEY = [0xF0, 0x22, 0x24, 0x35, 0x7D, 0xF7];
 const MAXDATA = 512;
@@ -121,7 +121,7 @@ export function identityFromText(txt) {
 }
 
 // one MIDI in/out pair with a SysEx queue
-class Link {
+export class Link {
   constructor(input, output) {
     this.input = input; this.output = output; this.q = []; this.waiter = null;
     input.onmidimessage = (ev) => {
@@ -218,7 +218,7 @@ export class Updater {
   }
 
   // answer read requests until the device asks for finishAddr ("success"); stops when the port goes (lost)
-  async serve(link, image, finishAddr, idleMs, onProgress) {
+  async serve(link, image, finishAddr, idleMs, onProgress, validateRequest) {
     let served = 0, last = Date.now();
     for (;;) {
       const pkt = await link.read(1000);
@@ -230,6 +230,7 @@ export class Updater {
       const r = parseRequest(pkt);
       if (!r) continue;
       last = Date.now();
+      validateRequest?.(r);
       if (r.addr === 0xE0000000 || r.addr === 0xF0000000) {
         link.send(response(r.addr, [...new TextEncoder().encode("success"), 0]));
         if (r.addr === finishAddr) return { served, finished: true };

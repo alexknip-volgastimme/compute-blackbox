@@ -14,30 +14,58 @@ def run(browser, fw, zipfile):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/*", lambda route: route.abort())
     page.route(ORIGIN + "/**", serve)
-    for name in ("input", "service", "transfer", "backup"):
+    for name in ("input", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
         page.route(ORIGIN + "/test-" + name,
-                   lambda route: route.fulfill(body=(work/route.request.url.split("test-")[-1]).read_bytes()))
-    page.add_init_script("""Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({
-      inputs:new Map([[1,{name:"COMPUTE"}]]),outputs:new Map([[1,{name:"COMPUTE"}]])})})""")
+                   lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
+    page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
+      Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
     page.goto(ORIGIN + "/index.html")
     expect(page.locator("#stock-card")).to_be_hidden()
+    expect(page.locator("#advanced")).to_be_hidden()
+    expect(page.locator("#installCard")).to_be_visible()
     page.goto(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
+    for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
+        expect(page.locator(element)).to_be_hidden()
+    assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.endsWith('.fwsc'))")
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async () => {
-      const {Updater,pack7,unpack7,identityFromText}=await import("./pxota.js?v=recovery-01");
+      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=universal-1");
+      TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
-      const [raw,service,transfer,backup]=await Promise.all(["input","service","transfer","backup"].map(load));
+      const [source,raw,service,transfer,backup,original]=await Promise.all(["input","usb-test-stage","usb","usb-tr","usb-backup","backup"].map(load));
       const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
       const check=(v,msg)=>{if(!v) throw Error(msg)};
-      let reply;
-      window.model={id:"BlackBox_972",captures:0,prepared:0,upgrades:0,reads:0,interrupt:true};
+      window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
-      const link={input:{id:"in"},output:{id:"out"},close(){},drain(){},
-        send(frame) {
+      const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
+      const input=port("in","A very strange instrument"),output=port("out","No label");
+      midi.inputs.set("wrong",port("wrong",""));
+      midi.outputs.set("foreign",{...port("foreign","Controller"),send(){m.foreign=true;}});
+      midi.inputs.set(input.id,input);
+      midi.outputs.set(output.id,output);
+      const send=data=>input.onmidimessage?.({data:Uint8Array.from(data)});
+      const reply=(cmd,body)=>send([240,...pack7([0,89,cmd,body.length&255,body.length>>8,0,...body,
+        (~body.reduce((a,b)=>a+b,0)&255)^(m.badChecksum?1:0)]),247]);
+      const text=s=>[...new TextEncoder().encode(s)];
+      output.send=frame=>{
+          if(frame.join()==="240,0,50,69,0,0,0,64,127,247") {
+            const b=new Uint8Array(27); b.set(text(m.id)); reply(17,[...b]); return;
+          }
           if(frame.join()==="240,34,36,53,127,247"){
-            check(m.saved && m.captures===2,"update before verified backup"); m.upgrades++; return true;
+            if(m.id==="ota-COMPUTE-USB_020" || m.direct) check(m.saved && m.captures>=2,"write before verified NOR");
+            else check(m.user || m.opSaved,"missing user backup");
+            m.upgrades++; return;
+          }
+          if(frame[1]===125){
+            if(!m.op) return;
+            if(frame[4]===1) send([240,125,79,80,1,m.op,86,0,...text(m.id),0,12,5,52,13,...(m.op>=12?[5,6,7]:[]),247]);
+            else {
+              check(frame[4]===13,"unexpected editor write");
+              send([240,125,79,80,13,frame[5],1,...Array(98).fill(0),...Array.from({length:12},(_,i)=>i),...(m.op>=9?[48,9]:[]),247]);
+            }
+            return;
           }
           const msg=unpack7(frame.slice(1,-1)), h=msg.slice(6,13), i=h[5]+256*h[6];
           let body=[...h,0],cmd=73;
@@ -47,40 +75,31 @@ def run(browser, fw, zipfile):
             const offset=h[0]===5 ? addr-0x70000000+0xbf000 : addr+0xfb000;
             body.push(...transfer.slice(offset,offset+i)); m.reads++;
             if(m.badSound) body[8]^=1;
-          } else if(h[0]===9) body.push(16,0,0,0,0,0,m.prepared?64:0);
-          else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("0.2.2 m12-dma-live-03"),0);
+          } else if(m.id!=="ota-COMPUTE-USB_020" && (m.op || m.unconfirmed)) body[7]=1;
+          else if(h[0]===9) body.push(16,0,m.id==="ota-COMPUTE-USB_020"?0:1,0,0,0,(m.direct || m.id==="ota-COMPUTE-USB_020")?64:0);
+          else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
           else if(h[0]===61){
             if(i===65535) {body.push(20,96,133,0,0,0,16,0); m.captures++;m.page=0;}
             else if(i!==65534) {
               check(i===m.page++,"page order");
               const offset=(128*i)%raw.length;
-              body.push(...raw.subarray(offset,offset+128));
+              body.push(...(m.direct?source:raw).subarray(offset,offset+128));
             }
           } else check([5,12].includes(h[0]),"unexpected USB operation "+h[0]);
-          reply=[240,...pack7([0,89,cmd,body.length&255,body.length>>8,0,...body,~body.reduce((a,b)=>a+b,0)&255]),247];
-          return true;
-        }, async read(){return reply;}
+          reply(cmd,body);
       };
       window.showDirectoryPicker=async()=>({getFileHandle:async name=>({
         createWritable:async()=>({write:async data=>{
           m.file=new Blob([data]);
-          if(name.endsWith("compute-device")) m.saved=same(backup,data);
+          if(name.endsWith("compute-device")) m.saved=same(m.direct?original:backup,data);
+          else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
           else m.user=name.endsWith("compute-backup");
         },close:async()=>{}}),getFile:async()=>m.file
       })});
-      Updater.prototype.find=async function(filter) {
-        this.t.afterUpgrade=this.t.afterStep1=this.t.afterWrite=0;
-        const id=identityFromText(m.id);
-        return filter(id)?{id,link,name:"model"}:null;
-      };
-      Updater.prototype.installOn=async(_,image,product,step)=>{
-        check(m.user && image.length && product===m.id,"preparation without user backup");
-        step("done"); m.prepared++;
-      };
       Updater.prototype.serve=async(_,bytes,finish)=>{
         if(finish===0xe0000000) {
-          check(same(bytes,service),"unexpected first stage"); m.id="ota-COMPUTE-Stock_020";
+          check(same(bytes,service),"unexpected first stage"); m.id="ota-COMPUTE-USB_020";
         } else {
           check(same(bytes,transfer),"unexpected second stage");
           if(m.interrupt) return {finished:false};
@@ -92,7 +111,32 @@ def run(browser, fw, zipfile):
     go = page.locator("#stock-go")
     message = page.locator("#stock-message")
     page.locator("#connect").click()
+    expect(page.locator("#stock-pair")).to_be_visible()
+    expect(go).to_be_disabled()
+    assert page.locator("#stock-version option[value='23']").evaluate("o=>o.disabled")
+    expect(page.locator("#stock-blocked")).to_contain_text("bootloader")
+    page.select_option("#stock-in", "in")
+    page.select_option("#stock-out", "out")
+    pair = page.locator("#stock-pair")
+    page.evaluate("model.badChecksum=true")
+    pair.click()
+    expect(page.locator("#state")).to_have_text("Check MIDI ports")
+    expect(go).to_be_disabled()
+    page.evaluate("model.badChecksum=false;model.unconfirmed=true")
+    pair.click()
+    expect(page.locator("#state")).to_have_text("Compatibility unconfirmed")
+    expect(go).to_be_disabled()
+    expect(page.locator("#install")).to_be_disabled()
+    page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
+    pair.click()
+    expect(page.locator("#stock-compatibility")).to_contain_text("SPL")
+    expect(go).to_be_disabled()
+    page.evaluate("model.id='BlackBox_972'")
+    page.locator("#stock-ports summary").click()
+    pair.click()
     expect(go).to_be_enabled()
+    assert page.evaluate("!model.foreign && !model.upgrades")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc", mimeType="application/octet-stream", buffer=b"bad"))
     go.click()
     expect(message).to_contain_text("too short")
@@ -103,9 +147,9 @@ def run(browser, fw, zipfile):
     page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
     go.click()
     expect(message).to_contain_text("Transfer stopped", timeout=60000)
-    expect(go).to_have_text("Resume Restore Stock")
-    assert len(dialogs) == 2 and page.evaluate("model.prepared===1 && model.saved && model.upgrades===2")
-    page.locator("#stock-backup").set_input_files(work/"backup")
+    expect(go).to_have_text("Resume restore")
+    assert len(dialogs) == 2 and page.evaluate("model.user && model.saved && model.upgrades===2")
+    page.locator("#stock-backup").set_input_files(work/"usb-backup")
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("All 120", timeout=30000)
@@ -114,6 +158,32 @@ def run(browser, fw, zipfile):
     page.evaluate("model.badSound=true")
     go.click()
     expect(message).to_contain_text("differs")
+    page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign');
+       Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
+    page.locator("#connect").click()
+    expect(page.locator("#stock-compatibility")).to_contain_text("52 presets")
+    go.click()
+    expect(message).to_contain_text("All 120", timeout=60000)
+    expect(go).to_have_text("Verify Stock")
+    assert page.evaluate("model.opSaved && model.saved && model.upgrades===5")
+    page.evaluate("""Object.assign(model,{op:false,direct:true,id:'Unlabelled synth',saved:false,captures:0})""")
+    page.locator("#connect").click()
+    expect(page.locator("#stock-compatibility")).to_contain_text("Full backup")
+    go.click()
+    expect(go).to_have_text("Verify Stock", timeout=60000)
+    expect(message).to_contain_text("All 120")
+    assert page.evaluate("model.saved && model.upgrades===7 && !model.foreign")
+    page.evaluate("Object.assign(model,{op:8,direct:false,id:'PocketX_963'})")
+    page.locator("#connect").click()
+    expect(page.locator("#stock-compatibility")).to_contain_text("Unconfirmed Black Box")
+    expect(go).to_be_disabled()
+    page.evaluate("model.id='BlackBox_963'")
+    page.locator("#connect").click()
+    expect(page.locator("#stock-compatibility")).to_contain_text("52 presets")
+    page.evaluate("""document.querySelector('#stock-version').value='23'""")
+    go.click()
+    expect(message).to_contain_text("bootloader")
+    assert page.evaluate("model.upgrades===7 && !model.foreign")
     assert not errors, errors
     page.close()
 
@@ -121,4 +191,4 @@ def run(browser, fw, zipfile):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         run(pw.chromium.launch(executable_path=shutil.which("chromium")), *sys.argv[1:])
-    print("PASS Chromium preparation, verified backups, OTA interruption, resume and MIDI bank checks")
+    print("PASS Chromium automatic/manual MIDI, capabilities, editor, unknown firmware, verified backups, OTA interruption, resume and MIDI bank checks")

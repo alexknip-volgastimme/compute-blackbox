@@ -72,11 +72,15 @@ export async function inspectDevice(data, originalHash) {
       "Original capture SHA-256 required for a raw BIN.");
     return layout(data);
   }
+  return layout(await verifiedArchive(data));
+}
+
+export async function verifiedArchive(data) {
   check(data.length === size+44 && magic.every((v,i)=>v===data[i]) && data[8]===20,
     "Select a .compute-device backup or full raw BIN.");
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",data.subarray(0,-32)));
   check(hash.every((v,i)=>v===data[size+12+i]), "Damaged device backup.");
-  return layout(data.subarray(12,-32));
+  return data.subarray(12,-32);
 }
 
 export async function inspectFactory(bytes) {

@@ -17,7 +17,9 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_STOCK
+#if COMPUTE_STOCK == 2
+#define FELUCCA_ID "ota-COMPUTE-USB_020"
+#elif COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-Stock_020"
 #elif COMPUTE_M6
 #define FELUCCA_ID "ota-OpenPocket_902"
@@ -99,6 +101,9 @@ static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)tota
 #include "ldr_core.c"
 #if COMPUTE_STOCK
 #include "stock.c"
+#if COMPUTE_STOCK == 2
+#include "stock_usb.h"
+#endif
 #endif
 
 extern uint32_t _bss_start[], _bss_end[];
@@ -116,7 +121,17 @@ void ldr_main(void)
             fm1_delay_ms(30);
             fm1_enter_uboot();
         }
+#if COMPUTE_STOCK == 2
+        if (stock_usb(ota_service())) {
+            uint32_t start=ldr_ms();
+            while (ldr_ms()-start<200) ldr_poll();
+            usb_detach();
+            fm1_delay_ms(30);
+            fm1_core_reset();
+        }
+#else
         ota_service();                              /* handshake */
+#endif
         if (usb.ota_req) {
             int rc;
             usb.ota_req = 0;

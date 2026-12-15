@@ -10,6 +10,9 @@
 #include "../firmware/loader/ldr_core.c"
 static uint32_t fl_jedec_ram(void) { return 0x856014; }
 #include "../firmware/loader/stock.c"
+#if COMPUTE_STOCK == 2
+#include "../firmware/loader/stock_usb.h"
+#endif
 
 static uint8_t nor[ST_META], seed[ST_META], result[ST_META], host[ST_META+sizeof meta+sizeof stage];
 static uint8_t reply[640];
@@ -140,6 +143,9 @@ static void fault(unsigned operation,unsigned request) {
         int rc=session();
         assert(request && rc<0);
     }
+#if COMPUTE_STOCK == 2
+    if (pending(nor+OTA_RES) && erased(nor+0x4000,ST_BLOCK)) assert(!stock_leave());
+#endif
     restart();
 }
 int main(int argc,char **argv) {
@@ -147,6 +153,18 @@ int main(int argc,char **argv) {
     assert(load(argv[1],nor,sizeof nor)==sizeof nor);
     web=!strcmp(argv[2],"midi");
     if (!web) limit=load(argv[2],host,sizeof host);
+#if COMPUTE_STOCK == 2
+    if (!strcmp(argv[3],"stage")) {
+        assert(!ota_session());
+        FILE *out=fopen(argv[4],"wb");
+        assert(out && fwrite(nor,1,sizeof nor,out)==sizeof nor && !fclose(out));
+        memcpy(seed,nor,sizeof nor);
+        assert(stock_leave());
+        seed[OTA_RES]=seed[OTA_RES+1]=0;
+        assert(!memcmp(seed,nor,sizeof nor));
+        return 0;
+    }
+#endif
     if (!web && strcmp(argv[3],"bridge")) {
         memcpy(seed,nor,sizeof nor);
         assert(!ota_session());

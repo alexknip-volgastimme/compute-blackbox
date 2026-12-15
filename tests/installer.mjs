@@ -127,9 +127,9 @@ assert.doesNotMatch(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0],/checke
 identified={id:{text:"BlackBox_972",model:"BlackBox",version:972},name:input.name,inputId:input.id,outputId:output.id};
 await el("connect").onclick();
 const dialog=el("storage-confirm");
-assert.match(html, /id="clear" disabled>Factory reset<\/button>/);
+assert.match(html, /id="clear" disabled>Reset COMPUTE data<\/button>/);
 dialog.showModal=()=>{
-  assert.equal(el("confirm-title").textContent,"Factory reset?");
+  assert.equal(el("confirm-title").textContent,"Reset COMPUTE data?");
   assert.match(el("confirm-warning").textContent,/delete all installed LLFX modules, presets/);
   assert.equal(el("confirm-apply").textContent,"Reset");
   assert.equal(el("save-first").checked,true);

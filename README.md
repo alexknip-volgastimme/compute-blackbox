@@ -120,7 +120,7 @@ TONE3000 downloads require its account/authorization flow. Imported resources an
 
 ## Hardware compatibility and limitations
 
-[Restore Stock · Experimental](docs/RESTORE-STOCK.md) targets Black Box V20 on eligible 1 MiB pedals. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Current M12 may require a separately confirmed preparation update. Physical acceptance is pending. V22 and V23 boot layouts remain blocked.
+[Restore Stock · Experimental](docs/RESTORE-STOCK.md) targets Black Box V20 on eligible 1 MiB pedals. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. Supported firmware can use a temporary USB service without installing COMPUTE first. Physical acceptance is pending. V22 and V23 boot layouts remain blocked.
 
 - **NAM CPU1:** some captures report **NAM needs CPU1** even in an empty preset. The current diagnostic build investigates this issue; emulator success is not proof of physical compatibility.
 - One active NAM reserves CPU1. Long CAB, wet workers/tails and USB streaming can compete with it. Other effects are limited by executable SRAM, state RAM and callback deadlines. The engine can reject a graph rather than admit an unsafe workload.

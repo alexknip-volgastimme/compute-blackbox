@@ -26,7 +26,7 @@ function progress(kind, n) {
 }
 
 const picker = $("firmware-version");
-let updater, device, build, renderStock;
+let updater, device, build, renderStock, identifyStock;
 let writing = false, probing = false, selection = 0;
 
 function log(text) {
@@ -40,23 +40,24 @@ const session=pedalSession(log, ()=>{
 });
 function render() {
   const id = device?.id;
-  renderStock?.(id?.text,writing || probing);
+  renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
   const blocked = id && NEW_LAYOUT(id);
+  const unconfirmed=!!device?.problem || restoreOnly;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
+    $(action).disabled=writing || probing || unconfirmed || id?.text!=="BlackBox_972";
   for (const action of ["backup","restore","factory","legacy","rom"])
-    $("device-"+action).disabled = writing || probing || (action==="rom" && !hasStore(id));
-  $("devinfo").hidden = !id;
+    $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
+  $("devinfo").hidden = restoreOnly || !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
   $("m6-bridge").hidden = !id || loader || blocked || m6SourceOK(id, build?.product);
-  $("install").disabled = writing || probing || !build || id?.model !== "BlackBox" || blocked || !m6SourceOK(id, build?.product);
+  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !m6SourceOK(id, build?.product);
   $("resume").hidden = !loader;
-  $("resume").disabled = writing || probing || !build || !loader || !matchingLoader(id, build?.product);
+  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !matchingLoader(id, build?.product);
   if (device) {
     $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
@@ -83,7 +84,7 @@ async function loadManifest() {
   }
   render();
 }
-async function connect() {
+async function connect(manual) {
   if (probing || writing) return;
   probing = true;
   device = null;
@@ -91,12 +92,15 @@ async function connect() {
   $("state").textContent = "Searching…";
   try {
     updater=await session.open();
-    device = await usePedal(()=>updater.identify());
-    $("state").textContent = device ? "Connected" : "Pedal not found";
+    device = await usePedal(()=>identifyStock ? identifyStock($,updater.access,manual) : updater.identify());
+    if (identifyStock) {
+      $("connect").textContent=device ? "Reconnect" : "Connect";
+      $("state").textContent=device ? (device.problem ? "Compatibility unconfirmed" : device.id.text) : "Check MIDI ports";
+    } else $("state").textContent=device ? "Connected" : "Pedal not found";
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
     $("state").textContent = "MIDI error";
-    $("msg").textContent = error.message;
+    $(identifyStock ? "stock-message" : "msg").textContent = error.message;
   } finally {
     probing = false;
     render();
@@ -205,18 +209,18 @@ async function manage(action,file) {
           archive=await parseBackup(file);
           await prepareRestore(link,archive,storageStatus);
           const count=kind=>archive.files.filter(f=>f.kind===kind).length;
-          choice=await confirmStorage("Restore backup?",
+          choice=await confirmStorage("Restore user data?",
             "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
             archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets");
         } else {
-          choice=await confirmStorage("Factory reset?",
+          choice=await confirmStorage("Reset COMPUTE data?",
             "This will permanently delete all installed LLFX modules, presets, user micro presets, IRs and NAM captures, and reset pedal settings to defaults. The installed firmware is kept.","Reset");
         }
         if (!choice) { storageStatus("Cancelled."); return; }
         if (choice.save) await saveBackup(link);
         if (archive) await restore(link,archive,storageStatus);
         else await clear(link,storageStatus);
-        storageStatus(archive ? "Backup restored." : "Factory reset complete. Ready for a new preset.");
+        storageStatus(archive ? "Backup restored." : "COMPUTE data cleared. Ready for a new preset.");
       } finally { link.close(); }
     });
   } catch (error) {
@@ -316,14 +320,25 @@ for (const action of ["restore","legacy","factory"]) {
   };
 }
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
-$("connect").onclick = connect;
-bindTelemetryPreference($("installation-statistics"));
+$("connect").onclick = ()=>connect();
+
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const choices = installerChoices();
-const experimentalStock=new URLSearchParams(window.location.search).get("restore")==="experimental";
-if (experimentalStock) {
+const query=new URLSearchParams(window.location.search);
+const experimentalStock=query.get("restore")==="experimental";
+const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01"].includes(linkedVersion);
+const restoreOnly=experimentalStock && !legacyLink;
+$("advanced").hidden=restoreOnly || query.get("recovery")!=="advanced";
+if (restoreOnly) {
+  document.title="Restore Stock · COMPUTE";
+  for (const el of document.querySelectorAll("[data-install]")) el.hidden=true;
+  for (const id of ["stock-heading","stock-intro","stock-help"]) $(id).hidden=false;
+  $("connect-note").textContent="Close the editor and USB audio apps. Connect one Black Box by USB and allow MIDI access. Keep the pedal powered.";
+  $("connect").disabled=true;
+} else bindTelemetryPreference($("installation-statistics"));
+if (legacyLink) {
   // Allow the existing Resume flow to finish an interrupted preparation.
   choices.push({version:"m12-nor-dump-02",series:"M12",title:"Experimental · m12-nor-dump-02 · Preparation"});
   choices.push({version:"m5-dma16-01",title:"Experimental · M5 DMA16 · Bridge from V20"});
@@ -336,16 +351,34 @@ picker.value = choices.some(build => build.version === linkedVersion) ? linkedVe
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-export const ready=loadManifest();
+export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
-if (experimentalStock) {
-  const {stockUI}=await import("./stock.js?v=stock-20-1");
+if (restoreOnly) {
+  const {stockUI}=await import("./stock.js?v=universal-1");
+  ({identifyStock}=await import("./stock-midi.js?v=universal-1"));
+  function reconnect(pair) {
+    $("stock-message").textContent="";
+    $("stock-progress").hidden=true;
+    $("stock-backup").value="";
+    return connect(pair);
+  }
+  $("connect").onclick=()=>reconnect();
+  $("stock-pair").onclick=()=>reconnect({inputId:$("stock-in").value,outputId:$("stock-out").value});
+  $("stock-in").onchange=$("stock-out").onchange=()=>{
+    device=null;
+    $("state").textContent="Connect selected ports";
+    render();
+  };
   renderStock=stockUI($,async action=>{
     if (writing || probing || !device) return;
     writing=true;
     render();
     try { await action({selected:device,session,updater,lock:usePedal}); }
-    finally { writing=false; await connect(); }
+    finally {
+      writing=false;
+      const pair=device?.input?.state==="connected" && device.output.state==="connected" ? device : null;
+      await connect(pair);
+    }
   });
   render();
 }

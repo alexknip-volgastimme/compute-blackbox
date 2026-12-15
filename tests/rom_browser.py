@@ -14,7 +14,7 @@ def run(browser):
     page.route(ORIGIN + "/**", serve)
     page.route(ORIGIN + "/mock.bin", lambda route: route.fulfill(body=nor))
     page.add_init_script('Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({})})')
-    page.goto(ORIGIN + "/index.html")
+    page.goto(ORIGIN + "/index.html?recovery=advanced")
     page.evaluate("""async () => {
       const {Updater,pack7,unpack7}=await import("./pxota.js?v=recovery-01");
       const raw=new Uint8Array(await (await fetch("./mock.bin")).arrayBuffer());
