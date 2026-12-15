@@ -9,6 +9,7 @@ The [active catalog](../catalog.json) lists the available LLFX with their catego
 - Use the module's required LLFX ABI and firmware host capabilities. The latest experimental builds are not stable releases.
 - NAM supports the 48 kHz A2-Lite architecture only. Its dual-core worker is undergoing hardware diagnosis; a compatible capture can still fail CPU1 admission.
 - CAB IR uses installed 48 kHz impulse resources ([IR files](ir/)); Long uses a CPU1 tail. CAB OPEN uses algorithmic speaker models on CPU0.
+- REPEAT is a foot-first stereo rhythmic repeater (BPM/TIME, Momentary/Latch/Auto); [controls and memory tradeoffs](https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/modules/pedal-effects/repeat.md).
 - Current delays/reverbs support separate dry/wet and tails where declared. CPU1 modules compete for worker time, memory and admission; not every combination fits.
 - Micro presets require compatible firmware and module data. Loading an effect's micro preset modifies that instance; saving the LLP stores the complete sound.
 
