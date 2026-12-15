@@ -159,7 +159,7 @@ Open `http://localhost:8080`. For the CLI installer, use `npm ci --prefix tools`
 | [Roadmap & current state](docs/ROADMAP.md) | Implemented features, active work and remaining release gates |
 | [Player's guide](docs/LLP.md) | Pedal controls, editor, MIDI and LLP format |
 | [LLFX SDK](sdk/llfx/README.md) | Module format, ABI, build tools and micro presets |
-| [Extended controls](sdk/llfx/CONTROLS.md) / [Split processing](sdk/llfx/SPL1.md) | SDK extensions |
+| [Extended controls](sdk/llfx/CONTROLS.md) / [Split processing](sdk/llfx/SPL1.md) / [Optional CPU1 messages](docs/LLFX-SPL2.md) | SDK extensions |
 | [COMPUMULATOR](docs/COMPUMULATOR.md) | Firmware and module emulation |
 | [DSP profiling](docs/DSP-PROFILE.md) | Build-specific emulator results |
 | [Architecture specification](docs/COMPUTE-SPEC.md) | Design and original milestone requirements |

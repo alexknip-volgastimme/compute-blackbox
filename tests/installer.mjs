@@ -14,7 +14,10 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
-const defaultBuild=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+const prerelease=candidate.split("+")[0].includes("-");
+const defaultBuild=prerelease ? "0.3.0" : candidate;
+if (prerelease) assert.equal(installerChoices()[1].version,candidate);
 const previousBuild = installerChoices()[1].version;
 assert.notEqual(previousBuild,defaultBuild);
 assert.equal(defaultVersion, installerChoices()[0].version);

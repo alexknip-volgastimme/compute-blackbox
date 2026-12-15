@@ -33,10 +33,12 @@ async function dryRun(pkg) {
 
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
+const candidate=read("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+const base=candidate===defaultVersion ? installerChoices()[1].version : defaultVersion;
 for (const modern of [false,true]) {
-  const current=await loadBuild(defaultVersion,modern);
-  const previous=await loadBuild(installerChoices()[1].version,modern);
-  const other=await loadBuild(defaultVersion,!modern);
+  const current=await loadBuild(candidate,modern);
+  const previous=await loadBuild(base,modern);
+  const other=await loadBuild(candidate,!modern);
   await dryRun(current);
   const path="build/host/"+current.profile;
   const start=modern?0x6000:0x4000;

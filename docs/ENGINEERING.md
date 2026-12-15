@@ -5,7 +5,7 @@ Read this file on the branch under review. For the current installer default rea
 | Working on | Read first | Evidence / next lookup |
 | --- | --- | --- |
 | Platform and hardware | [Platform specification](COMPUTE-SPEC.md), [handoff](HANDOFF.md) | [Bench protocols](BENCH.md), [open validation](ROADMAP.md) |
-| LLFX, controls, presets | [LLFX workflow](../.agents/skills/compute-llfx/SKILL.md), [DSP index](DSP-INDEX.md) | [SDK](../sdk/llfx/README.md), [control coordinates](../sdk/llfx/CONTROLS.md), [LLP](LLP.md) |
+| LLFX, controls, presets | [LLFX workflow](../.agents/skills/compute-llfx/SKILL.md), [DSP index](DSP-INDEX.md) | [SDK](../sdk/llfx/README.md), [SPL2 worker](LLFX-SPL2.md), [control coordinates](../sdk/llfx/CONTROLS.md), [LLP](LLP.md) |
 | CPU, DMA, SRAM or audio parity | [Audio and firmware workflow](../.agents/skills/compute-firmware/SKILL.md) | [DMA recovery](DMA-ADAPTIVE-RECOVERY.md), [resource comparison](LLFX-DSP-RESOURCE-COMPARISON.md), [linker layout](../firmware/app.ld) |
 | Editor, library, device events | [Editor workflow](../.agents/skills/compute-editor/SKILL.md) | [Event protocol](EDITOR-EVENTS.md), [wireless transfers](WIRELESS-LIBRARY.md) |
 | Build, verify, prepare release | [Check selection](../tools/agent_checks.py), [release workflow](../.agents/skills/compute-release/SKILL.md) | [Make targets](../Makefile), [workflows](../.github/workflows), [model limitations](COMPUMULATOR.md) |
@@ -14,7 +14,7 @@ Read this file on the branch under review. For the current installer default rea
 
 ## Firmware identity and publication
 
-Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
+Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. A paired prerelease remains selectable by version while the newest stable paired build stays selected by default. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
 
 Commit the firmware inputs first. From a checkout with Git history, run `python3 tools/stage_firmware.py`. It builds and checks both `m12-unified` (Legacy) and `m12-modern` (Modern), then creates one manifest and two packages in `web/firmware/<version>/` and inserts their catalog entry. Build is the abbreviated Git commit of the latest firmware or build input change. The staging command refuses an existing release. Preserve earlier artifacts and catalog digests. Run `python3 tools/stage_firmware.py --check` to compare local builds with the staged files, `node tests/installer.mjs`, `node tests/firmware_update.mjs` and `python3 tests/firmware_identity.py`. Follow the [publication workflow](../.agents/skills/compute-release/SKILL.md) for deployment.
 
