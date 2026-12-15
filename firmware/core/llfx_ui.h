@@ -67,8 +67,11 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
         if ((d[1]==2 && !fx_u16(c+22)) ||
             (d[1]==3 && !ui_range(c,48))) return FX_FORMAT;
     }
+    const uint8_t *groups=d;
     for (unsigned i=0;i<ui_groups(u);++i,d+=UI_SECTION) {
-        if ((tree ? ((d[0]&31)>i || ((d[0]&32) && (d[0]&31))) : d[0]>2) || !fx_label(d+1,16)) return FX_FORMAT;
+        unsigned parent=d[0]&31;
+        if ((tree ? parent>i : d[0]>2) || !fx_label(d+1,16)) return FX_FORMAT;
+        if (tree && parent && ((d[0]|groups[UI_SECTION*(parent-1)])&32)) return FX_FORMAT;
         if (d[0]&128) {
             if (size<required+16 || !fx_label(u+required-2,16)) return FX_FORMAT;
             required+=16;
