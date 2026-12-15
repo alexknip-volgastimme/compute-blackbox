@@ -1,6 +1,13 @@
 name: Build and verify OPTO COMP LLFX
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/opto-comp.yml'
+      - 'modules/pedal-effects/opto-comp.c'
+      - 'modules/pedal-effects/opto-comp.json'
+      - 'tests/opto_comp.py'
   push:
     branches: [main]
     paths:
@@ -27,3 +34,8 @@ jobs:
           name: OPTO-COMP-LLFX
           path: build/modules/pedal-effects/opto-comp.llfx
           if-no-files-found: error
+      - name: Export verified public package for connector-only staging
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "LLFX_BASE64:$(base64 -w0 build/modules/pedal-effects/opto-comp.llfx)"
+          sha256sum build/modules/pedal-effects/opto-comp.llfx

@@ -42,9 +42,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     unsigned comp=p[0], a=p[1], r=p[2], vol=p[3];
     uint32_t key=1u+comp+(a<<8)+(r<<16)+(vol<<24);
     if (key!=s->settings) {
-        float db = comp<=25 ? -.56f*comp :
-                   comp<=75 ? -14.f-.32f*(comp-25) :
-                   -30.f-.24f*(comp-75);
+        // Stronger COMP range: -24 dBFS at 25%, -48 dBFS at 100%.
+        float db = comp<=25 ? -.96f*comp :
+                   comp<=75 ? -24.f-.32f*(comp-25) :
+                   -40.f-.32f*(comp-75);
         s->threshold_target=db*.166096405f;
         s->enable_target=comp ? 1.f : 0.f;
         // Static compensation at -18 dBFS sine-equivalent peak; not AGC.
