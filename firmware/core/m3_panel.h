@@ -667,7 +667,7 @@ enum { PANEL_RECOVERY=1, FOOT_UP_INVERT, PANEL_EDITOR_PROMPT };
 
 // Single foot actions occur on release, so a chord cannot edit a parameter.
 // Consume chord releases before rearming. HOME + FX retains ROM recovery.
-static __attribute__((noinline,minsize)) int panel_gestures(unsigned keys, uint32_t ticks)
+static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
 {
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
@@ -936,10 +936,9 @@ static __attribute__((noinline,minsize)) int panel_gestures(unsigned keys, uint3
     return 0;
 }
 
-static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys,uint32_t ticks)
-{
-    int action=panel_gestures(keys,ticks);
 #if COMPUTE_M7
+static __attribute__((noinline,minsize)) void panel_display_state(int action)
+{
     static uint32_t previous_phase=CLOCK_BEAT;
     unsigned invert=action==FOOT_UP_INVERT;
     if (tap_mode && !action) {
@@ -951,11 +950,8 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys,uint32_
         previous_phase=phase;
     } else previous_phase=CLOCK_BEAT;
     panel_lcd_invert(invert);
-    return action==PANEL_RECOVERY;
-#else
-    return action;
-#endif
 }
+#endif
 
 static int panel_poll(void)
 {
@@ -975,6 +971,8 @@ static int panel_poll(void)
 #endif
     int recovery=panel_buttons(keys, fm1_ticks());
 #if COMPUTE_M7
+    panel_display_state(recovery);
+    recovery=recovery==PANEL_RECOVERY;
     if (!recovery && saved_reference_offset!=tuner.reference_offset) tuner_prefs_service();
 #endif
     return recovery;

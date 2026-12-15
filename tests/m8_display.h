@@ -85,8 +85,8 @@ static void keys_at(unsigned keys,unsigned ms)
 {
     usb_ms=ms;
     uint32_t t=ms*1000u*FM1_TICKS_PER_US;
-    panel_buttons(keys,t);
-    panel_buttons(keys,t);
+    panel_display_state(panel_buttons(keys,t));
+    panel_display_state(panel_buttons(keys,t));
 }
 
 static void double_home(void)
