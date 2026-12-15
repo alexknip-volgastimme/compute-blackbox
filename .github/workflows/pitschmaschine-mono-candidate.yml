@@ -1,30 +1,35 @@
-name: Build candidate PITSCHMASCHINE mono v13
+name: Compare verified PITSCHMASCHINE mono candidate
 on:
   push:
     branches: [codex/pitschmaschine-mono-build-v13]
 permissions:
   contents: read
 jobs:
-  verify:
+  compare:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
-      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
-      - name: Native module and targeted host tests
-        run: make sequence-host-test CC=clang
-      - name: Candidate package
+      - name: Fetch released v12 comparison package
         run: |
+          git fetch --depth=1 origin c9161665c6a62f9f2510cfd82f72080a048c0060
+          git show FETCH_HEAD:web/modules/pedal-effects-v1/pitschmaschine.llfx > "$RUNNER_TEMP/pitsch-v12.llfx"
+          test "$(sha256sum web/modules/pedal-effects-v1/pitschmaschine.llfx | cut -d' ' -f1)" = "1ab78f27f33b149f402e308a19ba65da1a4143eea91f97d253c69d0a1941617e"
+      - name: Strict DMA8 comparison on the current released Legacy firmware
+        run: |
+          FW=web/firmware/0.5.0-alpha/COMPUTE-0.5.0-alpha-Legacy-BlackBox.fwsc
+          tools/compumulator.sh run --mode strict --dma 8 --firmware "$FW" --module "$RUNNER_TEMP/pitsch-v12.llfx" --out build/mono-bench/base
+          tools/compumulator.sh run --mode strict --dma 8 --firmware "$FW" --module web/modules/pedal-effects-v1/pitschmaschine.llfx --out build/mono-bench/head
+          tools/compumulator.sh compare build/mono-bench/base/report.json build/mono-bench/head/report.json
           python3 - <<'PY'
-          import base64, hashlib, pathlib, textwrap
-          data=pathlib.Path("build/modules/pedal-effects/pitschmaschine.llfx").read_bytes()
-          print("CANDIDATE_SHA256", hashlib.sha256(data).hexdigest(), len(data))
-          for line in textwrap.wrap(base64.b64encode(data).decode(), 128):
-              print("CANDIDATE_B64", line)
+          import json, pathlib
+          for name in ['base','head']:
+              r=json.loads(pathlib.Path(f'build/mono-bench/{name}/report.json').read_text())
+              print('MONO_BENCH',name,json.dumps({k:r.get(k) for k in ['cpu0_irq_percent','irq_peak_us','minimum_slack_us','late_blocks','overwritten_blocks','dma_frames','output_sha256','diagnostics']}))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: PITSCHMASCHINE-MONO-CANDIDATE
-          path: build/modules/pedal-effects/pitschmaschine.llfx
-          if-no-files-found: error
+          name: PITSCHMASCHINE-MONO-DMA8-REPORTS
+          path: build/mono-bench/**/report.json
+          if-no-files-found: warn
