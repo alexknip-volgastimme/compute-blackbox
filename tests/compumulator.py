@@ -43,11 +43,14 @@ def auto_tap_test(dest):
     for mute in (True, False):
         scenario = dest / "auto-tap.json"
         scenario.write_text(json.dumps({"dma": 16, "long_tap_mute": mute, "events": [
-            {"frame": 1200, "button": "down", "action": "hold", "duration": 96500},
+            {"frame": 1200, "button": "down", "action": "hold", "duration": 63000},
             {"frame": 22000, "expect": {"tap_mode": 1, "auto_tap.mode": 0}},
             {"frame": 54000, "expect": {"tap_mode": 1, "auto_tap.mode": 0}},
             {"frame": 61500, "expect": {"auto_tap.mode": 3 if mute else 1, "auto_tap.attenuation": 512 if mute else 0}},
+            {"frame": 70000, "expect": {"tap_mode": 1, "auto_tap.mode": 3 if mute else 1}},
             {"frame": 95000, "expect": {"preset_bpm": 100}},
+            {"frame": 98000, "button": "down", "action": "hold", "duration": 2000},
+            {"frame": 99000, "expect": {"tap_mode": 1}},
             {"frame": 103000, "expect": {"tap_mode": 0, "auto_tap.attenuation": 0, "preset_bpm": 100}}
         ]}))
         out = dest / ("tap-muted" if mute else "tap-live")
@@ -70,7 +73,7 @@ def auto_tap_test(dest):
         samples[2*start:2*(start+240)] = [2000000,2000000]*240
     pcm.wav(delay_input, samples)
     scenario.write_text(json.dumps({"dma": 16, "parameters": {"0": {"TIME": 363, "FDBK": 0}},
-        "events": [{"frame": 1200, "button": "down", "action": "hold", "duration": 96500}]}))
+        "events": [{"frame": 1200, "button": "down", "action": "hold", "duration": 63000}]}))
     out = dest / "tap-delay"
     run(out, "--scenario", scenario, "--input", delay_input, "--module", DELAY,
         "--usb-capture", "--mode", "strict")

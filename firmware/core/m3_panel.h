@@ -682,7 +682,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static uint32_t home_release, key_since[6], push_since;
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
-    static unsigned replace_keys, tap_entry;
+    static unsigned replace_keys, tap_entry; // The current press opened TAP or AUTO TAP.
     static uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode
     static unsigned drain_keys;
     drain_keys &= keys;
@@ -782,13 +782,14 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
             tap_entry=0;
         }
         if (single_foot==FOOT_DOWN && (keys & FOOT_DOWN) &&
-            ticks-foot_at>=AUTO_TAP_HOLD_TICKS && !(auto_tap.mode & AUTO_LISTEN))
+            ticks-foot_at>=AUTO_TAP_HOLD_TICKS && !(auto_tap.mode & AUTO_LISTEN)) {
             auto_tap_begin();
+            tap_entry=1;
+        }
         if (auto_tap.mode & AUTO_LISTEN) auto_tap_service();
         unsigned panel_exit=down & (KEY_HOME|KEY_PUSH|KEY_FX|KEY_AMP|KEY_MOD|KEY_DLY|KEY_REV|KEY_CAB);
         unsigned foot_exit=((down & FOOT_DOWN) && (keys & FOOT_UP)) ||
-            ((up & FOOT_DOWN) && single_foot==FOOT_DOWN &&
-             (!tap_entry || (auto_tap.mode & AUTO_LISTEN)));
+            ((up & FOOT_DOWN) && single_foot==FOOT_DOWN && !tap_entry);
         if (panel_exit || foot_exit) {
             single_foot=foot_long=tap_entry=0;
             tempo_mode_toggle();

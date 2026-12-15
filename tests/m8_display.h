@@ -1047,6 +1047,8 @@ static void test_foot_holds(void)
         clock_phase=10;
         keys_at(FOOT_DOWN,start+1240);
         assert(lcd_inverted && lcd_commands==commands+3);
+        keys_at(0,start+1250);
+        assert(tap_mode && (auto_tap.mode & AUTO_LISTEN) && lcd_inverted);
         int32_t src[2]={8388607,-8388608}, dst[2];
         for (int n=1;n<=AUTO_FADE;++n) {
             if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
@@ -1094,6 +1096,8 @@ static void test_foot_holds(void)
         tempo_clock_idle(start+2900);
         llp_set_midi_bpm(saved_midi);
         uint32_t phase_before_exit=clock_phase;
+        keys_at(FOOT_DOWN,start+2950);
+        assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
         keys_at(0,start+3000);
         assert(clock_phase==phase_before_exit);
         assert(!(auto_tap.mode & AUTO_LISTEN) && !tap_mode && page==SETTINGS_HUB && master_bpm==100);
@@ -1111,7 +1115,9 @@ static void test_foot_holds(void)
     assert(tap_mode && !(auto_tap.mode & AUTO_LISTEN));
     keys_at(FOOT_DOWN,t+1700);
     assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
-    keys_at(0,t+1740); assert(!tap_mode && !lcd_inverted);
+    keys_at(0,t+1740); assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
+    keys_at(FOOT_DOWN,t+1800); assert(tap_mode);
+    keys_at(0,t+1840); assert(!tap_mode && !lcd_inverted);
 
     keys_at(FOOT_DOWN,t+2000); keys_at(FOOT_DOWN,t+2300); keys_at(0,t+2340);
     keys_at(FOOT_DOWN,t+2500); assert(tap_mode);
