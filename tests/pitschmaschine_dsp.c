@@ -200,29 +200,42 @@ static void pitched_chord(unsigned interval,double ratio)
     memset(&machine,0,sizeof machine);
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
+    Voice reference={0};
+    uint8_t controls[]={ratio<1. ? 25 : 75,0,100,0,0,0};
+    int32_t mono[16];
     const double notes[]={192,480,288};
-    double re[3]={0}, im[3]={0}, original_re[3]={0}, original_im[3]={0};
+    double re[3]={0}, im[3]={0}, ref_re[3]={0}, ref_im[3]={0};
     for (unsigned at=0;at<7200;at+=8) {
         for (unsigned j=0;j<8;++j) {
             double t=(at+j)*6.28318530718/48000.;
-            pcm[2*j]=(int)(500000*(cos(notes[0]*t)+cos(notes[1]*t)));
-            pcm[2*j+1]=(int)(500000*cos(notes[2]*t));
+            int l=(int)(250000*(cos(notes[0]*t)+cos(notes[1]*t)));
+            int r=(int)(250000*cos(notes[2]*t));
+            pcm[2*j]=2*l;
+            pcm[2*j+1]=2*r;
+            mono[2*j]=mono[2*j+1]=l+r;
         }
         llfx_process(&machine,port,pcm,8);
-        if (at<1200) continue;
-        for (unsigned j=0;j<8;++j) for (unsigned k=0;k<3;++k) {
-            double phase=(at+j)*6.28318530718/48000.*notes[k]*ratio;
+        poly_pitch_reference(&reference,controls,mono,8);
+        for (unsigned j=0;j<8;++j) {
             assert(pcm[2*j]==pcm[2*j+1]);
-            int sample=pcm[2*j];
-            re[k]+=sample*cos(phase); im[k]+=sample*sin(phase);
-            original_re[k]+=sample*cos(phase/ratio); original_im[k]+=sample*sin(phase/ratio);
+            assert(abs(pcm[2*j]-mono[2*j])<=2);
+            if (at<1200) continue;
+            for (unsigned k=0;k<3;++k) {
+                double phase=(at+j)*6.28318530718/48000.*notes[k]*ratio;
+                re[k]+=pcm[2*j]*cos(phase); im[k]+=pcm[2*j]*sin(phase);
+                ref_re[k]+=mono[2*j]*cos(phase); ref_im[k]+=mono[2*j]*sin(phase);
+            }
         }
     }
+    // With one shared correlation guide, a mixed stereo chord is equivalent
+    // to the existing mono POLY PITCH fed the same summed signal. Separate
+    // channel amplitude targets would imply retaining two independent heads.
     for (unsigned k=0;k<3;++k) {
         double amplitude=2*hypot(re[k],im[k])/6000;
-        // Each independent input tone was attenuated by the half-sum.
-        assert(amplitude>90000 && amplitude<300000);
-        assert(hypot(re[k],im[k])>8*hypot(original_re[k],original_im[k]));
+        double expected=2*hypot(ref_re[k],ref_im[k])/6000;
+        printf("POLY mono mix %.0f Hz ratio %.1f amplitude %.1f (reference %.1f)\n",
+               notes[k],ratio,amplitude,expected);
+        assert(fabs(amplitude-expected)<=2.);
     }
 }
 static void classic_note(double hz,int semitones)
