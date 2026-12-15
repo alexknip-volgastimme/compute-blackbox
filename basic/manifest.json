@@ -156,16 +156,6 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1161955337,
-      "version": 2,
-      "name": "ROTARY",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "rotary.llfx",
-      "sha256": "77f97a13531140247c8d3166774259dbad1247cbcbe074eeace4604cda1f2a51",
-      "origin": "LEGACY"
-    },
-    {
       "id": 1398035796,
       "version": 5,
       "name": "STUTTER",

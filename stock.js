@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-e38b8f86103a";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-d22077270314";
 import {directScratch,legacy7,modern7,layoutDiagnostics,previousFactory,previousModern,previousLegacy,directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restart-8";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
@@ -9,7 +9,7 @@ import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=restart-8";
 import {LibraryError} from "./unified.js?v=native-5";
-import {validPrefs} from "./storage.js?v=dist-e38b8f86103a";
+import {validPrefs} from "./storage.js?v=dist-d22077270314";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
