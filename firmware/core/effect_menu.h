@@ -11,7 +11,11 @@ typedef struct {
 
 static unsigned fx_parent(const FxMenu *v,unsigned id)
 {
-    return v->groups[UI_SECTION*(id-1)] & 63;
+    return v->groups[UI_SECTION*(id-1)] & 31;
+}
+static int fx_inline(const FxMenu *v,unsigned id)
+{
+    return id && (v->groups[UI_SECTION*(id-1)] & 32);
 }
 static const char *fx_menu_name(const FxMenu *v,unsigned id)
 {
@@ -28,6 +32,8 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
     if (!tree || fx_menu>ui_groups(u)) fx_menu=0;
     const uint8_t *fields=tree ? u+ui_header(u) : NULL;
     v->groups=tree ? fields+2*total : NULL;
+    // A module update may turn the currently open menu into an inline group.
+    if (fx_inline(v,fx_menu)) fx_menu=0;
     // Reserve the tail of the same buffer in display order. Each field
     // contributes at most one entry, even with 255 setup controls.
     unsigned start=sizeof(v->items)/sizeof(v->items[0]);
@@ -45,9 +51,9 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
                 v->items[start+options++]=k;
                 continue;
             }
-            if (g && (fx_parent(v,g)&32)) g=0;
+            if (fx_inline(v,g)) g=0;
             if (g!=fx_menu) {
-                while (g && fx_parent(v,g)!=fx_menu) g=fx_parent(v,g)&31;
+                while (g && fx_parent(v,g)!=fx_menu) g=fx_parent(v,g);
                 if (!g || (seen & (1u<<(g-1)))) continue;
                 seen|=1u<<(g-1);
                 k=FX_BACK+g;
