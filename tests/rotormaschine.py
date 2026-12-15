@@ -15,7 +15,7 @@ P=C.c_uint8*44
 FS=1<<23
 
 def params(**kw):
-    p=P(1,0,100,60,100,50,40,60,100,32,3,0,12)
+    p=P(1,SPEC['parameters'][1]['default'],100,60,100,50,40,60,100,32,3,0,12)
     fields={"speed":0,"latch":1,"rate":2,"depth":3,"width":4,"balance":5,
             "mix":6,"doppler":7,"inertia":8,"mode":11,"level":12,
             "reset":16,"presses":19,"cancel":21}
@@ -38,6 +38,7 @@ def render(fn,s,p,x,n=16):
     return out
 
 def verify(fn,State):
+    assert params()[1] == 1, 'factory LATCH must be on'
     rng=random.Random(4201)
     x=[rng.randrange(-FS,FS) for _ in range(8192)]
     assert render(fn,State(),params(mix=0),x)==x
@@ -64,7 +65,7 @@ def verify(fn,State):
         assert render(fn,a,p,[0]*4096)==[0]*4096
     # Compare latch transitions with the same explicit SPEED changes.
     a,b=State(),State()
-    p,manual=params(latch=1,presses=253),params(presses=253)
+    p,manual=params(latch=1,presses=253),params(latch=0,presses=253)
     def equivalent():
         for _ in range(100):
             block=[rng.randrange(-1000000,1000001) for _ in range(32)]

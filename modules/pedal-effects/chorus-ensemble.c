@@ -59,7 +59,8 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
         e=2.5f;
         for(unsigned j=0;j<5;++j)e=.5f*(e+a/e);
     }
-    s->ensemble_t=e;
+    // Fixed +6 dB trim on processed voices only; leave loop and clean bass unchanged.
+    s->ensemble_t=e*1.995262315f;
     s->rate=.02f*exp2_control(bounded(p[0],100)*.08965784285f);
     s->depth=2.88f*bounded(p[1],100);
     s->decouple=.01f*decouple;

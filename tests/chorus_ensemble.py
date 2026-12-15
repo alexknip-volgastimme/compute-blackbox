@@ -15,6 +15,7 @@ SRC=ROOT/"modules/pedal-effects/chorus-ensemble.c"
 SPEC=json.loads(SRC.with_suffix(".json").read_text())
 P=C.c_uint8*44
 FS=1<<23
+WET_GAIN=10**(6/20)
 FIELDS={p["name"].lower().replace(" ","_"):i for i,p in enumerate(SPEC["parameters"])}
 def params(**kw):
     p=[v["default"] for v in SPEC["parameters"]]
@@ -55,19 +56,19 @@ def verify(fn,State):
     p=params(depth=0,tone=100,mix=100,voices=1,width=0,decouple=0)
     impulse=[FS//4]*2+[0]*4094
     a=render(fn,State(),p,impulse)
-    assert abs(a[2*576]-FS//4)<=2
+    assert abs(a[2*576]-FS//4*WET_GAIN)<=3
     for n in (2,3,6):
         p[2]=n
         b=render(fn,State(),p,impulse)
         g=math.sqrt(n/2)
-        assert max(abs(u*g-v) for u,v in zip(a,b))<=8
+        assert max(abs(u*g-v) for u,v in zip(a,b))<=16
     # Feedback echoes retain the same relative gain as the single voice.
     p=params(depth=0,tone=100,mix=100,voices=1,width=0,feedback=180,decouple=0)
     a=render(fn,State(),p,impulse)
     for n in (2,3,6):
         p[2]=n
         b=render(fn,State(),p,impulse)
-        assert max(abs(u*math.sqrt(n/2)-v) for u,v in zip(a,b))<=16
+        assert max(abs(u*math.sqrt(n/2)-v) for u,v in zip(a,b))<=32
     # DECOUPLE is inert at one voice, also when the control changes live.
     for mode in (0,1):
         p=params(mode=mode,voices=1,decouple=0)
@@ -86,7 +87,7 @@ def verify(fn,State):
             first=576-144*spread//100
             last=576+1008*spread//100
             assert abs(nz[0]-first)<=1 and abs(nz[-1]-last)<=1,(n,spread,nz)
-            assert abs(sum(y)-FS//4*math.sqrt(n/2))<64
+            assert abs(sum(y)-FS//4*math.sqrt(n/2)*WET_GAIN)<128
     # Old snapshots may contain 7-12 voices or a nonzero retired CHOIR
     # byte. Clamp voice count and ignore the byte without shifting controls.
     for mode in (0,1):
@@ -169,28 +170,30 @@ def profile(fn,State):
                 print("PI32 peak instructions/8 frames",mode,voices,spread,peak,flush=True)
             assert abs(counts[0]-counts[1])<=128,(mode,voices,counts)
 
-def compare_v4(fn,State,old,OldState):
+def compare_v6(fn,State,old,OldState):
     rng=random.Random(222)
     x=[rng.randrange(-FS//2,FS//2) for _ in range(8192)]
+    # At unity LEVEL with LOW CUT off, dry stays exactly as in v6,
+    # and only the old processed contribution receives the +6 dB trim.
+    def check(u,v,inp,mix):
+        dry=(1-mix/100)
+        expected=[dry*w+WET_GAIN*(z-dry*w) for z,w in zip(v,inp)]
+        assert max(abs(m-n) for m,n in zip(u,expected))<=32,(mix,max(abs(m-n) for m,n in zip(u,expected)))
     for mode in (0,1):
         for voices in (1,2,3,6):
-            p=params(mode=mode,voices=voices)
-            q=P(*p)
-            q[12]=p[3]
-            a,b=State(),OldState()
-            assert render(fn,a,p,x)==render(old,b,q,x),(mode,voices,"factory")
-            # Existing controls may be edited without changing voice count.
-            for i in range(0,len(x),32):
-                p=params(mode=mode,voices=voices,rate=(i//32)%101,
-                         depth=(i//16)%101,decouple=(i//32)%101,
-                         feedback=2*((i//32)%101),low_cut=(i//32)%78,
-                         tone=(i//32)%101,mix=(i//32)%101,width=(i//32)%101)
-                u=call(fn,a,p,x[i:i+32])
-                q=P(*p)
-                q[12]=p[3]
-                v=call(old,b,q,x[i:i+32])
-                assert u==v,(mode,voices,i,max(abs(m-n) for m,n in zip(u,v)))
-    print("Exact PCM match to v4 when CHOIR equals DECOUPLE, 1-6 voices, mono/stereo and live controls",flush=True)
+            for mix in (0,50,100):
+                p=params(mode=mode,voices=voices,mix=mix)
+                a,b=State(),OldState()
+                check(render(fn,a,p,x),render(old,b,p,x),x,mix)
+                # Compare live edits without changing the mix or clean low band.
+                for i in range(0,len(x),32):
+                    p=params(mode=mode,voices=voices,rate=(i//32)%101,
+                             depth=(i//16)%101,decouple=(i//32)%101,
+                             feedback=2*((i//32)%101),tone=(i//32)%101,
+                             mix=mix,width=(i//32)%101)
+                    inp=x[i:i+32]
+                    check(call(fn,a,p,inp),call(old,b,p,inp),inp,mix)
+    print("v6 comparison: +6 dB processed voices, unchanged dry at MIX 0/50/100, mono/stereo and live controls",flush=True)
 
 def compile_host(src,lib):
     subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
@@ -204,16 +207,16 @@ if __name__=="__main__":
         host=compile_host(SRC,work/"host.so")
         HostState=C.c_uint32*(SPEC["state_bytes"]//4)
         verify(host,HostState)
-        reference=os.environ.get("CHORUS_V4_REFERENCE")
+        reference=os.environ.get("CHORUS_V6_REFERENCE")
         if reference:
             oldsrc=Path(reference)/"chorus-ensemble.c"
             oldhost=compile_host(oldsrc,work/"old.so")
-            compare_v4(host,HostState,oldhost,C.c_uint32*(16960//4))
+            compare_v6(host,HostState,oldhost,C.c_uint32*(16740//4))
         if len(sys.argv)>1:
             from latency_modules import module
             proc,State=module(sys.argv[1],work/"native",count_instructions=True)
             verify(proc,State)
             if reference:
                 old,OldState=module(Path(reference)/"chorus-ensemble.llfx",work/"old-native")
-                compare_v4(proc,State,old,OldState)
+                compare_v6(proc,State,old,OldState)
             profile(proc,State)

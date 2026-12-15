@@ -1,6 +1,14 @@
 name: Build and verify CHORUS ENSEMBLE LLFX
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/chorus-ensemble.yml'
+      - 'modules/pedal-effects/chorus-ensemble.c'
+      - 'modules/pedal-effects/chorus-ensemble.json'
+      - 'modules/pedal-effects/chorus-ensemble.ui.json'
+      - 'tests/chorus_ensemble.py'
   push:
     branches: [main]
     paths:
@@ -17,22 +25,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch immutable v4 comparison reference
+      - name: Fetch immutable v6 comparison reference
         run: |
-          git fetch --depth=1 origin 57e7fe4f913def9477bfd8220a7d461e7181a7ed
-          mkdir -p "$RUNNER_TEMP/chorus-v4"
-          git show FETCH_HEAD:modules/pedal-effects/chorus-ensemble.c > "$RUNNER_TEMP/chorus-v4/chorus-ensemble.c"
-          git show FETCH_HEAD:web/modules/pedal-effects-v1/chorus-ensemble.llfx > "$RUNNER_TEMP/chorus-v4/chorus-ensemble.llfx"
-          echo "CHORUS_V4_REFERENCE=$RUNNER_TEMP/chorus-v4" >> "$GITHUB_ENV"
+          git fetch --depth=1 origin 1a6820e04de98392f6bb833878924574b5c963a6
+          mkdir -p "$RUNNER_TEMP/chorus-v6"
+          git show FETCH_HEAD:modules/pedal-effects/chorus-ensemble.c > "$RUNNER_TEMP/chorus-v6/chorus-ensemble.c"
+          git show FETCH_HEAD:web/modules/pedal-effects-v1/chorus-ensemble.llfx > "$RUNNER_TEMP/chorus-v6/chorus-ensemble.llfx"
+          echo "CHORUS_V6_REFERENCE=$RUNNER_TEMP/chorus-v6" >> "$GITHUB_ENV"
       - run: python3 tests/chorus_ensemble.py
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/chorus-ensemble.llfx
+      - name: PI32 model regression and instruction counts
+        run: python3 tests/chorus_ensemble.py build/modules/pedal-effects/chorus-ensemble.llfx
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 1
           name: CHORUS-ENSEMBLE-LLFX
           path: build/modules/pedal-effects/chorus-ensemble.llfx
           if-no-files-found: error
-      - name: PI32 model regression and instruction counts
-        run: python3 tests/chorus_ensemble.py build/modules/pedal-effects/chorus-ensemble.llfx
