@@ -1,7 +1,8 @@
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=ui-046";
-import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=ui-046";
+import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=hwdsp-1";
+import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
 import {startCopilot} from "./copilot.js?v=letters-1";
 import { startEditor } from "./editor.js?v=ui-046";
@@ -65,6 +66,9 @@ function render(){
   $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
   $("copy-bt").disabled=$("read-bt").disabled;
   $("diag-scope").disabled=readingReport;
+  const hardwareDsp=$("diag-scope").value==="hwdsp";
+  $("hwdsp-test-row").hidden=$("hwdsp-mode-row").hidden=!hardwareDsp;
+  $("hwdsp-test").disabled=$("hwdsp-mode").disabled=readingReport;
   if (!device) {
     $("bt-report").textContent="";
     $("bt-message").textContent=readingReport ? "Disconnected. Read the report again." : "";
@@ -242,6 +246,7 @@ $("copy-bt").onclick=()=>readReport(true);
 $("diag-scope").onchange=()=>{
   $("bt-report").textContent="";
   $("bt-message").textContent="";
+  render();
 };
 async function readReport(copy) {
   if (!device || device.transport==="Bluetooth" || probing || writing) return;
@@ -258,7 +263,14 @@ async function readReport(copy) {
       if (!current()) return;
       const link=await selectedLink(selected);
       try {
-        if (current()) return await bluetoothDiagnostic(link,scope);
+        if (!current()) return;
+        if (scope==="hwdsp") {
+          const test=Number($("hwdsp-test").value), isolated=$("hwdsp-mode").value==="isolated";
+          return await hardwareDspDiagnostic(link,test,isolated,count=>{
+            if (current()) message.textContent="Measuring Hardware DSP · "+count+" completed";
+          });
+        }
+        return await bluetoothDiagnostic(link,scope);
       } finally {
         if (link.lost && device===selected) {
           device=null;
@@ -269,7 +281,8 @@ async function readReport(copy) {
     });
     if (!current()) return;
     const time=new Date().toISOString();
-    const text=formatBluetoothReport(diagnostic,selected,scope)+"\nRead at "+time;
+    const text=(scope==="hwdsp" ? formatHardwareDsp(diagnostic,selected) :
+      formatBluetoothReport(diagnostic,selected,scope))+"\nRead at "+time;
     report.textContent=text;
     message.textContent="Read at "+time;
     if (!copy) return;

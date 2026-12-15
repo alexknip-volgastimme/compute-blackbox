@@ -19,6 +19,11 @@ async function pedalError(link, header, code) {
   let message=errors[code] || "Unknown pedal error";
   if (code===6 && header[0]===61) {
     message=header[5]===254 ? "Could not resume pedal audio." : "NOR dump unavailable. Close USB Audio streams and finish any library transfer before retrying.";
+  } else if (header[0]===65) {
+    message=({5:"Install the Hardware DSP experimental firmware to run this report.",
+      6:"A DSP engine timed out earlier. Power-cycle the pedal before trying again.",
+      10:"Hardware DSP needs a contiguous block of free effect-state SRAM. Try a lighter preset.",
+      16:"Hardware DSP is busy or audio is unavailable. Close USB Audio streams for Isolated mode and finish any library transfer."})[code] || message;
   } else if (code===6 && header[0]!==35) {
     try {
       const detail=await exchange(link,[35,...header.slice(1,5),7,0],[],1);
@@ -49,7 +54,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61,65].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -64,6 +69,36 @@ function transaction() {
   const token = crypto.getRandomValues(new Uint8Array(4));
   if (!token.some(Boolean)) token[0] = 1;
   return (op, n) => [op, ...token, n & 255, n >> 8];
+}
+
+export async function hardwareDspDiagnostic(link,test,isolated,progress) {
+  const header=transaction();
+  const request=(page,data=[])=>exchange(link,header(65,page),data);
+  const words=(bytes,count,signedFrom=count)=>{
+    if (bytes.length!==4*count) throw new Error("Incomplete Hardware DSP reply");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    return Array.from({length:count},(_,i)=>i>=signedFrom && i<12 ? view.getInt32(4*i,true) : view.getUint32(4*i,true));
+  };
+  await request(0,[test,Number(isolated)]);
+  let finished=false;
+  try {
+    const deadline=Date.now()+5000;
+    let status;
+    do {
+      status=words(await request(1),11);
+      if (status[0]!==1 || status[1]<2 || status[1]>4 || status[2]>90)
+        throw new Error("Unsupported Hardware DSP report");
+      progress?.(status[2]);
+      if (status[1]===4) { finished=true; break; }
+      await new Promise(resolve=>setTimeout(resolve,35));
+    } while (Date.now()<deadline);
+    if (!finished) throw new Error("Hardware DSP report timed out");
+    const baseline=words(await request(2),12), load=words(await request(3),12), rows=[];
+    for (let i=0;i<status[2];++i) rows.push(words(await request(16+i),14,8));
+    return {test,isolated,status,baseline,load,rows};
+  } finally {
+    try { await exchange(link,header(65,4),[],1); } catch { /* Pedal has a bounded run lease. */ }
+  }
 }
 
 // Raw bytes never leave the USB link and browser memory.
