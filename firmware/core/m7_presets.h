@@ -60,7 +60,7 @@ static void auto_tap_begin(void)
     panel_dirty=1;
 }
 
-static void auto_tap_service(void)
+static __attribute__((noinline,minsize)) void auto_tap_service(void)
 {
     if (!auto_tap.pending) return;
     fm1_irq_off();
