@@ -193,12 +193,12 @@
     },
     {
       "id": 1380930637,
-      "version": 6,
+      "version": 7,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "rotormaschine.llfx",
-      "sha256": "d49d9a0ccc94305eb0ff104f7526db535998f74bf6cfebc58e2337357782b9d4",
+      "sha256": "44363f6a83e3a21d8958a95382f77a4f2f15d40703de4d5f7db8115d1457cef3",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
@@ -229,12 +229,12 @@
     },
     {
       "id": 1128809806,
-      "version": 6,
+      "version": 7,
       "name": "CHORUS ENSEMBLE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-ensemble.llfx",
-      "sha256": "871be56a8d11acca538a2716c2fb721e49fa80fdd6128accbaf3ebcddaac6edd",
+      "sha256": "47d154a04e8c63edf9ae166615a0cd6440243edf929ea299c462e46232dde9b0",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
