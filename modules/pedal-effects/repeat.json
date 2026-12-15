@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x52455054",
-  "version": 1,
+  "version": 2,
   "name": "REPEAT",
   "category": "SFX",
   "abi_minor": 4,
@@ -89,7 +89,7 @@
     {
       "name": "VARIATION",
       "min": 0,
-      "max": 100,
+      "max": 15,
       "default": 0,
       "step": 1,
       "bits": 7

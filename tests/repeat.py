@@ -149,6 +149,26 @@ def filter_test(proc,block):
         levels.append(rms(out[-1200:]))
     assert levels[1]>levels[0]*3 and levels[1]>levels[2]*2,levels
 
+def variation_steps(proc,block,choice_offset):
+    # At capture each selected index must be within exactly +/- depth,
+    # clipped rather than wrapped at the endpoints. Cover straight BPM,
+    # triplets and milliseconds with both host and compiled native DSP.
+    for sync,trip,grid_name,top in ((0,0,"GRID BPM",7),(0,1,"GRID TRIP",15),(1,0,"GRID TIME",18)):
+        for base,depth in ((top//2,0),(top//2,1),(top//2,2),(0,1),(top,2),(top//2,15)):
+            p=params(SYNC=sync,TRIPLETS=trip)
+            setp(p,grid_name,base)
+            setp(p,"VARIATION",depth)
+            setp(p,"VAR TIME" if sync else "VAR BPM",1)
+            s=State()
+            const(proc,s,p,block,block=block)
+            choices=set()
+            for _ in range(160 if depth==15 else 48):
+                press(p);const(proc,s,p,block,block=block)
+                choices.add(struct.unpack_from("<I",s,choice_offset)[0])
+                release(p);const(proc,s,p,block,block=block)
+            expected=set(range(max(0,base-depth),min(top,base+depth)+1))
+            assert choices==expected,(grid_name,base,depth,choices,expected)
+
 def host_config(lib):
     # Direct control contract: selected grid, random divisions, rolling
     # snapshot and count are checked with a host wrapper over the same C.
@@ -166,7 +186,7 @@ def host_config(lib):
     p=params(TRIPLETS=1,GRID_TRIP=8)
     s=State();const(proc,s,p,8192,600000);press(p);const(proc,s,p,8)
     assert lib.grid_length(s)==4000
-    p=params(SYNC=1,GRID_TIME=0,VARIATION=100)
+    p=params(SYNC=1,GRID_TIME=0,VARIATION=15)
     s=State();const(proc,s,p,8192,600000);press(p)
     choices=set()
     for _ in range(500):
@@ -188,13 +208,17 @@ def host_config(lib):
 with tempfile.TemporaryDirectory() as d:
     work=Path(d)
     wrapper=work/"host.c"
-    wrapper.write_text('#include "repeat.c"\nunsigned grid_length(Repeat*s){return s->length;}\nunsigned choice(Repeat*s){return s->chosen;}\nunsigned state_size(void){return sizeof(Repeat);}\n')
+    wrapper.write_text('#include "repeat.c"\nunsigned grid_length(Repeat*s){return s->length;}\nunsigned choice(Repeat*s){return s->chosen;}\nunsigned state_size(void){return sizeof(Repeat);}\nunsigned choice_offset(void){return __builtin_offsetof(Repeat,chosen);}\n')
     subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-shared","-fPIC","-ffp-contract=off","-DLLFX_SAMPLE_RATE=48000","-DLLFX_HEADROOM=1","-Isdk/llfx","-I",src,wrapper,"-o",work/"host.so"],check=True)
     lib=ct.CDLL(str(work/"host.so"))
     host=lib.llfx_process
     for block in (8,16):
         for check in (gestures,repeats,automatic,filter_test):check(host,block)
     host_config(lib)
+    lib.choice_offset.restype=ct.c_uint
+    choice_offset=lib.choice_offset()
+    for block in (8,16):variation_steps(host,block,choice_offset)
+    print("PASS host Variation exact neighbor sets, all grid types",flush=True)
     print("PASS host gestures, bipolar pitch decay, envelope, auto, filter, variation, BPM/TIME, long capture",flush=True)
     offset=(68+24*package[32]+int.from_bytes(package[64:68],"little")+15)&~15
     code=int.from_bytes(package[28:30],"little")
@@ -202,8 +226,9 @@ with tempfile.TemporaryDirectory() as d:
     proc=native.process
     for block in (8,16):
         for check in (gestures,repeats,automatic,filter_test):check(proc,block)
-    print("PASS native DMA8/16 gestures, pitch/decay, filter and auto",flush=True)
-    p=params(SYNC=1,GRID_TIME=9,VARIATION=100,FILTER=1,PITCH_DECAY=200)
+    for block in (8,16):variation_steps(proc,block,choice_offset)
+    print("PASS native DMA8/16 gestures, pitch/decay, filter, auto and Variation exact neighbor sets",flush=True)
+    p=params(SYNC=1,GRID_TIME=9,VARIATION=15,FILTER=1,PITCH_DECAY=200)
     s1,s2=State(),State()
     counts=ct.c_uint.in_dll(native,"instruction_count")
     peak=0;err=0

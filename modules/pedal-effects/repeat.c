@@ -254,7 +254,7 @@ INLINE unsigned choose_grid(Repeat *s) {
     const Config *c=&s->cfg;
     unsigned max=c->time?18:c->triplets?15:7, i=c->grid;
     if(!c->variation) return i;
-    unsigned radius=(c->variation*max+99)/100;
+    unsigned radius=c->variation; // Number of adjacent selectable grid steps.
     unsigned lo=i>radius?i-radius:0, hi=i+radius<max?i+radius:max;
     return lo+((noise(&s->variation_rng)*(hi-lo+1))>>16);
 }
@@ -322,6 +322,7 @@ INLINE void configure(Repeat *s,const uint8_t *p,unsigned bpm) {
     c->mode=C_TRIGGER(p);c->time=C_SYNC(p);c->triplets=C_TRIPLETS(p);
     c->grid=c->time?C_GRID_TIME(p):c->triplets?C_GRID_TRIP(p):C_GRID_BPM(p);
     c->variation=C_VARIATION(p);
+    if(c->variation>15) c->variation=15;
     c->var_rate=c->time?C_VAR_TIME(p):C_VAR_BPM(p);
     c->quarter=2880000.f/bpm;
     c->var_period=c->var_rate<2?0.f:(c->time?24000.f:c->quarter)/(1u<<(c->var_rate-2));

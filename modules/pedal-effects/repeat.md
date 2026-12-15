@@ -5,7 +5,7 @@ the module enabled in the chain: by default the signal is dry and the right
 foot switch engages repetition for as long as it is held. The host's normal
 scene/foot arbitration still applies.
 
-- **Main:** GRID (1/16 by default), VARIATION (0%), VAR. RATE (AUTO), MORE.
+- **Main:** GRID (1/16 by default), VARIATION (0 steps), VAR. RATE (AUTO), MORE.
 - **MORE:** VOLUME (0 dB; −12 to +12 dB during the effect), DECAY (0%),
   MIX (100%), PITCH, FILTER, TIMING.
 - **PITCH:** PITCH ±12 semitones, PITCH DECAY bipolar (up/down at up to
@@ -21,10 +21,19 @@ scene/foot arbitration still applies.
   4/4 interval clock starts at the next quarter note; the host does not
   provide bar position. TIME uses milliseconds.
 
-VARIATION randomly chooses a nearby grid division; VAR. RATE AUTO chooses
+VARIATION selects an integer radius (0–15 adjacent GRID choices) on either
+side of the base grid, clipped to available divisions. At 1/16 with triplets
+off, depth 1 chooses among 1/32, 1/16 and 1/8; depth 0 fixes the grid.
+The same radius applies to triplet and TIME choices, with no wraparound.
+VAR. RATE AUTO chooses
 on each repeat, CAPTURE chooses once per capture, and the timed modes
 reselect on the specified interval at a repeat boundary. The original BPM,
 triplet and TIME grid selections are retained independently.
+
+Version 2 keeps the original parameter index and seven-bit snapshot field,
+but changes VARIATION from percent to steps. Old nonzero values need review:
+1–15 are read as steps, values above 15 clamp on live update or restore to
+0 on ordinary LLP recall. Zero and all other parameter coordinates are unchanged.
 
 Seam and engagement ramps are always enabled (no Clicks control). Pitch
 changes resample the capture independently of repeat scheduling. VOLUME
