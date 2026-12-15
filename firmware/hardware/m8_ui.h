@@ -372,7 +372,11 @@ static __attribute__((noinline,minsize)) void play_view(unsigned volume,unsigned
     const char *focus=service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name();
     int missing=service>=FX_SERVICE && !fx_live.slot[fx_selected];
     cell(4,0,178,focus,NAME,service==CHAIN_SERVICE ? COMPUTE_CYAN : missing ? UI_DIM : WHT,UI_CARD,ft_width(&FT_SM,focus)>166 ? WRAPPED : FLAT);
-    cell(4,1,62,missing ? "-" : service>=FX_SERVICE ? (fx_live.enabled&(1u<<fx_selected) ? "ON":"BYP") : "OPEN",MEDIUM,YEL,UI_CARD,FLAT);
+    const char *state="OPEN";
+    if (missing) state="-";
+    else if (service>=FX_SERVICE) state=fx_live.enabled&(1u<<fx_selected) ? "ON" : "BYP";
+    else if (service==PLAY_GATE_SERVICE) state=gate.enabled ? "ON" : "OFF";
+    cell(4,1,62,state,MEDIUM,YEL,UI_CARD,FLAT);
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else if (receipt) line(5,receipt,MEDIUM,WHT,BLK);

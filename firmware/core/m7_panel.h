@@ -825,7 +825,9 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
         page=in_setup && service!=GATE_SERVICE && service!=BUTTON_SERVICE ? SETTINGS_GROUP : SETTINGS;
         panel_dirty=1;
     }
-    else if (in_setup && (page==SETTINGS || page==CPU_VIEW || page==TUNER)) {
+    else if (!in_setup && page==SETTINGS && service==GATE_SERVICE) {
+        panel_home(); service=PLAY_GATE_SERVICE;
+    } else if (in_setup && (page==SETTINGS || page==CPU_VIEW || page==TUNER)) {
         panel_home(); in_setup=1; page=SETTINGS_GROUP; service=SETUP_SERVICE;
     } else if (page==LLP_VIEW && llp_editing) { save_then_load=-1; llp_editing=0; panel_dirty=1; }
     else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
@@ -879,12 +881,11 @@ static void direct_page(unsigned level)
     panel_dirty=1;
 }
 
-static void panel_shortcut(unsigned key)
+static void shortcut_open(unsigned key,unsigned slot)
 {
     if (page==TUNER) panel_home();
     direct_key=key;
     fx_from_chain=in_setup=0;
-    unsigned slot=shortcut_slot(key);
     direct_slot=slot;
     if (!chain_present(slot)) {direct_page(DIRECT_EMPTY); return;}
     if (!fx_live.slot[slot]) {
@@ -897,10 +898,28 @@ static void panel_shortcut(unsigned key)
     fx_from_chain=0;
 }
 
+static void panel_shortcut(unsigned key)
+{
+    shortcut_open(key,shortcut_slot(key));
+}
+
 static void shortcut_tap(unsigned key)
 {
-    if ((page==FX_VIEW || page==FX_EDIT) && fx_selected==shortcut_slot(key) && fx_live.slot[fx_selected]) return;
-    panel_shortcut(key);
+    if (key==direct_key) {
+        unsigned slot;
+        if (page==FX_VIEW || page==FX_EDIT) slot=fx_selected;
+        else if (page==DIRECT_VIEW && (direct_level==DIRECT_EMPTY || direct_level==DIRECT_MISSING))
+            slot=direct_slot;
+        else {panel_shortcut(key); return;}
+        unsigned next=slot;
+        do {
+            next=(next+1)%FX_SLOTS;
+            if (chain_present(next)) {
+                if (next!=slot) shortcut_open(key,next);
+                return;
+            }
+        } while (next!=slot);
+    } else panel_shortcut(key);
 }
 
 static void direct_manage(void)
@@ -946,7 +965,7 @@ static void shortcut_hold(unsigned key)
 {
     unsigned slot=shortcut_slot(key);
     if (page==FX_VIEW || page==FX_EDIT) {
-        if (fx_selected==slot && fx_live.slot[slot]) {
+        if ((key==direct_key || fx_selected==slot) && fx_live.slot[fx_selected]) {
             fx_toggle(fx_selected);
             panel_dirty=1;
         } else panel_shortcut(key);

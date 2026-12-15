@@ -12,7 +12,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        LATENCY_SERVICE,
 #endif
 #if COMPUTE_M7
-       PRESET_SERVICE, CHAIN_SERVICE, BUTTON_SERVICE, LOGO_SERVICE, DEFAULT_PAGE_SERVICE, SETUP_SERVICE,
+       PRESET_SERVICE, CHAIN_SERVICE, PLAY_GATE_SERVICE, BUTTON_SERVICE, LOGO_SERVICE, DEFAULT_PAGE_SERVICE, SETUP_SERVICE,
 #endif
        FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
@@ -364,6 +364,7 @@ static const char *panel_service_name(void)
     if (service == BUTTON_SERVICE) return "Panel buttons";
     if (service == PRESET_SERVICE) return "Presets";
     if (service == CHAIN_SERVICE) return "Effect chain";
+    if (service == PLAY_GATE_SERVICE) return services[GATE_SERVICE];
 #endif
     if (service == CPU_SERVICE) return "CPU usage";
     if (service >= FX_SERVICE) {
@@ -589,6 +590,9 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page == PLAY && service == PRESET_SERVICE) llp_panel_open();
     else if (page == LLP_VIEW) llp_panel_push();
     else if (page == PLAY && service == CHAIN_SERVICE) chain_panel_open();
+    else if (page == PLAY && service == PLAY_GATE_SERVICE) {
+        service=GATE_SERVICE; field=GATE_ON; page=SETTINGS; in_setup=0;
+    }
     else if (page == CHAIN_VIEW) chain_panel_push();
     else if (page == DIRECT_VIEW) direct_push();
 #endif

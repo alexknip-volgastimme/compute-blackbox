@@ -115,6 +115,24 @@ static void test_home_with_effects(void)
     assert(!llp_write(0,0,&p));
     store_resume_audio(mode);
     assert(!llp_apply(0));
+    panel_home(); service=PRESET_SERVICE;
+    panel_turn(1); assert(service==CHAIN_SERVICE);
+    panel_turn(1); assert(service==PLAY_GATE_SERVICE);
+    unsigned gate_enabled=gate.enabled;
+    gate.enabled=0; frame(10,50);
+    assert(!strcmp(glass[4][0].text,"Smart Gate") && !strcmp(glass[4][1].text,"OFF"));
+    gate.enabled=1; panel_dirty=1; frame(20,50); assert(!strcmp(glass[4][1].text,"ON"));
+    gate.enabled=gate_enabled;
+    panel_push(); assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && !in_setup);
+    for (unsigned f=THRESHOLD; f<=RELEASE; ++f) {panel_turn(1); assert(field==f);}
+    chain_panel_back(); assert(page==PLAY && service==PLAY_GATE_SERVICE);
+    panel_turn(1); assert(service==SETUP_SERVICE);
+    panel_push(); panel_push(); panel_turn(1); panel_push();
+    assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && in_setup);
+    chain_panel_back(); assert(page==SETTINGS_GROUP);
+    panel_home(); service=PLAY_GATE_SERVICE;
+    panel_turn(1); assert(service==SETUP_SERVICE);
+    panel_turn(1); assert(service==FX_SERVICE && fx_selected==0);
     static const unsigned shortcuts[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     for (unsigned i=0;i<6;++i) {
         keys_at(shortcuts[i],i*100); keys_at(0,i*100+40);
@@ -125,11 +143,16 @@ static void test_home_with_effects(void)
     panel_shortcut(1); // AMP is open. FX navigates to its assigned drive.
     keys_at(KEY_FX,620); keys_at(0,660);
     assert(fx_selected==0 && fx_live.enabled==11);
-    keys_at(0,930);
-    keys_at(KEY_FX,940); keys_at(0,980); keys_at(0,1250);
-    assert(fx_selected==0 && fx_live.enabled==11);
-    keys_at(KEY_FX,1260); keys_at(0,1300); keys_at(0,1570);
-    assert(fx_live.enabled==11);
+    keys_at(KEY_FX,940); keys_at(0,980); assert(fx_selected==1);
+    keys_at(KEY_FX,1060); keys_at(0,1100); assert(fx_selected==2 && !(fx_live.enabled&4));
+    keys_at(KEY_FX,1200); keys_at(KEY_FX,1899); assert(fx_live.enabled==11);
+    keys_at(KEY_FX,1900); keys_at(0,1925); assert(fx_selected==2 && fx_live.enabled==15);
+    shortcut_hold(0); assert(fx_live.enabled==11);
+    shortcut_tap(0); assert(fx_selected==3);
+    shortcut_tap(0); assert(fx_selected==0);
+    shortcut_tap(5); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==5);
+    shortcut_tap(5); assert(page==FX_VIEW && fx_selected==0); // Wrap over unoccupied slots.
+    shortcut_tap(1); assert(fx_selected==1);
     for (unsigned i=0;i<6;++i) {
         unsigned t=3000+1700*i;
         panel_home();
@@ -209,7 +232,7 @@ static void test_home_with_effects(void)
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
     panel_push(); panel_push();
     assert(fx_live.slot[15] && fx_selected==15 && !fx_live.slot[5]);
-    shortcut_tap(0); assert(fx_selected==15);
+    shortcut_tap(0); assert(fx_selected==0);
     assert(!chain_move(15,6) && shortcut_slot(0)==6);
     assert(!llp_save(0,0) && !llp_apply(0) && shortcut_slot(0)==6);
     page=EDIT_VALUE; button_index=0; button_target=0; button_assign_push();
@@ -220,7 +243,7 @@ static void test_home_with_effects(void)
     shortcut_tap(0); assert(fx_selected==0 && fx_live.slot[0]!=first);
     shortcut_tap(1); assert(fx_selected==1);
     assert(!chain_remove(1));
-    shortcut_tap(1); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==1);
+    panel_home(); shortcut_tap(1); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==1);
     panel_lights(14500); assert(leds_byte&4);
     shortcut_tap(5); assert(direct_level==DIRECT_EMPTY && direct_slot==5);
     panel_push();
@@ -234,8 +257,9 @@ static void test_home_with_effects(void)
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
     panel_push(); panel_push();
     assert(fx_selected==1 && slot_id(1)==slot_id(5));
-    shortcut_tap(1); assert(fx_selected==1);
-    shortcut_tap(5); shortcut_tap(5); assert(fx_selected==5);
+    shortcut_tap(1); assert(fx_selected==2);
+    shortcut_tap(5); assert(fx_selected==5);
+    shortcut_tap(5); assert(fx_selected==0);
     keys_at(ROM_KEYS,15000);
     assert(!panel_buttons(ROM_KEYS,16999u*1000u*FM1_TICKS_PER_US));
     assert(panel_buttons(ROM_KEYS,17000u*1000u*FM1_TICKS_PER_US));
