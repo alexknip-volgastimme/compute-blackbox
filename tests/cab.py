@@ -52,15 +52,57 @@ constants = C.create_string_buffer(pkg[payload+16+text_bytes:-4])
 def build_host(tmp):
     cc = os.environ.get("CC","cc")
     lib = Path(tmp)/"cab.so"
+    probe = Path(tmp)/"fft_port.c"
+    probe.write_text('#include "wet.h"\nunsigned cab_fft_port_offset(void) { return LLFX_WET_PORT_OFFSET; }\n')
     subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
                     "-DLLFX_HEADROOM=1","-Isdk/llfx","modules/pedal-effects/cab-ir/head.c","modules/pedal-effects/cab-ir/tail.c",
-                    "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
+                    "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c",probe,"-o",lib],check=True,cwd=ROOT)
     dll = C.CDLL(str(lib))
     dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
     dll.llfx_tail.argtypes = [P,C.POINTER(Job)]
     dll.llfx_process.argtypes = [P,P,P,U]
     return dll
 
+
+def check_timeout(dll):
+    # A shared worker may execute all four phases in one call. Once a
+    # failed forward transfer leaves its buffer leased, even the IFFT
+    # fallback must leave it untouched.
+    fft_call = C.CFUNCTYPE(U, P, U)
+
+    class Port(C.Structure):
+        _fields_ = [("envelope", P), ("fft_buffer", P), ("fft", fft_call)]
+
+    scratch=(I*258)()
+    submissions=[]
+    sentinel=0x31C0FFEE
+
+    @fft_call
+    def timeout(buffer, operation):
+        submissions.append((buffer, operation))
+        for i in range(len(scratch)):
+            scratch[i]=sentinel
+        return 3 # LLFX_FFT_UNAVAILABLE
+
+    port=Port(None,C.addressof(scratch),timeout)
+    asset=C.create_string_buffer((folder/"Atlanta.llir").read_bytes())
+    pcm=(I*256)(90000,90000)
+    params=(C.c_uint8*128)()
+    dll.cab_fft_port_offset.restype=U
+    offset=dll.cab_fft_port_offset()
+
+    def tail():
+        state=C.create_string_buffer(tail_bytes)
+        output=(F*256)()
+        job=Job(C.addressof(params),C.addressof(asset),C.addressof(constants),
+                C.addressof(pcm),C.addressof(output),0,4,1)
+        dll.llfx_tail(state,C.byref(job))
+        return list(output)
+
+    expected=tail()
+    C.c_void_p.from_buffer(params,offset).value=C.addressof(port)
+    assert tail()==expected
+    assert submissions==[(C.addressof(scratch),2)] and all(x==sentinel for x in scratch)
 
 def run(dll, asset, stereo, long, *, dma=8, volume=100, lowcut=0, delay=False, skipped=()):
     # Reference host: CPU1 completes a bounded phase after each 32 or 64
@@ -243,4 +285,6 @@ def suite(dll, amp):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    suite(build_host(tmp),mark_iv_output(tmp))
+    dll=build_host(tmp)
+    check_timeout(dll)
+    suite(dll,mark_iv_output(tmp))

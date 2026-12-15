@@ -14,6 +14,14 @@ static __attribute__((noinline,minsize)) const uint8_t *fx_metadata(const uint8_
     return end-fx_u16(end-2);
 }
 
+// Bit 7 is interpreted by the execution profile. Prior hosts only
+// recognize it for async wet and reject it on a phased package.
+static int fx_split_fft256(const uint8_t *p)
+{
+    const uint8_t *meta=fx_metadata(p);
+    return p[35]==2 && meta && (meta[9]&META_REAL_FFT2048);
+}
+
 static unsigned fx_retained_state_bytes(const uint8_t *p)
 {
     const uint8_t *meta=fx_metadata(p);
@@ -124,7 +132,9 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
         return FX_FORMAT;
     if (m[9]&META_REAL_FFT2048) {
 #if FX_HARDWARE_FFT
-        if (p[35]!=1 || fx_state_bytes(p)<sizeof(int32_t)*LLFX_REAL_FFT_WORDS) return FX_FORMAT;
+        if (p[35]==2) {
+            if (p[60]!=128) return FX_FORMAT;
+        } else if (p[35]!=1 || fx_state_bytes(p)<sizeof(int32_t)*LLFX_REAL_FFT_WORDS) return FX_FORMAT;
 #else
         return FX_ABI;
 #endif

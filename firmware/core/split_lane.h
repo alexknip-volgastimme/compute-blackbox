@@ -146,6 +146,9 @@ static void split_render(uint32_t unused)
 {
     (void)unused;
     unsigned start=fm1_ticks();
+#if FX_HARDWARE_FFT
+    wet_fft_split_prepare(spl.job_owner->image,spl.params);
+#endif
     spl.job_owner->tail(spl.state,&spl.job);
     spl.finished=fm1_ticks();
     spl.elapsed=spl.finished-start;

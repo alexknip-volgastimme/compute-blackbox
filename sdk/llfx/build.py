@@ -221,6 +221,13 @@ def module_metadata(spec, ui=None):
     if type(fft) is not bool or (fft and (spec.get("abi_minor") != 4 or
             not spec.get("async_wet") or spec["state_bytes"] < 4*2050)):
         raise ValueError("real_fft2048 requires ABI 1.4 async wet and a 2050-word state prefix")
+    split_fft = spec.get("split_fft256", False)
+    split = spec.get("split", {})
+    if type(split_fft) is not bool or (split_fft and (
+            spec.get("abi_minor") != 4 or split.get("resource") != "LIR1" or
+            split.get("block_frames") != 128 or "mode_control" in split)):
+        raise ValueError("split_fft256 requires ABI 1.4 SPL1 with 128-frame blocks")
+    fft = fft or split_fft
     retain = spec.get("retain_bypass_state", False)
     if type(retain) is not bool or (retain and (spec.get("abi_minor") != 4 or
             spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split") or

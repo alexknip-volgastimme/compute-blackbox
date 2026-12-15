@@ -770,12 +770,12 @@ static unsigned fx_worker_port_bytes(const uint8_t *image)
 {
     return COMPUTE_M7 && fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS : LLFX_PROCESS_BYTES;
 }
+#if FX_HARDWARE_FFT
+#include "wet_fft.h"
+#endif
 #if COMPUTE_M7
 #include "split_lane.h"
 #include "nam_lane.h"
-#endif
-#if FX_HARDWARE_FFT
-#include "wet_fft.h"
 #endif
 #include "wet_lane.h"
 #endif

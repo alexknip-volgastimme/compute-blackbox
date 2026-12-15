@@ -1,6 +1,6 @@
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,asyncDuckDeclared} from "./module-library.js?v=fft-1";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=fft-3";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -213,7 +213,7 @@ export async function executionCapabilities(link) {
     if (page.length===2 && page[0]===1) flags=page[1];
   } catch { /* Older firmware may omit the page. */ }
   return {spl2:!!(flags&1),minimumDma:!!(flags&2),menuUI:!!(flags&4),panelUI:!!(flags&8),
-    realFft2048:!!(flags&16),asyncDuck:!!(flags&32)};
+    realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64)};
 }
 
 async function requireExecution(link,files) {
@@ -221,10 +221,12 @@ async function requireExecution(link,files) {
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);
   const fft=files.some(realFft2048Declared);
+  const splitFft=files.some(splitFft256Declared);
   const duck=files.some(asyncDuckDeclared);
-  if (!spl2 && !minimumDma && !menuUI && !fft && !duck) return;
+  if (!spl2 && !minimumDma && !menuUI && !fft && !splitFft && !duck) return;
   const capabilities=await executionCapabilities(link);
   if (fft && !capabilities.realFft2048) throw Error("Module requires firmware with hardware real FFT2048 support.");
+  if (splitFft && !capabilities.splitFft256) throw Error("Module requires firmware with SPL1 real FFT256 support.");
   if (duck && !capabilities.asyncDuck) throw Error("Module requires firmware with async DUCK support.");
   if (!capabilities.panelUI && files.some(requiresPanelUI))
     throw Error("Update COMPUTE to 0.4.6 or later for inline groups and pedal settings.");

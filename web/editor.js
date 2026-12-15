@@ -1,14 +1,14 @@
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=ui-046";
+import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-1";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=fft-1";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-3";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=fft-3";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=ui-046";
+import {localModule} from "./nam.js?v=fft-3";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {

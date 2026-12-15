@@ -391,18 +391,18 @@
     },
     {
       "id": 1128350257,
-      "version": 7,
+      "version": 8,
       "name": "CAB IR",
       "category": "Cab",
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
-      "sha256": "d5c20aebb3fcbf28702fe0309904a8639b067a73de01d211f08f84e7ed278296",
+      "sha256": "00c6fb7cd0ccedcfd54c4aa95b39aa9836f135a4cffca5ff5a871302b91bad72",
       "origin": "COMPUTE",
-      "packageBytes": 4848,
+      "packageBytes": 5364,
       "stateBytes": 4500,
-      "splitStateBytes": 32508,
+      "splitStateBytes": 31484,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.5.0-alpha-fft3"
     },
     {
       "id": 1128353616,

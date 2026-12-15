@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
 import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresPanelUI, panelButton,
-        realFft2048Declared, asyncDuckDeclared} from "../web/module-library.js";
+        realFft2048Declared, splitFft256Declared, asyncDuckDeclared} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
 const {format, modules} = JSON.parse(await readFile(new URL("catalog.json", root)));
@@ -31,7 +31,9 @@ for (const row of modules) {
   // Authorship/provenance is independent of the installed UI capability.
   assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion===2, row.file);
-  if (realFft2048Declared(bytes) || asyncDuckDeclared(bytes))
+  if (splitFft256Declared(bytes))
+    assert.equal(row.minFirmware,"0.5.0-alpha-fft3",row.file);
+  else if (realFft2048Declared(bytes) || asyncDuckDeclared(bytes))
     assert.equal(row.minFirmware,"0.5.0-alpha-fft",row.file);
   else if (requiresMenuUI(bytes))
     assert.equal(row.minFirmware,requiresPanelUI(bytes)?"0.4.6":"0.4.5",row.file);

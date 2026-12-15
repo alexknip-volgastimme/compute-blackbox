@@ -50,9 +50,9 @@ static HdJob hd_fft_launch(uint32_t *descriptor, int vector, uint32_t constant)
     return hd_start(HD_FFT_UNIT, (1u<<8) | (1u<<6) | ((unsigned)vector<<3) | 1u);
 }
 
-static inline HdJob hd_real_fft2048(uint32_t *descriptor,int32_t *buffer)
+static inline HdJob hd_real_fft(uint32_t *descriptor,int32_t *buffer,unsigned config)
 {
-    descriptor[0]=HD_REAL_FFT2048_FORWARD|1u;
+    descriptor[0]=config|1u;
     descriptor[1]=descriptor[2]=HD_ADDR(buffer);
     descriptor[3]=0;
     return hd_fft_launch(descriptor,0,0);
@@ -95,7 +95,7 @@ static HdJob hd_src_launch(const int16_t *in, int16_t *out, int16_t *history,
 enum { HD_WAIT, HD_DONE, HD_TIMEOUT };
 
 // One poll is safe to interleave with a CPU reference or other accelerator.
-static unsigned hd_poll(HdJob *job)
+static inline unsigned hd_poll_until(HdJob *job,unsigned timeout)
 {
     static const uint32_t done[] = {1u<<7, 1u<<31, 1u<<7};
     static const uint32_t ack[] = {1u<<6, 1u<<30, 1u<<6};
@@ -108,10 +108,15 @@ static unsigned hd_poll(HdJob *job)
         dma_sync();
         return HD_DONE;
     }
-    if (job->ticks >= 8000u*FM1_TICKS_PER_US) {
+    if (job->ticks >= timeout) {
         *con = 0;
         dma_sync();
         return HD_TIMEOUT;
     }
     return HD_WAIT;
+}
+
+static unsigned hd_poll(HdJob *job)
+{
+    return hd_poll_until(job,8000u*FM1_TICKS_PER_US);
 }

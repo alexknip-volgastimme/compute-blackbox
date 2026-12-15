@@ -97,6 +97,14 @@ An ABI 1.4 async wet synthesizer with the existing DRY/WET pair can declare one 
 
 Hardware FFT sets bit 7 in LMD1 metadata byte 9. The host advertises hardware real FFT2048 and DUCK in bits 4 and 5 of execution capabilities page 2. A module declaring either feature requires matching firmware for activation and installation. The experimental Hardware DSP diagnostic retains exclusive control of its FFT/Vector hardware in its own firmware profile.
 
+### Real FFT256 for SPL1 tails
+
+Declare `"split_fft256": true` in an ABI 1.4 SPL1 manifest with 128-frame blocks. Execution capabilities page 2 advertises the port in bit 6. With this profile, LMD1 metadata byte 9 bit 7 denotes FFT256. The existing async wet meaning of that bit stays FFT2048.
+
+From the CPU1 tail, call `llfx_wet_port(job->parameters)` to borrow the host's 258-word workspace. A null port means the accelerator is busy or unavailable. Use the same software transform for that phase. `llfx_real_fft256(port, 0)` returns 129 complex bins from 256 signed samples. For inverse, supply those bins with zero imaginary components at DC and Nyquist and call `llfx_real_fft256(port, 1)`. The inverse includes 1/256 normalization. Both calls return `LLFX_FFT_READY` on success. Use block scaling to keep spectral components in the signed 29-bit range.
+
+Only access the workspace inside the tail callback. The host bounds the wait on CPU1 and keeps the scratch reserved after a hardware timeout. Continue with the software transform if the call returns `LLFX_FFT_UNAVAILABLE`. The SPL1 phase and playback schedule is the same on both paths.
+
 ## Serial-chain build
 
 Select `?version=m6-chain-01` in the installer. Connect the updated pedal and click **Load KENTAUR → MISTRESS to RAM**. On tempo-capable firmware the loader also includes DIGITAL DELAY v6 when the pedal supports independent output levels. It verifies the selected packages and replaces the live route as one operation. Loading a chain is temporary. Individual modules can also be installed in Flash. The serial engine supports 16 slot addresses, with actual capacity set by state memory, executable SRAM and deadline admission. Parallel uses slots 1 and 2. Clear higher occupied RAM slots before selecting Parallel.

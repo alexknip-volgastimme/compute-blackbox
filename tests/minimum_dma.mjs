@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {checkModule,minimumDmaDeclared,realFft2048Declared,asyncDuckDeclared} from "../web/module-library.js";
+import {checkModule,minimumDmaDeclared,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "../web/module-library.js";
 import {executionCapabilities,dmaMinimumStats,upload} from "../web/llfx.js";
 import {crc32} from "../web/stock-assets.js";
 
@@ -31,7 +31,7 @@ flags=7;
 await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/ritmik-amp.llfx")),/0.4.6 or later/);
 await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/midimaschine.llfx")),/0.4.6 or later/);
 flags=15;
-assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true,realFft2048:false,asyncDuck:false});
+assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true,realFft2048:false,asyncDuck:false,splitFft256:false});
 console.log("PASS UI 2 requires host capability before transfer");
 
 const spectral=await readFile("web/modules/pedal-effects-v1/spektralmaschine.llfx");
@@ -50,3 +50,14 @@ flags|=32;
 await upload(spectralLink,spectral);
 assert.ok(writes>0);
 console.log("PASS hardware FFT and async DUCK capability checks before transfer");
+
+const cab=await readFile("web/modules/pedal-effects-v1/CAB-IR.llfx");
+assert.ok(splitFft256Declared(cab) && !realFft2048Declared(cab));
+assert.deepEqual(checkModule(cab),{id:0x43414231,version:8});
+const before=writes;
+await assert.rejects(upload(spectralLink,cab),/SPL1 real FFT256/);
+assert.equal(writes,before);
+flags|=64;
+await upload(spectralLink,cab);
+assert.ok(writes>before);
+console.log("PASS SPL1 real FFT256 capability check before transfer");

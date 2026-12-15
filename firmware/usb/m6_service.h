@@ -63,8 +63,8 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
         reply[7]=FX_OK;
         reply[n++]=1;
-        // SPL2, minimum DMA, UI 2, extended SETUP, real FFT2048, async DUCK
-        reply[n++]=15 | (FX_HARDWARE_FFT ? 16 : 0) | (FX_WET_ENVELOPE ? 32 : 0);
+        // SPL2, minimum DMA, UI 2, extended SETUP, real FFT2048, async DUCK, SPL1 FFT256
+        reply[n++]=15 | (FX_HARDWARE_FFT ? 16|64 : 0) | (FX_WET_ENVELOPE ? 32 : 0);
         return n;
     }
 #endif
