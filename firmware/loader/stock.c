@@ -4,6 +4,9 @@
  * verify the layout and check transport CRCs before and during writes.
  */
 #define ST_BLOCK 4096u
+#ifndef COMPUTE_MODERN
+#define COMPUTE_MODERN 0
+#endif
 #if COMPUTE_SERVICE_V4
 // Supported 1 MiB SPI NOR families with 4 KiB erase and 256 byte program.
 static int stock_geometry(void)
@@ -16,7 +19,11 @@ static int stock_geometry(void)
 #endif
 #define ST_COPY 0xb5000u
 #define ST_RECORD 0xb8f00u
+#if COMPUTE_MODERN && !COMPUTE_BACKUP
+#define ST_VM 0x9f000u
+#else
 #define ST_VM 0xa5000u
+#endif
 // Only the new V20 writer owns the two extra application sectors.
 #if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
 #define ST_APP_END ST_VM
@@ -91,7 +98,7 @@ static int writable(uint32_t a)
 #if COMPUTE_SERVICE_V3 && COMPUTE_BACKUP
     if (meta[24] && lib4_vm(a)) return 1;
 #endif
-    return (a>=0x4000 && a<ST_APP_END) || (a>=ST_BANK && a<ST_END);
+    return (a>=LDR_APP_LO && a<ST_APP_END) || (a>=ST_BANK && a<ST_END);
 }
 
 static int pending(const uint8_t *p)
@@ -133,12 +140,12 @@ static int program(uint32_t a, const uint8_t *p)
     if (ldr_erase(a)) return -1;
     // The SPL can mount on the first 32 bytes alone. Commit the header
     // checksum only after every other byte has been read back.
-    for (unsigned off=a==0x4000 ? 2 : 0;off<ST_BLOCK;) {
+    for (unsigned off=a==LDR_APP_LO ? 2 : 0;off<ST_BLOCK;) {
         unsigned n=256-(off&255);
         if (!erased(p+off,n) && ldr_prog(a+off,p+off,n)) return -1;
         off+=n;
     }
-    if (a==0x4000 && (ldr_fread(a,actual,ST_BLOCK) || !erased(actual,2) ||
+    if (a==LDR_APP_LO && (ldr_fread(a,actual,ST_BLOCK) || !erased(actual,2) ||
         !ota_memeq(p+2,actual+2,ST_BLOCK-2) || ldr_prog(a,p,2))) return -1;
     return matches(a,p) ? 0 : -1;
 }
@@ -160,6 +167,11 @@ static int vm_source(void)
     if (ldr_fread(src,target,ST_BLOCK) || ota_rd32(target)!=0x55aaaa55 ||
         (src==ST_SAVED && !expected(ST_SAVED,target)) || !expected(ST_VM,target) ||
         ldr_fread(ST_VM,actual,ST_BLOCK)) return -1;
+#if COMPUTE_MODERN && !COMPUTE_BACKUP
+    // 9F is LLP on Unified. Only the device's BD journal can replace it.
+    if (ota_rd32(actual)==0x55aaaa55 && !ota_memeq(target,actual,ST_BLOCK) && !copy_valid()) return -1;
+    return 0;
+#endif
     if (erased(actual,ST_BLOCK)) return 0;
     for (unsigned i=0;i<ST_BLOCK;i++)
         if ((actual[i]&target[i])!=target[i]) return -1;
@@ -170,6 +182,9 @@ static int mirror_vm(void)
 {
     if (!meta[20]) return 0;
     if (vm_source()) return -4;
+#if COMPUTE_MODERN && !COMPUTE_BACKUP
+    if (!matches(ST_VM,target) && ldr_erase(ST_VM)) return -9;
+#endif
     // Publish the local VM first page last, before replacing any app sector.
     for (unsigned end=ST_BLOCK;end;end-=256) {
         unsigned i=end-256;
@@ -210,7 +225,7 @@ static int preflight(void)
 {
     uint32_t key, app=0, bank=0;
     if (receive(ST_META,meta,sizeof meta) ||
-        !ota_memeq(meta,(const uint8_t *)"CSTK0020",8) ||
+        !ota_memeq(meta,(const uint8_t *)(COMPUTE_MODERN ? "CSTK0023" : "CSTK0020"),8) ||
         ota_rd32(meta+8)!=fl_jedec_ram() || meta[8]!=20 || meta[20]>(ST_APP_END==ST_VM ? 3 : 1) ||
         ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
@@ -227,11 +242,21 @@ static int preflight(void)
     int retry=copy_valid();
 #if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
     if (check_source(retry)) return -4;
+#if COMPUTE_MODERN
+    if (meta[20]!=1) return -4;
+#endif
 #endif
 #endif
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (ldr_fread(a,actual,ST_BLOCK)) return -3;
 #if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+#if COMPUTE_MODERN
+        if ((a==0xa3000 || a==0xa5000 || (a>=0xba000 && a<0xbd000)) && !erased(actual,ST_BLOCK)) return -4;
+        if ((a>=0xa0000 && a<0xa3000) || a==0xa4000) {
+            if (ota_rd32(meta+32+4*(a/ST_BLOCK))!=0xf154670au) return -4;
+            continue;
+        }
+#else
         if (a==0xa3000 || a==0xa4000) {
             uint32_t old=ota_rd32(meta+24+(a-0xa3000)/1024);
             uint32_t crc=stock_crc(0,actual,ST_BLOCK);
@@ -252,6 +277,7 @@ static int preflight(void)
             } else if (!erased(actual,ST_BLOCK) && crc!=0xc71c0011u &&
                        crc!=(a==0xa3000 ? 0x94623d75u : 0x7704ebe6u)) return -4;
         }
+#endif
 #endif
         const uint8_t *p=actual;
         if (a==ST_VM && meta[20]) {
@@ -279,14 +305,18 @@ static int preflight(void)
             ota_rd32(p)!=0x55aaaa55) return -4;
         if (a==0xbe000 && ((ota_rd32(actual)>>8)!=0x6066 ||
             (ota_crc16(actual+4,6,0)&255)!=actual[0])) return -4;
+#if COMPUTE_MODERN
+        if (a>=LDR_APP_LO && a<ST_VM) app=stock_crc(app,p,ST_BLOCK);
+#else
         if (a<0xa5000) app=stock_crc(app,p,ST_BLOCK);
+#endif
         if (a>=ST_BANK && a<ST_END)
             bank=stock_crc(bank,p,a==0xfc000 ? 7370-4096 : ST_BLOCK);
         if ((a==0xe7000 || a==0xe8000) && ota_rd32(actual)==0x55aaaa55) return -4;
     }
     // CRC32 of official flash.bin (including the existing head)
     // and both complete AM4 files including PATCHEND.
-    if (app!=0x9d4b2065u || bank!=0x178e91dcu) return -5;
+    if (app!=(COMPUTE_MODERN ? 0x39f4d36eu : 0x9d4b2065u) || bank!=0x178e91dcu) return -5;
     return 0;
 }
 
@@ -306,7 +336,7 @@ static int relocate(void)
 #else
     // Before invalidating the app, prove all four temporary sectors are empty.
     // On retry, a torn copy may contain only a subset of our programmed bits.
-    if (ldr_fread(0x4000,actual,ST_BLOCK)) return -6;
+    if (ldr_fread(LDR_APP_LO,actual,ST_BLOCK)) return -6;
     int retry=erased(actual,ST_BLOCK);
     for (unsigned i=0;i<sizeof stage;i+=ST_BLOCK) {
         if (ldr_fread(ST_COPY+i,actual,ST_BLOCK)) return -6;
@@ -316,11 +346,11 @@ static int relocate(void)
 #endif
     if (!retry) {
         uint8_t invalid[2]={0,0};
-        if (ldr_prog(0x4000,invalid,2) || ldr_fread(0x4000,actual,32)) return -7;
+        if (ldr_prog(LDR_APP_LO,invalid,2) || ldr_fread(LDR_APP_LO,actual,32)) return -7;
         ldr_sfc(actual,32,0,0x980f);
         if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) return -7;
     }
-    if (!retry && (ldr_erase(0x4000) || ldr_fread(0x4000,actual,ST_BLOCK) ||
+    if (!retry && (ldr_erase(LDR_APP_LO) || ldr_fread(LDR_APP_LO,actual,ST_BLOCK) ||
                    !erased(actual,ST_BLOCK))) return -7;
     for (unsigned i=0;i<sizeof stage;i+=ST_BLOCK)
         if (program(ST_COPY+i,stage+i)) return -7;
@@ -345,21 +375,22 @@ static int stock_session(void)
     if ((rc=install_sector(0xe4000))) return rc;
     for (uint32_t a=ST_BANK;a<ST_END;a+=ST_BLOCK)
         if (a!=0xe4000 && (rc=install_sector(a))) return rc;
-    for (uint32_t a=0x5000;a<ST_APP_END;a+=ST_BLOCK)
+    for (uint32_t a=LDR_APP_LO+ST_BLOCK;a<ST_APP_END;a+=ST_BLOCK)
         if ((rc=install_sector(a))) return rc;
 #if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
-    for (unsigned a=0xa6000;a<0xba000;a+=ST_BLOCK) {
+    for (unsigned a=COMPUTE_MODERN ? 0xa0000 : 0xa6000;a<0xba000;a+=ST_BLOCK) {
+        if (a==0xa3000 || a==0xa5000) continue;
         if (a>=ST_COPY && a<ST_COPY+sizeof stage) continue;
         if (ldr_fread(a,actual,ST_BLOCK) || (!erased(actual,ST_BLOCK) && ldr_erase(a))) return -9;
     }
 #endif
     // Recheck the entire bank, app and preserved data before publication.
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
-        if (a==0x4000 || (a>=ST_COPY && a<ST_COPY+sizeof stage)) continue;
+        if (a==LDR_APP_LO || (a>=ST_COPY && a<ST_COPY+sizeof stage)) continue;
         if (ldr_fread(a,actual,ST_BLOCK) || !expected(a,actual)) return -10;
         ldr_progress(a,ST_META);
     }
-    if ((rc=install_sector(0x4000))) return rc;
+    if ((rc=install_sector(LDR_APP_LO))) return rc;
     // V20 now mounts. Retire the alternate request first. No OTA cleanup
     // of 0xe0000..0xe4fff is permitted after this point.
     for (uint32_t end=ST_COPY+sizeof stage;end>ST_COPY;) {

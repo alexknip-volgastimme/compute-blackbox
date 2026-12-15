@@ -104,8 +104,8 @@ The architecture is intended to let new effects evolve without rebuilding the fi
 
 ## Get started
 
-1. **Check the hardware layout.** COMPUTE targets the supported AC791N Black Box with 1 MiB flash and application at `0x4000`, as used by LL 964. Factory V22 and later use a different layout and must not be flashed with these packages. Do not infer compatibility from the enclosure alone.
-2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and choose the appropriate development build. Keep power and USB connected throughout installation.
+1. COMPUTE supports two 1 MiB AC791N Black Box layouts. The installer checks the physical JLFS layout and preserves the native bootloader. Legacy starts at `0x4000`. Modern starts at `0x6000` and is experimental pending hardware acceptance. V23 was tested in COMPUMULATOR. V22 requires the same compatible layout and OTA protocol.
+2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=m12-unified-03&rev=native-5) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and click **Install firmware**. Choose a private backup folder if prompted. Factory migration clears user sounds and settings after confirmation. Do not disconnect USB during the update.
 3. On compatible current firmware, use **Back up modules & user space** before updates or destructive operations. **Install basic modules** replaces the installed module collection; leave it unchecked to preserve that collection. Restore and Clear require confirmation.
 4. Open the [editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html). Connect, install compatible modules from the LLFX library, add them to a chain and save an LLP preset. Edit or recall sounds on the pedal itself.
 5. For performance, open [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) in a Web MIDI-capable browser, including Android Chrome with USB OTG. Switch scenes, navigate presets and use the pedal's tuner.
@@ -120,7 +120,7 @@ TONE3000 downloads require its account/authorization flow. Imported resources an
 
 ## Hardware compatibility and limitations
 
-[Restore Stock · Experimental](docs/RESTORE-STOCK.md) targets Black Box V20 on eligible 1 MiB pedals. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. Supported firmware can use a temporary USB service without installing COMPUTE first. The user confirmed V20 boot and factory sound on a physical pedal. Broader hardware acceptance is pending. V22 and V23 boot layouts remain blocked.
+[Restore Stock · Experimental](docs/RESTORE-STOCK.md) selects V20 for Legacy and V23 for Modern. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. The user confirmed V20 boot and factory sound on a physical pedal. Modern hardware acceptance is pending.
 
 - **NAM CPU1:** some captures report **NAM needs CPU1** even in an empty preset. The current diagnostic build investigates this issue; emulator success is not proof of physical compatibility.
 - One active NAM reserves CPU1. Long CAB, wet workers/tails and USB streaming can compete with it. Other effects are limited by executable SRAM, state RAM and callback deadlines. The engine can reject a graph rather than admit an unsafe workload.

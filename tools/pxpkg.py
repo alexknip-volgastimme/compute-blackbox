@@ -109,8 +109,8 @@ def sdk_files(sdk, flat=None):
     return out
 
 
-def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
-    """the app area [0x4000, ...) as the SPL reads it, SFC-encrypted (relative offsets from 0x4000)"""
+def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END, start=0x4000):
+    """SFC encryption is relative to app_dir_head on both physical profiles."""
     if len(app) > slot:
         raise SystemExit(f"pxpkg: app is {len(app)} B, the slot is {slot} B")
     app = app + b"\xFF" * (slot - len(app))
@@ -128,35 +128,36 @@ def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
     cfg = entry(crc16(cfg_body), 0x20, 0x20 + len(cfg_body), 0x83, 0xFF, 1, "cfg") + cfg_body
     region = bytearray(area + cfg)
     sfc(region, 0, len(region), 0, key)
-    if 0x4000 + len(region) > end:
-        raise SystemExit(f"pxpkg: app area ends at 0x{0x4000 + len(region):x}, past 0x{end:x}")
+    if start + len(region) > end:
+        raise SystemExit(f"pxpkg: app area ends at 0x{start + len(region):x}, past 0x{end:x}")
     return bytes(region)
 
 
 def flash_image(app, sdk, key=KEY, m6=False, slot=None):
-    end = (0x48000 if slot == 0x43740 else 0x40000) if m6 else AREA_END
+    start = 0x6000 if slot == 0x41740 else 0x4000
+    end = (0x48000 if slot in (0x41740, 0x43740) else 0x40000) if m6 else AREA_END
     if slot is None:
         slot = APP_SLOT - (AREA_END - end)
-    if slot not in ((0x3A740, 0x3B740, 0x43740) if m6 else (APP_SLOT,)):
+    if slot not in ((0x3A740, 0x3B740, 0x41740, 0x43740) if m6 else (APP_SLOT,)):
         raise ValueError("unsupported application slot")
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"
     f = bytearray(b"\xFF" * end)
     spl_off = 0xA0
     isd_off = spl_off + len(spl)
-    assert isd_off + len(isd) <= 0x4000
+    assert isd_off + len(isd) <= start
     f[spl_off:spl_off + len(spl)] = spl
     f[isd_off:isd_off + len(isd)] = isd
     top = (entry(crc16(spl), spl_off, len(spl), 0x00, 0x00, 0, "uboot.boot") +
            entry(crc16(isd), isd_off, len(isd), 0x02, 0x80, 0, "isd_config.ini") +
-           entry(0xFFFF, 0x4000, 0xFFFFFFFF, 0x81, 0xFF, 0, "app_dir_head") +
+           entry(0xFFFF, start, 0xFFFFFFFF, 0x81, 0xFF, 0, "app_dir_head") +
            entry(0xFFFF, 0xFF000, 0x1000, 0x12, 0x01, 0xFFFF, "key_mac"))
     head = bytearray(struct.pack("<H", crc16(FLASH_HDR)) + FLASH_HDR + top)
     for o in range(0, len(head), 32):
         enc(head, o, 32)
     f[0:len(head)] = head
-    region = app_area(app, cfg_tool, eq, key, slot, end)
-    f[0x4000:0x4000 + len(region)] = region
+    region = app_area(app, cfg_tool, eq, key, slot, end, start)
+    f[start:start + len(region)] = region
     return bytes(f)
 
 
@@ -224,6 +225,7 @@ def with_product(app, product):
 def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False, slot=None):
     outdir.mkdir(parents=True, exist_ok=True)
     if (slot==0x43740) != (version in (73,74)): raise ValueError("layout/product mismatch")
+    if (slot==0x41740) != (version==75): raise ValueError("modern profile/product mismatch")
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
     if label:
@@ -237,6 +239,8 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
                                 "sha256": hashlib.sha256(pkg).hexdigest()})
         if version == 74:
             man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS3")
+        if version == 75:
+            man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS4", appStart=0x6000)
         print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
     (outdir / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
     return man

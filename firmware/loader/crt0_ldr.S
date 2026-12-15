@@ -9,13 +9,19 @@ _start:
 	goto 1f
 #if COMPUTE_SERVICE_V3
     .ascii "FELUCCA-LOADER-1"
+#if COMPUTE_MODERN
+    .ascii "RFS5"
+#else
     .ascii "RFS2"
+#endif
 #elif COMPUTE_STOCK
     .ascii "COMPUTE-STOCK-20"
 #else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
-#if COMPUTE_UNIFIED
-	.ascii "UFS3"
+#if COMPUTE_MODERN
+    .ascii "UFS4"
+#elif COMPUTE_UNIFIED
+    .ascii "UFS3"
 #endif
 #endif
 	.balign 2

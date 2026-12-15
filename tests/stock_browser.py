@@ -29,8 +29,8 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async isBackup => {
-      const standard=await import("./pxota.js?v=unified-3");
-      const {crc32}=await import("./stock-assets.js?v=universal-4");
+      const standard=await import("./pxota.js?v=native-5");
+      const {crc32}=await import("./stock-assets.js?v=native-5");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
@@ -186,8 +186,7 @@ def run(browser, fw=None, zipfile=None):
         midi.inputs.get('in').name='A very strange instrument';
         midi.outputs.get('out').name='No label'""")
     expect(go).to_be_disabled()
-    assert page.locator("#stock-version option[value='23']").evaluate("o=>o.disabled")
-    expect(page.locator("#stock-blocked")).to_contain_text("bootloader")
+    assert page.locator("#stock-version").count()==0
     page.select_option("#stock-in", "in")
     page.select_option("#stock-out", "out")
     pair = page.locator("#stock-pair")
@@ -206,8 +205,8 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
-    go.click()
-    expect(message).to_contain_text("SPL")
+    expect(go).to_have_text("Verify Stock")
+    expect(page.locator("#pkgver")).to_contain_text("m12-modern-01")
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()
@@ -279,9 +278,7 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("model.id='BlackBox_963'")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
-    page.evaluate("""document.querySelector('#stock-version').value='23'""")
-    go.click()
-    expect(message).to_contain_text("bootloader")
+    expect(page.locator("#stock-target")).to_contain_text("V20")
     assert page.evaluate("model.upgrades===7 && !model.foreign")
     assert not errors, errors
     page.close()

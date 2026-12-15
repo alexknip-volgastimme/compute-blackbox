@@ -6,7 +6,7 @@ import {execFileSync} from "node:child_process";
 import {crc32} from "../web/stock-assets.js";
 import {storageRequest,dumpNor} from "../web/llfx.js";
 import {guest} from "./ota_guest.mjs";
-import {familyID as factoryID,writerID as unifiedID,stockWriterID as rollbackID,serviceImage,migrationPlan,readSnapshot,backupPlan,stockPlan} from "../web/stock-plan.js";
+import {nativeFactory as factoryID,writerID as unifiedID,stockWriterID as rollbackID,serviceImage,migrationPlan,readSnapshot,backupPlan,stockPlan} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
 import {readDirectory} from "../web/unified.js";
 import {loadBuild} from "../web/catalog.js";
@@ -22,7 +22,7 @@ const path=v=>"web/firmware/"+v+"/COMPUTE-0.2.2-"+v+"-BlackBox.fwsc";
 const fw=path("m12-unified-03"), legacy=path("m12-dma-live-04");
 const {stage,handoff}=guest(emu,v20,dir);
 const archive=async bytes=>deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
-const factory=await serviceImage(read("web/factory-v4.bin"),factoryID);
+const factory=await serviceImage(read("web/factory-v5.bin"),factoryID);
 const writer=await serviceImage(read("web/unified-v4.bin"),unifiedID);
 const stock=await serviceImage(read("web/rollback-v4.bin"),rollbackID);
 async function enter(firmware,before,name,id,ufw) {

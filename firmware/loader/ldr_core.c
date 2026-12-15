@@ -34,7 +34,16 @@
  *   ldr_record_clear()    forget the RAM update record
  *   ldr_progress(done, total)  both passes on one scale: the check (2b, flash.bin) then the write (3, the app area)
  * plus the ota.c hooks (frames, time, idle). */
+#if COMPUTE_MODERN && FROM_V20
+// The factory protocol has no raw read until the first RAM handoff.
+// Pin the physical boundary from JLFS before allowing any operation.
+static uint32_t factory_base;
+#define LDR_APP_LO factory_base
+#elif COMPUTE_MODERN
+#define LDR_APP_LO 0x6000u
+#else
 #define LDR_APP_LO 0x4000u
+#endif
 #if COMPUTE_M6
 #include "../core/m6_layout.h"
 #define LDR_APP_HI M6_STORE_LO
@@ -49,7 +58,11 @@
 #define LDR_NAM_HI 0xE0000u                     /* user data as well */
 #define LDR_IR_LO 0xF4000u                      /* v38: OpenPocket's cabinet IRs (firmware/px_irs.h): */
 #define LDR_IR_HI 0xFC000u                      /* user data as well */
+#if COMPUTE_MODERN && FROM_V20
+#define LDR_NSEC ((LDR_APP_HI - 0x4000u) >> 12)
+#else
 #define LDR_NSEC ((LDR_APP_HI - LDR_APP_LO) >> 12)
+#endif
 #define LDR_FL_MAX 0x100000u                    /* flash.bin: at most the 1 MiB part */
 #define LDR_REFUSED (-60)                       /* ldr_session: LDR_REFUSED - 1 .. - 5, the device's head refused (1b): */
                                                 /* nothing written, the records gone: reset, its own firmware boots */
@@ -112,6 +125,14 @@ static int ldr_head_ok(void)
 {
     uint8_t e[32];
     uint32_t off, a, n, app = 0;
+#if COMPUTE_MODERN && FROM_V20
+    if (ldr_fread(96,e,32)) return -1;
+    ota_jl_enc(e,32);
+    a=ota_rd32(e+4);
+    if ((a!=0x4000 && a!=0x6000) || ota_crc16(e+2,30,0)!=ota_rd16(e) ||
+        !ota_memeq(e+16,(const uint8_t *)"app_dir_head",13)) return -3;
+    factory_base=a;
+#endif
     for (off = 32; off < 0x400u; off += 32u) {
         if (ldr_fread(off, e, 32))
             return -1;

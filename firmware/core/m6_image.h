@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The SPL maps physical 0x4000 at XIP 0x02000000. Check the installed
+// The SPL maps physical M6_APP_LO at XIP 0x02000000. Check the installed
 // directory and the extent of its nested cfg before enabling the store.
 static int store_descriptor(const uint8_t *p, const char *name, unsigned n)
 {
@@ -7,7 +7,7 @@ static int store_descriptor(const uint8_t *p, const char *name, unsigned n)
 }
 static int store_image_layout(const uint8_t *area)
 {
-    const unsigned limit = M6_STORE_LO - 0x4000u;
+    const unsigned limit = M6_STORE_LO - M6_APP_LO;
     const uint8_t *app = area+32, *tool = area+64;
     unsigned end = ota_rd32(area+8);
     unsigned slot = ota_rd32(app+8);

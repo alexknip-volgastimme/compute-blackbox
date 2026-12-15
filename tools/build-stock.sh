@@ -23,7 +23,10 @@ case "${1:-}" in
         if [ "$1" != rollback ]; then backup=1; fi
         if [ "$1" = factory ]; then flags="$flags -DFROM_V20=1"; fi ;;
 esac
-if [ "${2:-}" = v4 ]; then
+if [ "${2:-}" = modern ]; then
+    case "$1" in factory|rollback|unified) ;; *) exit 2 ;; esac
+    flags="$flags -DCOMPUTE_SERVICE_V4=1 -DCOMPUTE_MODERN=1"
+elif [ "${2:-}" = v4 ]; then
     flags="$flags -DCOMPUTE_SERVICE_V4=1"
 fi
 mkdir -p "$b"

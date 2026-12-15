@@ -122,8 +122,8 @@ for (const offset of [0xe0000,0xe0220,0xe4f00+12,0xe4fff]) {
   const damaged=staged.slice(); damaged[offset]^=1;
   await assert.rejects(stockPlan(await archive(damaged),image,bank,usb));
 }
-assert.throws(()=>targetFor(23),/bootloader/);
-await assert.rejects(stockPlan(backup,image,bank,usb,23),/bootloader/);
+assert.equal(targetFor(23).start,0x6000);
+await assert.rejects(stockPlan(backup,image,bank,usb,23),/Invalid target/);
 const guard=stageGuard(usb.length);
 for (const addr of [0,0,512,1024,1024]) guard({addr,len:512,fl:0});
 assert.throws(()=>guard({addr:0xe0000000,len:8,fl:0}),/sequence/);
@@ -166,7 +166,7 @@ for (const name of ["m5","m12",...process.argv.slice(5)]) {
     assert(app.subarray(192,224).every(b=>b===255));
     await assert.rejects(stockPlan(await archive(raw),image,bank,usb),/0x6000/);
     await assert.rejects(officialImage(read(name)),/SPL/);
-    console.log("PASS V23 package, VM and missing USR, both cross-layout directions blocked");
+    console.log("PASS V23 package, VM and external USR, both cross-layout directions blocked");
   } else {
     assert.deepEqual(await stockPlan(await archive(raw),image,bank,usb),usbTransfer);
     console.log("PASS source JLFS, local RF, BTIF, key_mac and transfer",name);

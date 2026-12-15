@@ -20,7 +20,7 @@
   </header>
   <p data-install>Independent low-latency modular firmware for the M-VAVE Black Box. Build a signal chain from installable LLFX effects, save sounds with four performance scenes and control the pedal from the browser.</p>
   <p data-install class="note"><a href="editor.html#library">Effect library</a> · <a href="editor.html#copilot">Copilot</a> · <a href="https://github.com/alexknip-volgastimme/compute-blackbox">Documentation &amp; SDK</a></p>
-  <p class="note"><strong>Installer · universal-4</strong> · Experimental Unified v2.1</p>
+  <p class="note"><strong>Installer · native-5</strong> · Experimental Unified v2.1</p>
   <section class="card" id="nomidi" hidden>
     <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
@@ -62,7 +62,7 @@
       </select>
     </label>
     <p class="note" id="backup-note">Choose a private backup folder when prompted. A staged copy includes the temporary service. Keep the folder for Resume.</p>
-    <p class="note warnbox" id="bbwarn" hidden>This version uses a larger SPL. The application starts at 0x6000. The installed firmware is unchanged. Use a matching vendor update.</p>
+    <p class="note" id="bbwarn" hidden>Experimental Modern support · Native bootloader preserved. The installer checks the physical layout automatically.</p>
     <div class="row">
       <button class="go" id="install" disabled>Install firmware</button>
       <button class="alt" id="resume" hidden>Resume update</button>
@@ -102,13 +102,7 @@
         <input type="file" id="raw-sha" accept=".sha256,.txt">
       </label>
     </div>
-    <label class="version-select" id="stock-target">Target version
-      <select id="stock-version">
-        <option value="20">V20 · Original firmware</option>
-        <option value="23" disabled>V23 · Unavailable</option>
-      </select>
-    </label>
-    <p class="note warnbox" id="stock-blocked"></p>
+    <p class="note" id="stock-target"></p>
     <p id="stock-compatibility" class="note" hidden></p>
     <div id="stock-files">
       <label id="stock-resume" hidden>Original backup from this restore
@@ -165,4 +159,4 @@
   <footer><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=universal-4"></script></body></html>
+</main><script type="module" src="installer.js?v=native-5"></script></body></html>

@@ -15,7 +15,7 @@ UPSTREAM = "59842cab93571ad73a763165e5e730c0c946f928"
 URL = "https://github.com/joakimeriksson/fm1-emu.git"
 
 
-def binary():
+def binary(modern=False):
     # Immutable build directories allow concurrent invocations and preserve the
     # binary of a run in progress if the board or frontend is edited meanwhile.
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -26,6 +26,8 @@ def binary():
         *sorted((HERE / "src").glob("*.rs")),
     ]
     digest = hashlib.sha256()
+    if modern:
+        digest.update(b"native-6000-v1")
     for path in inputs:
         digest.update(path.name.encode())
         digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -69,6 +71,14 @@ def binary():
                     check=True,
                 )
                 subprocess.run(["git", "-C", src, "apply", str(inputs[0])], check=True)
+                if modern:
+                    # Compile an isolated XIP window for the native AC791N SPL.
+                    soc = src / "crates/fm1-soc/src/lib.rs"
+                    code = soc.read_text().replace("XIP_FLASH_OFFSET: usize = 0x4000;", "XIP_FLASH_OFFSET: usize = 0x6000;")
+                    code = code.replace("[at + 24, 0x4000, XIP_BASE,", "[at + 24, XIP_FLASH_OFFSET as u32, XIP_BASE,")
+                    if "XIP_FLASH_OFFSET: usize = 0x6000;" not in code or "at + 24, XIP_FLASH_OFFSET as u32" not in code:
+                        raise ValueError("unexpected upstream SPL model")
+                    soc.write_text(code)
                 shutil.rmtree(src / ".git")
                 shutil.copyfile(inputs[1], src / "Cargo.toml")
                 shutil.copyfile(inputs[2], src / "Cargo.lock")

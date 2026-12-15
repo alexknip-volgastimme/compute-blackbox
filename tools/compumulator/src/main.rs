@@ -160,7 +160,7 @@ fn main_run() -> Result<()> {
     if stock.board != Board::BlackBox {
         return Err("expected BlackBox firmware".into());
     }
-    let expanded = stock.identity == "BlackBox_974";
+    let expanded = matches!(stock.identity.as_str(), "BlackBox_974" | "BlackBox_975");
     let unified = expanded || stock.identity == "BlackBox_973";
     let base = if unified { 0x48000 } else { 0x40000 };
     if let Some(file) = j["fixture"].as_str() {
@@ -184,13 +184,14 @@ fn main_run() -> Result<()> {
         }
         // The package supplies the SPL handoff and SFC window. Check its head
         // and encrypted app directory before attributing execution to this build.
-        if image[0x4000..0x4120] != stock.flash[0x4000..0x4120]
-            || (image[..0x4000] != stock.flash[..0x4000] && j["verified_spl"] != true) {
+        let lo = fm1_soc::XIP_FLASH_OFFSET;
+        if image[lo..lo+0x120] != stock.flash[lo..lo+0x120]
+            || (image[..lo] != stock.flash[..lo] && j["verified_spl"] != true) {
             return Err("unverified physical SPL or app directory differs from selected FWSC".into());
         }
         // Real units keep their own SPL and isd_config when an app is installed.
         // Build boot parameters from that physical head before restoring XIP.
-        stock.flash[..0x4000].copy_from_slice(&image[..0x4000]);
+        stock.flash[..lo].copy_from_slice(&image[..lo]);
     }
     let entry = stock.entry;
     let mut m = Machine::from_stock(stock, &opts);

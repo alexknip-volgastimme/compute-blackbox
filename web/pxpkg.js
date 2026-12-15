@@ -76,11 +76,16 @@ export async function verifyPackage(bytes, entry) {
   const ents = ufwEntries(image);
   const fl = ents && ents.find((e) => e.type === 0), ota = ents && ents.find((e) => e.type === 100);
   if (!fl || !ota || !fl.crcOk || !ota.crcOk) throw new Error("the package is damaged (UFW / CRC)");
-  if (product==="BlackBox_974") {
+  if (product==="BlackBox_974" || product==="BlackBox_975") {
+    const modern=product==="BlackBox_975", loader=modern?"UFS4":"UFS3";
+    const head=enc(image.slice(fl.off+96,fl.off+128));
+    const start=new DataView(head.buffer).getUint32(4,true);
+    if (start!==(modern?0x6000:0x4000) || (modern && start!==entry.appStart) ||
+        crc16(head.subarray(2))!==new DataView(head.buffer).getUint16(0,true)) throw Error("Wrong JLFS profile");
     const marker=new TextDecoder().decode(image.subarray(ota.off+72,ota.off+140));
     if (entry.model!=="BlackBox" || entry.firmware!=="COMPUTE" || entry.layout!=="LIB4" ||
-        entry.loader!=="UFS3" || fl.len!==0x48000 || ents.length!==2 ||
-        !marker.includes("FELUCCA-LOADER-1UFS3")) throw Error("Incompatible Unified package");
+        entry.loader!==loader || fl.len!==0x48000 || ents.length!==2 ||
+        !marker.includes("FELUCCA-LOADER-1"+loader)) throw Error("Incompatible Unified package");
   }
   return { product, model: m[1], image, layout:entry.layout, firmware:entry.firmware };
 }

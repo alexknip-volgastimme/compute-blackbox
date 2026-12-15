@@ -41,7 +41,7 @@ export function guest(emu,v20,dir,guard=true) {
       }
       link.send(UPGRADE);
       const updater=new Updater({},null,{perRequest:0});
-      const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && guard ? stageGuard(data.length,id==="BlackBox_020") : undefined);
+      const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && guard ? stageGuard(data.length,/^BlackBox_0(20|21|22|23)$/.test(id)) : undefined);
       console.log(id,result);
       assert(result.finished);
       assert((await link.read()).reset_requested);

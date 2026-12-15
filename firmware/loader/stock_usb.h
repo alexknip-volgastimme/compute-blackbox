@@ -28,14 +28,14 @@ static int stock_leave(void)
         ldr_fread(base,actual,32) || ota_rd32(actual+4)!=base ||
         ota_rd16(actual)!=ota_crc16(actual+2,30,0) ||
         !ota_memeq(actual+16,(const uint8_t *)"LOADER.BIN",11) ||
-        ldr_fread(0x4000,actual,32)) return 0;
+        ldr_fread(LDR_APP_LO,actual,32)) return 0;
     ldr_sfc(actual,32,0,key);
     uint32_t end=ota_rd32(actual+8), sum=ota_rd16(actual+2), crc=0;
-    if (ota_rd16(actual)!=ota_crc16(actual+2,30,0) || end<0x120 || end>(FROM_V20 ? 0xa1000 : 0x9f000) ||
+    if (ota_rd16(actual)!=ota_crc16(actual+2,30,0) || end<0x120 || end>(FROM_V20 ? 0xa5000 : 0xa3000)-LDR_APP_LO ||
         !ota_memeq(actual+16,(const uint8_t *)"app_area_head",14)) return 0;
     for (uint32_t i=32;i<end;) {
         unsigned n=end-i>ST_BLOCK ? ST_BLOCK : end-i;
-        if (ldr_fread(0x4000+i,actual,n)) return 0;
+        if (ldr_fread(LDR_APP_LO+i,actual,n)) return 0;
         ldr_sfc(actual,n,i,key);
         crc=ota_crc16(actual,n,crc);
         i+=n;
@@ -46,11 +46,11 @@ static int stock_leave(void)
 #if FROM_V20
 #if COMPUTE_SERVICE_V4
     // The local application, never the host, specifies its VM origin.
-    if (ldr_fread(0x4060,actual,32)) return 0;
+    if (ldr_fread(LDR_APP_LO+96,actual,32)) return 0;
     ldr_sfc(actual,32,96,key);
     uint32_t vm=ota_rd32(actual+4);
     if (ota_rd16(actual)!=ota_crc16(actual+2,30,0) || !ota_memeq(actual+16,(const uint8_t *)"VM",3) ||
-        vm<0x9f000 || vm>ST_VM || vm%ST_BLOCK || end>vm-0x4000 ||
+        vm<0x9f000 || vm>ST_VM || vm%ST_BLOCK || end>vm-LDR_APP_LO ||
         ota_rd32(actual+8)!=0xbe000-vm) return 0;
 #else
     const uint32_t vm=ST_VM;

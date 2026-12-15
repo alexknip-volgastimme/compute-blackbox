@@ -1,15 +1,15 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=universal-4";
-import {migrationServices} from "./stock-plan.js?v=universal-4";
-import {stockUI,installUnified} from "./stock.js?v=universal-4";
-import * as midi from "./stock-midi.js?v=universal-4";
-import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=unified-3";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=universal-4";
+import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=native-5";
+import {migrationServices} from "./stock-plan.js?v=native-5";
+import {stockUI,installUnified,modernHint} from "./stock.js?v=native-5";
+import * as midi from "./stock-midi.js?v=native-5";
+import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=native-5";
+import { loadBuild, installerChoices, defaultVersion, modernVersion } from "./catalog.js?v=native-5";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=universal-4";
+import {pedalSession,usePedal} from "./pedal-session.js?v=native-5";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=native-5";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -38,7 +38,7 @@ function log(text) {
 }
 const migration=(id,pkg)=>pkg?.layout==="LIB4" && (migrationServices.includes(id?.text) ||
   (id?.model==="BlackBox" && (id.text!==pkg.product || $("install-mode").value==="clean")));
-const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
+const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
   device=null; $("state").textContent="Check USB connection"; render();
@@ -47,22 +47,21 @@ function render() {
   const id = device?.id;
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
-  const blocked = id && NEW_LAYOUT(id) && [22,23].includes(id.version);
   const unconfirmed=!!device?.problem;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
+    $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = !id;
-  $("bbwarn").hidden = !blocked;
+  $("bbwarn").hidden = !modernHint(id);
   $("install").hidden = !!loader;
   $("mode-label").hidden=!!loader || legacyLink;
   $("install-mode").disabled=writing || probing;
   $("backup-note").hidden=!migration(id,build);
-  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product));
+  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || !(migration(id,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader;
   $("resume").disabled = writing || probing || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product));
   if (device) {
@@ -79,7 +78,7 @@ async function loadManifest() {
   render();
   try {
     if (!choices.some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
-    const verified = await loadBuild(picker.value);
+    const verified = await loadBuild(!legacyLink && modernHint(device?.id) ? modernVersion : picker.value);
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = verified.displayLabel;
@@ -100,6 +99,7 @@ async function connect(manual) {
   try {
     updater=await session.open();
     device=await usePedal(()=>midi.identifyStock($,updater,manual));
+    if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
     $("connect").textContent=device ? "Reconnect" : "Connect";
     $("state").textContent=device ? "Connected · "+device.id.text : "Choose MIDI ports";
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
@@ -114,7 +114,6 @@ async function connect(manual) {
 async function install(resume) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
-  const version = picker.value;
   const migrate=migration(selected.id,build);
   const started=performance.now();
   const reset=$("install-mode").value==="clean";
@@ -142,6 +141,8 @@ async function install(resume) {
           progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
           $("bar").style.width=pct+"%";
         },reset,log);
+        build=returned.build;
+        $("pkgver").textContent=build.displayLabel;
         progress("done");
       } else {
         if (resume) {
@@ -150,7 +151,7 @@ async function install(resume) {
         } else await pinned.installOn(await pinned.find(),build.image,build.product,progress);
       }
       flashed=true;
-      firmwareInstalled(version);
+      firmwareInstalled(build.product==="BlackBox_975"?modernVersion:picker.value);
       if (modules) {
         const back=returned || await pinned.identify();
         if (back?.id.text!==build.product ||

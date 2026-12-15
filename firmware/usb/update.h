@@ -25,7 +25,9 @@
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
 #endif
 static const volatile char product[32] __attribute__((used, aligned(4))) =
-#if COMPUTE_UNIFIED
+#if COMPUTE_MODERN
+    "OP-PRODUCT:BlackBox_975";
+#elif COMPUTE_UNIFIED
     "OP-PRODUCT:BlackBox_974";
 #elif COMPUTE_M6
     "OP-PRODUCT:BlackBox_972";
@@ -339,7 +341,7 @@ static void update_init(void)
     flash_ok = (id & 0xff) == 0x14;
     if (flash_ok) ota_boot_cleanup();
 #if COMPUTE_M6
-    store_supported = flash_ok && store_image_layout(fm1_xip_ptr(0x4000));
+    store_supported = flash_ok && store_image_layout(fm1_xip_ptr(M6_APP_LO));
 #endif
     fm1_irq_off();
     usb_start();

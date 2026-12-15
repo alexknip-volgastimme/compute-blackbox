@@ -28,9 +28,9 @@ int main(int argc,char **argv)
     ota_wr32(nor+0xe7000,0x55aaaa55);
     assert(run(0,0)<0 && !calls);
     memcpy(nor,seed,sizeof nor);
-    host[0x4100]^=1;
+    host[LDR_APP_LO+0x100]^=1;
     assert(run(0,0)<0 && !calls);
-    host[0x4100]^=1;
+    host[LDR_APP_LO+0x100]^=1;
     assert(!run(0,0));
     unsigned total=calls, reads=requests;
     assert(total>10 && reads>3000);

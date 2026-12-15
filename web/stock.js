@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {UPGRADE,Updater} from "./pxota.js?v=unified-3";
-import {migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=universal-4";
-import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=universal-4";
-import {verifyFactorySounds} from "./stock-sounds.js";
-import {sha256hex} from "./pxpkg.js?v=unified-3";
-import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-4";
-import {storageRequest} from "./llfx.js?v=universal-4";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=universal-4";
-import {LibraryError} from "./unified.js?v=universal-4";
-import {validPrefs} from "./storage.js?v=universal-4";
+import {UPGRADE,Updater} from "./pxota.js?v=native-5";
+import {loadBuild,modernVersion,defaultVersion} from "./catalog.js?v=native-5";
+import {nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=native-5";
+import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
+import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
+import {sha256hex} from "./pxpkg.js?v=native-5";
+import {verifiedArchive,backupDevice} from "./recovery.js?v=native-5";
+import {storageRequest} from "./llfx.js?v=native-5";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=native-5";
+import {LibraryError} from "./unified.js?v=native-5";
+import {validPrefs} from "./storage.js?v=native-5";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -23,30 +24,35 @@ async function approve(progress,message) {
   return confirm(message);
 }
 
-async function source(file,signal) {
+const modernIDs=["BlackBox_975","BlackBox_023","BlackBox_022",modernStock,modernWriter,"ota-OpenPocket_905"];
+export const modernHint=id=>modernIDs.includes(id?.text);
+const stockService=id=>modernHint(id)?modernStock:id.text==="BlackBox_974"?stockWriterID:readerID;
+
+async function source(file,signal,version) {
+  const profile=targetFor(version);
   if (file) {
-    check(file.size===700436,"Choose the original V20 FWSC (700436 bytes).");
-    return officialImage(new Uint8Array(await file.arrayBuffer()));
+    check(file.size===profile.size,"Choose the original V"+version+" FWSC ("+profile.size+" bytes).");
+    return officialImage(new Uint8Array(await file.arrayBuffer()),version);
   }
-  const response=await fetch(firmwareURL,{credentials:"omit",referrerPolicy:"no-referrer",
+  const response=await fetch(profile.url,{credentials:"omit",referrerPolicy:"no-referrer",
     signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)});
   const size=response.headers.get("content-length");
-  check(response.ok && (!size || Number(size)===700436),"V20 download failed.");
-  const bytes=new Uint8Array(700436);
+  check(response.ok && (!size || Number(size)===profile.size),"V"+version+" download failed.");
+  const bytes=new Uint8Array(profile.size);
   let offset=0;
   for await (const chunk of response.body) {
-    check(offset+chunk.length<=bytes.length,"Invalid V20 download.");
+    check(offset+chunk.length<=bytes.length,"Invalid stock download.");
     bytes.set(chunk,offset);
     offset+=chunk.length;
   }
-  check(offset===bytes.length,"Incomplete V20 download.");
-  return officialImage(bytes);
+  check(offset===bytes.length,"Incomplete stock download.");
+  return officialImage(bytes,version);
 }
 
 // A file choice takes precedence immediately, including during downloads.
 function originals($) {
   const cache={};
-  return async progress=>{
+  return async (progress,version)=>{
     const inputs=[$("stock-fw"),$("stock-am4")];
     let controller, changed;
     const onChange=()=>{ controller?.abort(); changed?.(); };
@@ -54,7 +60,7 @@ function originals($) {
     try {
       for (;;) {
         const fw=inputs[0].files[0], assets=Array.from(inputs[1].files);
-        const fwKey=fw || null, amKey=assets.length ? assets : null;
+        const fwKey=fw || version, amKey=assets.length ? assets : null;
         progress(1,"Checking the firmware and factory sounds. You can choose downloaded files above.");
         controller=new AbortController();
         const signal=controller.signal;
@@ -71,7 +77,7 @@ function originals($) {
           return value;
         };
         const pending=Promise.all([
-          load("fw",fwKey,()=>source(fw,signal)),
+          load("fw"+version,fwKey,()=>source(fw,signal,version)),
           load("am4",amKey,async()=>factoryBank(assets.length ? assets : [await fetchEditor(signal)]))
         ]).then(values=>({values}),error=>({error}));
         const result=await Promise.race([pending,choice.then(()=>null)]);
@@ -83,9 +89,9 @@ function originals($) {
           throw Error((fw || assets.length ? result.error.message : "Automatic download failed or timed out.")+
             " Choose the original files above and retry.");
         }
-        cache.fw={key:fwKey,value:result.values[0]};
+        cache["fw"+version]={key:fwKey,value:result.values[0]};
         cache.am4={key:amKey,value:result.values[1]};
-        return {image:cache.fw.value,bank:cache.am4.value};
+        return {image:cache["fw"+version].value,bank:cache.am4.value};
       }
     } finally {
       controller?.abort();
@@ -95,7 +101,8 @@ function originals($) {
 }
 
 async function fetchService(service) {
-  const paths={[writerID]:"unified-v4.bin",[familyID]:"factory-v4.bin",[readerID]:"usb-v4.bin",
+  const paths={[nativeFactory]:"factory-v5.bin",[modernWriter]:"unified-v5.bin",[modernStock]:"rollback-v5.bin",
+    [writerID]:"unified-v4.bin",[familyID]:"factory-v4.bin",[readerID]:"usb-v4.bin",
     [stockWriterID]:"rollback-v4.bin",[unifiedID]:"unified-v3.bin",[factoryID]:"factory-v3.bin",[rollbackID]:"rollback-v3.bin",[backupID]:"backup-usb-v2.bin",[previousBackup]:"backup-usb.bin",
     [usbID]:"stock-usb-v2.bin",[previousUSB]:"stock-usb-020.bin",[loaderID]:"stock-020.bin"};
   check(paths[service],"Unknown USB service.");
@@ -182,9 +189,10 @@ async function leave(device) {
 }
 
 async function verify(device,progress) {
+  const version=modernHint(device.id)?23:20;
   await verifyFactorySounds({find:async match=>match(device.id) && {link:await selectedLink(device)}},
-    p=>progress(90+10*p,"Reading back 20 amps, 20 cabinets and 80 presets…"));
-  progress(100,"Black Box V20 answered. All 120 factory sounds match M-EFCS. Check the audio on the pedal.");
+    p=>progress(90+10*p,"Reading back 20 amps, 20 cabinets and 80 presets…"),targetFor(version).product);
+  progress(100,"Black Box V"+version+" answered. All 120 factory sounds match M-EFCS. Check the audio on the pedal.");
 }
 
 async function restore({selected,updater,file,original,backup,progress,version,state}) {
@@ -196,13 +204,13 @@ async function restore({selected,updater,file,original,backup,progress,version,s
   check(resume || direct || ["editor","store","legacy"].includes(route),"Unsupported device or layout.");
   const {image,bank}=original;
   progress(1,"Checking the USB service…");
-  const serviceID=resume ? selected.id.text : selected.id.text==="BlackBox_974" ? stockWriterID : readerID;
+  const serviceID=resume ? selected.id.text : stockService(selected.id);
   const ufw=await fetchService(serviceID);
   let service=selected, archive,transfer;
   const approveStock=async()=>{
     const digest=await sha256hex(archive);
     if (resume && state.approval.digest===digest) return true;
-    if (!await approve(progress,"Restore Black Box V20? This erases firmware, effects, presets and user data.")) return false;
+    if (!await approve(progress,"Restore Black Box V"+version+"? This erases firmware, effects, presets and user data.")) return false;
     state.approval.digest=digest;
     return true;
   };
@@ -240,12 +248,12 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     check(await capabilities(link,service.id)===(route==="resume"?"resume":"usb"),"Service changed.");
     state.writing=true;
     const result=await updater.write({link,id:service.id},transfer,(_,n)=>progress(45+Math.min(43,n*43/3604),
-      n<1820 ? "Verifying the device and transfer…" : "Writing and checking V20 and the factory bank…"));
+      n<1820 ? "Verifying the device and transfer…" : "Writing and checking V"+version+" and the factory bank…"));
     if (result.refused && result.refused<=6 && !resume) state.writing=false;
     check(result.finished,(errors[result.refused] || "Transfer stopped")+".");
     state.finished=true;
   } finally { link.close(); }
-  progress(89,"Waiting for Black Box V20 to restart…");
+  progress(89,"Waiting for Black Box V"+version+" to restart…");
   await wait(updater.t.afterWrite);
   state.approval.digest=null;
   await verify(await next(profile.product,updater.t.backWait),progress);
@@ -269,7 +277,7 @@ async function fullBackup({selected,updater,file,progress,state}) {
   check(direct || connected || factory || ["store","editor","legacy"].includes(selected.route),"No supported NOR read protocol.");
   let service=selected,reader;
   if (!direct) {
-    const serviceID=connected ? selected.id.text : factory ? familyID : selected.id.text==="BlackBox_974" ? stockWriterID : readerID;
+    const serviceID=connected ? selected.id.text : factory ? nativeFactory : stockService(selected.id);
     reader=await fetchService(serviceID);
     if (!connected) {
       service=await startService(updater,selected,reader,progress,state,serviceID);
@@ -311,10 +319,10 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
     hash=(await checksum.text()).trim().split(/\s+/)[0];
   }
   check(!factoryServices.includes(selected.id.text),"Resume Unified via Install firmware.");
-  const ids=[backupID,previousBackup,usbID,previousUSB,unifiedID,rollbackID,writerID,stockWriterID,readerID];
+  const ids=[backupID,previousBackup,usbID,previousUSB,unifiedID,rollbackID,writerID,stockWriterID,readerID,modernWriter,modernStock];
   const services=await Promise.all(ids.map(fetchService));
   const snapshot=await readSnapshot(new Uint8Array(await image.arrayBuffer()),hash,services);
-  const id=connected ? selected.id.text : writerID;
+  const id=connected ? selected.id.text : nativeStart(snapshot.raw)===0x6000 ? modernWriter : writerID;
   const writer=services[ids.indexOf(id)];
   let service=selected, before, plan;
   if (!connected) {
@@ -356,9 +364,7 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
 }
 
 export function stockUI($,run) {
-  $("stock-fw-link").href=firmwareURL;
   $("stock-am4-link").href=editorURL;
-  $("stock-blocked").textContent=targets[23].blocked;
   $("stock-card").hidden=false;
   $("stock-leave").onclick=()=>run(async ({selected,lock})=>{
     try {
@@ -412,15 +418,15 @@ export function stockUI($,run) {
       return "No firmware was written.";
     };
     try {
-      const version=$("stock-version").value;
+      const version=modernHint(selected.id)?23:20;
       if (stock) targetFor(version);
       progress(1,"Checking the selected pedal…");
       if (route==="app") {
         route=await lock(()=>operationRoute(selected));
-        check(route!=="layout","Newer factory layout. A safe SPL change is not available.");
+        check(route!=="layout","Unrecognized factory protocol. No changes were made.");
         selected={...selected,route};
       }
-      const backup=(stock && (route==="usb" || route==="resume") || route==="writer" && [unifiedID,writerID].includes(selected.id.text)) ? $("stock-backup").files[0] : null;
+      const backup=(stock && (route==="usb" || route==="resume") || route==="writer" && [unifiedID,writerID,modernWriter].includes(selected.id.text)) ? $("stock-backup").files[0] : null;
       const image=$("image-file").files[0], checksum=$("raw-sha").files[0];
       if (action==="backup") {
         check(image && [0x100000,0x10002c].includes(image.size),"Choose a backup from this pedal.");
@@ -441,7 +447,7 @@ export function stockUI($,run) {
         const base="BlackBox-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
         file=extension=>folder.getFileHandle(base+"."+extension,{create:true});
       }
-      const original=stock && route!=="verify" ? await prepare(progress) : null;
+      const original=stock && route!=="verify" ? await prepare(progress,version) : null;
       const options={selected,updater,file,progress,state};
       const ok=await lock(async()=>{
         try {
@@ -482,9 +488,14 @@ export function stockUI($,run) {
     const stock=choices.value==="stock", full=choices.value==="full";
     const resume=stock && (route==="usb" || route==="resume");
     const available=!!route;
+    const version=modernHint(device?.id)?23:20;
+    const link=$("stock-fw-link");
+    link.href=targetFor(version).url;
+    link.textContent="Download V"+version+" firmware";
+    $("stock-fw").ariaLabel="Original V"+version+" FWSC";
     const hint=({
       app:"Compatibility is checked before any changes are made.",
-      verify:full ? "The staged backup includes the temporary service and relocated VM." : "V20 is installed. Check all 120 factory sounds without changing the pedal.",
+      verify:full ? "The staged backup includes the temporary service and relocated VM." : "V"+version+" is installed. Check all 120 factory sounds without changing the pedal.",
       usb:full?"This staged backup includes 20 KiB of temporary service data. The pedal will restart.":"If writing started, select the original .compute-device file. Otherwise leave it empty to back up the pedal or return to its current firmware.",
       writer:"Select the same target backup to continue. Return to firmware is possible only before writing starts.",
       resume:"Select the original backup to resume."
@@ -492,11 +503,12 @@ export function stockUI($,run) {
     $("stock-compatibility").hidden=!hint;
     $("stock-compatibility").textContent=hint || "";
     $("stock-step").textContent=verify ? "Check factory sounds" : resume || writer ? "Continue restore" : "Choose operation";
-    $("stock-target").hidden=$("stock-blocked").hidden=!stock || verify || resume;
+    $("stock-target").hidden=!stock || verify || !available;
+    $("stock-target").textContent="Native restore target · V"+version;
     $("stock-go").disabled=busy || !available;
     $("stock-go").textContent=full ? "Full Backup" : !stock ? "Restore Backup" :
       verify ? "Verify Stock" : resume ? "Resume restore" : "Restore Stock";
-    const needsSafety=writer && [unifiedID,writerID].includes(device.id.text);
+    const needsSafety=writer && [unifiedID,writerID,modernWriter].includes(device.id.text);
     const factoryMigration=writer && factoryServices.includes(device.id.text);
     $("stock-files").hidden=(!stock && !needsSafety) || !available || verify;
     $("stock-local").hidden=!stock;
@@ -508,11 +520,10 @@ export function stockUI($,run) {
     const showHash=()=>{ $("raw-check").hidden=$("image-file").files[0]?.size!==0x100000; };
     $("image-file").onchange=()=>{ $("raw-sha").value=""; showHash(); };
     showHash();
-    $("stock-version").disabled=busy || resume || verify;
     $("stock-resume").hidden=!resume && !needsSafety;
     $("stock-leave").hidden=!writer && route!=="usb";
     $("stock-next").hidden=!available || verify || resume || writer;
-    $("stock-next").textContent=(stock ? "V20 restores 20 amps, 20 cabinets and 80 presets. " : "")+
+    $("stock-next").textContent=(stock ? "V"+version+" restores 20 amps, 20 cabinets and 80 presets. " : "")+
       "Select a folder to save your device backup when prompted.";
     for (const name of ["image-file","raw-sha","stock-fw","stock-am4","stock-backup","stock-in","stock-out","stock-pair","stock-leave"]) $(name).disabled=busy;
   };
@@ -524,8 +535,8 @@ export async function installUnified(updater,selected,build,folder,progress,rese
   const connected=migrationServices.includes(selected.id.text);
   const route=connected ? "writer" : await operationRoute(selected);
   const factory=factoryServices.includes(selected.id.text) || ["verify","factory"].includes(route);
-  const id=connected ? selected.id.text : factory ? familyID : writerID;
-  const ufw=await fetchService(id);
+  let id=connected ? selected.id.text : factory ? nativeFactory : modernHint(selected.id) ? modernWriter : writerID;
+  let ufw;
   const state={service:connected ? selected : null};
   const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
   const file=ext=>folder.getFileHandle(base+"."+ext,{create:true});
@@ -546,11 +557,14 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         }
         if (snapshot) {
           safety=await save(await file("compute-device"),snapshot);
+          id=nativeStart(await verifiedArchive(safety))===0x6000 ? modernWriter : writerID;
+          ufw=await fetchService(id);
           await migrationSource(safety,ufw,false);
         }
       }
-      await startService(updater,selected,ufw,progress,state,id);
     }
+    ufw??=await fetchService(id);
+    if (!connected) await startService(updater,selected,ufw,progress,state,id);
     const service=state.service;
     const copies=[];
     if (connected) {
@@ -571,6 +585,10 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       "Comparing sector checksums…" : "Reading and verifying the staged backup…"),previous);
     const raw=await verifiedArchive(live);
     started=migrationStarted(raw,factory);
+    // Product IDs guide prefetch only. JLFS selects the actual package.
+    const modern=nativeStart(raw)===0x6000;
+    if (modern!==(build.product==="BlackBox_975")) build=await loadBuild(modern?modernVersion:defaultVersion);
+    log("Native app at "+(modern?"0x6000":"0x4000")+" · "+build.displayLabel);
     let plan;
     if (started) {
       check(connected,"Unexpected active migration. Reconnect and use Resume.");
@@ -607,7 +625,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     try {
       check(await capabilities(link,service.id)==="writer","Migration service changed.");
       writing=true;
-      const total=factory ? 3878 : 3798;
+      const total=(factory ? 3878 : 3798)-(modern ? 32 : 0);
       const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
         progress(40+Math.min(54,n*54/total),n<=total/2?"Verifying sectors…":"Writing and checking Unified…"));
       if (result.refused && result.refused<=6 && !started) writing=false;
@@ -615,7 +633,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     } finally { link.close(); }
     progress(96,"Waiting for Unified…");
     await wait(updater.t.afterWrite);
-    return await next(build.product,updater.t.backWait);
+    return {...await next(build.product,updater.t.backWait),build};
   } catch (error) {
     if (writing || started) throw Error(error.message+" Reconnect and use Resume with the same folder.");
     if (!state.service && state.starting) state.service=await state.findService().catch(()=>null);

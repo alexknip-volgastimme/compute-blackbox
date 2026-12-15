@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
-import { Updater, pack7, unpack7 } from "../web/pxota.js?v=unified-3";
+import { Updater, pack7, unpack7 } from "../web/pxota.js?v=native-5";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
@@ -115,7 +115,7 @@ for (const version of [22, 21, 970]) {
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent, identified.id.text);
-  assert.equal(el("install").disabled, version===22);
+  assert.equal(el("install").disabled, false);
   assert.equal(frames.length,0);
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
@@ -181,16 +181,17 @@ assert.equal(telemetry[1].version,defaultBuild);
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
-for (const version of [20,21,22,23,555,972,973,974]) {
+for (const version of [20,21,22,23,555,972,973,974,975]) {
   identified={...rebooted,id:{text:"BlackBox_"+String(version).padStart(3,"0"),model:"BlackBox",version}};
   await el("connect").onclick();
-  assert.equal(el("install").disabled,version===22 || version===23);
+  assert.equal(el("install").disabled,false);
+  assert.equal(el("pkgver").textContent.includes("m12-modern-01"),[22,23,975].includes(version));
   assert(!elements.has("m6-bridge"));
 }
-for (const name of ["ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
+for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled,!["ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
+  assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
   ["?version="+defaultBuild, defaultBuild], ["?version=m12-dma-live-04", defaultBuild],

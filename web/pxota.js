@@ -15,19 +15,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const MODELS = ["BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
 const loaders = {BlackBox_970: "ota-OpenPocket_900", BlackBox_971: "ota-OpenPocket_901",
-  BlackBox_972: "ota-OpenPocket_902", BlackBox_973:"ota-OpenPocket_903", BlackBox_974:"ota-OpenPocket_904"};
+  BlackBox_972: "ota-OpenPocket_902", BlackBox_973:"ota-OpenPocket_903", BlackBox_974:"ota-OpenPocket_904", BlackBox_975:"ota-OpenPocket_905"};
 export const OUR_LOADER = id => Object.values(loaders).includes(id.text);
 export const matchingLoader = (id, product) => id.text === loaders[product] && OUR_LOADER(id);
 export const m6SourceOK = (id, product) =>
-  ["BlackBox_973","BlackBox_974"].includes(product) || ["BlackBox_973","BlackBox_974"].includes(id.text)
+  ["BlackBox_973","BlackBox_974","BlackBox_975"].includes(product) || ["BlackBox_973","BlackBox_974","BlackBox_975"].includes(id.text)
   ? product===id.text : !["BlackBox_971","BlackBox_972"].includes(product) ||
   ["BlackBox_970","BlackBox_971","BlackBox_972"].includes(id.text);
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
-// M-VAVE's BlackBox firmware V22 (2026-11-12) and later put the app area at 0x6000, behind a boot loader that runs to
-// 0x5CA0; OpenPocket's update loader writes from 0x4000, so installing over them would overwrite that boot loader and
-// the pedal would no longer start (isod89/openpocket#31, #33). Refused before anything is sent; the loader itself also
-// checks the pedal's own flash head (loader/ldr_core.c 1b) and refuses it, whatever the pedal says it runs
+// Factory V22+ must enter through native migration. The regular OTA path
+// cannot capture and validate the relocated factory VM.
 export const NEW_LAYOUT = (id) => id.model === "BlackBox" && IS_OFFICIAL(id) && id.version >= 22;
 // the MIDI ports the page may probe: OpenPocket and its loader, and the names the official firmware's USB device gets
 // (its descriptors say "USB Composite Device" / "USB-Midi" / "Jieli Technology"; the system may add its own words)
@@ -65,7 +63,7 @@ export function portPairs(access) {
 function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
 // the update loader's refusal of the pedal's flash head (loader/ldr_core.c ldr_head_ok): nothing written, the pedal restarts
 // on its own firmware
-const HEAD_WHY = ["", "head unreadable", "head unreadable", "app area not at 0x4000", "boot loader past 0x4000", "no app area"];
+const HEAD_WHY = ["", "head unreadable", "head unreadable", "application address differs from loader profile", "boot loader overlaps application", "no app area"];
 const refused = (why) => fail("layout", `the update loader refused this pedal's flash layout (${HEAD_WHY[why] || why}): nothing was written`,
   HEAD_WHY[why] || String(why));
 
@@ -303,7 +301,7 @@ export class Updater {
   async installOn(dev, image, product, step) {
     if (NEW_LAYOUT(dev.id) && parseInt(product.split("_")[1], 10) >= 900) {
       dev.link.close();
-      throw fail("layout", `the pedal runs ${dev.id.text}: M-VAVE V22 or later, a flash layout OpenPocket cannot write yet`, dev.id.text);
+      throw fail("layout", `the pedal runs ${dev.id.text}: M-VAVE V22 or later, use the native migration service`, dev.id.text);
     }
     if (!m6SourceOK(dev.id, product)) {
       dev.link.close();

@@ -92,17 +92,17 @@ static int backup_session(void)
             ota_rd32(actual)==0x55aaaa55))) return -4;
         if (backup_range(a) ? receive(a,target,ST_BLOCK) : ldr_fread(a,target,ST_BLOCK)) return -3;
         if (!backup_check(a,target)) return -4;
-        if (a>=0x4000 && (a==0x4000 || a-0x4000<end)) {
-            uint32_t off=a-0x4000;
+        if (a>=LDR_APP_LO && (a==LDR_APP_LO || a-LDR_APP_LO<end)) {
+            uint32_t off=a-LDR_APP_LO;
             if (!off && (ota_rd16(target)==0xffff || !ota_rd16(target))) return -5;
             ldr_sfc(target,ST_BLOCK,off,key);
             if (!off) {
 #if COMPUTE_SERVICE_V3
-                if ((ota_rd32(target+40)==0x43740) != !!(meta[24]&2)) return -5;
+                if ((ota_rd32(target+40)==0x47740-LDR_APP_LO) != !!(meta[24]&2)) return -5;
 #endif
                 end=ota_rd32(target+8);
                 sum=ota_rd16(target+2);
-                if (end<0x120 || end>0x9f000 || ota_rd16(target)!=ota_crc16(target+2,30,0) ||
+                if (end<0x120 || end>0xa3000-LDR_APP_LO || ota_rd16(target)!=ota_crc16(target+2,30,0) ||
                     !ota_memeq(target+16,(const uint8_t *)"app_area_head",14) ||
                     ota_rd32(target+4)!=0x2000120 || ota_rd32(target+100)!=0xa3000 ||
                     ota_rd32(target+164)!=0xbe000 || ota_rd32(target+196)!=ST_BANK) return -5;
@@ -119,22 +119,22 @@ static int backup_session(void)
         ldr_fread(BACKUP_TAG,actual,64) || !ota_memeq(actual,tag,64))) return -7;
     // The verified restart request remains live until all readbacks pass.
     uint8_t zero[2]={0,0};
-    if (ldr_fread(0x4000,actual,32)) return -7;
+    if (ldr_fread(LDR_APP_LO,actual,32)) return -7;
     ldr_sfc(actual,32,0,key);
     if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) {
-        if (ldr_prog(0x4000,zero,2) || ldr_fread(0x4000,actual,32)) return -7;
+        if (ldr_prog(LDR_APP_LO,zero,2) || ldr_fread(LDR_APP_LO,actual,32)) return -7;
         ldr_sfc(actual,32,0,key);
         if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) return -7;
     }
-    if (ldr_erase(0x4000) || ldr_fread(0x4000,actual,ST_BLOCK) || !erased(actual,ST_BLOCK)) return -7;
-    for (uint32_t a=0x5000;a<ST_META;a+=ST_BLOCK) {
+    if (ldr_erase(LDR_APP_LO) || ldr_fread(LDR_APP_LO,actual,ST_BLOCK) || !erased(actual,ST_BLOCK)) return -7;
+    for (uint32_t a=LDR_APP_LO+ST_BLOCK;a<ST_META;a+=ST_BLOCK) {
         if (backup_range(a)) {
             int rc=install_sector(a);
             if (rc) return rc;
         }
     }
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
-        if (a==0x4000) continue;
+        if (a==LDR_APP_LO) continue;
         if (ldr_fread(a,actual,ST_BLOCK) || !backup_check(a,actual)) return -10;
         ldr_progress(a,ST_META);
     }
@@ -142,7 +142,7 @@ static int backup_session(void)
 #if COMPUTE_SERVICE_V3
     if ((meta[24]&2) && !lib4_present()) return -10;
 #endif
-    int rc=install_sector(0x4000);
+    int rc=install_sector(LDR_APP_LO);
     if (rc) return rc;
     if (ldr_prog(BACKUP_RECORD,zero,2) || ldr_fread(BACKUP_RECORD,actual,2) || ota_rd16(actual)) return -11;
 #if FROM_V20
