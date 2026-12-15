@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "primary": [
+    "CHANNEL",
+    "GAIN",
+    "VOLUME",
+    "STOMP",
+    {
+      "title": "EQ",
+      "fields": [
+        "BASS",
+        "MID",
+        "TREBLE",
+        "PRESENCE",
+        "LOW CUT Hz"
+      ]
+    }
+  ]
+}

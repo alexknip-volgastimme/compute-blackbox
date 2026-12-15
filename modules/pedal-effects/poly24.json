@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 13,
+  "version": 14,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
@@ -1071,42 +1071,7 @@
           ]
         ]
       ]
-    },
-    "order": [
-      "DRIVE",
-      "FUNDAMENTAL",
-      "LOWER",
-      "UPPER",
-      "Q",
-      "FLATTEN",
-      "ATTACK",
-      "RELEASE",
-      "TAKEOVER",
-      "RESYNTH GAIN",
-      "TRANSRELEASE",
-      "TRANSTIME",
-      "SPREAD",
-      "DRIFT",
-      "DRIFT RATE",
-      "UNSTABLE",
-      "DRIFT WAVE",
-      "FILTER",
-      "CUTOFF",
-      "RESONANCE",
-      "DECOUPLE",
-      "WIDTH",
-      "ENV MODE",
-      "ENV AMOUNT",
-      "ENV SENS",
-      "ENV ATTACK",
-      "ENV DECAY",
-      "LFO SYNC",
-      "LFO RATE",
-      "LFO DEPTH",
-      "LFO WAVE",
-      "DRY",
-      "WET"
-    ]
+    }
   },
   "raw_input": true
 }

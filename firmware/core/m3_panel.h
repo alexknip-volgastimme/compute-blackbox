@@ -190,6 +190,13 @@ static void name_done(void);
 static void llp_panel_foot(int step);
 static int llp_active_for_feet(void);
 static const char *panel_fx_notice;
+static uint32_t panel_notice_at;
+static void panel_notice(const char *text)
+{
+    panel_fx_notice=text;
+    panel_notice_at=fm1_ticks();
+    panel_dirty=1;
+}
 enum { BUTTON_NONE=6 };
 static unsigned fx_from_chain, direct_key=BUTTON_NONE;
 static void panel_default_page(void);
@@ -309,6 +316,7 @@ static unsigned fx_selected, fx_field;
 static int cpu0_percent = -1;
 #if COMPUTE_M7
 #include "sequence_panel.h"
+#include "effect_menu.h"
 #endif
 
 static void panel_effect_open(unsigned slot)
@@ -321,6 +329,10 @@ static void panel_effect_open(unsigned slot)
     fx_selected = slot;
     service = FX_SERVICE + slot;
     fx_field = 0;
+#if COMPUTE_M7
+    fx_menu=0;
+    if (fx_live.slot[slot]) fx_field=fx_field_order(fx_live.slot[slot],0);
+#endif
     if (page != TUNER) page = FX_VIEW;
     panel_dirty = 1;
 }
@@ -365,19 +377,15 @@ static void panel_effect_turn(int step, int modifiers)
     unsigned count = inst->image[32];
     int shifted=modifiers!=0;
 #if COMPUTE_M7
+    FxMenu view;
+    unsigned before=fx_field;
+    fx_menu_build(&view,inst);
     int held_edit=page==FX_VIEW && (modifiers & ENC_PARA);
     if (page==FX_VIEW && !held_edit) {
-        if (fx_pitsch(inst) || fx_metadata(inst->image)) {
-            int dir=step<0 ? -1 : 1;
-            unsigned pos=0;
-            while (pos<count && fx_field_order(inst,pos)!=fx_field) ++pos;
-            for (;step;step-=dir) {
-                do {pos=wrapped(pos,dir,count+1); fx_field=fx_field_order(inst,pos);}
-                while (!seq_panel_visible(inst,fx_field));
-            }
-        } else fx_field=wrapped(fx_field,step,count+1);
+        fx_field=view.items[wrapped(view.cursor,step%(int)view.count,view.count)];
         return;
     }
+    if (before!=fx_field) return;
     if (fx_field>=count || !fx_writable(inst,fx_field)) return;
     if (held_edit) {
         // Bypass and the sequence editor are actions, not editable values.
@@ -414,7 +422,7 @@ static void panel_effect_turn(int step, int modifiers)
     }
 #endif
 #if COMPUTE_M7
-    fx_edit_control(inst,fx_field,value,0);
+    if (fx_edit_control(inst,fx_field,value,0)) panel_notice(adaptive_reason);
 #else
     fm1_irq_off();
     fx_put(inst->image, inst->value, fx_field, value);
@@ -588,7 +596,10 @@ static __attribute__((noinline,minsize)) void panel_push(void)
         if (!fx_live.slot[fx_selected]) panel_home();
 
 #if COMPUTE_M7
-        else if (fx_field==fx_live.slot[fx_selected]->image[32]) fx_toggle(fx_selected);
+        else if (fx_menu_press(fx_live.slot[fx_selected])) panel_dirty=1;
+        else if (fx_field==fx_live.slot[fx_selected]->image[32]) {
+            if (fx_toggle(fx_selected)) panel_notice(adaptive_reason);
+        }
         else if (fx_step_index(fx_live.slot[fx_selected],fx_field)==0) seq_open(fx_live.slot[fx_selected]);
         else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) {
             FxInstance *inst=fx_live.slot[fx_selected];
@@ -818,8 +829,14 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         int used=!push_pending || para_consumed;
         panel_shift(keys,1);
         push_pending=0;
-        if (!used && (page==FX_EDIT || page==FX_VIEW))
-            llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
+        if (!used && (page==FX_EDIT || page==FX_VIEW) && fx_live.slot[fx_selected]) {
+            FxInstance *inst=fx_live.slot[fx_selected];
+            FxMenu view;
+            fx_menu_build(&view,inst);
+            if (fx_field==inst->image[32] ||
+                (fx_field<inst->image[32] && fx_step_index(inst,fx_field)<0))
+                llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
+        }
     }
     if (push_pending && page!=push_page) push_pending=0;
     if (up & KEY_PUSH) {

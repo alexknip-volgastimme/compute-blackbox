@@ -1,4 +1,12 @@
 {
+  "version": 2,
+  "primary": [
+    "THRESHOLD",
+    "ATTACK",
+    "RELEASE",
+    "VOLUME",
+    "DRY MIX"
+  ],
   "controls": {
     "THRESHOLD": {
       "widget": "slider"

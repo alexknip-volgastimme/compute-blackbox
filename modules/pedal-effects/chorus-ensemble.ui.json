@@ -1,4 +1,23 @@
 {
+  "version": 2,
+  "primary": [
+    "RATE",
+    "DEPTH",
+    "MIX",
+    {
+      "title": "MORE",
+      "fields": [
+        "VOICES",
+        "FEEDBACK",
+        "TONE",
+        "MODE",
+        "WIDTH",
+        "DECOUPLE",
+        "LOW CUT",
+        "LEVEL"
+      ]
+    }
+  ],
   "controls": {
     "LOW CUT": {
       "widget": "slider"
@@ -8,6 +27,12 @@
     },
     "LEVEL": {
       "widget": "slider"
+    },
+    "WIDTH": {
+      "visible": [
+        "MODE",
+        0
+      ]
     }
   }
 }

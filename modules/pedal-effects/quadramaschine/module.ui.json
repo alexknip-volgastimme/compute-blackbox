@@ -1,49 +1,156 @@
 {
-  "sections": [
+  "version": 2,
+  "primary": [
+    "ALGO",
+    "MODE",
+    "KEY",
+    "SCALE",
     {
-      "title": "Global",
+      "title": "VOICE A",
       "fields": [
-        "ALGO",
-        "MODE",
-        "KEY",
-        "SCALE",
-        "SYNC",
-        "DRIVE",
-        "WET",
-        "DRY"
-      ]
-    },
-    {
-      "title": "Voice {}",
-      "kind": "column",
-      "repeat": [
-        "A",
-        "B",
-        "C",
-        "D"
-      ],
-      "fields": [
-        "{} VOL",
-        "{} PITCH",
-        "{} DEGREE",
-        "{} DETUNE",
-        "{} TIME MS",
-        "{} TIME DIV"
-      ]
-    },
-    {
-      "title": "Advanced",
-      "kind": "advanced",
-      "fields": [
+        "A VOL",
+        "A PITCH",
+        "A DEGREE",
+        "A DETUNE",
+        "A TIME MS",
+        "A TIME DIV",
         "A FDBK",
-        "A PAN",
+        "A PAN"
+      ],
+      "kind": "column"
+    },
+    {
+      "title": "VOICE B",
+      "fields": [
+        "B VOL",
+        "B PITCH",
+        "B DEGREE",
+        "B DETUNE",
+        "B TIME MS",
+        "B TIME DIV",
         "B FDBK",
-        "B PAN",
+        "B PAN"
+      ],
+      "kind": "column"
+    },
+    {
+      "title": "VOICE C",
+      "fields": [
+        "C VOL",
+        "C PITCH",
+        "C DEGREE",
+        "C DETUNE",
+        "C TIME MS",
+        "C TIME DIV",
         "C FDBK",
-        "C PAN",
+        "C PAN"
+      ],
+      "kind": "column"
+    },
+    {
+      "title": "VOICE D",
+      "fields": [
+        "D VOL",
+        "D PITCH",
+        "D DEGREE",
+        "D DETUNE",
+        "D TIME MS",
+        "D TIME DIV",
         "D FDBK",
         "D PAN"
+      ],
+      "kind": "column"
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRIVE",
+        "DRY",
+        "WET"
       ]
     }
-  ]
+  ],
+  "setup": {
+    "sync": "SYNC"
+  },
+  "controls": {
+    "A VOL": {
+      "widget": "slider"
+    },
+    "A PITCH": {
+      "widget": "slider"
+    },
+    "A DEGREE": {
+      "widget": "slider"
+    },
+    "A DETUNE": {
+      "widget": "slider"
+    },
+    "A TIME MS": {
+      "widget": "slider"
+    },
+    "A PAN": {
+      "widget": "slider"
+    },
+    "B VOL": {
+      "widget": "slider"
+    },
+    "B PITCH": {
+      "widget": "slider"
+    },
+    "B DEGREE": {
+      "widget": "slider"
+    },
+    "B DETUNE": {
+      "widget": "slider"
+    },
+    "B TIME MS": {
+      "widget": "slider"
+    },
+    "B PAN": {
+      "widget": "slider"
+    },
+    "C VOL": {
+      "widget": "slider"
+    },
+    "C PITCH": {
+      "widget": "slider"
+    },
+    "C DEGREE": {
+      "widget": "slider"
+    },
+    "C DETUNE": {
+      "widget": "slider"
+    },
+    "C TIME MS": {
+      "widget": "slider"
+    },
+    "C PAN": {
+      "widget": "slider"
+    },
+    "D VOL": {
+      "widget": "slider"
+    },
+    "D PITCH": {
+      "widget": "slider"
+    },
+    "D DEGREE": {
+      "widget": "slider"
+    },
+    "D DETUNE": {
+      "widget": "slider"
+    },
+    "D TIME MS": {
+      "widget": "slider"
+    },
+    "D PAN": {
+      "widget": "slider"
+    },
+    "DRY": {
+      "widget": "slider"
+    },
+    "WET": {
+      "widget": "slider"
+    }
+  }
 }

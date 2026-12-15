@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "primary": [
+    "Cabinet",
+    "Volume",
+    "Low Cut",
+    "Long",
+    "MODE"
+  ]
+}

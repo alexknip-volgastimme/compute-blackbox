@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "primary": [
+    "MODE",
+    "SIZE",
+    "DECAY",
+    "DAMPING",
+    {
+      "title": "DIFFUSION",
+      "fields": [
+        "PRE-DELAY",
+        "MOD RATE",
+        "MOD DEPTH"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRY",
+        "WET"
+      ]
+    }
+  ],
+  "controls": {
+    "DAMPING": {
+      "widget": "slider"
+    }
+  }
+}

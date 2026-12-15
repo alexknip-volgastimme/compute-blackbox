@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4348454e",
-  "version": 5,
+  "version": 6,
   "name": "CHORUS ENSEMBLE",
   "category": "MOD",
   "abi_minor": 4,
@@ -327,29 +327,5 @@
       "bits": 8,
       "unit": "sync"
     }
-  ],
-  "metadata": {
-    "visible": {
-      "WIDTH": [
-        [
-          "MODE",
-          0
-        ]
-      ]
-    },
-    "order": [
-      "RATE",
-      "DEPTH",
-      "VOICES",
-      "DECOUPLE",
-      "FEEDBACK",
-      "LOW CUT",
-      "TONE",
-      "MIX",
-      "LEVEL",
-      "MODE",
-      "WIDTH",
-      "SYNC"
-    ]
-  }
+  ]
 }

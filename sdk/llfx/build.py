@@ -31,17 +31,94 @@ def snapshot_size(spec):
     return size
 
 
+def presentation(spec, ui, names, meta):
+    """Expand UI 2 once. Reuse LMD1 ranks and predicates on both hosts."""
+    if ui is None or ui.get("version", 1) == 1:
+        return meta, ui
+    if ui["version"] != 2 or "primary" not in ui:
+        raise ValueError("expected UI version 2 and primary")
+    visible = dict(meta.get("visible", {}))
+    for field, options in ui.get("controls", {}).items():
+        if "visible" in options:
+            if field in visible:
+                raise ValueError(f"duplicate visibility declaration for {field}")
+            visible[field] = [options["visible"]]
+    sections, order, views = [], [], []
+    def visit(items, parent, conditions):
+        if not isinstance(items, list):
+            raise ValueError("menu fields must be a list")
+        for item in items:
+            if isinstance(item, str):
+                fields = [item]
+            elif item == {"view": "sequence"} and "sequence" in ui:
+                fields = ui["sequence"]["steps"]
+                views.append(fields)
+            else:
+                if not isinstance(item, dict) or set(item) - {"title", "editor", "fields", "visible", "kind"}:
+                    raise ValueError(f"unknown menu: {item}")
+                if not item.get("title") or not item.get("fields") or len(sections) >= 32:
+                    raise ValueError("expected up to 32 named, non-empty menus")
+                group = dict(item, parent=parent, fields=[])
+                sections.append(group)
+                extra = [item["visible"]] if "visible" in item else []
+                visit(item["fields"], len(sections), conditions+extra)
+                continue
+            for name in fields:
+                order.append(name)
+                if parent:
+                    sections[parent-1]["fields"].append(name)
+                rules = list(visible.get(name, []))
+                for rule in conditions:
+                    if rule not in rules:
+                        rules.append(rule)
+                visible[name] = rules
+    visit(ui["primary"], 0, [])
+    if "sequence" in ui:
+        if len(views) != 1 or not views[0] or any(visible[name] != visible[views[0][0]] for name in views[0]):
+            raise ValueError("use one sequence view with shared visibility")
+    setup = ui.get("setup", {})
+    if set(setup) - {"sync"}:
+        raise ValueError("only algorithm sync belongs in setup")
+    settings = [p["name"] for p in spec["parameters"] if p.get("unit") == "tails"]
+    native = [p["name"] for p in spec["parameters"] if p.get("unit") == "sync"]
+    if native and "sync" in setup:
+        raise ValueError("native sync is already bound")
+    settings += native or ([setup["sync"]] if "sync" in setup else [])
+    order.extend(settings)
+    hidden = meta.get("hidden", [])
+    if set(hidden).intersection(settings) or "sections" in ui:
+        raise ValueError("hidden setup or duplicate UI structure")
+    order.extend(hidden)
+    if sorted(order) != sorted(names):
+        raise ValueError("UI must cover each active field exactly once: " + str(set(names)^set(order)))
+    return dict(meta, order=order, visible=visible), dict(ui, sections=sections, setup=settings)
+
+
 def ui_metadata(spec, ui, names, condition):
     """Compile foreground presentation and service bindings to LMD1 indices."""
     def keys(obj, allowed):
         if not isinstance(obj, dict) or set(obj) - set(allowed):
             raise ValueError(f"unknown UI keys in {obj!r}")
-    keys(ui, ("sections", "controls", "sequence"))
+    tree = ui.get("version") == 2
+    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup") if tree else ()))
     controls = ui.get("controls", {})
     if set(controls) - set(names):
         raise ValueError("unknown UI control")
     groups, membership, rules = [], {}, bytearray()
+    aliases = bytearray()
+    for name in ui.get("setup", []):
+        membership[name] = 63
     for section in ui.get("sections", []):
+        if tree:
+            title = section["title"]
+            flags = section["parent"] | (64 * ("section", "column").index(section.get("kind", "section")))
+            if "editor" in section:
+                aliases.extend(label(section["editor"], 16))
+                flags |= 128
+            groups.append(bytes([flags]) + label(title, 16))
+            for field in section["fields"]:
+                membership[field] = len(groups)
+            continue
         keys(section, ("title", "kind", "fields", "repeat"))
         kind = ("section", "column", "advanced").index(section.get("kind", "section"))
         for token in section.get("repeat", [""]):
@@ -92,7 +169,7 @@ def ui_metadata(spec, ui, names, condition):
     fields = bytearray()
     for i, name in enumerate(names):
         ctl = controls.get(name, {})
-        keys(ctl, ("widget", "editable", "limit", "service"))
+        keys(ctl, ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
         widget = ("auto","slider","select","semitones").index(ctl.get("widget","auto"))
         p = spec["parameters"][i]
         if widget == 3 and (p["min"],p["max"],p["step"]) != (0,48,1):
@@ -126,7 +203,7 @@ def ui_metadata(spec, ui, names, condition):
     if len(groups)>32 or len(rules)//8>255:
         raise ValueError("too many UI sections or rules")
     extended_seq = seq is not None and not (factory and not length and not playhead)
-    data = bytes([len(groups) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules
+    data = bytes([len(groups) | (64 if tree else 0) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules + aliases
     return data + struct.pack("<H",len(data)+2)
 
 
@@ -200,6 +277,7 @@ def module_metadata(spec, ui=None):
         meta = {}
     params = spec["parameters"]
     names = [p["name"] for p in params]
+    meta, ui = presentation(spec, ui, names, meta)
     order = meta.get("order", names)
     if spec["abi_minor"] != 4 or len(set(names)) != len(names) or sorted(names) != sorted(order):
         raise ValueError("metadata requires packed controls and a unique display order")
@@ -400,6 +478,14 @@ def micro_bank(spec):
 
 def build(module, source, output, defines, version):
     spec = json.loads(module.read_text())
+    # The host owns spillover. Keep its saved bit and all later offsets
+    # stable by materialising a host descriptor at the original coordinate.
+    if "host_tails" in spec:
+        option = spec["host_tails"]
+        if type(option["default"]) is not bool or not 0 <= option["index"] <= len(spec["parameters"]):
+            raise ValueError("invalid instance tails setting")
+        spec["parameters"].insert(option["index"], dict(name="TAILS", unit="tails",
+            min=0, max=1, step=1, default=int(option["default"]), bits=option.get("bits", 1)))
     category = category_tag(spec["category"]) if "category" in spec else None
     rate = spec.get("sample_rate", 48000)
     if rate not in (48000, 96000):

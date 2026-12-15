@@ -3,7 +3,7 @@
   "id": "0x5553424d",
   "name": "USBMASCHINE",
   "category": "FX",
-  "version": 1,
+  "version": 2,
   "abi_minor": 4,
   "state_bytes": 48,
   "latency_frames": 0,

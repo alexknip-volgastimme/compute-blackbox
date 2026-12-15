@@ -1515,11 +1515,14 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         if (!legacy || fx_metadata(image)) {
             for (unsigned i=0;i<image[32];++i) {
                 const uint8_t *d=fx_metadata_control(image,i);
-                for (unsigned j=0;j<old->image[32];++j) {
+                // Zero-width LMD1 entries are presentation metadata only.
+                // Prefer the same index when two controls share a label.
+                for (unsigned pass=0;pass<old->image[32];++pass) {
+                    unsigned j=i>=old->image[32] ? pass : !pass ? i : pass==i ? 0 : pass;
                     const uint8_t *previous=fx_metadata_control(old->image,j);
                     unsigned a=old->image[6]==2 || old->image[6]==3 ? 8 : 12;
                     unsigned b=image[6]==2 || image[6]==3 ? 8 : 12;
-                    if (d && previous ? d[0]!=previous[0] || d[1]!=previous[1] :
+                    if (d && previous && d[1] && previous[1] ? d[0]!=previous[0] || d[1]!=previous[1] :
                         memcmp(fx_param(image,i),fx_param(old->image,j),a<b?a:b)!=0 ||
                         fx_control(image,i).unit!=fx_control(old->image,j).unit) continue;
                     fx_put(image,fresh->value,i,fx_saved_value(fx_control(image,i),fx_get(old,j)));

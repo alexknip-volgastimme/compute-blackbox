@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x444F5046",
-  "version": 5,
+  "version": 6,
   "name": "DOPPELFILTER",
   "category": "MOD",
   "abi_minor": 4,

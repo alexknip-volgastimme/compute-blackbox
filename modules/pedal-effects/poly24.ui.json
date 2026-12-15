@@ -1,40 +1,51 @@
 {
-  "sections": [
+  "version": 2,
+  "primary": [
+    "DRIVE",
+    "FUNDAMENTAL",
+    "Q",
     {
-      "title": "Voices",
+      "title": "VOICES",
       "fields": [
-        "DRIVE",
-        "FUNDAMENTAL",
         "LOWER",
         "UPPER",
-        "Q",
-        "FLATTEN",
-        "ATTACK",
-        "RELEASE",
-        "TAKEOVER",
-        "RESYNTH GAIN",
-        "TRANSRELEASE",
-        "TRANSTIME",
-        "SPREAD"
+        "SPREAD",
+        "DECOUPLE",
+        "WIDTH"
       ]
     },
     {
-      "title": "Drift",
+      "title": "RESYNTH",
+      "fields": [
+        "FLATTEN",
+        "TAKEOVER",
+        "RESYNTH GAIN",
+        "ATTACK",
+        "RELEASE",
+        "TRANSRELEASE",
+        "TRANSTIME"
+      ]
+    },
+    {
+      "title": "DRIFT",
       "fields": [
         "DRIFT",
         "DRIFT RATE",
-        "UNSTABLE",
-        "DRIFT WAVE"
+        "DRIFT WAVE",
+        "UNSTABLE"
       ]
     },
     {
-      "title": "Filter",
+      "title": "FILTER",
       "fields": [
         "FILTER",
         "CUTOFF",
-        "RESONANCE",
-        "DECOUPLE",
-        "WIDTH",
+        "RESONANCE"
+      ]
+    },
+    {
+      "title": "ENVELOPE",
+      "fields": [
         "ENV MODE",
         "ENV AMOUNT",
         "ENV SENS",
@@ -43,16 +54,15 @@
       ]
     },
     {
-      "title": "Filter LFO",
+      "title": "LFO",
       "fields": [
-        "LFO SYNC",
         "LFO RATE",
         "LFO DEPTH",
         "LFO WAVE"
       ]
     },
     {
-      "title": "Output",
+      "title": "OUTPUT",
       "fields": [
         "DRY",
         "WET"

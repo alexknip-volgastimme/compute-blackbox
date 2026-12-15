@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "primary": [
+    "CAPTURE",
+    "PARTICLES",
+    "MOTION",
+    "RATE",
+    {
+      "title": "SPECTRUM",
+      "fields": [
+        "VARIATION",
+        "GLIDE",
+        "WIDTH"
+      ]
+    },
+    {
+      "title": "ENVELOPE",
+      "fields": [
+        "ATTACK",
+        "RELEASE",
+        "PEDAL HOLD"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRY",
+        "WET"
+      ]
+    }
+  ]
+}

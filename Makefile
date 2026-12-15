@@ -88,8 +88,10 @@ unified-store-test:
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/lib4-mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/lib4-wet-delay.o
 	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
-	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c tests/unified_store.c -lm -o build/host/unified-store
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/lib4-mistress.o build/host/lib4-wet-delay.o tests/unified_store.c -lm -o build/host/unified-store
 	build/host/unified-store web/modules/pedal-effects-v1/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/Atlanta.llir
 
 m6-accept: m6-dev m5-accept
@@ -185,6 +187,7 @@ m8: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
+m8-test: unified-store-test
 m8-test: build/modules/pedal-effects/usbmaschine.llfx nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
 	python3 sdk/llfx/categories.py --check
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
@@ -249,10 +252,8 @@ pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-build/modules/pedal-effects/ring-mod.llfx: $(PEDAL_FX)/ring-mod.ui.json
-build/modules/pedal-effects/computressor.llfx: $(PEDAL_FX)/computressor.ui.json
-build/modules/pedal-effects/organoid.llfx: $(PEDAL_FX)/organoid.ui.json
-build/modules/pedal-effects/chorus-ensemble.llfx: $(PEDAL_FX)/chorus-ensemble.ui.json
+# A sidecar changes the packed image even when no C file changed.
+$(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
 build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
@@ -260,14 +261,14 @@ build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk
 POLYHARM_SRC := $(PEDAL_FX)/polyharm
 pedal-effects: build/modules/pedal-effects/polyharm.llfx
 
-build/modules/pedal-effects/polyharm.llfx: $(POLYHARM_SRC)/module.json $(POLYHARM_SRC)/polyharm.c $(POLYHARM_SRC)/yin.h $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/polyharm.llfx: $(POLYHARM_SRC)/module.json $(POLYHARM_SRC)/polyharm.c $(POLYHARM_SRC)/yin.h $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h $(POLYHARM_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 NEBEL_SRC := $(PEDAL_FX)/nebelmaschine
 .PHONY: nebelmaschine nebelmaschine-test
 nebelmaschine: build/modules/pedal-effects/nebelmaschine.llfx
 
-build/modules/pedal-effects/nebelmaschine.llfx: $(NEBEL_SRC)/module.json $(NEBEL_SRC)/gx_engine.c $(NEBEL_SRC)/gx_engine.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h
+build/modules/pedal-effects/nebelmaschine.llfx: $(NEBEL_SRC)/module.json $(NEBEL_SRC)/gx_engine.c $(NEBEL_SRC)/gx_engine.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h $(NEBEL_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 nebelmaschine-test: nebelmaschine
@@ -286,7 +287,7 @@ SCHWARZLOCH_SRC := $(PEDAL_FX)/schwarzloch
 .PHONY: schwarzloch schwarzloch-test
 schwarzloch: build/modules/pedal-effects/schwarzloch.llfx
 
-build/modules/pedal-effects/schwarzloch.llfx: $(SCHWARZLOCH_SRC)/module.json $(SCHWARZLOCH_SRC)/schwarzloch.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/schwarzloch.llfx: $(SCHWARZLOCH_SRC)/module.json $(SCHWARZLOCH_SRC)/schwarzloch.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(SCHWARZLOCH_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 schwarzloch-test: schwarzloch
@@ -313,7 +314,7 @@ RITMIK_SRC := $(PEDAL_FX)/ritmik-amp
 .PHONY: ritmik-amp ritmik-test
 ritmik-amp: build/modules/pedal-effects/ritmik-amp.llfx
 
-build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_SRC)/amp.c $(wildcard $(RITMIK_SRC)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_SRC)/amp.c $(wildcard $(RITMIK_SRC)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h $(RITMIK_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 ritmik-test: ritmik-amp
@@ -348,7 +349,7 @@ sequence-host-test: pitschmaschine
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test
 glitschmaschine: build/modules/pedal-effects/glitschmaschine.llfx
-build/modules/pedal-effects/glitschmaschine.llfx: $(GLITSCH_SRC)/module.json $(GLITSCH_SRC)/glitschmaschine.c sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/glitschmaschine.llfx: $(GLITSCH_SRC)/module.json $(GLITSCH_SRC)/glitschmaschine.c sdk/llfx/build.py sdk/llfx/llfx.h $(GLITSCH_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(GLITSCH_SRC)/glitschmaschine.c $@
 glitschmaschine-test: glitschmaschine
 	python3 tests/glitschmaschine.py
@@ -447,22 +448,22 @@ compumulator-example: m8
 
 ORANGE_SRC := $(PEDAL_FX)/orange-squeezer
 pedal-effects: build/modules/pedal-effects/orange-squeezer.llfx
-build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(ORANGE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 PERC_SRC := $(PEDAL_FX)/percolator
 pedal-effects: build/modules/pedal-effects/percolator.llfx
-build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(PERC_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 AMPERE_SRC := $(PEDAL_FX)/ampere
 pedal-effects: build/modules/pedal-effects/ampere.llfx
-build/modules/pedal-effects/ampere.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/ampere.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(AMPERE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 TOMMY_SRC := $(PEDAL_FX)/tommy
 pedal-effects: build/modules/pedal-effects/tommy.llfx
-build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/tommy.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/tommy.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(TOMMY_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
@@ -480,12 +481,12 @@ stutter-attack-test:
 
 STUTTER_SRC := $(PEDAL_FX)/stutter
 pedal-effects: build/modules/pedal-effects/stutter.llfx
-build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
+build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py $(STUTTER_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
 
 .PHONY: nam
 nam: web/modules/pedal-effects-v1/NAM-DUAL.llfx
-build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h
+build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h modules/nam/module.ui.json
 	python3 sdk/llfx/build.py modules/nam/module.json modules/nam/nam.c $@
 web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
 	node modules/nam/build.mjs $< $@
@@ -517,7 +518,7 @@ stimmaschine-degrade-test: build/modules/pedal-effects/stimmaschine.llfx
 
 MIDIMASCHINE_SRC := $(PEDAL_FX)/midimaschine
 pedal-effects: build/modules/pedal-effects/midimaschine.llfx
-build/modules/pedal-effects/midimaschine.llfx: $(MIDIMASCHINE_SRC)/module.json $(MIDIMASCHINE_SRC)/midimaschine.c $(MIDIMASCHINE_SRC)/pitch.h $(MIDIMASCHINE_SRC)/note.h sdk/llfx/llfx.h sdk/llfx/midi.h modules/ettorebox/math.h sdk/llfx/build.py
+build/modules/pedal-effects/midimaschine.llfx: $(MIDIMASCHINE_SRC)/module.json $(MIDIMASCHINE_SRC)/midimaschine.c $(MIDIMASCHINE_SRC)/pitch.h $(MIDIMASCHINE_SRC)/note.h sdk/llfx/llfx.h sdk/llfx/midi.h modules/ettorebox/math.h sdk/llfx/build.py $(MIDIMASCHINE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(MIDIMASCHINE_SRC)/midimaschine.c $@
 
 .PHONY: midimaschine-test
@@ -591,6 +592,8 @@ spl2-test: m7-test
 	python3 sdk/llfx/build.py tests/fixtures/spl2/module.json tests/fixtures/spl2/head.c build/host/spl2.llfx
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
 	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
+	build/host/spl2 --effect-menu $$(find web/modules -name '*.llfx')
+	build/host/spl2 --menu-update web/modules/pedal-effects-v1/KENTAUR.llfx
 	node tests/spl2.mjs
 	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/static.json tests/fixtures/minimum-dma/pass.c build/host/dma-static.llfx
 	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/conditional.json tests/fixtures/minimum-dma/pass.c build/host/dma-conditional.llfx

@@ -1,4 +1,40 @@
 {
+  "version": 2,
+  "primary": [
+    "PHON A",
+    "PHON B",
+    "TALK",
+    "SENS",
+    {
+      "title": "AUTO TALK",
+      "fields": [
+        "AUTO RATE",
+        "SLEW"
+      ],
+      "visible": [
+        "TALK",
+        201
+      ]
+    },
+    {
+      "title": "PITCH",
+      "fields": [
+        "SHIFT",
+        "SHIFT DEPTH",
+        "SHIFT RATE",
+        "LFO WAVE"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "Q",
+        "DEGRADE",
+        "MIX",
+        "VOLUME"
+      ]
+    }
+  ],
   "controls": {
     "TALK": {
       "widget": "slider"
@@ -10,6 +46,15 @@
       "widget": "slider"
     },
     "SLEW": {
+      "widget": "slider"
+    },
+    "SHIFT": {
+      "widget": "slider"
+    },
+    "SHIFT DEPTH": {
+      "widget": "slider"
+    },
+    "VOLUME": {
       "widget": "slider"
     }
   }

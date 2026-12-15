@@ -1,4 +1,11 @@
 {
+  "version": 2,
+  "primary": [
+    "COMP",
+    "ATTACK",
+    "RELEASE",
+    "VOLUME"
+  ],
   "controls": {
     "COMP": {
       "widget": "slider"

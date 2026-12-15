@@ -1050,8 +1050,7 @@ static void llp_midi(unsigned pkt)
     else if (llp_learning) {
         rc=llp_bind(key);
         llp_learning=0;
-        panel_fx_notice=rc==FX_ORDER ? "Scene CC in use" : rc ? "CC slots full" : "CC learned";
-        panel_dirty=1;
+        panel_notice(rc==FX_ORDER ? "Scene CC in use" : rc ? "CC slots full" : "CC learned");
         return;
     } else if (key==llp_edit.scene_cc) {
         if (value<4) rc=llp_scene(value);

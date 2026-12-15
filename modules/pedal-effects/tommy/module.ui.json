@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "primary": [
+    "Gain",
+    "Bass",
+    "Treble",
+    "Volume",
+    "Clipping",
+    "Dry Mix"
+  ]
+}

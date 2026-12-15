@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4b4c4f4e",
-  "version": 6,
+  "version": 7,
   "name": "KENTAUR",
   "sample_rate": 48000,
   "state_bytes": 176,
@@ -12,30 +12,35 @@
       "min": 0,
       "max": 100,
       "default": 45,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "TREBLE",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "LEVEL",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "MIX",
       "min": 0,
       "max": 100,
       "default": 100,
-      "step": 1
+      "step": 1,
+      "bits": 8
     }
   ],
   "category": "DRV",
-  "description": "Circuit-modelled germanium overdrive inspired by the original Klon Centaur."
+  "description": "Circuit-modelled germanium overdrive inspired by the original Klon Centaur.",
+  "abi_minor": 4
 }

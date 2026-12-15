@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "primary": [
+    "MODE",
+    "SEND",
+    "RETURN",
+    "MIX"
+  ],
+  "controls": {
+    "SEND": {
+      "widget": "slider"
+    },
+    "RETURN": {
+      "widget": "slider"
+    }
+  }
+}

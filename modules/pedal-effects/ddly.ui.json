@@ -1,4 +1,27 @@
 {
+  "version": 2,
+  "primary": [
+    "TIME",
+    "TIME DIV",
+    "FEEDBACK",
+    "MIX",
+    {
+      "title": "TONE",
+      "fields": [
+        "HI CUT",
+        "LO CUT",
+        "SPREAD"
+      ]
+    },
+    {
+      "title": "MODULATION",
+      "fields": [
+        "MOD DEPTH",
+        "MOD RATE",
+        "MOD WAVE"
+      ]
+    }
+  ],
   "controls": {
     "MOD DEPTH": {
       "widget": "slider"
@@ -9,5 +32,8 @@
     "FEEDBACK": {
       "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "SYNC"
   }
 }

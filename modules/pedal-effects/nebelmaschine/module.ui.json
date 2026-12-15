@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "primary": [
+    "GRAIN SIZE",
+    "DENSITY",
+    "FEEDBACK",
+    {
+      "title": "GRAINS",
+      "fields": [
+        "SHAPE",
+        "SIZE VAR",
+        "RHYTHM",
+        "REVERSE"
+      ]
+    },
+    {
+      "title": "PITCH",
+      "fields": [
+        "PITCH",
+        "SCALE",
+        "SPREAD",
+        "GLIDE"
+      ]
+    },
+    {
+      "title": "BUFFER",
+      "fields": [
+        "POSITION",
+        "SPRAY",
+        "SCAN",
+        "FREEZE",
+        "HOLD",
+        "FOOT MODE"
+      ]
+    },
+    {
+      "title": "MOTION",
+      "fields": [
+        "MOTION RATE",
+        "MOTION DEP"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRY",
+        "WET",
+        "TONE",
+        "WIDTH"
+      ]
+    }
+  ],
+  "controls": {
+    "PITCH": {
+      "widget": "slider"
+    },
+    "GLIDE": {
+      "widget": "slider"
+    },
+    "SPRAY": {
+      "widget": "slider"
+    },
+    "SCAN": {
+      "widget": "slider"
+    },
+    "MOTION RATE": {
+      "widget": "slider"
+    },
+    "MOTION DEP": {
+      "widget": "slider"
+    },
+    "DRY": {
+      "widget": "slider"
+    },
+    "WET": {
+      "widget": "slider"
+    },
+    "WIDTH": {
+      "widget": "slider"
+    },
+    "RHYTHM": {
+      "widget": "slider"
+    }
+  }
+}

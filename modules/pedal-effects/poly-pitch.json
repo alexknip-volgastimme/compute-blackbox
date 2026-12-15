@@ -1,15 +1,37 @@
 {
   "audio_headroom": true,
   "id": "0x504f4c50",
-  "version": 4,
+  "version": 5,
   "name": "POLY PITCH",
   "category": "PIT",
-  "abi_minor": 2,
+  "abi_minor": 4,
   "state_bytes": 16724,
   "latency_frames": 765,
   "parameters": [
-    {"name": "SHIFT", "unit": "pitch_st", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1},
-    {"name": "GLIDE", "min": 0, "max": 100, "default": 0, "step": 1}
+    {
+      "name": "SHIFT",
+      "unit": "pitch_st",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "GLIDE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 16
+    }
   ]
 }

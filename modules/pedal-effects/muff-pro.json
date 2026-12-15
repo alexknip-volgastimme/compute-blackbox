@@ -1,16 +1,44 @@
 {
   "audio_headroom": true,
   "id": "0x4d554650",
-  "version": 3,
+  "version": 4,
   "name": "MUFF PRO",
   "category": "DRV",
-  "abi_minor": 2,
+  "abi_minor": 4,
   "state_bytes": 120,
   "latency_frames": 0,
   "parameters": [
-    {"name": "SUSTAIN", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "FILTER", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1}
+    {
+      "name": "SUSTAIN",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "FILTER",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 16
+    }
   ]
 }

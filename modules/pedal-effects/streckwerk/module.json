@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5354524b",
-  "version": 10,
+  "version": 11,
   "name": "STRECKWERK",
   "category": "SFX",
   "sample_rate": 48000,
@@ -36,8 +36,6 @@
     {"name": "STRETCH RAND", "lcd_name": "STRCH RAND", "min": 0, "max": 100, "default": 49, "step": 1}
   ],
   "metadata": {
-    "order": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "STRETCH RAND", "XFADE", "MIX", "SPREAD", "INITIAL ATK", "AMP ATTACK", "AMP RELEASE", "GRAIN SIZE", "SIZE RAND", "DETUNE", "HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD", "SENS", "CHANGE FADE", "POLY"],
-    "visible": {"WINDOW RAND": [["ENGINE", 0]], "STRETCH RAND": [["ENGINE", 1]], "SIZE RAND": [["ENGINE", 1]], "CHANGE FADE": [["POLY", 0]], "STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
     "stable_schema": 5,
     "stable_since": {"WINDOW RAND": 2, "DETUNE": 2, "POLY": 3, "SIZE RAND": 4, "STRETCH RAND": 5},
     "stable": {

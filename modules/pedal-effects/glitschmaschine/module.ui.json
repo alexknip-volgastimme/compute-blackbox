@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "primary": [
+    "GRAIN",
+    "FRAME",
+    "RANDOM",
+    "MIX",
+    {
+      "title": "TEXTURE",
+      "fields": [
+        "SHAPE",
+        "DENSITY",
+        "CLICKS"
+      ]
+    },
+    {
+      "title": "DAMAGE",
+      "fields": [
+        "DEGRADE",
+        "DESTROY",
+        "CHAOS"
+      ]
+    },
+    {
+      "title": "FOOT CONTROL",
+      "fields": [
+        "HOLD",
+        "MODE",
+        "LATCH MUTE"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "VOLUME"
+      ]
+    }
+  ],
+  "controls": {
+    "GRAIN": {
+      "widget": "slider"
+    },
+    "FRAME": {
+      "widget": "slider"
+    },
+    "VOLUME": {
+      "widget": "slider"
+    }
+  }
+}

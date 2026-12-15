@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "primary": [
+    "SPEED",
+    "DEPTH",
+    "WIDTH",
+    "MIX",
+    {
+      "title": "ROTOR",
+      "fields": [
+        "RATE",
+        "DOPPLER",
+        "INERTIA",
+        "LATCH"
+      ]
+    },
+    {
+      "title": "SPEAKERS",
+      "fields": [
+        "MODE",
+        "BALANCE",
+        "XOVER",
+        "LEVEL"
+      ]
+    }
+  ],
+  "controls": {
+    "LEVEL": {
+      "widget": "slider"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x46455443",
-  "version": 1,
+  "version": 2,
   "name": "FET COMP",
   "category": "CMP",
   "origin": "COMPUTE",

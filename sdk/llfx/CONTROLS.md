@@ -62,6 +62,68 @@ unique parameter names before applying LCD abbreviations. The installed LLFX
 contains everything needed by the panel and editor. With no UI file the host
 uses the descriptors and existing LMD1 visibility, order and promotion rules.
 
+### UI 2 in COMPUTE 0.4.5
+
+Use the same sidecar for the pedal and Sound Editor. The following example
+assumes a native SYNC field. SYNC goes to SETUP automatically.
+
+```json
+{
+  "version": 2,
+  "primary": [
+    "RATE", "DEPTH", "MIX",
+    {"title": "MORE", "fields": ["MODE", "TONE", "WIDTH"]}
+  ],
+  "controls": {
+    "WIDTH": {"visible": ["MODE", 0], "widget": "slider"}
+  }
+}
+```
+
+* List every public field once, except for SETUP bindings. Names refer to
+  the full parameter names. Changing this order leaves the DSP order and
+  snapshot coordinates intact. Flat lists can span any number of pages.
+* A group takes `title`, optional `editor`, `fields`, optional `visible`
+  and optional `kind: "column"` for adjacent editor columns. Groups may
+  contain groups. Prefer a single level. Without an editor alias, MORE
+  becomes ADVANCED. The editor displays every populated group inline.
+* Field and group predicates use `[source, value]` or `[source, [values]]`.
+  They compile into the same LMD1 visibility rules as `metadata.visible`.
+  At most two distinct tests can apply to one field including ancestors.
+  Use one source for each field's own visibility. The editor gets actual
+  visibility and editability from the pedal with the current values.
+* Insert `{"view":"sequence"}` once at the desired position. Supply
+  `sequence` as below. All step fields must share visibility. Keep any
+  timing, length and pattern selectors in the appropriate visible group.
+* The host adds SCENE to a final, separate SETUP page. The current scene
+  uses the existing per-slot bypass mask. Native unit 6 goes here. For a
+  custom division selector use e.g. `"setup":{"sync":"SYNC"}`. Keep the
+  timing algorithm, division labels and visibility in the module.
+* For an effect supporting spillover, declare e.g.
+  `"host_tails":{"index":9,"default":true,"bits":1}` in the DSP manifest.
+  Omit TAILS from the algorithm's parameter list and UI. The SDK inserts a
+  host-owned unit 4 descriptor at the zero-based saved position so subsequent
+  offsets and existing preset, MIDI and wire coordinates remain stable.
+  Save the value in the instance snapshot. It follows the preset across
+  scenes and survives micro preset changes. The existing bypass, worker
+  retirement and DMA paths consult this same bit. The setting does not
+  allocate a second tail processor.
+
+The binary stays inside LMD1 flag 0x10. UI 2 sets bit 6 of the trailer's
+first byte. Bits 0–5 hold the group count (0–32). Bit 7 independently
+selects the variable sequence header. Group 0 means root, 1–32 identify
+groups and 63 means SETUP. A group's first byte holds its earlier parent
+index in bits 0–5, column in bit 6 and an optional editor alias in bit 7.
+Aliases occupy 16 bytes each in group order after all rules, before the
+length footer. The parent constraint prevents cycles. A group is emitted
+at the first visible descendant. Empty groups disappear. BACK and group
+references have no DSP indices. USB and BLE deliver the same trailer via
+ED_SLOT mode 5. Query op 9 page 2 and require revision 1, flag 0x04
+before starting an upload. SPL2 and Minimum DMA retain flags 0x01 and 0x02.
+DSP ABI stays 1.4. The firmware only reads binary data in the foreground.
+
+### Previous UI declarations
+
 ```json
 {
   "sections": [

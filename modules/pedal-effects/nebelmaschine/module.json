@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4e45424c",
-  "version": 12,
+  "version": 13,
   "snapshot_bytes": 32,
   "name": "NEBELMASCHINE",
   "category": "REV",
@@ -617,30 +617,110 @@
   ],
   "metadata": {
     "stable": {
-      "GRAIN SIZE": [0, 10],
-      "DENSITY": [10, 6],
-      "SHAPE": [16, 7],
-      "PITCH": [23, 6],
-      "SPREAD": [29, 7],
-      "SCALE": [36, 3],
-      "REVERSE": [39, 7],
-      "POSITION": [46, 11],
-      "SPRAY": [57, 5],
-      "SCAN": [62, 5],
-      "FREEZE": [67, 1],
-      "FOOT MODE": [68, 1],
-      "HOLD": [69, 1],
-      "MOTION RATE": [70, 5],
-      "MOTION DEP": [75, 5],
-      "GLIDE": [80, 5],
-      "TONE": [85, 7],
-      "FEEDBACK": [92, 7],
-      "DRY": [99, 7],
-      "WET": [106, 6],
-      "WIDTH": [112, 5],
-      "SYNC": [117, 5],
-      "RHYTHM": [122, 5],
-      "SIZE VAR": [127, 7]
+      "GRAIN SIZE": [
+        0,
+        10
+      ],
+      "DENSITY": [
+        10,
+        6
+      ],
+      "SHAPE": [
+        16,
+        7
+      ],
+      "PITCH": [
+        23,
+        6
+      ],
+      "SPREAD": [
+        29,
+        7
+      ],
+      "SCALE": [
+        36,
+        3
+      ],
+      "REVERSE": [
+        39,
+        7
+      ],
+      "POSITION": [
+        46,
+        11
+      ],
+      "SPRAY": [
+        57,
+        5
+      ],
+      "SCAN": [
+        62,
+        5
+      ],
+      "FREEZE": [
+        67,
+        1
+      ],
+      "FOOT MODE": [
+        68,
+        1
+      ],
+      "HOLD": [
+        69,
+        1
+      ],
+      "MOTION RATE": [
+        70,
+        5
+      ],
+      "MOTION DEP": [
+        75,
+        5
+      ],
+      "GLIDE": [
+        80,
+        5
+      ],
+      "TONE": [
+        85,
+        7
+      ],
+      "FEEDBACK": [
+        92,
+        7
+      ],
+      "DRY": [
+        99,
+        7
+      ],
+      "WET": [
+        106,
+        6
+      ],
+      "WIDTH": [
+        112,
+        5
+      ],
+      "SYNC": [
+        117,
+        5
+      ],
+      "RHYTHM": [
+        122,
+        5
+      ],
+      "SIZE VAR": [
+        127,
+        7
+      ]
+    },
+    "visible": {
+      "FOOT MODE": [
+        [
+          "HOLD",
+          1
+        ]
+      ]
     }
   },
   "micro_presets": [

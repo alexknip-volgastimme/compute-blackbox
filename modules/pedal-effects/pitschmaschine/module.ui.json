@@ -1,4 +1,48 @@
 {
+  "version": 2,
+  "primary": [
+    "MODE",
+    {
+      "title": "PITCH",
+      "fields": [
+        "ALGORITHM",
+        "PITCH A",
+        "PITCH B",
+        "GLIDE"
+      ]
+    },
+    {
+      "title": "TIMING",
+      "fields": [
+        "RATE",
+        "RETRIG",
+        "PATTERN",
+        "DIRECTION",
+        "STEPS"
+      ]
+    },
+    {
+      "view": "sequence"
+    },
+    {
+      "title": "FOOT CONTROL",
+      "fields": [
+        "MOMENTARY",
+        "MOM RETRIG",
+        "GLISS PITCH",
+        "GLISS RISE",
+        "GLISS FALL"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "FEEDBACK",
+        "DRY LEVEL",
+        "WET LEVEL"
+      ]
+    }
+  ],
   "sequence": {
     "pattern": "PATTERN",
     "length": "STEPS",

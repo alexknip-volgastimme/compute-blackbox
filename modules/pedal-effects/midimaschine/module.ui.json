@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "primary": [
+    "INSTRUMENT",
+    "RESPONSE",
+    "SENSITIVITY",
+    {
+      "title": "PERFORMANCE",
+      "fields": [
+        "VELOCITY",
+        "PITCH BEND",
+        "TRANSPOSE",
+        "HOLD LATCH"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "MIDI CH",
+        "MIDI OUTPUT",
+        "DRY LEVEL"
+      ]
+    }
+  ],
+  "controls": {
+    "TRANSPOSE": {
+      "widget": "slider"
+    }
+  }
+}

@@ -18,6 +18,8 @@ Run `python3 sdk/llfx/categories.py` after editing the table to regenerate the f
 
 ## Extended controls
 
+COMPUTE 0.4.5 uses [UI 2](CONTROLS.md#ui-2-in-compute-045) for effect menus, inline editor groups, conditional visibility, sequence views and instance settings. The SDK packs one `module.ui.json` into the LLFX. For spillover, use `host_tails` in the module manifest. The same unit 4 wire descriptor still reaches the host.
+
 LLFX 1.4 supports named choices and packs variable-width parameters into a 16-byte snapshot by default and supports opt-in 32-byte snapshots. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)
 
 Packed modules can opt into `"shared_tables": true` on M12-QM-OPT-01. The first descriptor emits its table as usual. Later descriptors can reference that entire table by its one-based offset if the encoded entries, count and stride match. The loader rejects forward references, partial overlaps and mismatched shapes before binding any code. The editor checks FX_SLOT_COUNT capability byte 6, bit 3. Omitting the option preserves the original sequential layout.

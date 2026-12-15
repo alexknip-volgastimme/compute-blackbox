@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "primary": [
+    "RATE",
+    "DEPTH",
+    "RETRIG",
+    "VOLUME",
+    "INVERT"
+  ]
+}

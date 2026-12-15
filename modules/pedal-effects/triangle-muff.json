@@ -1,16 +1,37 @@
 {
   "audio_headroom": true,
   "id": "0x54524d46",
-  "version": 2,
+  "version": 3,
   "name": "TRIANGLE MUFF",
   "category": "DRV",
-  "abi_minor": 2,
+  "abi_minor": 4,
   "sample_rate": 48000,
   "state_bytes": 104,
   "latency_frames": 0,
   "parameters": [
-    {"name": "SUSTAIN", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "VOLUME", "min": 0, "max": 100, "default": 65, "step": 1}
+    {
+      "name": "SUSTAIN",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "TONE",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1,
+      "bits": 16
+    }
   ]
 }

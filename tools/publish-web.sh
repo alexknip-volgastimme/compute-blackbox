@@ -27,6 +27,7 @@ for attempt in 1 2 3; do
         node tests/agent_llfx.mjs
         node tools/llfx-distribution.mjs --refresh
         node tools/llfx-distribution.mjs
+        node tests/installer.mjs
         git add web
         if ! git diff --cached --quiet; then
             git commit -m "Refresh Basic Pack and LLFX checksums from the active catalog"

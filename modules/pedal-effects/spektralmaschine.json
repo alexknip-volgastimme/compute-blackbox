@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 9,
+  "version": 10,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",
@@ -125,15 +125,6 @@
       "bits": 8
     },
     {
-      "name": "TAILS",
-      "min": 0,
-      "max": 1,
-      "default": 1,
-      "step": 1,
-      "bits": 8,
-      "unit": "tails"
-    },
-    {
       "name": "PEDAL HOLD",
       "min": 0,
       "max": 1,
@@ -248,21 +239,11 @@
           ]
         }
       }
-    ],
-    "order": [
-      "CAPTURE",
-      "PEDAL HOLD",
-      "ATTACK",
-      "RELEASE",
-      "GLIDE",
-      "PARTICLES",
-      "MOTION",
-      "RATE",
-      "VARIATION",
-      "WIDTH",
-      "WET",
-      "DRY",
-      "TAILS"
     ]
+  },
+  "host_tails": {
+    "index": 11,
+    "default": true,
+    "bits": 8
   }
 }

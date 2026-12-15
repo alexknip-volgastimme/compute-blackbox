@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "primary": [
+    "RATE",
+    "DEPTH",
+    "STAGES",
+    "MIX",
+    {
+      "title": "SWEEP",
+      "fields": [
+        "CENTER HZ",
+        "FEEDBACK",
+        "WAVE"
+      ]
+    },
+    {
+      "title": "STEREO",
+      "fields": [
+        "STEREO",
+        "PHASE",
+        "DRIFT"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "LEVEL"
+      ]
+    }
+  ],
+  "controls": {
+    "FEEDBACK": {
+      "widget": "slider"
+    },
+    "LEVEL": {
+      "widget": "slider"
+    }
+  }
+}

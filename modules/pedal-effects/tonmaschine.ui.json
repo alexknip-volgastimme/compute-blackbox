@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "primary": [
+    "WAVE",
+    "COLOR",
+    "TONE",
+    "Q",
+    {
+      "title": "VOICES",
+      "fields": [
+        "SUB",
+        "OCT UP",
+        "FLATTEN",
+        "ATTACK"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRY",
+        "WET"
+      ]
+    }
+  ],
+  "controls": {
+    "Q": {
+      "widget": "slider"
+    }
+  }
+}

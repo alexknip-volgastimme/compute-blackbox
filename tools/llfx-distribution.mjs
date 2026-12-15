@@ -15,6 +15,7 @@ const catalog = json("web/modules/catalog.json");
 const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
 assert.equal(selection.format, 1);
+assert.equal(selection.modules.length, 30, "Basic Pack requires 30 approved IDs");
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
 assert.equal(byId.size, catalog.modules.length);
 assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.modules.length);
@@ -32,6 +33,7 @@ const modules = selection.modules.map(({id}) => {
   expected.set("web/basic/" + file, image);
   const {version, name, category, panelButton, sha256: digest, origin, variant} = row;
   return {id, version, name, category, panelButton, file, sha256: digest, origin,
+          ...(row.uiVersion ? {uiVersion:row.uiVersion,minFirmware:row.minFirmware} : {}),
           ...(variant === undefined ? {} : {variant})};
 });
 const wantedFiles = modules.map(row => row.file);

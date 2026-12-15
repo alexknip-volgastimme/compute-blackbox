@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50455243",
-  "version": 1,
+  "version": 2,
   "name": "PERCOLATOR",
   "category": "DRV",
   "abi_minor": 4,

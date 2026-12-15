@@ -1,10 +1,105 @@
 {
-  "sections": [
-    {"title": "Main", "fields": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "STRETCH RAND", "XFADE", "MIX", "SPREAD"]},
-    {"title": "Amplitude", "fields": ["INITIAL ATK", "AMP ATTACK", "AMP RELEASE"]},
-    {"title": "Playback", "fields": ["GRAIN SIZE", "SIZE RAND", "DETUNE"]},
-    {"title": "Trigger", "fields": ["HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD"]},
-    {"title": "Tweaks", "fields": ["SENS", "CHANGE FADE", "POLY"]}
+  "version": 2,
+  "primary": [
+    "ENGINE",
+    "CAPTURE",
+    "MIX",
+    {
+      "title": "TEXTURE",
+      "fields": [
+        "WINDOW RAND",
+        "XFADE",
+        "GRAIN SIZE",
+        "SIZE RAND",
+        "STRETCH",
+        "STRETCH RAND",
+        "DETUNE",
+        "SPREAD"
+      ]
+    },
+    {
+      "title": "ENVELOPE",
+      "fields": [
+        "INITIAL ATK",
+        "AMP ATTACK",
+        "AMP RELEASE",
+        "CHANGE FADE"
+      ]
+    },
+    {
+      "title": "TRIGGER",
+      "fields": [
+        "SENS",
+        "RETRIG RATE",
+        "POLY",
+        "HOLD MODE",
+        "PEDAL HOLD",
+        "FOOT MODE"
+      ]
+    }
   ],
-  "controls": {"XFADE": {"widget": "slider"}, "STRETCH": {"widget": "slider"}, "DETUNE": {"widget": "slider"}, "RETRIG RATE": {"widget": "slider"}}
+  "controls": {
+    "XFADE": {
+      "widget": "slider",
+      "visible": [
+        "ENGINE",
+        0
+      ]
+    },
+    "STRETCH": {
+      "widget": "slider",
+      "visible": [
+        "ENGINE",
+        1
+      ]
+    },
+    "DETUNE": {
+      "widget": "slider"
+    },
+    "RETRIG RATE": {
+      "widget": "slider"
+    },
+    "WINDOW RAND": {
+      "visible": [
+        "ENGINE",
+        0
+      ]
+    },
+    "STRETCH RAND": {
+      "visible": [
+        "ENGINE",
+        1
+      ]
+    },
+    "SIZE RAND": {
+      "visible": [
+        "ENGINE",
+        1
+      ]
+    },
+    "CHANGE FADE": {
+      "visible": [
+        "POLY",
+        0
+      ]
+    },
+    "GRAIN SIZE": {
+      "visible": [
+        "ENGINE",
+        1
+      ]
+    },
+    "SYNC": {
+      "visible": [
+        "RETRIG RATE",
+        1
+      ]
+    },
+    "FOOT MODE": {
+      "visible": [
+        "PEDAL HOLD",
+        1
+      ]
+    }
+  }
 }

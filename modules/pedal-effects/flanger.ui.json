@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "primary": [
+    "RATE",
+    "DEPTH",
+    "MANUAL",
+    "FEEDBACK",
+    {
+      "title": "SWEEP",
+      "fields": [
+        "WAVE",
+        "DAMP",
+        "POLARITY"
+      ]
+    },
+    {
+      "title": "STEREO",
+      "fields": [
+        "STEREO",
+        "PHASE",
+        "DRIFT"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "MIX",
+        "LEVEL"
+      ]
+    }
+  ],
+  "controls": {
+    "MANUAL": {
+      "widget": "slider"
+    },
+    "FEEDBACK": {
+      "widget": "slider"
+    },
+    "LEVEL": {
+      "widget": "slider"
+    }
+  }
+}

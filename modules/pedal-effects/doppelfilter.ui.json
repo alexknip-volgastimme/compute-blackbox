@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "primary": [
+    "SENSITIVITY",
+    "RESONANCE",
+    "DISTORTION",
+    "LEVEL",
+    "DECAY",
+    "ENV SOURCE"
+  ],
+  "controls": {
+    "LEVEL": {
+      "widget": "slider"
+    }
+  }
+}

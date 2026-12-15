@@ -50,16 +50,25 @@ def main():
     source = catalog.read_text()
     row = f'  release("{version}", "{digest}"),'
     marker = "const builds = [\n"
+    archive = Path("web/firmware-archive.js")
+    history = archive.read_text()
+    start = source.index(marker) + len(marker)
+    end = source.index("];", start)
     if check:
-        if row not in source or any((dest / name).read_bytes() != data for name, data in files.items()):
+        if source[start:end] != row + "\n" or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
     else:
-        if source.count(marker) != 1 or f'version: "{version}"' in source or f'release("{version}",' in source:
+        if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")
+        previous = source[start:end]
+        if previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
+            raise SystemExit("Expected one active firmware pair")
+        split = history.index("=> [\n") + 5
         dest.mkdir()
         for name, data in files.items():
             (dest / name).write_bytes(data)
-        catalog.write_text(source.replace(marker, marker + row + "\n"))
+        archive.write_text(history[:split] + previous + history[split:])
+        catalog.write_text(source[:start] + row + "\n" + source[end:])
     print(f"COMPUTE {version} · {common['build']} · manifest SHA-256 {digest}")
 
 

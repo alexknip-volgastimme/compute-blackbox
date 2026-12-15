@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x414d5034",
-  "version": 2,
+  "version": 3,
   "name": "Ampere Distiortion",
   "category": "DRV",
   "abi_minor": 4,

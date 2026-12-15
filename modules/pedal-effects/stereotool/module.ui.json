@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN",
+    "WIDE",
+    "PAN",
+    "MS TRANSFORM",
+    "LEFT INVERT",
+    "RIGHT INVERT"
+  ],
+  "controls": {
+    "GAIN": {
+      "widget": "slider"
+    },
+    "PAN": {
+      "widget": "slider"
+    }
+  }
+}

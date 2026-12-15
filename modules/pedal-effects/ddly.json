@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 3,
+  "version": 4,
   "name": "DDLY",
   "category": "DLY",
   "abi_minor": 4,
@@ -355,32 +355,9 @@
         "S&H",
         "SOFT SAW"
       ]
-    },
-    {
-      "name": "TAILS",
-      "min": 0,
-      "max": 1,
-      "default": 1,
-      "step": 1,
-      "bits": 8,
-      "unit": "tails"
     }
   ],
   "metadata": {
-    "order": [
-      "TIME",
-      "TIME DIV",
-      "FEEDBACK",
-      "MIX",
-      "SYNC",
-      "HI CUT",
-      "LO CUT",
-      "MOD DEPTH",
-      "MOD RATE",
-      "MOD WAVE",
-      "SPREAD",
-      "TAILS"
-    ],
     "visible": {
       "TIME": [
         [
@@ -395,9 +372,6 @@
         ]
       ]
     },
-    "hidden": [
-      "TAILS"
-    ],
     "legacy": [
       {
         "count": 12,
@@ -508,5 +482,10 @@
         }
       }
     ]
+  },
+  "host_tails": {
+    "index": 11,
+    "default": true,
+    "bits": 8
   }
 }

@@ -1,4 +1,26 @@
 {
+  "version": 2,
+  "primary": [
+    "16'",
+    "8'",
+    "4'",
+    "2'",
+    {
+      "title": "DYNAMICS",
+      "fields": [
+        "AGC",
+        "THRESHOLD",
+        "ATTACK",
+        "RELEASE"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DRY"
+      ]
+    }
+  ],
   "controls": {
     "THRESHOLD": {
       "widget": "slider"

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x43414231",
-  "version": 6,
+  "version": 7,
   "name": "CAB IR",
   "category": "CAB",
   "abi_minor": 4,

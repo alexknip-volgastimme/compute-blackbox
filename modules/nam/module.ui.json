@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "primary": [
+    "Model",
+    "Input Gain",
+    "Output Lvl"
+  ]
+}

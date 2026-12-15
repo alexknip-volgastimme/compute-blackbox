@@ -190,7 +190,8 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     for (unsigned i=0;i<p[32];++i) {
         FxControl c=fx_control(p,i);
         unsigned v=micro_control(inst,r,layout,i);
-        if (c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
+        if ((c.unit==LLFX_UNIT_TAILS && fx_ui(p) && (fx_ui(p)[0]&UI_TREE)) ||
+            c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
             (i+1==fx_seq_ref(inst,3) || i+1==inst->hold_field)) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }
