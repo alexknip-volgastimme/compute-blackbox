@@ -522,6 +522,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1346982988,
+      "version": 1,
+      "name": "PITSCHLOCK",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/pitschlock.llfx",
+      "sha256": "25b9f50a9ee39db623bc2fd2d80ef3c10c463e65d3d402b99c1aa41f97a2c68a",
+      "packageBytes": 4926,
+      "stateBytes": 18036,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1347703629,
       "version": 12,
       "name": "PITSCHMASCHINE",
