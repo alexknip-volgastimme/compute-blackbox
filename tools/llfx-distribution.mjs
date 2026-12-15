@@ -1,7 +1,7 @@
 // Refresh or verify the derived distribution files using the active catalog.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFileSync as read, writeFileSync as write, readdirSync} from "node:fs";
+import {readFileSync as read, writeFileSync as write, readdirSync, existsSync, unlinkSync} from "node:fs";
 import {basename} from "node:path";
 import {checkModule} from "../web/module-library.js";
 
@@ -11,20 +11,21 @@ const refresh = process.argv[2] === "--refresh";
 assert(process.argv.length === 2 || (refresh && process.argv.length === 3),
        "Usage: node tools/llfx-distribution.mjs [--refresh]");
 const catalog = json("web/modules/catalog.json");
-const basic = json("web/basic/manifest.json");
+// The approved IDs are the source of truth; web/basic is generated output.
+const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
-assert.equal(basic.format, 1);
+assert.equal(selection.format, 1);
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
 assert.equal(byId.size, catalog.modules.length);
-assert.deepEqual(new Set(basic.modules.map(row => row.id)).size, basic.modules.length);
+assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.modules.length);
 const files = readdirSync("web/basic").filter(file => file.endsWith(".llfx"));
-assert.deepEqual(basic.modules.map(row => row.file).sort(), files.sort());
 
 const expected = new Map();
-const modules = basic.modules.map(({id, file}) => {
+const modules = selection.modules.map(({id}) => {
   const row = byId.get(id);
   assert(row, `Basic Pack module ${id} is not in the active catalog`);
-  assert.equal(file, basename(file));
+  const file = basename(row.file);
+  assert(file.endsWith(".llfx"), row.file);
   const image = read("web/modules/" + row.file);
   assert.deepEqual(checkModule(image), {id, version: row.version}, row.file);
   assert.equal(sha256(image), row.sha256, row.file);
@@ -33,6 +34,10 @@ const modules = basic.modules.map(({id, file}) => {
   return {id, version, name, category, panelButton, file, sha256: digest, origin,
           ...(variant === undefined ? {} : {variant})};
 });
+const wantedFiles = modules.map(row => row.file);
+assert.equal(new Set(wantedFiles).size, wantedFiles.length, "Basic Pack filename collision");
+const obsolete = files.filter(file => !wantedFiles.includes(file));
+if (!refresh) assert.deepEqual(wantedFiles.sort(), files.sort());
 const manifest = JSON.stringify({format: 1, modules}, null, 2) + "\n";
 expected.set("web/basic/manifest.json", manifest);
 const digest = sha256(manifest);
@@ -63,8 +68,12 @@ expected.set("web/modules/" + prefix + "SHA256SUMS", sums);
 
 for (const [file, value] of expected) {
   const bytes = Buffer.from(value);
-  if (bytes.equals(read(file))) continue;
+  if (existsSync(file) && bytes.equals(read(file))) continue;
   assert(refresh, `Stale distribution file ${file}. Run node tools/llfx-distribution.mjs --refresh`);
   write(file, bytes);
+}
+for (const file of obsolete) {
+  assert(refresh, `Obsolete Basic Pack file ${file}`);
+  unlinkSync("web/basic/" + file);
 }
 console.log(`PASS Basic Pack (${modules.length} active LLFX), manifest pin and library SHA256SUMS`);

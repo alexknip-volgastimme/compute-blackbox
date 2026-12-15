@@ -1,0 +1,125 @@
+{
+  "format": 1,
+  "modules": [
+    {
+      "id": 1129337427,
+      "name": "COMPUTRESSOR"
+    },
+    {
+      "id": 1330860378,
+      "name": "ORANGE SQUEEZER"
+    },
+    {
+      "id": 1178948675,
+      "name": "FET COMP"
+    },
+    {
+      "id": 1330664515,
+      "name": "OPTO COMP"
+    },
+    {
+      "id": 1095585844,
+      "name": "Ampere Distiortion"
+    },
+    {
+      "id": 1263292238,
+      "name": "KENTAUR"
+    },
+    {
+      "id": 1297434192,
+      "name": "MUFF PRO"
+    },
+    {
+      "id": 1414352217,
+      "name": "Tommy Overdrive"
+    },
+    {
+      "id": 1414679878,
+      "name": "TRIANGLE MUFF"
+    },
+    {
+      "id": 1381253453,
+      "name": "RITMIK AMP"
+    },
+    {
+      "id": 1128353616,
+      "name": "CAB OPEN"
+    },
+    {
+      "id": 1347703629,
+      "name": "PITSCHMASCHINE"
+    },
+    {
+      "id": 1296651092,
+      "name": "MISTRESS"
+    },
+    {
+      "id": 1161955337,
+      "name": "ROTARY"
+    },
+    {
+      "id": 1398035796,
+      "name": "STUTTER"
+    },
+    {
+      "id": 1346917202,
+      "name": "PHASER"
+    },
+    {
+      "id": 1179405895,
+      "name": "FLANGER"
+    },
+    {
+      "id": 1380930637,
+      "name": "ROTORMASCHINE"
+    },
+    {
+      "id": 1380535879,
+      "name": "RING MOD"
+    },
+    {
+      "id": 1146048582,
+      "name": "DOPPELFILTER"
+    },
+    {
+      "id": 1128809806,
+      "name": "CHORUS ENSEMBLE"
+    },
+    {
+      "id": 1145326642,
+      "name": "DDLY"
+    },
+    {
+      "id": 1313161804,
+      "name": "NEBELMASCHINE"
+    },
+    {
+      "id": 1396918362,
+      "name": "SCHWARZLOCH"
+    },
+    {
+      "id": 1330792271,
+      "name": "ORGANOID"
+    },
+    {
+      "id": 1396912178,
+      "name": "STIMMASCHINE"
+    },
+    {
+      "id": 1345467441,
+      "name": "POLY24"
+    },
+    {
+      "id": 1397769547,
+      "name": "SPEKTRALMASCHINE"
+    },
+    {
+      "id": 1196181844,
+      "name": "GLITSCHMASCHINE"
+    },
+    {
+      "id": 1398035019,
+      "name": "STRECKWERK"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ on:
       - 'web/**'
       - 'tools/publish-web.sh'
       - 'tools/llfx-distribution.mjs'
+      - 'tools/basic-pack.json'
       - 'tests/agent_llfx.mjs'
       - '.github/workflows/publish-web.yml'
   workflow_dispatch:
