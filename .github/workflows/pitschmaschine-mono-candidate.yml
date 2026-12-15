@@ -1,0 +1,30 @@
+name: Build candidate PITSCHMASCHINE mono v13
+on:
+  push:
+    branches: [codex/pitschmaschine-mono-build-v13]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Native module and targeted host tests
+        run: make sequence-host-test CC=clang
+      - name: Candidate package
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, textwrap
+          data=pathlib.Path("build/modules/pedal-effects/pitschmaschine.llfx").read_bytes()
+          print("CANDIDATE_SHA256", hashlib.sha256(data).hexdigest(), len(data))
+          for line in textwrap.wrap(base64.b64encode(data).decode(), 128):
+              print("CANDIDATE_B64", line)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PITSCHMASCHINE-MONO-CANDIDATE
+          path: build/modules/pedal-effects/pitschmaschine.llfx
+          if-no-files-found: error
