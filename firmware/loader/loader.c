@@ -17,7 +17,15 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if FROM_V20
+#if COMPUTE_SERVICE_V4 && FROM_V20
+#define FELUCCA_ID "ota-COMPUTE-Factory_004"
+#elif COMPUTE_SERVICE_V4 && COMPUTE_BACKUP
+#define FELUCCA_ID "ota-COMPUTE-Backup_004"
+#elif COMPUTE_SERVICE_V4 && COMPUTE_SERVICE_V3
+#define FELUCCA_ID "ota-COMPUTE-V20_004"
+#elif COMPUTE_SERVICE_V4
+#define FELUCCA_ID "ota-COMPUTE-USB_004"
+#elif FROM_V20
 #define FELUCCA_ID "ota-COMPUTE-From20_003"
 #elif COMPUTE_SERVICE_V3 && COMPUTE_BACKUP
 #define FELUCCA_ID "ota-COMPUTE-Backup_003"
@@ -45,7 +53,11 @@
 // The V20 entry service is staged by the factory app in BA..BC.
 // Other services must never write the protected end of the factory VM.
 #define LIB4_VM(o,n) (FL_IN(o,n,0xa4000u,0xa5000u) || FL_IN(o,n,0xa6000u,0xba000u))
-#if FROM_V20
+#if FROM_V20 && COMPUTE_SERVICE_V4
+// Cancellation may program the authenticated VM origin at A3 as well.
+// backup_range still excludes A3 and A5. Neither sector may be erased.
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#elif FROM_V20
 #define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || LIB4_VM(o,n) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xba000u,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u))
 #elif COMPUTE_BACKUP
 #define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || LIB4_VM(o,n) || FL_IN(o,n,0xbf000u,0xe0000u) || FL_IN(o,n,0xe5000u,0xfd000u) || FL_IN(o,n,0xe3d00u,0xe3d40u) || FL_IN(o,n,0xe4f00u,0xe4f02u))
@@ -111,6 +123,9 @@ static int ldr_fread(uint32_t off, void *p, uint32_t n) { return fl_read_ram(off
 static int ldr_erase(uint32_t off)
 {
 #if COMPUTE_STOCK
+#if FROM_V20 && COMPUTE_SERVICE_V4
+    if (off==0xa3000u) return -1;
+#endif
     if (off==0xa5000u) return -1; // one-way local VM copy only
 #endif
     uint32_t took;

@@ -6,7 +6,7 @@ import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import {stageGuard} from "../web/stock.js";
 import {Updater} from "../web/pxota.js";
-import {officialImage,serviceImage,stockPlan,usbID,targets,targetFor} from "../web/stock-plan.js";
+import {officialImage,serviceImage,stockPlan,readerID as usbID,targets,targetFor} from "../web/stock-plan.js";
 import {factoryBank} from "../web/stock-assets.js";
 import {deviceArchive} from "../web/recovery.js";
 import {enc,crc16,logicalImage,sha256hex,ufwEntries} from "../web/pxpkg.js";
@@ -93,7 +93,7 @@ test(1,"again","service","second","repeat");
 assert.deepEqual(read(work+"repeat"),want);
 console.log("PASS COMPUTE → V20 → M5 → COMPUTE → V20, full NOR");
 // Both the original and the USB-readback service must remain resumable.
-const usb=await serviceImage(read("web/stock-usb-v2.bin"),usbID);
+const usb=await serviceImage(read("web/usb-v4.bin"),usbID);
 write("usb",usb);
 run("cc","-O2","-std=c11","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","tests/stock.c","-o",work+"model2");
 test(2,"input","usb","stage","usb-test-stage");

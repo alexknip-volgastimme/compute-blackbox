@@ -23,6 +23,9 @@ case "${1:-}" in
         if [ "$1" != rollback ]; then backup=1; fi
         if [ "$1" = factory ]; then flags="$flags -DFROM_V20=1"; fi ;;
 esac
+if [ "${2:-}" = v4 ]; then
+    flags="$flags -DCOMPUTE_SERVICE_V4=1"
+fi
 mkdir -p "$b"
 cc="$tc/pi32v2/bin/clang"
 "$cc" -target pi32v2 $flags -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"

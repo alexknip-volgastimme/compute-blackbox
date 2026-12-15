@@ -111,7 +111,11 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
 }
 
 #if (COMPUTE_M6 && !defined(FELUCCA_LOADER)) || COMPUTE_STOCK == 2
+#if COMPUTE_SERVICE_V4
+#define OTA_REPLY_MAX 520u
+#else
 #define OTA_REPLY_MAX 144u
+#endif
 static uint8_t ota_msg[7 + OTA_REPLY_MAX], ota_wire[2 + ((7 + OTA_REPLY_MAX)*8+6)/7];
 #else
 #define OTA_REPLY_MAX 32u
@@ -129,7 +133,11 @@ static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)
     ota_msg[1] = 0x59;
     ota_msg[2] = (uint8_t)cmd;
     ota_msg[3] = (uint8_t)n;
+#if COMPUTE_SERVICE_V4
+    ota_msg[4] = (uint8_t)(n >> 8);
+#else
     ota_msg[4] = 0;
+#endif
     ota_msg[5] = 0;
     for (i = 0; i < n; i++) {
         ota_msg[6 + i] = body[i];

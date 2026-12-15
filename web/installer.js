@@ -1,12 +1,15 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
-import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=unified-3";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=unified-default-1";
+import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=universal-4";
+import {migrationServices} from "./stock-plan.js?v=universal-4";
+import {stockUI,installUnified} from "./stock.js?v=universal-4";
+import * as midi from "./stock-midi.js?v=universal-4";
+import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=unified-3";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=universal-4";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=unified-panel-1";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=universal-4";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -26,17 +29,15 @@ function progress(kind, n) {
 }
 
 const picker = $("firmware-version");
-let updater, device, build, renderStock, identifyStock;
+let updater, device, build, renderStock;
 let writing = false, probing = false, selection = 0;
 
 function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
-const bridgeSource = (id,product) => product==="BlackBox_972" && id?.model==="BlackBox" && [20,21].includes(id.version);
-const bridgeLoader = (id,product) => product==="BlackBox_972" && id?.text==="ota-OpenPocket_900";
-const migration=(id,pkg)=>pkg?.layout==="LIB4" &&
-  ["BlackBox_020","BlackBox_972","BlackBox_973","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003"].includes(id?.text);
+const migration=(id,pkg)=>pkg?.layout==="LIB4" && (migrationServices.includes(id?.text) ||
+  (id?.model==="BlackBox" && (id.text!==pkg.product || $("install-mode").value==="clean")));
 const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
@@ -46,8 +47,8 @@ function render() {
   const id = device?.id;
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
-  const blocked = id && NEW_LAYOUT(id);
-  const unconfirmed=!!device?.problem || restoreOnly;
+  const blocked = id && NEW_LAYOUT(id) && [22,23].includes(id.version);
+  const unconfirmed=!!device?.problem;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
@@ -55,13 +56,15 @@ function render() {
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
-  $("devinfo").hidden = restoreOnly || !id;
+  $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
-  $("m6-bridge").hidden = !bridgeSource(id,build?.product);
-  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
+  $("mode-label").hidden=!!loader || legacyLink;
+  $("install-mode").disabled=writing || probing;
+  $("backup-note").hidden=!migration(id,build);
+  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader;
-  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product) || bridgeLoader(id,build?.product));
+  $("resume").disabled = writing || probing || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product));
   if (device) {
     $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
@@ -96,15 +99,13 @@ async function connect(manual) {
   $("state").textContent = "Searching…";
   try {
     updater=await session.open();
-    device = await usePedal(()=>identifyStock ? identifyStock($,updater,manual) : updater.identify());
-    if (identifyStock) {
-      $("connect").textContent=device ? "Reconnect" : "Connect";
-      $("state").textContent=device ? "Connected · "+device.id.text : "Check MIDI ports";
-    } else $("state").textContent=device ? "Connected" : "Pedal not found";
+    device=await usePedal(()=>midi.identifyStock($,updater,manual));
+    $("connect").textContent=device ? "Reconnect" : "Connect";
+    $("state").textContent=device ? "Connected · "+device.id.text : "Choose MIDI ports";
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
     $("state").textContent = "MIDI error";
-    $(identifyStock ? "stock-message" : "msg").textContent = error.message;
+    $("msg").textContent = error.message;
   } finally {
     probing = false;
     render();
@@ -114,11 +115,9 @@ async function install(resume) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
   const version = picker.value;
-  const legacy = hasStore(device.id) && device.id.text > build.product;
-  const bridge=bridgeSource(selected.id,build.product) || (resume && bridgeLoader(selected.id,build.product));
   const migrate=migration(selected.id,build);
-  if (!confirm((migrate ? "Choose a private backup folder. The temporary service may replace OTA scratch before the snapshot. Keep the saved files for Resume. " +
-      (selected.id.text==="BlackBox_020" ? "This replaces the stock firmware and sound bank. " : "") : bridge ? "This installs a preparation firmware first and removes factory sounds and presets. " : legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
+  const started=performance.now();
+  const reset=$("install-mode").value==="clean";
   const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
@@ -127,57 +126,37 @@ async function install(resume) {
   $("state").textContent = "Updating";
   progress("start");
   try {
+    if (migrate && !window.showDirectoryPicker) throw Error("Use desktop Chrome or Edge to save the backup.");
     const folder=migrate ? await window.showDirectoryPicker({mode:"readwrite",id:"compute-backups"}) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
-      const dev = await updater.find();
-      if (!dev || dev.id.text !== selected.id.text || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
-        dev?.link.close();
-        throw new Error("The device changed. Reconnect the pedal.");
-      }
+      const other=await midi.conflictingTarget(updater.access,selected);
+      if (other) throw Error("Another MIDI route answered as "+other.id.text+". Select the pedal's MIDI ports.");
+      const pinned=midi.pinnedUpdater(updater,selected);
+      let returned;
       if (migrate) {
-        const pair={...selected,input:dev.link.input,output:dev.link.output,auto:true};
-        dev.link.close();
-        const {installUnified}=await import("./stock.js?v=unified-panel-1");
-        const {conflictingTarget}=await import("./stock-midi.js?v=unified-ports-1");
-        const other=await conflictingTarget(updater.access,pair);
-        if (other) throw Error("Another MIDI route answered as "+other.id.text+" ("+
-          other.input.name+" / "+other.output.name+"). Disable duplicate routes or disconnect the other pedal and reconnect.");
-        await installUnified(updater,pair,build,folder,(pct,label)=>{
+        const writer=new Updater(updater.access,log,{...updater.t,perRequest:0});
+        returned=await installUnified(writer,selected,build,folder,(pct,label)=>{
           $("msg").textContent=label;
-          progress(pct<24?"verify":pct<40?"loader":pct<96?"write":"reboot");
+          if (pct===null) return;
+          progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
           $("bar").style.width=pct+"%";
-        });
+        },reset,log);
         progress("done");
-      } else if (bridge) {
-        const preparation=await loadBuild("m5-dma16-01");
-        $("msg").textContent="Preparing the pedal for "+build.displayLabel+"…";
-        if (resume) {
-          dev.link.close();
-          if (!await updater.resume(preparation.image,preparation.product,progress)) throw Error("Preparation interrupted. Reconnect and use Resume update.");
-        } else await updater.installOn(dev,preparation.image,preparation.product,progress);
-        $("msg").textContent="Preparation complete. Installing "+build.displayLabel+"…";
-        const prepared=await updater.find(id=>id.text===preparation.product);
-        if (!prepared || prepared.link.input.id!==selected.inputId || prepared.link.output.id!==selected.outputId) {
-          prepared?.link.close();
-          throw Error("Preparation completed. Reconnect the pedal and click Install to continue.");
-        }
-        await updater.installOn(prepared,build.image,build.product,progress);
-      } else if (resume) {
-        if (!matchingLoader(dev.id, build.product)) { dev.link.close(); throw new Error("Unknown update loader"); }
-        dev.link.close();
-        if (!await updater.resume(build.image, build.product, progress)) throw new Error("Update loader disconnected");
       } else {
-        await updater.installOn(dev, build.image, build.product, progress);
+        if (resume) {
+          if (!matchingLoader(selected.id,build.product)) throw Error("Choose the original firmware for Resume.");
+          if (!await pinned.resume(build.image,build.product,progress)) throw Error("Update loader disconnected");
+        } else await pinned.installOn(await pinned.find(),build.image,build.product,progress);
       }
       flashed=true;
       firmwareInstalled(version);
       if (modules) {
-        const back=await updater.identify();
+        const back=returned || await pinned.identify();
         if (back?.id.text!==build.product ||
-            (!migrate && !resume && (back.inputId!==selected.inputId || back.outputId!==selected.outputId)))
+            !back.inputId || !back.outputId)
           throw Error("Cannot verify the original pedal after restart.");
-        const link=await session.selectedLink(back);
+        const link=await midi.selectedLink({...back,input:updater.access.inputs.get(back.inputId),output:updater.access.outputs.get(back.outputId)});
         try {
           const choice=await confirmStorage("Install basic modules?",
             "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
@@ -189,9 +168,10 @@ async function install(resume) {
         } finally { link.close(); }
       }
     });
-    $("msg").textContent = "Installed " + build.displayLabel + ". Check the version on the pedal display.";
+    $("install-mode").value="keep";
+    $("msg").textContent = "Completed · Installed " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
   } catch (error) {
-    $("msg").textContent = (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
+    $("msg").textContent = error.name==="AbortError" ? "Folder selection cancelled. Nothing written." : (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {
     log($("msg").textContent);
     writing = false;
@@ -232,7 +212,7 @@ async function manage(action,file) {
   render();
   try {
     await usePedal(async()=>{
-      const link=await session.selectedLink(selected);
+      const link=await midi.selectedLink(selected);
       try {
         if (action==="backup") {
           await saveBackup(link);
@@ -298,7 +278,7 @@ async function recovery(action, file) {
       if (selected?.id.text !== "BlackBox_972")
         throw new Error("Connect the USB NOR diagnostic build, or run "+tool+"backup in ROM mode.");
       const result = await usePedal(async()=>{
-        const link = await session.selectedLink(selected);
+        const link = await midi.selectedLink(selected);
         try {
           return await backupDevice(link,(jedec,size,pass,done)=>{
             bar.hidden = false;
@@ -365,15 +345,9 @@ const choices = installerChoices();
 const query=new URLSearchParams(window.location.search);
 const experimentalStock=query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
-const restoreOnly=experimentalStock && !legacyLink;
-$("advanced").hidden=restoreOnly || query.get("recovery")!=="advanced";
-if (restoreOnly) {
-  document.title="Backup & Restore · COMPUTE";
-  for (const el of document.querySelectorAll("[data-install]")) el.hidden=true;
-  for (const id of ["stock-heading","stock-intro","stock-help"]) $(id).hidden=false;
-  $("connect-note").textContent="Close the editor and USB audio apps. Connect one Black Box by USB and allow MIDI access. Keep the pedal powered.";
-  $("connect").disabled=true;
-} else bindTelemetryPreference($("installation-statistics"));
+$("advanced").hidden=query.get("recovery")!=="advanced";
+$("install-mode").onchange=render;
+bindTelemetryPreference($("installation-statistics"));
 if (legacyLink) {
   // Explicit recovery links may only finish the named interrupted update.
   choices.splice(0,choices.length,{version:linkedVersion,series:"M12",title:"Resume · "+linkedVersion});
@@ -386,12 +360,10 @@ picker.value = choices.some(build => build.version === linkedVersion) ? linkedVe
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-export const ready=restoreOnly ? Promise.resolve() : loadManifest();
+export const ready=loadManifest();
 
-if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=unified-panel-1");
-  const midi=await import("./stock-midi.js?v=unified-ports-1");
-  identifyStock=midi.identifyStock;
+{
+  if (experimentalStock && !legacyLink) $("device-action").value="stock";
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;
@@ -426,7 +398,7 @@ if (restoreOnly) {
       await action({selected:device,session,updater,lock:usePedal});
     } finally {
       writing=false;
-      const pair=device?.input?.state==="connected" && device.output.state==="connected" ? device : null;
+      const pair=device && !device.auto && device.input.state==="connected" && device.output.state==="connected" ? device : null;
       if (device) await connect(pair);
       else render();
     }

@@ -574,10 +574,11 @@ unified-test:
 	python3 tests/package.py build/m12-unified-03
 	cmp build/m12-unified-03/manifest.json web/firmware/m12-unified-03/manifest.json
 	cmp build/m12-unified-03/*.fwsc web/firmware/m12-unified-03/*.fwsc
-	@set -e; for s in factory unified rollback; do \
-	    sh tools/build-stock.sh "$$s"; cmp build/$$s/stock-020.bin web/$$s-v3.bin; done
+	@set -e; for s in factory unified rollback usb; do \
+	    sh tools/build-stock.sh "$$s" v4; dir=$$s; if [ "$$s" = usb ]; then dir=stock-usb; fi; cmp build/$$dir/stock-020.bin web/$$s-v4.bin; done
 	node tests/installer.mjs
 	@set -e; emu=$$(tools/compumulator.sh build | tail -1); test -x "$$emu"; \
 	    STOCK_FOCUSED=1 node tests/stock.mjs "$(FW)" "$(ZIP)" "$$emu"; \
 	    node tests/unified.mjs "$$emu" "$(FW)"
+	node tests/universal.mjs
 	python3 tests/unified_browser.py

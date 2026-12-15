@@ -40,7 +40,7 @@ for (const ext of ["json", "fwsc"]) {
 globalThis.fetch = original;
 
 const html = await readFile(new URL("index.html", root), "utf8");
-const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {style:{},replaceChildren(...items) {this.options=items;}}]));
+const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {style:{},files:[],querySelector(){return {};},replaceChildren(...items) {this.options=items;}}]));
 let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el, addEventListener() {} };
@@ -52,8 +52,8 @@ for (const id of ["firmware-m12", "firmware-earlier"])
   el(id).append = option => {option.group=id;picker.options.push(option);};
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
 let requested, identified, installs = 0;
-const input = { id: "in", name: "USB-Midi", open() {} };
-const output = { id: "out", name: input.name, open() {} };
+const input = { state:"connected",id: "in", name: "USB-Midi", open() {} };
+const output = { state:"connected",id: "out", name: input.name, open() {} };
 const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
 const frames = [];
 let capabilities = 143;
@@ -63,8 +63,9 @@ output.send = frame => {
   let reply;
   if (frame.length === 10 && frame[7] === 0x40) {
     reply = new Array(34).fill(0);
-    reply.splice(1, 2, 0x59, 0x11);
+    reply.splice(1, 3, 0x59, 0x11, 27);
     reply.splice(6, identified.id.text.length, ...new TextEncoder().encode(identified.id.text));
+    reply[33]=~reply.slice(6,33).reduce((a,b)=>a+b,0)&255;
   } else {
     const d = unpack7(frame.slice(1, -1));
     assert.deepEqual(d.slice(0, 3), [0, 0x59, 0x48]);
@@ -114,7 +115,7 @@ for (const version of [22, 21, 970]) {
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent, identified.id.text);
-  assert.equal(el("install").disabled, true);
+  assert.equal(el("install").disabled, version===22);
   assert.equal(frames.length,0);
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
@@ -137,9 +138,10 @@ dialog.showModal=()=>{
 await el("clear").onclick();
 assert.equal(frames.length,0);
 assert.equal(el("storage-status").textContent,"Cancelled.");
-globalThis.confirm = () => false;
+// An ordinary same-layout update uses one button and no redundant prompt.
+globalThis.confirm = () => { throw Error("Unexpected confirmation"); };
 await el("install").onclick();
-assert.equal(installs, 0);
+assert.equal(installs, 1);
 const telemetry=[];
 globalThis.localStorage={getItem:()=>null};
 globalThis.fetch=async (path,options)=>{
@@ -179,16 +181,16 @@ assert.equal(telemetry[1].version,defaultBuild);
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
-for (const version of [20,23,972,973,974]) {
+for (const version of [20,21,22,23,555,972,973,974]) {
   identified={...rebooted,id:{text:"BlackBox_"+String(version).padStart(3,"0"),model:"BlackBox",version}};
   await el("connect").onclick();
-  assert.equal(el("install").disabled,version===23);
-  assert(el("m6-bridge").hidden);
+  assert.equal(el("install").disabled,version===22 || version===23);
+  assert(!elements.has("m6-bridge"));
 }
-for (const name of ["ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
+for (const name of ["ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled,!["ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
+  assert.equal(el("resume").disabled,!["ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
   ["?version="+defaultBuild, defaultBuild], ["?version=m12-dma-live-04", defaultBuild],

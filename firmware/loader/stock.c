@@ -4,6 +4,16 @@
  * verify the layout and check transport CRCs before and during writes.
  */
 #define ST_BLOCK 4096u
+#if COMPUTE_SERVICE_V4
+// Supported 1 MiB SPI NOR families with 4 KiB erase and 256 byte program.
+static int stock_geometry(void)
+{
+    uint32_t id=fl_jedec_ram();
+    return id==0x856014 || id==0xef4014 || id==0xc84014 || id==0xc22014;
+}
+#else
+#define stock_geometry() (fl_jedec_ram()==0x856014)
+#endif
 #define ST_COPY 0xb5000u
 #define ST_RECORD 0xb8f00u
 #define ST_VM 0xa5000u
@@ -24,10 +34,23 @@ static uint8_t meta[32+256*4];
 static uint32_t stock_crc(uint32_t c, const uint8_t *p, uint32_t n)
 {
     c=~c;
+#if COMPUTE_SERVICE_V4
+    // Build the reflected CRC32 table in RAM once per service boot.
+    static uint32_t table[256];
+    if (!table[1]) {
+        for (unsigned j=0;j<256;j++) {
+            uint32_t v=j;
+            for (unsigned i=0;i<8;i++) v=(v>>1)^((0u-(v&1u))&0xedb88320u);
+            table[j]=v;
+        }
+    }
+    while (n--) c=(c>>8)^table[(c^*p++)&255];
+#else
     while (n--) {
         c^=*p++;
         for (unsigned i=0;i<8;i++) c=(c>>1)^((0u-(c&1u))&0xedb88320u);
     }
+#endif
     return ~c;
 }
 
@@ -162,7 +185,7 @@ static int mirror_vm(void)
 // copy of the same pin travels with the alternate loader in B8.
 static int check_source(int retry)
 {
-    if (meta[21]!=4 || meta[20]>2 || fl_jedec_ram()!=0x856014) return -4;
+    if (meta[21]!=4 || meta[20]>2 || !stock_geometry()) return -4;
     if (retry) return 0;
     if (ldr_fread(STOCK_PIN,actual,64)) return -3;
     if (!erased(actual,64)) {

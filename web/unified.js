@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LIB2/LIB3 → LIB4 transformation from Unified v2.1 (83e016a).
-import {crc16,sha256hex} from "./pxpkg.js";
-import {crc32} from "./stock-assets.js";
+import {crc16} from "./pxpkg.js";
+import {crc32} from "./stock-assets.js?v=universal-4";
 const u32=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint32(offset,true);
 const u16=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint16(offset,true);
 const equal=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 function check(ok,message) { if (!ok) throw Error(message); }
 
-// Only the 44 complete factory model/IR sectors qualified on the test board.
-// Never infer eligibility from erased bytes. No factory payload ships with us.
+// JLFS user bank and the validated Unified v2.1 extents.
 const resources=[[0xbf,0xdf],[0xe7,0xee],[0xf6,0xfb]].flatMap(([a,b])=>Array.from({length:b-a},(_,i)=>a+i));
 // Append only. LIB3 object sector indices must not shift.
 const vm=[0xa4,...Array.from({length:20},(_,i)=>0xa6+i)];
@@ -22,28 +21,78 @@ export function checkVm(raw,expanded) {
 }
 const sector=(raw,i)=>raw.subarray(i*4096,(i+1)*4096);
 const physical=i=>i<8 ? resources[i] : i<80 ? 64+i : i<116 ? resources[i-72] : extra[i-116];
-export async function verifyBank(raw) {
-  const bank=new Uint8Array(resources.length*4096);
-  resources.forEach((s,i)=>bank.set(sector(raw,s),4096*i));
-  check(["e9f360373c8bb4b7edd3d26d4002af2955d977099a30375bc628754e3a7bc72a","e534158d8ec518edc797a5133fc0bef22b59b59b77f0fbfa6a83cb60b05832e1"].includes(await sha256hex(bank)),
-        "Unqualified factory resource bank. Keep the legacy layout.");
+export class LibraryError extends Error {
+  constructor(state,message) { super(message); this.state=state; }
+}
+
+// Mirror store_import() in m6_store.h. A legacy mount can be entirely
+// in RAM until the first edit commits LIB2. Never write the source.
+function importPairs(raw,offset) {
+  const dir=new Uint8Array(4096), view=new DataView(dir.buffer);
+  let found=false, malformed=false;
+  for (let i=0;i<4;i++) {
+    let best;
+    for (const index of [64+i*4,66+i*4]) {
+      const h=sector(raw,64+index);
+      if (u32(h,0)!==0x3646584c) continue;
+      const gen=u32(h,4), id=u32(h,12), version=u32(h,16), size=u32(h,20), crc=u32(h,24);
+      if ((gen^u32(h,8))!==-1 || crc16(h.subarray(4,28))!==u32(h,28) ||
+          (id ? !version || size<68 || size>4096 : size || crc || version)) {
+        malformed=true;
+        continue;
+      }
+      if (!best || ((gen-best.gen)|0)>0) best={gen,id,version,size,crc,index};
+    }
+    if (!best) continue;
+    found=true;
+    const {gen,id,version,size,crc,index}=best;
+    view.setUint32(4,Math.max(gen,u32(dir,4)),true);
+    if (!id) continue;
+    const at=12+40*i;
+    [id,version,gen,crc].forEach((value,k)=>view.setUint32(at+k*4,value,true));
+    view.setUint16(at+16,size,true);
+    dir[at+18]=1;
+    dir[offset+index]=i+1;
+    if (size>3584) dir[offset+index+1]=i+1;
+  }
+  if (!found && malformed) throw new LibraryError("damaged","Legacy module headers failed verification.");
+  return found ? dir : null;
+}
+
+function libraryCheck(ok,message) {
+  if (!ok) throw new LibraryError("damaged",message);
 }
 
 export function readDirectory(raw,v2,expanded=false) {
   const slots=expanded ? 144 : v2 ? 114 : 78, width=v2 ? 20 : 40;
   const offset=12+slots*width, end=(offset+slots+2+3)&~3;
   const page=i=>sector(raw,v2 ? physical(i) : 64+i);
-  let dir;
+  let dir, recognized=false;
+  const magic=expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
   for (const candidate of [page(0),page(1)]) {
-    if (u32(candidate,0)!==(expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c) ||
-        (u32(candidate,4)^u32(candidate,8))!==-1 ||
+    if (u32(candidate,0)!==magic) continue;
+    recognized=true;
+    if ((u32(candidate,4)^u32(candidate,8))!==-1 ||
         crc16(candidate.subarray(4,end))!==u32(candidate,end)) continue;
     if (!dir || ((u32(candidate,4)-u32(dir,4))|0)>0) dir=candidate;
   }
-  if (!dir && !v2 && raw.subarray(0x40000,0x90000).every(x=>x===255)) dir=new Uint8Array(4096);
-  check(dir,"No verified library directory. Repair or initialize on legacy firmware first.");
+  let state="valid";
+  if (!dir && !v2 && !recognized) {
+    dir=importPairs(raw,offset);
+    if (dir) state="legacy";
+  }
+  if (!dir) {
+    if (recognized) throw new LibraryError("damaged","Neither directory copy passed revision and CRC checks.");
+    const blank=p=>p.every(x=>x===255);
+    if (!blank(page(0)) || !blank(page(1)))
+      throw new LibraryError("unknown","The browser cannot identify this library format.");
+    for (let i=2;i<slots+2;i++) if (!blank(page(i)))
+      throw new LibraryError("missing","Library data exists without a directory.");
+    state="uninitialized";
+    dir=new Uint8Array(4096);
+  }
   const owners=dir.subarray(offset,offset+slots+2);
-  check(!owners[0] && !owners[1] && owners.every(x=>x<=slots),"Invalid library allocation.");
+  libraryCheck(!owners[0] && !owners[1] && owners.every(x=>x<=slots),"Invalid library allocation.");
   const files=new Map();
   let bytes=0;
   for (let i=0;i<slots;i++) {
@@ -52,7 +101,7 @@ export function readDirectory(raw,v2,expanded=false) {
     const blocks=[];
     owners.forEach((owner,s)=>{if(owner===i+1) blocks.push(s);});
     if (!id && !blocks.length) continue;
-    check(id && !files.has(key) && size>=68 && size<=65534 && kind<=2 && legacy<=1 &&
+    libraryCheck(id && !files.has(key) && size>=68 && size<=65534 && kind<=2 && legacy<=1 &&
       Math.ceil((size+legacy*256)/3840)===blocks.length,"Invalid library entry "+i);
     const file=new Uint8Array(size);
     let at=0;
@@ -63,21 +112,25 @@ export function readDirectory(raw,v2,expanded=false) {
       at+=data.length;
     }
     const magic=u32(file,0);
-    check((kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
+    libraryCheck((kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
       kind===1 ? magic===0x3152494c && u16(file,6)+1===id : [0x3155504d,0x3255504d].includes(magic)) &&
       crc32(file.subarray(0,-4))===u32(entry,12) && u32(file,size-4)===u32(entry,12),
       "Library checksum or identity mismatch at entry "+i);
     files.set(key,{entry,file,i});
     bytes+=size;
   }
-  return {owners,files,bytes,revision:u32(dir,4)};
+  return {state,owners,files,bytes,revision:u32(dir,4)};
 }
 
 // Pure transformation on a private copy. The actual USB writer additionally
 // checks the source, device identity, allowed extents and transaction pin.
-export function expandLibrary(raw,fromV2=false) {
-  checkVm(raw,false);
-  const old=readDirectory(raw,fromV2), target=new Uint8Array(raw);
+export function expandLibrary(raw,fromV2=false,clean=false) {
+  const old=clean ? {files:new Map(),owners:new Uint8Array(146),revision:0} : readDirectory(raw,fromV2);
+  const target=new Uint8Array(raw);
+  if (clean) {
+    target.fill(255,0x48000,0xa3000);
+    for (const i of resources) sector(target,i).fill(255);
+  }
   for (const i of extra) sector(target,i).fill(255);
   if (!fromV2) {
     for (const i of resources) sector(target,i).fill(255);

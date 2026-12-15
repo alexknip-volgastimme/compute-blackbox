@@ -65,7 +65,7 @@ static int backup_session(void)
 #if COMPUTE_SERVICE_V3
     // Flags bind the source and destination LIB4 ownership to this plan.
     if (meta[24]>3 || (FROM_V20 && meta[24]!=2) ||
-        (meta[24] && (vm==0xa4000 || fl_jedec_ram()!=0x856014)) ||
+        (meta[24] && (vm==0xa4000 || !stock_geometry())) ||
         ota_rd32(meta+28)!=stock_crc(0,meta,28)) return -4;
     if (ldr_fread(BACKUP_TAG,actual,64)) return -3;
     int fresh=erased(actual,64);

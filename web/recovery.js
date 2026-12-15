@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js?v=recovery-01";
-import {dumpNor, effectCapabilities} from "./llfx.js?v=nor-dump-01";
+import {dumpNor, effectCapabilities} from "./llfx.js?v=universal-4";
 
 const size = 1 << 20;
 const magic = new TextEncoder().encode("CNOR0001");
@@ -92,10 +92,12 @@ export async function inspectFactory(bytes) {
   return tag;
 }
 
-export async function backupDevice(link, progress) {
+export async function backupDevice(link, progress, archive) {
   check((await effectCapabilities(link))?.norDump,
-    "This build needs ROM backup. Run python3 tools/device_recovery.py backup and enter USB ROM recovery.");
-  const capture = await dumpNor(link, progress);
+    "NOR read access unavailable. Reconnect the pedal and retry Full Backup.");
+  const previous=archive && {bytes:await verifiedArchive(archive),
+    jedec:new DataView(archive.buffer,archive.byteOffset).getUint32(8,true)};
+  const capture = await dumpNor(link, progress, previous);
   const bytes = await deviceArchive(capture);
   // Always allow saving a complete, verified capture, even for a damaged image.
   let info;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=unified-3";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=universal-4";
 import {downloadModule,checkModule} from "./module-library.js?v=bypass-state-01";
 import {crc16,sha256hex} from "./pxpkg.js?v=unified-3";
 
@@ -53,7 +53,7 @@ function checkExport(bytes) {
       word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
 }
 // Mirror prefs_valid() in firmware/core/m7_panel.h.
-function validPrefs(word) {
+export function validPrefs(word) {
   return Number.isInteger(word) && word>=0 && word<=0xffffffff &&
     ([0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(word) ||
      ((word>>>17)===(0x43540000>>>17) && ((word>>>14)&7)<=4 &&
@@ -122,7 +122,11 @@ export async function parseBackup(file) {
   if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
-  if (!validPrefs(b.prefs)) throw Error("Unsupported panel settings.");
+  if (!validPrefs(b.prefs)) {
+    if (!Number.isInteger(b.prefs) || b.prefs<0 || b.prefs>0xffffffff) throw Error("Invalid panel settings word.");
+    b.sourcePrefs=b.prefs;
+    b.prefs=0xffffffff;
+  }
   const keys=new Set();
   for (const f of b.files) {
     const key=f.kind+"/"+f.id;

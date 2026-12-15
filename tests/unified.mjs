@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {crc32} from "../web/stock-assets.js";
-import {storageRequest} from "../web/llfx.js";
+import {storageRequest,dumpNor} from "../web/llfx.js";
 import {guest} from "./ota_guest.mjs";
-import {factoryID,unifiedID,rollbackID,serviceImage,migrationPlan,readSnapshot,backupPlan,stockPlan} from "../web/stock-plan.js";
+import {familyID as factoryID,writerID as unifiedID,stockWriterID as rollbackID,serviceImage,migrationPlan,readSnapshot,backupPlan,stockPlan} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
 import {readDirectory} from "../web/unified.js";
 import {loadBuild} from "../web/catalog.js";
@@ -22,9 +22,9 @@ const path=v=>"web/firmware/"+v+"/COMPUTE-0.2.2-"+v+"-BlackBox.fwsc";
 const fw=path("m12-unified-03"), legacy=path("m12-dma-live-04");
 const {stage,handoff}=guest(emu,v20,dir);
 const archive=async bytes=>deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
-const factory=await serviceImage(read("web/factory-v3.bin"),factoryID);
-const writer=await serviceImage(read("web/unified-v3.bin"),unifiedID);
-const stock=await serviceImage(read("web/rollback-v3.bin"),rollbackID);
+const factory=await serviceImage(read("web/factory-v4.bin"),factoryID);
+const writer=await serviceImage(read("web/unified-v4.bin"),unifiedID);
+const stock=await serviceImage(read("web/rollback-v4.bin"),rollbackID);
 async function enter(firmware,before,name,id,ufw) {
   await stage(id,{firmware,flash_in:dir+before,stock_probe:dir+name},ufw,0xe0000000);
   const ram_service=handoff(name,firmware===v20?0xbcf00:0xe4f00,ufw);
@@ -37,6 +37,12 @@ const original=data("after");
 if (!scenario || scenario==="factory") {
   const job=await enter(v20,"after","from20","BlackBox_020",factory);
   await stage(factoryID,{...job,stock_probe:dir+"factory-cancel"},null,null,async link=>{
+    let count=0;
+    const start=performance.now();
+    const snapshot=await dumpNor({send(frame){ count++; return link.send(frame); },read:()=>link.read()},()=>{});
+    assert.deepEqual(snapshot.bytes,data("from20"));
+    assert.equal(count,2306);
+    console.log("PASS RAM snapshot",count,"requests",Math.round(performance.now()-start),"ms (guest)");
     await storageRequest(link,62,0x5354);
   });
   const cancelled=data("factory-cancel");
@@ -138,7 +144,7 @@ if (!scenario || scenario==="ota") {
 
 if (!scenario || scenario==="backup") {
   const model=dir+"backup-v3";
-  execFileSync("cc",["-O2","-std=c11","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","-DCOMPUTE_SERVICE_V3=1",
+  execFileSync("cc",["-O2","-std=c11","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","-DCOMPUTE_SERVICE_V3=1","-DCOMPUTE_SERVICE_V4=1",
     "tests/backup_usb.c","-o",model]);
   execFileSync("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","tests/stock.c","-o",dir+"guard"]);
   save("old-image",old.image);

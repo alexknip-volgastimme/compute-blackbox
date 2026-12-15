@@ -22,28 +22,15 @@ def run(browser, fw=None, zipfile=None):
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
     page.goto(ORIGIN + "/index.html")
-    expect(page.locator("#stock-card")).to_be_hidden()
+    for element in ("#stock-card","#stock-go","#installCard","#storage-title","#install-mode"):
+        expect(page.locator(element)).to_be_visible()
     expect(page.locator("#advanced")).to_be_hidden()
-    expect(page.locator("#installCard")).to_be_visible()
-    page.locator("#backup-restore-entry a").click()
-    expect(page).to_have_url(ORIGIN + "/index.html?restore=experimental")
-    expect(page.locator("#stock-go")).to_be_visible()
-    expect(page.locator("#stock-heading")).to_contain_text("restore-6")
-    expect(page.locator("#backup-restore-entry")).to_be_hidden()
-    expect(page.locator("#stock-heading a")).to_have_attribute("href", "./")
-    assert page.locator("#stock-local").evaluate("e => !e.hidden")
-    for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
-        expect(page.locator(element)).to_be_hidden()
-    assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.endsWith('.fwsc'))")
+    page.select_option("#device-action","stock")
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async isBackup => {
       const standard=await import("./pxota.js?v=unified-3");
-      const identify=standard.Updater.prototype.identify;
-      standard.Updater.prototype.identify=function(...args) {
-        model.standard=true;
-        return identify.apply(this,args);
-      };
+      const {crc32}=await import("./stock-assets.js?v=universal-4");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
@@ -52,13 +39,14 @@ def run(browser, fw=None, zipfile=None):
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
-      const writer="ota-COMPUTE-Backup_002", reader="ota-COMPUTE-V20_002";
+      if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
+      const writer="ota-COMPUTE-Backup_004", reader="ota-COMPUTE-USB_004";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
       const input=port("in","A very strange instrument"),output=port("out","No label");
       midi.inputs.set("wrong",port("wrong",""));
-      midi.outputs.set("foreign",{...port("foreign","Controller"),send(){m.foreign=true;}});
+      midi.outputs.set("foreign",{...port("foreign","Controller"),send(f){if(f[1]===34)m.foreign=true;}});
       midi.inputs.set(input.id,input);
       midi.outputs.set(output.id,output);
       const send=data=>input.onmidimessage?.({data:Uint8Array.from(data)});
@@ -70,8 +58,7 @@ def run(browser, fw=None, zipfile=None):
             const b=new Uint8Array(27); b.set(text(m.id)); reply(17,[...b]); return;
           }
           if(frame.join()==="240,34,36,53,127,247"){
-            if(inService() || (m.direct && !m.norBusy)) check(m.saved && m.captures>=2,"write before verified NOR");
-            else check(m.budget || m.user || m.opSaved,"missing user backup");
+            if(inService() || (m.direct && !m.norBusy)) check(m.saved && m.captures>=1,"write before verified NOR");
             m.upgrades++; return;
           }
           if(frame[1]===125){
@@ -101,13 +88,21 @@ def run(browser, fw=None, zipfile=None):
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
           else if(h[0]===61 && !inService() && m.norBusy && i===65535) {body[7]=6; m.parkFailed=true;}
           else if(h[0]===61){
-            if(i===65535) {body.push(20,96,133,0,0,0,16,0); m.captures++;m.page=0;}
-            else if(i!==65534) {
-              check(i===m.page++,"page order");
-              const offset=(128*i)%raw.length;
-              const begin=body.length;
-              body.push(...(isBackup && inService() ? (m.id===writer?raw:backup) : m.direct?source:raw).subarray(offset,offset+128));
-              if(m.badIdentity && offset===0xbe000) body[begin+4]^=1;
+            const image=inService()?(isBackup && m.id===reader ? backup : raw):source;
+            if(i===65535) {
+              body.push(20,96,133,0,0,0,16,0,...(inService()?[4]:[]));
+              m.captures++;m.page=0;
+            } else if(i!==65534) {
+              if(inService() && i>=2048) {
+                const offset=(i-2048)*4096;
+                body.push(...new Uint8Array(new Uint32Array([crc32(image.subarray(offset,offset+4096))]).buffer));
+              } else {
+                const n=inService()?512:128, offset=(i*n)%image.length;
+                if(!inService()) check(i===m.page++,"page order");
+                else m.pages=(m.pages||0)+1;
+                body.push(...image.subarray(offset,offset+n));
+                if(m.badIdentity && offset===0xbe000) body[12]^=1;
+              }
             }
           } else if(h[0]===62) {m.id="BlackBox_972";m.returned=true;}
           else check([5,12].includes(h[0]),"unexpected USB operation "+h[0]);
@@ -120,7 +115,7 @@ def run(browser, fw=None, zipfile=None):
           m.file=new Blob([data]);
           if (isBackup && name.endsWith(".bin")) m.bin=same(inService()?backup:source,data);
           if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
-          if(name.endsWith("compute-device")) m.saved=isBackup && m.id===writer ? same(raw,data.slice(12,-32)) : same(m.direct?original:backup,data);
+          if(name.endsWith("compute-device")) m.saved=same(inService()?raw:source,data.slice(12,-32));
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
           else if(name.endsWith("compute-backup")) {
             const {content}=JSON.parse(await m.file.text());
@@ -151,9 +146,9 @@ def run(browser, fw=None, zipfile=None):
             open(){ model.blocked=true; return new Promise(()=>{}); }})""")
     page.locator("#connect").click()
     expect(go).to_be_enabled(timeout=2000)
-    assert page.evaluate("!model.blocked && midi.outputs.delete('blocked')")
+    assert page.evaluate("model.blocked && midi.outputs.delete('blocked')")
     expect(ports).to_be_hidden()
-    assert page.evaluate("model.standard && !model.storageRead && !model.foreign && !model.upgrades")
+    assert page.evaluate("!model.storageRead && !model.foreign && !model.upgrades")
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
     # A stalled automatic download must not lock local file selection.
     page.evaluate("""() => { window.realFetch=window.fetch;
@@ -186,8 +181,6 @@ def run(browser, fw=None, zipfile=None):
     # Two responding outputs are ambiguous, even with identical identities.
     page.evaluate("""midi.outputs.set('second',{...midi.outputs.get('out'),id:'second'})""")
     page.locator("#connect").click()
-    expect(go).to_be_enabled()
-    go.click()
     expect(page.locator("#stock-pair")).to_be_visible()
     page.evaluate("""midi.outputs.delete('second');
         midi.inputs.get('in').name='A very strange instrument';
@@ -200,27 +193,25 @@ def run(browser, fw=None, zipfile=None):
     pair = page.locator("#stock-pair")
     page.evaluate("model.badChecksum=true")
     pair.click()
-    expect(page.locator("#state")).to_have_text("Check MIDI ports")
+    expect(page.locator("#state")).to_have_text("Choose MIDI ports")
     expect(go).to_be_disabled()
     page.evaluate("model.badChecksum=false;model.unconfirmed=true")
     pair.click()
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
     expect(go).to_be_enabled()
     assert page.evaluate("!model.storageRead")
-    expect(page.locator("#install")).to_be_disabled()
+    expect(page.locator("#install")).to_be_enabled()
     go.click()
     expect(message).to_contain_text("No compatible editor")
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
-    pair.click()
     go.click()
     expect(message).to_contain_text("SPL")
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()
     page.locator("#connect").click()
-    pair.click()
     expect(go).to_be_enabled()
     expect(page.locator("#stock-ports")).to_be_hidden()
     assert page.evaluate("!model.foreign && !model.upgrades")
@@ -250,14 +241,14 @@ def run(browser, fw=None, zipfile=None):
     go.click()
     expect(message).to_contain_text("Transfer stopped", timeout=60000)
     expect(go).to_have_text("Resume restore")
-    assert len(dialogs) == 2 and page.evaluate("model.user && model.saved && model.upgrades===2")
+    assert len(dialogs) == 1 and page.evaluate("model.saved && model.upgrades===2")
     page.locator("#stock-backup").set_input_files(work/"usb-backup")
     expect(page.locator("#stock-leave")).to_be_visible()
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("All 120", timeout=30000)
     expect(go).to_have_text("Verify Stock")
-    assert page.evaluate("model.captures===2 && model.reads===560")
+    assert len(dialogs)==1 and page.evaluate("model.captures===2 && model.reads===560")
     page.evaluate("model.badSound=true")
     go.click()
     expect(message).to_contain_text("differs")
@@ -268,20 +259,23 @@ def run(browser, fw=None, zipfile=None):
     go.click()
     expect(message).to_contain_text("All 120", timeout=60000)
     expect(go).to_have_text("Verify Stock")
-    assert page.evaluate("model.opSaved && model.saved && model.upgrades===5")
+    assert page.evaluate("model.saved && model.upgrades===5")
     page.evaluate("""Object.assign(model,{op:false,direct:true,id:'Unlabelled synth',saved:false,captures:0})""")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected · Unlabelled synth")
     expect(page.locator("#stock-ports")).to_be_hidden()
+    go.click()
+    expect(message).to_contain_text("OTA scratch area is occupied", timeout=60000)
+    assert page.evaluate("model.upgrades===5")
+    page.evaluate("model.clearScratch()")
     go.click()
     expect(go).to_have_text("Verify Stock", timeout=60000)
     expect(message).to_contain_text("All 120")
     assert page.evaluate("model.saved && model.upgrades===7 && !model.foreign")
     page.evaluate("Object.assign(model,{op:8,direct:false,id:'PocketX_963'})")
     page.locator("#connect").click()
-    go.click()
-    expect(message).to_contain_text("Unconfirmed Black Box")
-    expect(go).to_be_enabled()
+    expect(page.locator("#stock-pair")).to_be_visible()
+    expect(go).to_be_disabled()
     page.evaluate("model.id='BlackBox_963'")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
@@ -304,7 +298,8 @@ def check_backup(page, work, go, message):
     expect(page.locator("#stock-files")).to_be_hidden()
     go.click()
     expect(message).to_contain_text("Staged backup verified", timeout=60000)
-    assert page.evaluate("model.parkFailed && model.user && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
+    assert page.evaluate("model.pages===2048")
+    assert page.evaluate("model.parkFailed && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
     page.evaluate("Object.assign(model,{direct:true,norBusy:false,id:'BlackBox_555'})")
     page.locator("#connect").click()
     expect(go).to_be_enabled()

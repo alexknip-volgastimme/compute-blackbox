@@ -6,7 +6,7 @@ import {guest} from "./ota_guest.mjs";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {storageRequest,dumpNor} from "../web/llfx.js";
-import {backupID,usbID,serviceImage} from "../web/stock-plan.js";
+import {writerID as backupID,readerID as usbID,serviceImage} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
 import {loaderID,stockPlan} from "../web/stock-plan.js";
 import {logicalImage,ufwEntries,sha256hex} from "../web/pxpkg.js";
@@ -46,7 +46,7 @@ const initial=read(process.argv[4]==="--usb" ? "short" : "input");
 initial.set(src.subarray(entry.off+0x4000,entry.off+entry.len),0x4000);
 writeFileSync(dir+"public",initial);
 if (process.argv[4]==="--usb") {
-  const ufw=await serviceImage(new Uint8Array(readFileSync("web/stock-usb-v2.bin")),usbID);
+  const ufw=await serviceImage(new Uint8Array(readFileSync("web/usb-v4.bin")),usbID);
   await stage("BlackBox_972",{firmware:current,flash_in:dir+"public",stock_probe:dir+"usb-stage"},ufw,0xe0000000);
   const ram_service=handoff("usb-stage",0xe4f00,ufw);
   const guest={firmware:current,flash_in:dir+"usb-stage",ram_service};
