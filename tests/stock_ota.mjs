@@ -9,12 +9,13 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {Updater,UPGRADE,parseIdentity} from "../web/pxota.js";
 import {stageGuard} from "../web/stock.js";
 import {storageRequest,dumpNor} from "../web/llfx.js";
-import {usbID,serviceImage} from "../web/stock-plan.js";
+import {backupID,usbID,serviceImage} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
 import {loaderID,stockPlan} from "../web/stock-plan.js";
 import {crc16,logicalImage,ufwEntries,sha256hex} from "../web/pxpkg.js";
 
-const dir="build/stock-test/";
+const backup=process.argv[3]==="--backup";
+const dir=backup ? "build/usb-test/" : "build/stock-test/";
 const packagePath=id=>"web/firmware/"+id+"/COMPUTE-0.2.2-"+id+"-BlackBox.fwsc";
 const m12=packagePath("m12-nor-dump-02"), m5=packagePath("m5-dma16-01");
 const read=name=>new Uint8Array(readFileSync(dir+name));
@@ -40,6 +41,7 @@ async function stage(id,job,data,finish,before) {
     link.send([240,0,50,69,0,0,0,64,127,247]);
     assert.equal(parseIdentity(await link.read()).text,id);
     if (before) data=await before(link);
+    else if (!data) return; // restart probe
     if (!data) {
       link.send([240,0,50,69,0,0,0,64,127,247]);
       assert((await link.read()).reset_requested);
@@ -47,7 +49,7 @@ async function stage(id,job,data,finish,before) {
     }
     link.send(UPGRADE);
     const updater=new Updater({},null,{perRequest:0});
-    const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && process.argv[4]==="--usb" ? stageGuard(data.length) : undefined);
+    const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && (backup || process.argv[4]==="--usb") ? stageGuard(data.length) : undefined);
     console.log(id,result);
     assert(result.finished);
     assert((await link.read()).reset_requested);
@@ -105,6 +107,19 @@ async function update(firmware,before,after,source,loader,image,addr=0xe4f00) {
 }
 // The public build lacks command 61. Exercise the normal updater first.
 const current=packagePath("m12-dma-live-04");
+if (backup) {
+  const ufw=read("service");
+  await stage("BlackBox_972",{firmware:current,flash_in:dir+"input",stock_probe:dir+"guest-stage"},ufw,0xe0000000);
+  const ram_service=handoff("guest-stage",0xe4f00,ufw);
+  await stage(backupID,{firmware:current,flash_in:dir+"guest-stage",stock_probe:dir+"written",ram_service},
+    read("transfer"),0xf0000000);
+  const actual=read("written"),expected=read("target");
+  actual.fill(255,0xe0000,0xe5000);
+  assert(actual.every((x,i)=>x===expected[i]));
+  await stage("BlackBox_970",{firmware:m5,flash_in:dir+"written",stock_probe:dir+"restart"});
+  console.log("PASS guest M12 → backup service → M5 MIDI handshake");
+  process.exit(0);
+}
 const src=logicalImage(new Uint8Array(readFileSync(current)));
 const entry=ufwEntries(src).find(e=>e.type===0);
 assert(entry.crcOk && entry.len===0x40000);
