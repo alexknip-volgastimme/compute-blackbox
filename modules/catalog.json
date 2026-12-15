@@ -1499,21 +1499,6 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1414483533,
-      "version": 8,
-      "name": "TNMSCHN ALPHA",
-      "category": "Other",
-      "origin": "COMPUTE",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/tonmaschine.llfx",
-      "sha256": "7efc21e0153676a8c295a19fcf37d041175ba9a0cb65c0160f701a4522cdc624",
-      "packageBytes": 4260,
-      "stateBytes": 1280,
-      "splitStateBytes": 0,
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1345467441,
       "version": 14,
       "name": "POLY24",
