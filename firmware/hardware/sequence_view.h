@@ -24,7 +24,6 @@ static void sequence_draw(uint32_t now)
     uint16_t color=llfx_categories[seq.inst->category].color;
     if (clear) {
         lcd_rect(0,0,240,240,BLK);
-        if (seq.length_ref) ft_box(0,33,240,"HOLD+TURN: STEPS",&FT_SM,UI_DIM,BLK,1);
         ft_box(125,215,115,"HOME: BACK",&FT_SM,WHT,BLK,1);
     }
     {
