@@ -133,12 +133,12 @@
     },
     {
       "id": 1347703629,
-      "version": 12,
+      "version": 13,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "846eb015ac3e7a12f246958863543de5cef221ff6c8579e9428cab407968de97",
+      "sha256": "1ab78f27f33b149f402e308a19ba65da1a4143eea91f97d253c69d0a1941617e",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
