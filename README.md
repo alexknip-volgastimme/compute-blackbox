@@ -2,138 +2,161 @@
 
 **Not an emulation.**
 
-**A low-latency, modular multi-effects platform for the M-VAVE Black Box, with a focus on experimental pitch processing, glitch and synth effects.**
+Open-source, low-latency modular firmware for the M-VAVE Black Box. Build a guitar, bass or experimental sound-processing instrument from individually installable native effects.
 
-*48 kHz · LL Modular Engine · LLFX*
+**48 kHz · LL Modular Engine · LLFX · Legacy & Modern**
 
-**Measured analog input-to-output latency as low as 0.79 ms with three active effects.**
-
-<sub>Preliminary hardware measurement: 38 samples (0.792 ms) at 48 kHz / DMA8, after subtracting the RME reference offset. All four test impulses returned the same delay. Latency depends on the active effects and DMA configuration; full hardware qualification is ongoing.</sub>
-
-[**Install COMPUTE**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
+[**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Restore guide**](docs/RESTORE-STOCK.md)
 
 <p align="center">
-  <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal, in sequence mode" />
+  <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
 </p>
 
-<p align="center"><sub>PITSCHMASCHINE — photo-based illustration of the on-device interface.</sub></p>
+<p align="center"><sub>Photo-based illustration of COMPUTE on the Black Box.</sub></p>
 
-COMPUTE is independent, open-source firmware for guitarists, bassists and sound designers who want to build their own instrument rather than choose from a fixed collection of effects. It replaces the supported Black Box's factory firmware with a modular audio engine, a live performance interface and a library of independently installable DSP modules.
+COMPUTE turns the existing pedal into a modular instrument rather than a fixed collection of effects. Keep the fundamental audio path short, install only the DSP you need, and move between conventional amp-and-cab rigs, polyphonic resynthesis, pitch sequencing, granular textures, glitch and formant synthesis.
 
-The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to pitch sequencing, granular textures, stutter and formant synthesis.
+## Current development release
 
-[COMPUTE 0.4.9](web/firmware/0.4.9/manifest.json) maps FX, AMP, MOD, DLY, REV and CAB to slots 1–6. Use [Panel buttons](docs/LLP.md) to override a shortcut for any of the 16 slots. Old category-based bindings reset on load. No module update is needed. To keep installed effects, uncheck **Install basic modules**.
+[**COMPUTE 0.5.0-alpha**](web/firmware/0.5.0-alpha/manifest.json) is available for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. The project remains in active development; see [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
 
-> **Development preview · pre-alpha.** The installer offers the latest [COMPUTE release](web/catalog.js) for Legacy and Modern. The editor reads the installed firmware version from the connected pedal. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
+Recent milestones:
 
-> **Important — not yet release-ready:** Reliable NAM playback, USB MIDI, BLE MIDI and USB Audio are still under development and have not completed end-to-end testing and stabilization on physical hardware. Some of these features are already implemented and usable in development builds, but their presence does not imply stable support. Do not rely on them for critical live or recording work yet.
+- **Unified storage (LIB4):** 540 KiB of usable on-device library space across both hardware profiles, with up to 144 stored objects. Includes LLFX, NAM, IR and micro presets.
+- **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
+- **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
+- **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
+- **Direct access:** FX, AMP, MOD, DLY, REV and CAB default to chain slots 1–6, independent of effect category. Panel buttons can be reassigned to any of the 16 slots.
+- **Migration Tool:** browser-based installation, stock restoration, full backups and backup restoration. V20 ↔ V23 boot-layout migration is now physically verified on the owner's pedal, including the 009 workflow without a pre-existing backup.
 
-> **Editor status:** The browser editor and Copilot are still works in progress. Their workflows, interface and reliability are not finalized; expect incomplete features, UI changes and occasional issues in development builds.
+## Install, migrate and return to stock
 
-## Designed for playing
+Open the [COMPUTE installer and Migration Tool](https://alexknip-volgastimme.github.io/compute-blackbox/) in desktop Chrome or Edge, connect the pedal via USB and grant MIDI/SysEx access.
 
-- **Build your own pedal.** Install individual LLFX effects, combine them in a serial chain of up to 16 slot addresses or a two-slot parallel route, and edit them on the hardware. Available DSP and memory determine actual chain capacity.
-- **Play without a computer.** Save 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings but independently enable or bypass effects. Recall them with the footswitches, MIDI or Copilot.
-- **Make effects part of the performance.** Use preset BPM, tap tempo, attack-based Auto Tap, external USB MIDI Clock, rhythmic divisions, attack/retrigger behavior and momentary footswitch gestures supported by individual modules.
-- **Find a sound and reuse it.** LLFX micro presets recall module settings inside any compatible instance; LLP presets save the complete rig independently.
-- **Use it as a connected instrument.** The developing browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view; both are unfinished. USB Audio, reamping and MIDI connectivity remain experimental; Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
+| Action | Purpose |
+| --- | --- |
+| **Install COMPUTE** | Install or update the appropriate COMPUTE build. |
+| **Restore Stock** | Restore original Black Box V20 or V23, including its 20 amplifiers, 20 cabinets and 80 presets. Change the boot layout when the selected target requires it. |
+| **Full Backup** | Save a verified device snapshot to a private local folder. |
+| **Restore Backup** | Restore a compatible snapshot of your own pedal. |
+
+The tool detects responding devices even when the MIDI port name differs. Manual input/output selection is available if automatic identification is ambiguous or unsuccessful. The protocol ID and actual Flash layout, not the USB name alone, determine compatibility.
+
+The current Migration Tool 009 creates the necessary backup during ordinary Restore Stock; you do not need an old COMPUTE backup to migrate a factory pedal. When direct Flash reading is unavailable, the snapshot is marked **staged**, because it already contains temporary service data. Keep these files private and follow the Resume instructions if a transfer is interrupted.
+
+Original factory packages are obtained from their original sources; if the browser blocks automatic retrieval, the installer requests the missing files locally. The vendor firmware is not redistributed.
+
+**Physical results, 15 December 2026:**
+
+| Route | Result on the owner's Black Box |
+| --- | --- |
+| COMPUTE 0.4.0 → V20 → OpenPocket → COMPUTE 0.4.0 | Passed; the V20 bank was verified against M-EFCS. |
+| COMPUTE Legacy → V23 (SPL change) | Passed in 122.1 s; all 120 factory sounds matched. |
+| Stock V23 → V20 (SPL change) | Passed in 76.9 s; all 120 factory sounds matched. |
+| V20 ↔ V23, Migration Tool 009, without an old backup | Both directions passed in a subsequent owner-reported physical test. |
+
+These results establish boot and factory-bank verification on one physical Black Box; they are not a guarantee of every hardware revision, of analog audio or Bluetooth performance, or of recovery after arbitrary power loss. Direct COMPUTE → OpenPocket with the third-party installer is not supported; restore stock V20 first.
+
+[**Restore guide and compatibility routes**](docs/RESTORE-STOCK.md) · [Migration engineering notes](docs/MIGRATION-ENGINEERING.md) · [Offline ROM recovery](docs/RECOVERY.md)
+
+## Play it on the pedal
+
+- Build serial chains of up to 16 slot addresses or a supported two-slot parallel route. DSP and memory determine actual capacity.
+- Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
+- Recall and edit sounds without a computer. Use the six panel keys for direct effect access, the encoder for parameters, and the footswitches for performance.
+- Use master BPM, tap tempo, attack-based Auto Tap, MIDI Clock, rhythmic divisions, retrigger and module-specific momentary/hold gestures.
+- Recall individual module settings with LLFX micro presets; LLP presets store the entire rig.
+
+<p align="center">
+  <img src="docs/evidence/0.4.7/ritmik-eq.png" width="180" alt="RITMIK AMP inline equalizer on the pedal" />
+  <img src="docs/evidence/0.4.6/sequence.png" width="180" alt="PITSCHMASCHINE sequencer on the pedal" />
+  <img src="docs/evidence/0.4.6/setup1.png" width="180" alt="STRECKWERK SETUP page" />
+</p>
+
+<p align="center"><sub>240 × 240 LCD renderer captures from the UI 2 development series.</sub></p>
 
 [Player's guide: controls, presets, scenes and MIDI](docs/LLP.md)
 
-## On the pedal
-
-<p align="center">
-  <a href="docs/pedal-ui.png"><img src="docs/pedal-ui.png" width="800" alt="Eight firmware-rendered LCD screens: Main, Live, presets, confirmation, Chain, Move FX, effect parameters and Parallel" /></a>
-</p>
-
-<p align="center"><sub>Actual LCD renderer output from an earlier M8 build. Current labels and controls may differ.</sub></p>
-
-[Pedal controls and performance guide](docs/LLP.md)
-
 ## Sound Editor
 
-Edit the signal chain, preset and scene assignments, and LLFX parameters from the browser. The editor and Copilot are still under development.
+Edit the complete signal chain, presets, scene assignments, tempo and LLFX parameters in the browser. The pedal and editor use the same declarative controls; the editor presents functional groups openly, including on mobile, instead of duplicating nested pedal menus. The Library handles module installation, updates and removal, as well as compatible IR and NAM resources. Memory shows how the library space is used. **Copilot** is a dedicated performance view.
 
 <p align="center">
-  <a href="docs/screenshots/pitschmaschine-editor.png"><img src="docs/screenshots/pitschmaschine-editor.png" width="520" alt="Actual COMPUTE Sound Editor showing PITSCHMASCHINE, the effect chain and pitch sequence parameters" /></a>
+  <a href="docs/evidence/0.4.6/pitschmaschine-desktop.png"><img src="docs/evidence/0.4.6/pitschmaschine-desktop.png" width="720" alt="Updated COMPUTE Sound Editor showing grouped PITSCHMASCHINE controls and a compact pitch sequencer" /></a>
 </p>
 
-<p align="center"><sub>PITSCHMASCHINE · 16-step pitch sequencer in the development editor. Click to enlarge.</sub></p>
+<p align="center"><sub>Actual Chromium UI capture, COMPUTE 0.4.6. <a href="docs/evidence/0.4.6/pitschmaschine-scroll.png">Mobile view</a> · <a href="docs/evidence/0.4.7/">Pedal UI polish</a>.</sub></p>
 
-[Open Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [LLFX library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
+[Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
 
 ## LLFX · the effects library
 
-LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module brings its own DSP implementation, controls and parameter descriptors. The firmware loads compatible code into executable memory and allocates state for each instance. Modules can be installed, updated or removed independently of the firmware.
+LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [current catalog](web/modules/catalog.json) contains original COMPUTE designs, circuit-inspired algorithms and adaptations from EttoreBox and OpenPocket. The optional [basic kit](web/basic/manifest.json) contains 29 modules selected by [stable LLFX IDs](tools/basic-pack.json). These counts describe the current catalog, not the number of effects that fit on a single pedal at once.
+The [active catalog](web/modules/catalog.json) has over 110 entries, spanning original COMPUTE designs, circuit-inspired effects and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 29 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
-### Selected instruments and effects
+### Selected effects
 
-| Module | What it does |
+| Module | Instrument or effect |
 | --- | --- |
-| [RITMIK AMP](modules/pedal-effects/ritmik-amp/) | Four algorithmic amp channels: Twin-inspired clean, Bassman-inspired breakup, Orange-inspired crunch and SLO-inspired lead. Switchable Stomp tone stack; separate cabinet processing. |
-| [KENTAUR](modules/kentaur/) | Circuit-modelled germanium overdrive with parallel signal blending. |
-| [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [PERCOLATOR](modules/pedal-effects/percolator/) / [TOMMY](modules/pedal-effects/tommy/) | Original and circuit-inspired drives with independent dry blending. |
-| [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, editable 16-step pitch sequencing, retrigger and foot-controlled gliss. |
-| [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) | Stereo glitch, freeze and stutter, tempo sync, grain/frame control and live degradation. |
-| [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | 48-voice granular processing with variable grain size, Freeze and regenerative feedback. |
+| [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
+| POLY24 / ORGANOID | Polyphonic resynthesis and organ-like instrumental synthesis. |
+| [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | Up to 48 overlapping grains, stereo processing, freeze and regenerative feedback. |
+| [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
+| [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / STUTTER / REPEAT | Glitch, repetition and live rhythmic audio processing. |
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on the CPU1 wet worker. |
-| [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input VS-6-inspired formant modulation with attack-triggered TALK articulation and a tempo/free-running shift LFO. |
-| [CAB IR](modules/pedal-effects/cab-ir/) / [CAB OPEN](modules/pedal-effects/cab-open/) | 48 kHz impulse convolution with an optional CPU1 long tail, or algorithmic speaker models. |
-| [NAM](modules/nam/) | Experimental dual-core A2-Lite capture playback at 48 kHz. Hardware activation and CPU1 stability remain under investigation. |
+| [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
+| CHORUS ENSEMBLE / ROTORMASCHINE | Multi-voice chorus and rotary modulation. |
+| [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
+| [KENTAUR](modules/kentaur/) / [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
+| [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental dual-core A2-Lite capture playback. |
 
-The library also includes compressors, graphic and parametric EQ, chorus, flanging, phasing, tremolo, delay, reverbs, harmonizers, octave effects, organ/synth effects and adapted amplifier models.
+Compressors, EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
 
-[Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Compiled modules](web/modules/pedal-effects-v1/) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
+[Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
 
 ## LL Modular Engine
 
-The engine is the foundation of COMPUTE. Its real-time design separates the audio core, DSP scheduling, module storage and performance controls.
+**Measured analog input-to-output latency as low as 0.792 ms with three active effects.**
+
+Preliminary physical measurement: 38 samples at 48 kHz / DMA8 after subtracting the RME reference offset. All four test impulses returned the same delay. It is not a guarantee for other algorithms, chains or DMA settings.
 
 | Layer | Role |
 | --- | --- |
-| Audio core | Native 48 kHz processing, direct digital routing, gate, tuner, Master volume and clipping diagnostics. |
-| Synchronous DSP | CPU0 processes compatible LLFX on the current audio block rather than adding a queued block for every effect. |
-| Worker profiles | CPU1 can render appropriate delay/reverb wet paths and convolution tails; experimental NAM layer splitting also uses both cores. |
-| Latency policy | MINIMAL adapts to the graph; FIXED offers DMA 8, 16, 32, 64 or 128 frames. Per-preset overclock settings are experimental. |
-| LLFX runtime | Native modules, independent instance state, metadata-driven controls, compatibility and resource/deadline admission. |
-| Performance layer | LLP presets, scenes, MIDI, tempo and module footswitch services. |
+| Audio core | Native 48 kHz processing, direct routing, Smart Gate, tuner, Master volume and clipping diagnostics. |
+| Synchronous DSP | CPU0 processes compatible LLFX on the current audio block, rather than queueing another block per effect. |
+| CPU1 | Shared worker resources for wet effects, convolution tails, split processing and optional module-specific analysis or synthesis (SPL2). |
+| DMA policy | MINIMAL adapts to the graph. FIXED offers 8, 16, 32, 64 or 128 frames. Modules may declare a static or mode-dependent minimum size. |
+| LLFX runtime | Native executable modules, independent instances, metadata-driven controls, compatibility and resource/deadline admission. |
+| LIB4 | 540 KiB usable storage (584 KiB physical allocation, including overhead) and up to 144 objects. |
+| Performance | LLP, scenes, tempo, MIDI, micro presets and module footswitch services. |
 
-An empty, settled direct route avoids optional effect buffering. DMA periods, algorithmic latency and measured ADC-to-DAC latency are different things: a low buffer setting is not a promise of zero analog latency. Pitch processing, wet workers and USB streams have their own timing and memory requirements.
+DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CPU1 resources are shared: NAM, long IR, wet workers and SPL2 may compete depending on the active graph. Not every combination is admissible. Per-preset overclock settings remain experimental.
 
-The architecture is intended to let new effects evolve without rebuilding the firmware. [Architecture specification](docs/COMPUTE-SPEC.md) · [DSP profiling](docs/DSP-PROFILE.md) · [LLFX execution profiles](sdk/llfx/README.md)
-
-## Get started
-
-1. COMPUTE supports two 1 MiB AC791N Black Box layouts. The installer checks the physical JLFS layout and preserves the native bootloader. Legacy starts at `0x4000`. Modern starts at `0x6000` and is experimental pending hardware acceptance. V23 was tested in COMPUMULATOR. V22 requires the same compatible layout and OTA protocol.
-2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and click **Install firmware**. Choose a private backup folder if prompted. Factory migration clears user sounds and settings after confirmation. Do not disconnect USB during the update.
-3. On compatible current firmware, use **Back up modules & user space** before updates or destructive operations. **Install basic modules** replaces the installed module collection; leave it unchecked to preserve that collection. Restore and Clear require confirmation.
-4. Open the [editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html). Connect, install compatible modules from the LLFX library, add them to a chain and save an LLP preset. Edit or recall sounds on the pedal itself.
-5. For performance, open [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) in a Web MIDI-capable browser, including Android Chrome with USB OTG. Switch scenes, navigate presets and use the pedal's tuner.
-
-Firmware and LLFX packages are distributed through the repository-backed installer and catalog. Older builds are retained for controlled comparison. Use the exact build ID when reporting a fault.
+[Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Unified LIB4](docs/UNIFIED-INTEGRATION-STATUS.md) · [Bench measurements](docs/BENCH.md)
 
 ### Models and impulses
 
-Import compatible local `.nam` / `.namb` captures in the editor or use **Browse TONE3000** from a NAM or CAB IR block. NAM requires the supported 48 kHz A2-Lite architecture; arbitrary NAM models are not supported. CAB IR uses installed impulse resources: Short uses 512 taps, Long can extend the tail to 8192 taps. See the [NAM guide](modules/nam/) and [CAB IR guide](modules/pedal-effects/cab-ir/).
+Import compatible local `.nam` / `.namb` captures in the editor or use **Browse TONE3000** from a NAM or CAB IR block. NAM requires the supported 48 kHz A2-Lite architecture; arbitrary NAM models are not supported. CAB IR uses installed impulses, with a 512-tap Short mode and a Long mode of up to 8192 taps.
 
-TONE3000 downloads require its account/authorization flow. Imported resources and saved presets can be recalled offline. Powered by [TONE3000](https://www.tone3000.com). [API and integration terms](https://www.tone3000.com/api).
+TONE3000 downloads require its authorization flow. Imported resources and saved presets can be recalled offline. Powered by [TONE3000](https://www.tone3000.com). [API and integration terms](https://www.tone3000.com/api).
 
 ## Hardware compatibility and limitations
 
-[Restore Stock · Experimental](docs/RESTORE-STOCK.md) selects V20 for Legacy and V23 for Modern. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. A physical Legacy pedal completed COMPUTE 0.4.0 → stock V20 (all 120 factory sounds matched M-EFCS) → OpenPocket → COMPUTE 0.4.0 on 2026-12-15. An unknown installed-version display did not prevent the tested OpenPocket migration. To leave COMPUTE for OpenPocket, restore stock V20 first, then use OpenPocket's installer; direct third-party installation over COMPUTE is not supported. Modern V23 → COMPUTE → V23 is model-tested and awaits hardware acceptance. The COMPUTE installer does not convert the native SPL between Legacy and Modern (V20 ↔ V23). [Physical evidence and compatibility routes](docs/RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
+COMPUTE targets compatible AC791N M-VAVE Black Box units with 1 MiB NOR. Both Legacy (application at `0x4000`) and Modern (`0x6000`) COMPUTE packages are available from the same installer. The known stock V20 and V23 boot layouts can be migrated in both directions. Other factory versions (including V21/V22) may be recognized; writing requires a compatible verified boot layout and protocol. See the [route matrix](docs/RESTORE-STOCK.md#compatibility).
 
-- **NAM CPU1:** some captures report **NAM needs CPU1** even in an empty preset. The current diagnostic build investigates this issue; emulator success is not proof of physical compatibility.
-- One active NAM reserves CPU1. Long CAB, wet workers/tails and USB streaming can compete with it. Other effects are limited by executable SRAM, state RAM and callback deadlines. The engine can reject a graph rather than admit an unsafe workload.
-- **USB MIDI and BLE MIDI:** end-to-end control, timing, reconnection and coexistence under DSP load are not fully tested or stabilized. USB MIDI is used by the browser tools, but this does not establish full MIDI reliability.
-- **USB Audio:** capture, playback, full-duplex streaming and reamping at supported host rates remain experimental and require sustained hardware validation, including recovery and coexistence with MIDI.
-- Absolute calibrated analog latency, sustained worst-case workloads, clock drift and overclock behavior remain to be qualified. See the [roadmap](docs/ROADMAP.md) and [bench records](docs/BENCH.md).
-- Back up before experiments. Pre-M6 rollback changes the storage layout and erases installed effects. Interrupted updates may need the matching package's Resume procedure; a device in mask-ROM UBOOT needs its board-specific recovery procedure. See [offline device backup and USB ROM recovery](docs/RECOVERY.md) for the experimental tools and hardware test sequence.
+**Development preview, not a stable release.** Hardware testing of every route and the following subsystems remains open:
+
+- **NAM:** activation, CPU1 resource contention and sustained playback. Some captures can report NAM needs CPU1; not all captures and graphs are supported.
+- **MIDI and USB Audio:** full under-load timing, BLE pairing/reconnection, USB duplex, reamp and failure recovery require further physical qualification.
+- **DSP and UI:** sustained worst-case workloads, analog latency across chains, physical LCD/encoder response and radio coexistence are not all qualified.
+- **Firmware recovery:** changing the boot layout is not power-loss atomic. Verified backups do not guarantee recovery if a damaged bootloader cannot expose MIDI or ROM. Keep USB/power connected throughout an update; use the [Restore guide](docs/RESTORE-STOCK.md) for normal migration and [ROM recovery](docs/RECOVERY.md) only for the engineering recovery path.
+
+Report exact firmware version, hardware profile and diagnostic output rather than publishing a private NOR backup. See [roadmap](docs/ROADMAP.md) and [bench records](docs/BENCH.md).
 
 ## Develop for COMPUTE
 
-COMPUTE includes firmware, the native LLFX SDK, module sources, browser tools, host tests and **COMPUMULATOR**, a two-core pi32v2 emulator for exercising packaged firmware and modules, DI audio and deadline diagnostics.
+The repository includes firmware, browser tools, the native LLFX SDK, module sources, host tests and **COMPUMULATOR**, a two-core pi32v2 emulator for packaged firmware, LLFX, DI audio and deadline diagnostics. Distinguish software-model results from physical measurements.
 
 On x86-64 Linux, install Git, Make, a C compiler, Python 3, curl, xz and CA certificates. The setup script verifies the pinned JieLi toolchain archive.
 
@@ -142,13 +165,13 @@ sh tools/setup-toolchain.sh
 make check
 ```
 
-- `make m8` — build the current M8 firmware target; the matching package and manifest are written under `build/`.
-- `make test` — host-only checks.
-- `make installer-check` — installer/catalog and simulated update checks (Node 22+).
-- `make pedal-effects-test` — build and test the effects collection.
+- `make m8` — build the historical M8 target; use the current paired release/profile instructions for Legacy and Modern.
+- `make test` — host checks.
+- `make installer-check` — installer/catalog and simulated updates (Node 22+).
+- `make pedal-effects-test` — build/test the effects collection.
 - `make compumulator-test` / `make compumulator-example` — emulator tests and an end-to-end example (Rust required).
 
-An existing toolchain can be selected with `JIELI_TOOLCHAIN=/absolute/path/to/toolchain`. To run the browser tools locally:
+An existing toolchain can be selected with `JIELI_TOOLCHAIN=/absolute/path/to/toolchain`. Serve the browser tools locally with:
 
 ```sh
 python3 -m http.server 8080 --directory web
@@ -158,14 +181,13 @@ Open `http://localhost:8080`. For the CLI installer, use `npm ci --prefix tools`
 
 | Documentation | Purpose |
 | --- | --- |
-| [Roadmap & current state](docs/ROADMAP.md) | Implemented features, active work and remaining release gates |
-| [Player's guide](docs/LLP.md) | Pedal controls, editor, MIDI and LLP format |
-| [LLFX SDK](sdk/llfx/README.md) | Module format, ABI, build tools and micro presets |
-| [Extended controls](sdk/llfx/CONTROLS.md) / [Split processing](sdk/llfx/SPL1.md) / [Optional CPU1 messages](docs/LLFX-SPL2.md) | SDK extensions |
-| [COMPUMULATOR](docs/COMPUMULATOR.md) | Firmware and module emulation |
-| [DSP profiling](docs/DSP-PROFILE.md) | Build-specific emulator results |
-| [Architecture specification](docs/COMPUTE-SPEC.md) | Design and original milestone requirements |
-| [Development state](docs/DEVELOPMENT-STATE.md) / [Bench](docs/BENCH.md) / [Handoff](docs/HANDOFF.md) | Engineering history, physical evidence and diagnostic context |
+| [Engineering index](docs/ENGINEERING.md) | Build profiles, release procedure, focused checks |
+| [Player's guide](docs/LLP.md) | Pedal controls, editor, scenes and LLP |
+| [Restore guide](docs/RESTORE-STOCK.md) / [Migration engineering](docs/MIGRATION-ENGINEERING.md) | Installation, stock migration, backups, compatibility and validation |
+| [LLFX SDK](sdk/llfx/README.md) / [UI 2 controls](sdk/llfx/CONTROLS.md) | Module format, ABI, declarative controls and examples |
+| [SPL1](sdk/llfx/SPL1.md) / [SPL2](docs/LLFX-SPL2.md) / [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) | Split processing and module requirements |
+| [COMPUMULATOR](docs/COMPUMULATOR.md) / [DSP profiling](docs/DSP-PROFILE.md) | Emulation, timing and resource measurements |
+| [Roadmap](docs/ROADMAP.md) / [Development history](docs/DEVELOPMENT-STATE.md) / [Bench](docs/BENCH.md) | Development history and open validation |
 
 ## License and credits
 

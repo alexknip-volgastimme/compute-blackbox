@@ -1,8 +1,8 @@
 # COMPUTE · Unified v2.1 · Legacy и Modern
 
-[Основной инсталлер · native-5](https://alexknip-volgastimme.github.io/compute-blackbox/?version=m12-unified-03&rev=native-5) · [Backup & Restore](RESTORE-STOCK.md)
+[Текущий инсталлер](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Migration Tool / Restore Guide (English)](RESTORE-STOCK.md)
 
-Это исторический отчёт интеграции Unified. Позднее на серии COMPUTE 0.4.0 подтверждена аппаратная цепочка Legacy → V20 → OpenPocket → COMPUTE; [актуальные результаты и ограничения](RESTORE-STOCK.md#аппаратные-переходы--2026-12-15). Полная аппаратная приёмка, отдельный прямой V20 → COMPUTE и Modern пока открыты. Инсталлер автоматически выбирает m12-unified-03 для Legacy или m12-modern-01 для Modern. [Продолжить прерванное обновление m12-dma-live-04](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental&version=m12-dma-live-04) можно через Resume. Интеграция продолжает ea5d08d на базе 7149dc1. Карта и преобразование LIB4 взяты из 83e016a. В манифесте Legacy разделены прошивка COMPUTE, платформа BlackBox, разметка LIB4 и загрузчик UFS3. Транспорт сохраняет BlackBox_974 для распознавания семейства, числовой версии и совместимости с прежними клиентами.
+Это исторический отчёт интеграции Unified. Текущие версии COMPUTE публикуются для Legacy и Modern. На физической педали подтверждены Legacy → V20 → OpenPocket → COMPUTE, COMPUTE Legacy → V23, V23 → V20 и затем V20 ↔ V23 через Migration Tool 009 без предыдущего бэкапа. [Актуальные результаты и ограничения](RESTORE-STOCK.md#physical-tests). Отдельная аппаратная приёмка V23 → COMPUTE Modern → V23 и другие конфигурации остаются открытыми. Интеграция продолжает ea5d08d на базе 7149dc1. Карта и преобразование LIB4 взяты из 83e016a. В манифесте Legacy разделены прошивка COMPUTE, платформа BlackBox, разметка LIB4 и загрузчик UFS3. Транспорт сохраняет BlackBox_974 для распознавания семейства, числовой версии и совместимости с прежними клиентами.
 
 Пакет Legacy весит 303 713 Б. SHA-256 `24b477c0bd3c8fefd99c743e9fdddcdc72a894dd393664fd1652e1deb4ff5f10`.
 

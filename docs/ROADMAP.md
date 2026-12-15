@@ -1,8 +1,12 @@
 # COMPUTE — current state and roadmap
 
-COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular pedal platform. This status distinguishes functionality present in the current M8 source and published packages from software acceptance, physical qualification and release readiness. The milestone numbers below are development history, not a statement that every earlier physical exit criterion has passed.
+COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular pedal platform. This status distinguishes functionality present in current source and published packages from software acceptance, physical qualification and release readiness. The milestone numbers below are development history, not a statement that every earlier physical exit criterion has passed.
 
-## M8 development snapshot · 2026-12-01
+## Current release · 2026-12-15
+
+The installer offers COMPUTE 0.5.0-alpha for Legacy and Modern. Unified LIB4 provides 540 KiB usable space and 144 objects. ABI 1.4 now supports SPL2 optional CPU1 work, Minimum DMA and UI 2 controls. The 009 migration tool creates the backup within the operation; V20 ↔ V23 has passed a subsequent physical repeat without a previously saved archive. See the [README](../README.md) for recent milestones and the [Restore guide](RESTORE-STOCK.md) for verified routes.
+
+## Historical M8 development snapshot · 2026-12-01
 
 As of 2026-12-01, the firmware version string is 0.2.2 and the installer defaults to `m8-nam-diag-01`. This is a pre-alpha development build, not a stable release. See [the catalog](../web/catalog.js) for the changing list of exact build IDs and [handoff](HANDOFF.md) for diagnostic context.
 
@@ -22,9 +26,9 @@ As of 2026-12-01, the firmware version string is 0.2.2 and the installer default
 - **PASS (Legacy, one physical pedal):** COMPUTE 0.4.0 → stock V20, all 120 factory sounds matched M-EFCS (122.7 s); stock V20 → OpenPocket; OpenPocket → COMPUTE 0.4.0 despite an unknown installed-version display.
 - **Supported exit to OpenPocket:** restore stock V20, then use the OpenPocket installer. A direct third-party installation over COMPUTE is not a COMPUTE release gate.
 - **Open:** direct V20 → COMPUTE as a separate hardware run, Modern V23 → COMPUTE Modern → V23, V22, other third-party variants and the remaining physical backup/restore and connectivity tests.
-- **Out of current scope:** changing the native SPL to migrate between Legacy and Modern (V20 ↔ V23).
+- **PASS (boot-layout change):** owner reports COMPUTE Legacy → V23 (122.1 s) and V23 → V20 (76.9 s); both targets answered and all 120 sounds matched M-EFCS. The earlier factory return required a prior direct archive. The owner then confirmed V20 ↔ V23 on Migration Tool 009 without an old backup. Independent recovery from arbitrary SPL-write interruptions is still open.
 
-[Operator report and recovery routes](RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
+[Operator report and recovery routes](RESTORE-STOCK.md#physical-tests).
 
 ## Outstanding stability and validation
 

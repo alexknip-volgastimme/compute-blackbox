@@ -1,246 +1,127 @@
-# Backup & Restore · M-VAVE Black Box · Experimental
+# COMPUTE · Migration Tool and Restore Guide
 
-[Открыть основной инсталлер](https://alexknip-volgastimme.github.io/compute-blackbox/) в настольном Chrome или Edge и нажмите **Connect**. **Install COMPUTE** устанавливает подходящую сборку. В блоке **Migration tool** доступны **Restore Stock**, **Full Backup** и **Restore Backup**. Для заводского восстановления выберите V20 или V23. Для восстановления собственной совместимой копии выберите файл. Ручной выбор MIDI появляется при неоднозначном или неудачном подключении.
+[**Open the installer and Migration Tool**](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
-## Аппаратные переходы · 2026-12-15
+Install COMPUTE, move between supported firmware versions, return to the original M-VAVE Black Box firmware, save a device backup or restore a compatible backup. Everything runs in the main browser installer; no separate migration application is required.
 
-Отчёт владельца одной физической Black Box, профиль Legacy. Версия COMPUTE указана в отчёте как 0.4.0 (точный alpha-суффикс и версия OpenPocket в этом прогоне отдельно не записаны).
+**Migration Tool 009:** the owner has confirmed V20 ↔ V23 in both directions on a physical Black Box, without a previously saved backup. Other hardware revisions and routes are subject to the compatibility checks below.
 
-| Переход | Аппаратный результат |
-|---|---|
-| COMPUTE 0.4.0 → оригинальная V20, через COMPUTE Restore Stock | **PASS.** Ответ: `Black Box V20 answered. All 120 factory sounds match M-EFCS. Check the audio on the pedal.` Время 122.7 с. Сверка 20 AMP, 20 CAB и 80 пресетов прошла. |
-| Оригинальная V20 → OpenPocket, штатным инсталлером OpenPocket | **PASS.** OpenPocket установлен поверх V20. |
-| OpenPocket → COMPUTE 0.4.0, через COMPUTE installer | **PASS.** Установка завершилась несмотря на сообщение `Installer version unknown`. Неизвестная строка версии сама по себе не мешает миграции; проверки физической разметки и протокола остаются обязательными. |
-| COMPUTE → OpenPocket напрямую, инсталлером OpenPocket | **Не поддерживается COMPUTE.** На проверенном устройстве прямой переход не удался. Используйте подтверждённый маршрут COMPUTE → Restore Stock V20 → OpenPocket. Работа стороннего инсталлера не входит в область поддержки COMPUTE. |
+## Connect your pedal
 
-Этот отчёт подтверждает Legacy round-trip через V20 и OpenPocket на одной педали. Он не подтверждает отдельный прямой V20 → COMPUTE, все версии сторонних прошивок, BLE, аналоговые измерения или аппаратное восстановление после потери питания.
+1. Close the Sound Editor and any DAW using the pedal. Open the installer in desktop Chrome or Edge.
+2. Connect one Black Box by USB and click **Connect**. Allow MIDI access, including SysEx.
+3. The tool detects the device and selects a compatible route. The installed version is shown when known.
+4. If automatic detection fails or finds several candidates, select the input and output belonging to the same pedal and click **Connect selected ports**. MIDI port names do not need to be Black Box or COMPUTE.
 
-По умолчанию Restore Stock сохраняет SPL и выбирает V20 для Legacy (0x4000), V23 для Modern (0x6000). V23 → COMPUTE Modern → V23 проверен в COMPUMULATOR. Аппаратная проверка Modern и смены SPL остаётся открытой.
+## Choose an operation
 
-## Переход Legacy ↔ Modern
+| Operation | What it does |
+| --- | --- |
+| **Install COMPUTE** | Installs or updates the current Legacy or Modern build, selected for the connected device. |
+| **Restore Stock** | Restores original V20 or V23 and the complete factory sound bank. It changes the boot layout when the selected target requires it. |
+| **Full Backup** | Saves a checked device snapshot in a private local folder. |
+| **Restore Backup** | Restores a compatible snapshot of your own pedal. |
 
-Владелец подтвердил смену SPL на физической Black Box в обоих направлениях. После каждой операции заводская прошивка запустилась, а проверка подтвердила совпадение всех 120 звуков.
+### Install COMPUTE
 
-| Маршрут на педали владельца | Время | Результат |
-|---|---:|---|
-| COMPUTE Legacy → V23 со сменой SPL | 122,1 с | Запуск V23, совпали 20 AMP, 20 CAB и 80 пресетов. |
-| Заводская V23 → V20 со сменой SPL | 76,9 с | Запуск V20, совпали все 120 звуков. Инсталлер той ревизии запросил предыдущую прямую копию COMPUTE. |
+Click **Install COMPUTE** and follow the prompts. The tool chooses the firmware profile based on the compatible layout. Leave **Install basic modules** checked to install the selected 29-module set, or uncheck it to preserve installed modules when updating compatible storage. Under **Installation options**, use Clean install only if you intend to reset user data.
 
-Ревизия инсталлера 009 создаёт копию в текущей операции. Маршрут без прежней копии прошёл в обоих направлениях в Chromium с имитацией MIDI и в COMPUMULATOR. Для Factory 009 подтверждение на физической педали пока открыто. Перед сменой загрузчика инсталлер предупреждает о риске потери запуска при обрыве питания.
+Choose a private backup folder if requested. Do not disconnect the pedal while the update is running. After the new firmware answers, open the [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html).
 
-### Проверка сохранённой копии
+### Restore Stock (V20 or V23)
 
-Без подключения педали откройте **Advanced → Firmware migration diagnostics** и выберите исходный файл `.compute-device` в **Saved device backup**. Инсталлер локально проверит SHA-256, разметку и индивидуальные данные. Без подключения он покажет противоположную разметку как цель. Для прямого перехода с COMPUTE Legacy на V23 выбирайте **Target firmware → V23 → Restore Stock**. Промежуточная прошивка не нужна. Перед записью инсталлер заново проверит подключённое устройство и сохранит свежую копию.
+1. Under **Migration tool**, choose **Restore Stock** and the target stock version (V20 or V23).
+2. Choose a private folder for the backup when prompted. The current tool creates the necessary backup in this operation; you do not need an old backup from COMPUTE.
+3. The installer attempts to obtain and verify the original resources automatically. If a browser restriction prevents a download, it displays a link and file selection for exactly the missing original.
+4. Review the confirmation. Factory restoration replaces firmware, customer sounds and installed modules. A change of boot layout also replaces the bootloader; interruption at that point can prevent the pedal from starting.
+5. Keep USB and power connected. Wait for the target factory firmware to answer and for the factory bank verification to finish.
 
-В 006 одна ошибка объединяла отсутствие журнала в BD000 и полностью стёртый FF000. Без исходного снимка неизвестно, какая проверка остановила физическую Legacy. В 007 состояние `key_mac: empty` означает 4096 байт FF. Это допустимо. Дескриптор сектора и его границы обязательны. Сравнение с копией охватывает весь сектор, BTIF, JEDEC и записи RF 106, 107, 108, 187. Сервис 007 сверяет FF000 побайтно до публикации SPL и после очистки. В COMPUMULATOR V20 и V23 с пустым FF000 ответили по MIDI и завершили первый этап OTA без изменения сектора. Аппаратное подтверждение остаётся открытым.
+Successful verification checks **20 amplifiers, 20 cabinets and 80 presets** against the original M-EFCS resources. The stock application must answer after restarting. Check actual sound and controls on the pedal; this data verification is not an analog audio test.
 
-Если BD000 пуст, при прямом переходе Legacy → V23 сервис 007 может взять проверенный журнал из A3000 или A5000. Перед освобождением исходного сектора он записывает и сверяет локальную копию в 9F000. A4000 пересекается с библиотекой. Противоречащие друг другу записи, повреждённые контрольные суммы и неизвестные данные блокируют операцию. Для отчёта достаточно текста диагностики без файлов резервной копии.
+After successful completion you can disconnect or power-cycle the pedal. To verify again, connect on V20 or V23 and click **Verify factory sounds** where available.
 
-### Резервный сервис и остатки OTA · 008
+**You can migrate directly between V20 and V23 on a compatible layout.** There is no separate experimental migration switch or manual intermediate firmware installation for the current tool. A historical backup is not a prerequisite for ordinary Restore Stock.
 
-В архиве смотрите строки **Restart area**, **Primary OTA** и **Settings**. Для прямого перехода COMPUTE Legacy → V23 состояние `retired OTA loader` допускает автоматическую подготовку после проверки Full Backup и подтверждения. Не стирайте сектора вручную. При `Unknown restart data` сохраните архив и текст диагностики. Неизвестные данные остаются на месте.
+### Full Backup
 
-| Диапазон | Что проверяет инсталлер |
-|---|---|
-| A3000, A5000 | Допустимы пустая страница и проверенная VM. Для Legacy в A3000 также известны нулевое заполнение и точный хвост V20. |
-| A4000, A6000–B9FFF | У LIB4 здесь 21 страница библиотеки. Для старых профилей проверяется свободная VM и известный хвост приложения. |
-| BA000–BCFFF | В заводском EXT_RESERVED/usr здесь могут находиться буфер звуков и журнал P4JR. Заводской OTA размещает здесь временный загрузчик и запись BCF00. На части плат BC000 также используется для RF. Перезапись допустима для проверенных остатков OTA и точных дубликатов действительного BD000. Чужая VM, неизвестные данные, журнал загрузки, активная запись или метка незавершённой операции блокируют новый переход. |
-| BD000, BE000, FD000–FFFFF | Локальная VM, BTIF, настройки и ключевой сектор защищены. Сервис сверяет исходные и конечные CRC. |
-| E0000–E4FFF | Основное окно OTA в COMPUTE. При прямой миграции разрешены пустое окно и распознанный неактивный загрузчик. После запуска требуется точный образ выбранного сервиса. |
+Click **Full Backup** and choose a private local folder. The installer checks the 1 MiB snapshot, saves a `.compute-device` archive, a raw `.bin` and its `.bin.sha256`, and reads the saved data back.
 
-[Загрузчик OpenPocket](https://github.com/isod89/openpocket/blob/995c84b/loader/ldr_core.c) может стирать только сектор записи запуска. Для пакета BlackBox 942 заводской OTA V20 в модели разместил загрузчик в BB000. После удаления BC000 оставшаяся страница опознаётся по заголовку JLFS и SHA-256 тела до границы сектора. При отмене без стирания последнего сектора сверяются полное тело, заполнение и вся погашенная запись. По одному имени LOADER.BIN очистка не разрешается.
+- **Direct backup:** firmware supports full NOR reads without changing Flash. On compatible current COMPUTE builds this is the preferred snapshot.
+- **Staged backup:** if direct reads are unavailable, the installer launches a compatible temporary service first. The resulting `.staged.compute-device`, `.staged.bin` and checksum include that service and any journal relocation. They do not reconstruct the original bytes occupied by the service before staging. Factory staged backups are intended for diagnostics and resuming the same migration.
 
-Сервисы Legacy и Modern 008 получают все 256 CRC источника и отдельно три CRC резервного сервиса. До стирания BA000 они проверяют план и записывают идентификатор операции с инверсией в E3D00. При обрыве подготовки повторная сборка из E0000 требует тот же идентификатор, исправный первичный сервис и совпадение остальных исходных секторов. Сервис записывает BA, BB и BC, проверяет их вместе с меткой BCD00 и публикует CRC записи BCF00 последней. Только после повторного чтения он заменяет E4000, затем E0000. Factory 009 работает из заводского окна. Для 007 оставлен прежний бинарник. Для прерванных 006 и 007 сохранены исходные бинарники и прежний формат плана.
+The installer returns to the original application after a successful backup-only operation. If the service is still running and no write has started, **Return to current firmware** may be available.
 
-### Запуск и продолжение операции
+Keep these files local. They can contain device-specific calibration, pairing information, keys and personal settings. Do not upload a NOR image to GitHub issues or send it to other users. A matching SHA-256 confirms file integrity, not the authenticity of arbitrary code.
 
-1. Подключите педаль. В **Migration tool** выберите **Stock version** и нажмите **Restore Stock**. Инсталлер предложит приватную папку, если она ещё не выбрана. Если автоматическая загрузка не удалась, появится поле для конкретного недостающего оригинала.
-2. Инсталлер сохраняет прямой снимок, когда прошивка поддерживает чтение NOR. На заводской прошивке после подтверждения временный сервис переносит VM и занимает часть NOR, затем инсталлер сохраняет и перечитывает `.staged.compute-device`, `.staged.bin`, `.staged.bin.sha256`. Это снимок после запуска временного сервиса. Заводской маршрут сверяет загрузочную область, активный запрос текущего сервиса, VM, RF и BTIF. Сервис сверяет исходные CRC, включая `key_mac`, перед записью и на повторе. Для обычного Restore Stock прежний файл не требуется. **Restore Backup** принимает совместимый снимок COMPUTE. Заводская staged-копия этой операции предназначена для продолжения прерванной записи.
-3. По завершении дождитесь ответа нужной версии и сверки всех 120 звуков. На подключённой V20 или V23 их можно повторно проверить кнопкой **Verify factory sounds**.
-4. Если обновление прервалось и временный сервис отвечает, используйте **Continue restore** или **Resume restore** с той же целью. Вкладка хранит контекст текущей операции. После перезагрузки страницы укажите сохранённую копию этой операции. При восстановлении из файла также выберите тот же файл назначения. Сервис проверяет метку операции и защищённые области. При потере MIDI см. [процедуру ROM recovery](RECOVERY.md#rom-probe).
+### Restore Backup
 
-### Что делает заводское обновление
+Select **Restore Backup**, then a compatible `.compute-device` archive from this pedal (or a raw BIN with its original SHA-256 file). Choose a backup folder for the current device state.
 
-Исследованы [M-UPGRADE 3.11.1617](https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/pc/M-UPGRADE.zip) (SHA-256 ZIP `547397a7e6f99c7c1db3d97209c90631e8c093d39e409aa8f436ef582885430d`), оригинальные FWSC и запросы двух заводских приложений. Статический анализ upgrade_core.exe показывает обслуживание запросов по смещению и длине. Встроенный ota.bin в обоих FWSC занимает 19 969 байт, SHA-256 `ef1f2db89b011fa53e71df363f0122de0ea896618c53fb53e8da676322004541`. В его распакованном коде есть имена flash.bin, app_dir_head, uboot.boot и isd_config.ini.
+The tool verifies geometry, the supported layout, application/catalog checksums and protected device data. It will refuse a mismatched or unsupported archive. In particular:
 
-При подаче полного противоположного пакета оба приложения на модели завершили первый этап за 47 запросов, перенесли журнал к BD000, разместили официальный OTA в B8000–BCFFF и установили запись BCF00. На втором этапе эмулятор остановился на неподдерживаемой инструкции по адресу 0x119A8. Порядок стирания SPL изготовителем, работа с конфигурацией конкретной платы и поддержка downgrade у производителя остаются неизвестными. Ветвь 006 использует существующий транспорт M-UPGRADE, временный RAM-сервис и планировщик Restore Stock.
+- A direct compatible COMPUTE LIB4 snapshot can restore firmware and user data, including across supported boot layouts when the migration route is compatible.
+- Such a restore preserves the current protected radio journal and settings; it is not an unrestricted byte-for-byte replacement of all Flash sectors.
+- A factory staged snapshot is not a substitute for an original V20/V23 package. Use **Restore Stock** to return to stock, or use the staged archive to resume the same interrupted operation.
+- A simple COMPUTE user-data backup (`.compute-backup`) is separate from Full Backup. Under **Advanced → COMPUTE user data**, use **Back up modules & user space** or **Restore user data** to work with presets, settings and modules without replacing firmware.
 
-| Область | V20 | V23 |
-|---|---|---|
-| uboot.boot, конец исключён | 000A0–038D0, CRC16 71C8 | 000A0–05CA0, CRC16 0B93 |
-| isd_config.ini, длина, CRC16 | 038D0, 02BB, CC15 | 05CA0, 02F3, EDE3 |
-| app_dir_head и конец PRCT | 04000, A5000 | 06000, 9F000 |
-| CRC32 flash.bin | 9D4B2065 | BECD09D2 |
-| VM до BE000 | A5000 | 9F000 |
+## If a download is blocked
 
-Для допуска проверяются полные SHA-256 загрузочных областей из [каталога](../web/stock-plan.js), CRC дескрипторов, приложение, конфигурация, геометрия NOR и журнал конкретной педали. Совпадающая разметка использует прежний путь. Для смены разметки сервис сверяет CRC32 секторов источника, целевые данные и контрольные суммы загрузчика, сохраняет первые 24 КиБ в RAM и привязывает операцию к исходному и целевому снимкам. Обычный источник калибровки — BD000. Сервис не записывает BD000–BEFFF и FD000–FFFFF. USR начинается в BF000, банк заканчивается в секторе FC000.
+The tool always attempts verified automatic retrieval first. Some vendor or archive servers do not permit cross-origin downloads from GitHub Pages. When automatic retrieval fails, use the links and file fields displayed by the installer. You do not need to install M-EFCS.
 
-Сервисы 006–008 занимают BA000–BCFFF. При старте через E0000 он проверяет резервную копию сервиса и заменяет сектор со старой записью E4F00 до замены E0000. После записи и проверки тела приложения, VM и банка он публикует сектора 5…0 из RAM, контрольную сумму сектора 0 последней. Затем проверяет загрузочную область и убирает временный сервис. Операция не атомарна. Если отвечает сервис 006 или 007 до смены SPL, используйте **Resume Stock** с тем же целевым пакетом и исходной страховой копией. Для **Restore Backup** повторно выберите также целевую копию. При повреждении SPL, обрыве во время финальной очистки или отсутствии MIDI остановитесь и сохраните файлы. Автоматический возврат в этих случаях не подтверждён.
+- [Original V20 FWSC from the archived vendor URL](https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc)
+- [Vendor firmware URL (V23 at verification time)](https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc)
+- [Original M-EFCS ZIP](https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/pc/M-EFCS.zip)
 
-Возврат с другой разметки через **Restore Backup** рассчитан на прямой архив CNOR0001 своей COMPUTE LIB4. Проверяются JEDEC, ключи RF с контрольными суммами, весь BTIF и key_mac. Сохраняются текущий локальный журнал и защищённые настройки. Допустимые дубликаты журнала и известный остаток приложения V20 в A3000 очищаются. Это возврат прошивки и пользовательских данных, не побайтовая замена всех секторов.
+The installer checks the exact target firmware and factory bank. It can also use the two original Black Box AM4 resource files in place of the ZIP when requested. Original proprietary firmware and factory resources are not hosted in this repository. See [verified package hashes and sources](MIGRATION-ENGINEERING.md#verified-originals).
 
-### Воспроизведение без педали
+## If the connection is interrupted
 
-Используйте закреплённый JieLi toolchain, Node 22+, Python с Playwright и Chromium. Задайте локальные пути V20, V23 и ZIP. EMU20 и EMU23 — исполняемые файлы COMPUMULATOR для двух окон XIP. Вызов без последних двух аргументов проверяет только модель C. Для проверки в браузере используются опубликованные в web сервисы и имитация USB MIDI.
+Keep the pedal powered. Reconnect USB, reopen the same installer and click **Connect**.
 
-```sh
-for variant in layout layout-modern layout-factory; do sh tools/build-stock.sh "$variant"; done
-node tests/stock.mjs "$V20" "$ZIP"
-EMU20=$(tools/compumulator.sh build | tail -1)
-EMU23=$(PYTHONPATH=tools/compumulator python3 -c 'from build import binary;print(binary(True))')
-node tests/stock_layout.mjs "$V20" "$V23" "$ZIP" "$EMU20" "$EMU23"
-python3 tests/stock_browser.py "$V20" "$ZIP"
-python3 tests/stock_browser.py "$V23" "$ZIP" --direct
-python3 tests/stock_browser.py "$V23" "$ZIP" --layout
-python3 tests/stock_browser.py "$V20" "$ZIP" --reverse
-```
+- If the original application answers and no update was written, start the intended operation again.
+- If a temporary update service answers, use **Continue restore**, **Resume restore** or the matching Resume action. Keep the same target version and original resource files. Select the backup saved by that operation if requested; after a page reload the previous file selection may need to be restored.
+- If restoring from a backup, select the same target backup again. The pre-operation safety snapshot and the target snapshot are different files; do not interchange them.
+- Use **Return to current firmware** only if the service offers it. Cancellation is not safe once the source application is being replaced.
+- If the target stock application already answers, run **Verify factory sounds**.
+- If neither the application nor the update service exposes MIDI, stop ordinary flashing attempts. The separate [offline ROM recovery guide](RECOVERY.md#rom-probe) explains the engineering tools and their limitations. ROM recovery after bootloader damage is not established for all interruption scenarios.
 
-## Unified v2.1
+A diagnostic message about an active OTA request or an unknown restart area is not an instruction to erase Flash manually. Preserve the operation's own backup and diagnostic text. If you need help, provide the text, not the private archive.
 
-[Порядок установки и отката](UNIFIED-INTEGRATION-STATUS.md) для LIB4.
-Full Backup на m12-unified-03 и m12-modern-01 использует прямое чтение NOR. На прежней
-972 без команды 61 файл с пометкой staged включает временный сервис.
-Для возврата на 972 через Restore Backup подходит исходный снимок этой
-педали или её проверенная staged-копия до миграции. Занятые A4000 и
-B5000–B8FFF допустимы только после подтверждения исходной LIB4.
-Ограничения прежних сервисов ниже сохраняются для прежних разметок.
+## Compatibility
 
-## Копия и возврат своей прошивки
+COMPUTE targets compatible AC791N Black Box hardware with 1 MiB Flash. The Legacy profile uses an application start at `0x4000`; Modern uses `0x6000`. The current COMPUTE release has both profiles. The installer can recognize stock protocol IDs in the `BlackBox_001`–`BlackBox_099` range; recognition of a version is not proof of write compatibility.
 
-**Full Backup**. Выберите приватную папку. Инсталлер проверяет снимок 1 МиБ, сохраняет архив .compute-device и сырой .bin с отдельным .bin.sha256, затем перечитывает файлы с диска. Все три файла содержат или идентифицируют индивидуальный снимок. Не публикуйте их.
+| Source | Available route / validation |
+| --- | --- |
+| COMPUTE Legacy | Install/update COMPUTE; restore V20 or V23. Physical migration to both targets has been demonstrated. |
+| COMPUTE Modern | Install/update COMPUTE; restore V23 or migrate to V20 on a compatible layout. Modern COMPUTE application and restore routes have model evidence; individual physical routes still need separate qualification. |
+| Stock V20 | Restore V20/V23 or install compatible COMPUTE. V20 ↔ V23 with 009 has physical confirmation; direct installation of COMPUTE from V20 has model evidence. |
+| Stock V23 | Restore V23/V20 or install compatible COMPUTE. Physical V23 → V20 confirmed; V23 → COMPUTE Modern → V23 is model-tested. |
+| Other factory versions (including V21/V22) | Recognized by protocol. Operation is available when bootloader, VM and protocol checks establish compatibility. These routes have not been independently hardware-qualified. |
+| OpenPocket for Black Box | OpenPocket → COMPUTE passed on the owner's Legacy pedal. To leave COMPUTE for OpenPocket, restore V20 first and then use the OpenPocket installer. A direct third-party installation over COMPUTE is not supported. |
+| EttoreBox and compatible derivatives | Temporary service and supported protocol route tested with packages and MIDI models; separate physical acceptance is open. |
+| Earlier COMPUTE builds | Compatible storage/update protocols can use the appropriate reader or service. |
+| Other port names / unidentified firmware | A name is not a compatibility criterion. Verified read/OTA capabilities and physical layout determine admission. Unknown protocol or layout blocks writes. |
 
-- При прямом чтении Flash не меняется. Старый протокол команды 61 сверяет две передачи по 128 Б за запрос. Новый временный сервис передаёт каждый блок в 512 Б один раз и независимо перечитывает секторы по 4 КиБ для CRC32. При повторной проверке браузер запрашивает контрольные суммы и только изменившиеся блоки целых секторов.
-- Без прямого чтения файлы **staged** включают временный сервис в E0000–E4FFF или заводской сервис в BA000–BCFFF и перенесённый журнал VM. Исходные байты этого окна недоступны. Заводской снимок служит для диагностики и Resume той же миграции. Для возврата к заводской V20 или V23 используйте Restore Stock. После Full Backup инсталлер возвращает управление приложению. При обрыве до записи подключитесь снова и выберите **Return to current firmware**.
-- Верификация копии подтверждает целостность чтения. Возможность восстановления зависит от разметки и состояния снимка.
+<a id="аппаратные-переходы--2026-12-15"></a>
+<a id="переход-legacy--modern"></a>
 
-**Restore Backup**. Выберите .compute-device или BIN и исходный файл SHA-256. Укажите папку для новой страховочной копии. Проверяются SHA-256, геометрия, загрузчик, CRC каталогов и приложения, конфигурация, протокол OTA и заводские данные. Используйте только свою доверенную копию. Контрольная сумма не подтверждает происхождение программы. Если прошивка не даёт прочитать NOR напрямую, принадлежность снимка этой педали можно проверить только после запуска временного сервиса.
+<a id="physical-tests"></a>
 
-Поддержан профиль с началом приложения 4000, VM A3000, BTIF BE000, USR BF000 и выделенным окном OTA. Требуется совпадение 00000–03FFF, A3000–BEFFF и FD000–FFFFF целиком, в том числе RF, BTIF и key_mac. Для архива также сверяется JEDEC. Даже на своей педали при изменении защищённых байтов восстановление будет отклонено. Запись ограничена 04000–A2FFF, BF000–DFFFF и E5000–FCFFF. Зарезервированное окно должен очистить запущенный целевой код. В снимке оно должно быть пустым или содержать точную копию одного из проверенных сервисов до начала записи. Незавершённый снимок не подходит.
+## Physical tests — 15 December 2026
 
-Перед заменой приложения сервис фиксирует SHA-256 целевого образа и инвертированную копию в E3D00. При потере связи подключитесь к **ota-COMPUTE-Backup_002** (или **ota-COMPUTE-Backup_001** для старой операции), выберите **Restore Backup** и тот же целевой файл. Не подставляйте страховочную копию вместо цели. До начала записи можно вернуться в исходное приложение. Сервис сверяет сектора, публикует каталог последним и снимает запрос OTA. После рестарта инсталлер ждёт идентификатор приложения из снимка. Проверьте пресеты, звук и Bluetooth после холодного старта.
+All results below are owner-reported on one physical Black Box.
 
-## Проверка Restore Stock на педали
+| Route | Firmware or tool revision | Result |
+| --- | --- | --- |
+| COMPUTE 0.4.0 → stock V20 | Original Restore Stock | V20 answered; all 120 sounds matched M-EFCS (122.7 s). |
+| Stock V20 → OpenPocket → COMPUTE 0.4.0 | OpenPocket installer, then COMPUTE installer | Both installations completed. An unknown installed-version display did not prevent the tested migration. Exact alpha suffix and OpenPocket version were not separately recorded. |
+| COMPUTE Legacy → stock V23 | Earlier SPL migration revision | V23 answered; all 120 sounds matched (122.1 s). |
+| Stock V23 → stock V20 | Earlier SPL migration revision | V20 answered; all 120 sounds matched (76.9 s). Required the earlier direct COMPUTE archive. |
+| Stock V20 → stock V23 → stock V20 | Migration Tool 009 | Owner confirmed both directions on the pedal **without an old backup**. Timing for this later repeat was not separately recorded. |
 
-1. Запишите версию, Bluetooth-адрес и текущие настройки педали. Закройте DAW и редактор. Подключите педаль по USB.
-2. Нажмите **Connect** и разрешите MIDI с SysEx. Если не удалось найти одну отвечающую пару портов, выберите MIDI input и MIDI output одной педали и нажмите **Connect selected ports**. Имена могут быть любыми. При отказе в совместимости запись недоступна.
-3. Выберите **Restore Stock**. Инсталлер подберёт V20 для Legacy или V23 для Modern. Выберите приватную папку для резервной копии. Инсталлер пытается загрузить оригиналы автоматически и повторно использует проверенные файлы и разрешённую папку в этой вкладке. Если браузер блокирует загрузку, в **Use downloaded files** укажите недостающие файлы из списка. Доступны [архивная V20 с официального адреса](https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc) и [Windows ZIP M-EFCS](https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/pc/M-EFCS.zip). Затем повторите попытку. Устанавливать M-EFCS не нужно.
-4. При прямом чтении инсталлер сохраняет исходный .compute-device. Иначе создаёт staged-копию с запущенным временным сервисом. Храните копию приватно.
-5. Инсталлер проверяет снимок, записывает копию, открывает её заново и проверяет каждый байт. При отказе остановитесь. Подтвердите удаление пользовательских данных только после проверки. Дождитесь ответа заводской прошивки и совпадения всех 120 звуков.
-6. Проверьте версию на дисплее. Выключите и включите педаль после успешного завершения. Выполните **Connect → Verify factory sounds**. Сравните Bluetooth-адрес. Проверьте звук через наушники и выход, первый и последний AMP и CAB, пресеты 1 и 80, переключение педалью, сохранение, USB и Bluetooth.
+These observations establish the successful physical boot/migration routes described above. They do not establish all board revisions, all third-party source versions, independently calibrated analog sound, Bluetooth behavior under load or recovery from arbitrary interruption during SPL programming. The tool remains development software.
 
-## Совместимость
+For engineering-level records, protected regions, OTA lifecycle, checksum references and reproduction commands, see [Migration engineering](MIGRATION-ENGINEERING.md). For ordinary use, the procedures on this page are sufficient.
 
-| Исходная прошивка или ответ | Доступное действие и подтверждение |
-|---|---|
-| COMPUTE с доступом к хранилищу | Restore Stock V20 подтверждён на физической Legacy-педали с COMPUTE 0.4.0. Для прежней m12-dma-live-04 путь до ответа V20 и чтения банка проверен в COMPUMULATOR. |
-| Любое имя, включая неизвестную прошивку, с полным чтением NOR | Команда 61, проверка физического снимка до staging. Проверено в Chromium с произвольным именем и на модели с удалённым маркером продукта. |
-| OpenPocket для Black Box | **OpenPocket → COMPUTE 0.4.0 подтверждён на Legacy-педали.** Обратный поддерживаемый маршрут через V20 — см. аппаратный отчёт выше. |
-| EttoreBox / производные | Протокол редактора OP 1–15, 12 блоков, 5 параметров, 52 слота. Временный сервис и staged-снимок. Проверены модель MIDI, пакет и исходный OTA-код Pitschmaschine v54.3 на базе EttoreBox beta 54. Само приложение в COMPUMULATOR остановилось на инструкции по адресу 0x01C60758; отдельная аппаратная приёмка EttoreBox открыта. |
-| Ранние COMPUTE | Для 970 и 971 доступна проверка через временный сервис. Неизвестный протокол блокирует запись. |
-| Оригинальная V20 | Restore Stock V20/V23, Full Backup и Install COMPUTE при совместимой разметке. Factory 009 с текущей staged-копией проверен на модели. |
-| Оригинальная V23 | Переход V23 → V20 подтверждён владельцем на предыдущей ревизии. Factory 009 с текущей staged-копией проверен на моделях. |
-| Другие заводские BlackBox_0xx, включая версии ниже V20, V21 и V22 | Версия распознаётся по протоколу. Операция доступна при совпадении загрузчика, структуры VM и протокола. Аппаратной приёмки этих маршрутов нет. |
-| Неизвестная разметка | Запись закрыта, если не подтверждены границы, журнал VM или протокол OTA. |
-
-Профиль Legacy для записи требует AC791N, 1 МиБ, точного совпадения SPL и конфигурации с V20, допустимого каталога JLFS, контрольных сумм приложения и вложенной конфигурации, известных границ VM/PRCT/BTIF/USR и защищённых записей. Проверяются код работы с записью E4F00 и формат OTA. Номер сборки и название USB в проверку образа не входят. Для OP и хранилища без чтения NOR проверяется также семейство платы из протокола. Pocket X использует тот же редактор. До полной копии эти два пути полагаются на соблюдение прошивкой контракта выделенного участка OTA. Подмена протокола сторонней прошивкой не исключена.
-
-## Если связь прервалась
-
-До записи приложения инсталлер при отказе запрашивает возврат в установленную прошивку. Если автоматический возврат не подтверждён, нажмите **Return to current firmware**. Сервис отклонит запрос при повреждённом приложении или начатой записи. Сохраните питание, переподключите USB и нажмите **Connect** по той же ссылке.
-
-| Ответ | Действие |
-|---|---|
-| ota-COMPUTE-V23_005 | Выберите исходную .compute-device и те же V23 и M-EFCS в Restore Stock. |
-| ota-COMPUTE-Factory_005 или ota-COMPUTE-Backup_005 | Для миграции нажмите Resume и выберите исходную папку. Для Restore Backup используйте тот же целевой файл и страховую копию. |
-| ota-COMPUTE-V20_003 | В Restore Stock выберите исходную .compute-device и те же V20 и M-EFCS. |
-| ota-COMPUTE-Backup_003 | Для Restore Backup выберите тот же целевой файл и исходную страховую .compute-device. Для миграции откройте Unified, нажмите Resume и укажите исходную папку. |
-| ota-COMPUTE-From20_003 | Откройте Unified и нажмите Resume с исходной папкой. До начала записи можно вернуться через Return to current firmware. |
-| Исходное приложение | Повторите Restore Stock. Сохраните все предыдущие копии. |
-| ota-COMPUTE-V20_002 или ota-COMPUTE-USB_020 до начала записи приложения | Если копия ещё не создана, оставьте поле пустым и нажмите **Resume restore**. Для выхода используйте **Return to current firmware**. Сервис сверит заголовок, весь каталог приложения и запись OTA, затем отменит только собственный запрос. |
-| ota-COMPUTE-V20_002 или ota-COMPUTE-USB_020 или прежний ota-COMPUTE-Stock_020 после начала записи | Выберите исходные файлы и именно ту .compute-device, которая создана перед началом операции. Нажмите **Resume restore**. Отмена после повреждения каталога приложения заблокирована. |
-| ota-OpenPocket_902 при прежней подготовке | [Открыть старую подготовительную сборку](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental&version=m12-nor-dump-02) и нажать Resume update только для её незавершённой установки. |
-| BlackBox_020 | Нажмите **Verify factory sounds**. Отличие банка или тайм-аут не подтверждают успех. |
-| Нет MIDI | Остановитесь. Восстановление требует работающего USB MIDI приложения или сервиса. |
-
-Повторная операция проверяет сервис, содержимое защищённых секторов, весь целевой образ и пропускает совпадающие секторы. Отключение после публикации каталога V20, но во время удаления временной копии может оставить её фрагмент. В этом случае V20 уже имеет полный банк, а последующее восстановление на занятом участке блокируется. Холодный поиск записи штатным SPL и поведение конкретной NOR при потере питания требуют стендовой проверки.
-
-## Источники и проверка пакетов
-
-[Актуальный файл производителя](https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc) на момент проверки содержит V23. По этому же адресу сохранилась V20 от 14 июля 2026 года в Internet Archive. Проверены FWSC V20 (700436 байт) и V23 (676884 байта). Хеш совпадает с опубликованным в OpenPocket. Доступную оригинальную V21 с ранее известным хешем не нашли. V21 остаётся отдельным профилем инженерной ROM-утилиты. Страница делает прямую попытку загрузки без учётных данных. При блокировке CORS используется локальный выбор. На момент теста Chromium на домене GitHub Pages заблокировал оба FWSC и ZIP из-за отсутствия Access-Control-Allow-Origin. Для V23 используется адрес производителя. При отказе загрузки инсталлер предлагает скачать официальный файл и выбрать его вручную. Ручной выбор появляется для конкретного недостающего файла после отказа. Сторонних прокси в инсталлере нет.
-
-| Файл | SHA-256 |
-|---|---|
-| BlackBox_020 FWSC | `c0fef191b860d3b20f77fc492a24986eef2d12df44bb5e38355684820e26cb08` |
-| flash.bin V20 | `a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5` |
-| blackbox_am4_ampCab.bin | `7e77ce724e53b8880415b5f3c40e60b5760a49ea110012931beeab6b93e7ec0d` |
-| blackbox_am4_preset.bin | `a76c5a3b710b38ee0d3859977987ebb29d50dee3e10527ef73c09accc9194467` |
-| V23 FWSC для Modern | `67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c` |
-
-ZIP разбирается локально по центральному каталогу. Ограничены размер, способ сжатия и длина распакованных данных. Проверяются уникальность имён, заголовки, CRC32 и хеш каждого извлечённого файла. У FWSC проверяются продукт, SHA-256, AC791N, UFW и CRC, размер, JLFS и расшифрованные разделы. В репозитории и на Pages находятся собственная COMPUTE и её сервис. Оригиналы M-VAVE, архивы и снимки NOR остаются снаружи.
-
-## Почему отдельный сервис
-
-Изучены [Felucca](https://github.com/hugelton/Felucca/tree/f5b8b5d) и [BSP](https://github.com/hugelton/felucca-bsp/tree/135fe4b), [fm1-base](https://github.com/charlesvestal/fm1-base/tree/21a823b), [FM1Kit](https://github.com/ocean/FM1Kit/tree/359942b), [m-bootloader, SPEC §11.6–11.8](https://github.com/jvitkauskas/m-bootloader/blob/6e6aeaa/docs/SPEC.md) и [OpenPocket](https://github.com/isod89/openpocket/tree/995c84b). Felucca возвращает проверенные версии FM-1. Общий двухэтапный протокол решает транспорт. Для Black Box нужны отдельная карта NOR и AM4. Из [PR 26](https://github.com/isod89/openpocket/pull/26) взят подход к банку и проверке через MIDI. Ограничения на SPL сверены с [PR 35](https://github.com/isod89/openpocket/pull/35) и обсуждениями [19](https://github.com/isod89/openpocket/issues/19), [31](https://github.com/isod89/openpocket/issues/31), [33](https://github.com/isod89/openpocket/issues/33).
-
-### Родная разметка Modern
-
-В V20 и V23 совпадает официальный ota.bin. В V23 SPL доходит до 0x5CA0. Дескриптор app_dir_head указывает на 0x6000. Диапазон [0, 0x6000) целиком сохраняется. Приложение V23 заканчивается у 0x9F000. VM занимает [0x9F000, 0xBE000), BTIF начинается с 0xBE000, USR находится во вложенном каталоге EXT_RESERVED и занимает [0xBF000, 0xFF000). Сектор key_mac начинается с 0xFF000.
-
-Штатная V23 при запуске сервиса переносит журнал RF в 0xBD000. Сервис занимает [0xBA000, 0xBD000), запрос запуска находится по 0xBCF00. Для возврата на V23 сервис восстанавливает журнал на 0x9F000 из локальной копии и сохраняет дубликат на 0xBD000. В COMPUMULATOR проверены отмена, прямой переход на COMPUTE, возврат к V23 и чтение банка AM4. Передача управления после SPL моделируется. Для V22 нужна проверка на устройстве.
-
-Существующий вход M-UPGRADE получает UFW только с ota.bin. Сервис исполняется в RAM от 0x01C0A800. Он не устанавливает постоянный загрузчик и не даёт хосту произвольной команды стирания. Сервис stock-usb-v2.bin поддерживает два дополнительных сектора V20, чтение NOR по команде 61 и ограниченную отмену. Файлы stock-usb-020.bin, stock-020.bin и backup-usb.bin сохранены для Resume и чтения предыдущих снимков. Сервис Factory v5 определяет допустимые диапазоны по родному заголовку JLFS. Промежуточная установка Legacy в процедуру не включена.
-
-## Физические диапазоны V20
-
-Конец диапазона исключён. Значения проверены отдельно по V20, включая код работы с USR около смещений 0x63BE, 0x63E8, 0x6510, 0x6680 и 0x6950.
-
-| NOR | Назначение |
-|---|---|
-| 00000–04000 | Только точное совпадение с V20. SPL и конфигурация остаются на устройстве. |
-| 04000–A3000 | Приложение V20. CRC каталога публикуется последней. |
-| A3000–A5000 | Конец app.bin и cfg с eq_cfg_hw.bin. Новый сервис восстанавливает оба сектора из проверенной V20. Разрешены исходные секторы V20, пустые (FF или 00) или один валидный журнал VM, сохранённый локально перед стиранием. Неизвестные данные блокируют запись. |
-| A5000–A6000 | Начало VM V20. Допускается только валидный журнал или пустое место для локальной копии VM. Стирание запрещено. |
-| B5000–B9000 | Четыре изначально пустых сектора для временной копии сервиса с записью в B8F00. Любые исходные данные блокируют операцию. |
-| BD000–BF000 | Сохранённая VM и BTIF. Проверяются длины и CRC записей 106, 107, 108, 187, контрольная сумма RF и запись MAC 102. |
-| BF000–E7000 | 20 усилителей по 8192 байта. |
-| E7000–FB000 | 20 кабинетов по 4096 байт. |
-| FB000–FD000 | 80 пресетов по 92 байта и 10 байт с PATCHEND. Хвост последнего сектора сохраняется. |
-| FD000–FE000 | Журнал save с записями по пять байт. Допустимые настройки этой педали сохраняются. Пустой журнал заводской код инициализирует при загрузке. Чужой формат и значения вне диапазона отклоняются. |
-| FE000–100000 | Служебные данные и key_mac сохраняются. |
-
-В модели при переходе V20 → M5 сама V20 переносит VM из A5000 в BD000, размещает загрузчик в BB000 и публикует запрос в BCF00. На обратном пути пустой A5000 заполняется из собственного журнала A3000, A4000 или BD000 до перезаписи хвоста приложения. Сектор BD000 не изменяется. Журнал в A5000 сверяется до стирания исходного сектора. Хост передаёт контрольные суммы этих секторов. Данные RF из файла хоста сервис не принимает. При частичной записи допускаются только уже запрограммированные биты этой копии при наличии проверенного сервиса.
-
-Совместимое приложение сначала использует E0000–E5000 внутри банка усилителей. Перед записью сервис проверяет NOR, CRC32 всех секторов, приложения и банка. Дальше он делает каталог приложения невалидным, сохраняя исходный OTA. Копирует себя в пустое окно, публикует B8F00 последней и проверяет копию. Сначала заменяет E4000 с исходной записью, потом восстанавливает весь банк, затем приложение. После общей сверки записывает 4000 с проверкой тела до публикации двух байт CRC. Только теперь удаляет временный запрос и копию. Повторного стирания E0000–E5000 нет. Остальные диапазоны сохраняются.
-
-## Воспроизведение для разработчиков
-
-Нужны зависимости проекта, JieLi toolchain, Node 22+, Chromium и Playwright. Задайте FW и ZIP путями к собственным оригиналам из ссылок выше. Все полученные образы в build/stock-test локальные и не предназначены для публикации.
-
-Для проверки собственной копии достаточно синтетической NOR и прошивок COMPUTE из репозитория.
-
-```sh
-sh tools/build-stock.sh backup
-cmp build/backup-usb/stock-020.bin web/backup-usb-v2.bin
-node tests/backup_usb.mjs
-python3 tests/stock_browser.py
-node tests/stock_ota.mjs "$(tools/compumulator.sh build | tail -1)" --backup
-```
-
-Для V20 используйте оригинальные файлы.
-
-```sh
-sh tools/build-stock.sh usb
-cmp build/stock-usb/stock-020.bin web/stock-usb-v2.bin
-sh tools/build-stock.sh
-cmp build/stock/stock-020.bin web/stock-020.bin
-EMU=$(tools/compumulator.sh build | tail -1)
-node tests/stock.mjs "$FW" "$ZIP" "$EMU"
-python3 tests/stock_browser.py "$FW" "$ZIP"
-node tests/stock_ota.mjs "$EMU" "$FW" --usb
-node tests/stock_ota.mjs "$EMU" "$FW"
-python3 tools/agent_checks.py release --profile m12-restore --base-profile m12-nor-dump --exact-pcm
-```
-
-Для проверки V23 и производной EttoreBox можно передать после EMU пути к двум локальным FWSC в таком порядке. Вместо EMU можно указать дефис для host-теста. Для формата ответов использован [опубликованный редактор EttoreBox](https://github.com/steponme82/ettorebox-site/blob/main/pxedit.js). Пакет производной BlackBox_963 имеет SHA-256 eb49879f41fbbf03ca20d38f52a2772cb8db2b899c4dad7810669f3a25828d99.
-
-C-модель проверяет оба этапа OTA, повреждение пакетов, отказ при изменении идентификатора, частичные стирания и программирования, потерю связи, повторный запуск и защиту диапазонов. Проверяется разрешение первой подходящей записи обратным сканированием, затем тест вызывает сервис. Chromium использует имитацию USB и файловых дескрипторов. Отдельный тест COMPUMULATOR исполняет приложения и реальные распакованные RAM-сервисы, моделируя передачу управления после запроса сброса. Он не исполняет ROM и SPL. Сверка 560 ответов MIDI проверяет содержимое 20 AMP, 20 CAB и 80 пресетов после ответа BlackBox_020. Успех в эмуляторе не удостоверяет физическую загрузку, сохранность при произвольной просадке питания или аналоговое звучание.
+[Return to COMPUTE](../README.md) · [Open Migration Tool](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Player's guide](LLP.md)

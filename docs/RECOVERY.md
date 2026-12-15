@@ -6,7 +6,7 @@
 
 ## Что делает инсталлер
 
-Для обычного возврата с COMPUTE используйте [Restore Stock](RESTORE-STOCK.md): Legacy → V20 (подтверждено на педали) или Modern → V23 (проверено на модели). Для перехода на OpenPocket используйте COMPUTE → V20 → OpenPocket; этот маршрут и OpenPocket → COMPUTE подтверждены на Legacy-педали. Браузерные Restore Stock и Restore Backup не меняют физический профиль SPL. Ниже описаны независимые инженерные инструменты для снимков NOR и аварийного режима; их ограничения не нужно переносить на штатный Restore Stock.
+Для штатной установки и миграции используйте [Migration Tool и Restore Guide (English)](RESTORE-STOCK.md). Подтверждены на педали COMPUTE Legacy → V20 → OpenPocket → COMPUTE, COMPUTE Legacy → V23 и обратная миграция V23 → V20, а также повторный V20 ↔ V23 на ревизии 009 без старого бэкапа. V23 → COMPUTE Modern → V23 проверен на модели. Браузерный Restore Stock поддерживает смену SPL на проверенных разметках; ниже описаны отдельные инженерные инструменты для снимков NOR и аварийного режима, не штатный путь миграции.
 
 Откройте [инженерную страницу](https://alexknip-volgastimme.github.io/compute-blackbox/?recovery=advanced) и разверните **Advanced Recovery** под Storage Management. Обычный файл `.compute-backup` переносит пользовательские данные. Для восстановления всей педали нужен другой файл.
 
@@ -19,7 +19,7 @@ WebUSB закрывает доступ к интерфейсам Mass Storage. �
 <a id="rom-probe"></a>
 ## Проверка ROM перед сменой загрузочной области
 
-Решение о [пробной миграции V20 ↔ V23](RESTORE-STOCK.md#переход-legacy--modern) принимает владелец. Инсталлер не требует передачи журнала или внешнего разрешения.
+Решение о [миграции V20 ↔ V23](RESTORE-STOCK.md#physical-tests) принимает владелец. Инсталлер не требует передачи журнала или внешнего разрешения.
 
 Это инженерная проверка только чтения. При обычном Restore Stock она не требуется. Нужны та же ревизия [инструментов](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/tools), libusb и проверенный wl82loader.bin из следующего раздела. Заранее сохраните прямой **Full Backup** работающей COMPUTE. Файл с пометкой staged не подходит. Не редактируйте пресеты между проверками.
 
