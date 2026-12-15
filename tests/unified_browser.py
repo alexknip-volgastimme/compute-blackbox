@@ -22,6 +22,12 @@ def run(browser):
       const port=id=>({id,name:"Black Box",state:"connected",open:async()=>{}});
       const input=port("in"), output=port("out");
       window.midi={inputs:new Map([["in",input]]),outputs:new Map([["out",output]])};
+      // A single pedal among more than two seconds of serial probe time.
+      for(let n=0;n<8;n++) {
+        const name="Virtual controller "+n;
+        midi.inputs.set(name,{...port(name),name});
+        midi.outputs.set(name,{...port(name),name,send(){}});
+      }
       let id="BlackBox_020", saved=false, passes=0;
       window.upgrades=[];
       output.send=frame=>{
@@ -63,6 +69,12 @@ def run(browser):
       };
     }""")
     page.locator("#connect").click()
+    page.evaluate("""midi.outputs.set("other",{...midi.outputs.get("out"),id:"other"})
+        && true""")
+    page.locator("#install").click()
+    expect(page.locator("#msg")).to_contain_text("Another MIDI route answered as BlackBox_020")
+    assert page.evaluate("upgrades") == []
+    page.evaluate('midi.outputs.delete("other")')
     page.locator("#install").click()
     expect(page.locator("#msg")).to_contain_text("Installed", timeout=20000)
     assert page.evaluate("upgrades") == ["BlackBox_020", "ota-COMPUTE-From20_003"]
