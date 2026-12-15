@@ -3,10 +3,10 @@
   "id": "0x5054534d",
   "name": "PITSCHMASCHINE",
   "category": "PIT",
-  "version": 12,
+  "version": 13,
   "sequence_profile": 6,
   "abi_minor": 4,
-  "state_bytes": 33520,
+  "state_bytes": 18568,
   "latency_frames": 0,
   "factory_patterns": [
     [-12, 0, 12, 0, 12, 0, -12, 0, 12, 0, 12, 0, -12, 0, 12, 0],

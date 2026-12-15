@@ -91,7 +91,15 @@ static void check(unsigned size)
     run(dma); assert(!memcmp(original,pcm,sizeof pcm));
     set(9,0); port[LLFX_FOOT_HELD]=1; run(64);
     memcpy(pcm,original,sizeof pcm);
-    run(dma); assert(!memcmp(original,pcm,sizeof pcm)); // wet-only unison
+    run(dma);
+    for (unsigned i=0;i<dma;++i) {
+        float mean=.5f*(original[2*i]+original[2*i+1]);
+        assert(pcm[2*i]==pcm[2*i+1] && fabsf(pcm[2*i]-mean)<=1.f);
+    } // wet-only unison is mono
+    set(10,100); set(11,0); // dry-only remains stereo, even while engaged
+    memcpy(pcm,original,sizeof pcm);
+    run(dma); assert(!memcmp(original,pcm,sizeof pcm));
+    set(10,0); set(11,100);
     set(1,48); set(9,100); run(1024);
     port[LLFX_FOOT_HELD]=0; run(1);
     assert(!machine.valid);
@@ -169,18 +177,19 @@ static void poly_pitch_chord(unsigned interval,unsigned shift)
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
     // Compare the wet signal to POLY PITCH on a sustained E minor chord.
-    // Send it to the right channel alone to exercise stereo guide selection.
+    // Right-only input must be summed once, with the wet voice centered.
     for (unsigned at=0;at<24000;at+=8) {
         for (unsigned j=0;j<8;++j) {
             double t=(at+j)*6.28318530718/48000.;
             int sample=(int)(650000*(cos(164.81*t)+cos(196*t)+cos(246.94*t)));
-            mono[2*j]=mono[2*j+1]=sample;
+            sample=(sample/2)*2; // exact half-scale integer reference
+            mono[2*j]=mono[2*j+1]=sample/2;
             pcm[2*j]=0; pcm[2*j+1]=sample;
         }
         llfx_process(&machine,port,pcm,8);
         poly_pitch_reference(&reference,controls,mono,8);
         for (unsigned j=0;j<8;++j) {
-            assert(!pcm[2*j]);
+            assert(pcm[2*j]==pcm[2*j+1]);
             assert(abs(pcm[2*j+1]-mono[2*j+1])<=2);
         }
     }
@@ -191,27 +200,42 @@ static void pitched_chord(unsigned interval,double ratio)
     memset(&machine,0,sizeof machine);
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
+    Voice reference={0};
+    uint8_t controls[]={ratio<1. ? 25 : 75,0,100,0,0,0};
+    int32_t mono[16];
     const double notes[]={192,480,288};
-    double re[3]={0}, im[3]={0}, original_re[3]={0}, original_im[3]={0};
+    double re[3]={0}, im[3]={0}, ref_re[3]={0}, ref_im[3]={0};
     for (unsigned at=0;at<7200;at+=8) {
         for (unsigned j=0;j<8;++j) {
             double t=(at+j)*6.28318530718/48000.;
-            pcm[2*j]=(int)(500000*(cos(notes[0]*t)+cos(notes[1]*t)));
-            pcm[2*j+1]=(int)(500000*cos(notes[2]*t));
+            int l=(int)(250000*(cos(notes[0]*t)+cos(notes[1]*t)));
+            int r=(int)(250000*cos(notes[2]*t));
+            pcm[2*j]=2*l;
+            pcm[2*j+1]=2*r;
+            mono[2*j]=mono[2*j+1]=l+r;
         }
         llfx_process(&machine,port,pcm,8);
-        if (at<1200) continue;
-        for (unsigned j=0;j<8;++j) for (unsigned k=0;k<3;++k) {
-            double phase=(at+j)*6.28318530718/48000.*notes[k]*ratio;
-            int sample=pcm[2*j+(k==2)];
-            re[k]+=sample*cos(phase); im[k]+=sample*sin(phase);
-            original_re[k]+=sample*cos(phase/ratio); original_im[k]+=sample*sin(phase/ratio);
+        poly_pitch_reference(&reference,controls,mono,8);
+        for (unsigned j=0;j<8;++j) {
+            assert(pcm[2*j]==pcm[2*j+1]);
+            assert(abs(pcm[2*j]-mono[2*j])<=2);
+            if (at<1200) continue;
+            for (unsigned k=0;k<3;++k) {
+                double phase=(at+j)*6.28318530718/48000.*notes[k]*ratio;
+                re[k]+=pcm[2*j]*cos(phase); im[k]+=pcm[2*j]*sin(phase);
+                ref_re[k]+=mono[2*j]*cos(phase); ref_im[k]+=mono[2*j]*sin(phase);
+            }
         }
     }
+    // With one shared correlation guide, a mixed stereo chord is equivalent
+    // to the existing mono POLY PITCH fed the same summed signal. Separate
+    // channel amplitude targets would imply retaining two independent heads.
     for (unsigned k=0;k<3;++k) {
         double amplitude=2*hypot(re[k],im[k])/6000;
-        assert(amplitude>200000 && amplitude<550000);
-        assert(hypot(re[k],im[k])>8*hypot(original_re[k],original_im[k]));
+        double expected=2*hypot(ref_re[k],ref_im[k])/6000;
+        printf("POLY mono mix %.0f Hz ratio %.1f amplitude %.1f (reference %.1f)\n",
+               notes[k],ratio,amplitude,expected);
+        assert(fabs(amplitude-expected)<=2.);
     }
 }
 static void classic_note(double hz,int semitones)
@@ -235,7 +259,7 @@ static void classic_note(double hz,int semitones)
             energy+=(double)pcm[2*i]*pcm[2*i];
         }
     }
-    assert(fabs(machine.engine.classic.period*hz/48000.-1.)<.05);
+    assert(fabs(machine.classic.period*hz/48000.-1.)<.05);
     assert(2*(re*re+im*im)>energy*12000*.75);
 }
 int main(int argc,char **argv)
@@ -250,5 +274,5 @@ int main(int argc,char **argv)
     free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);
     pitched_chord(12,.5); pitched_chord(36,2);
     classic_note(30.87,12); classic_note(82.41,-12); classic_note(440,7);
-    puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLY PITCH chord parity, stereo, sequencer, retrig and bypass");
+    puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLY PITCH chord parity, mono wet / stereo dry, sequencer, retrig and bypass");
 }
