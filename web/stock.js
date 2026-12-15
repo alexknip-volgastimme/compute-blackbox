@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=universal-1";
-import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-4";
+import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-5";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js";
 import {verifyFactorySounds} from "./stock-sounds.js";
 import {sha256hex} from "./pxpkg.js?v=recovery-01";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {audioBlocked,selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-4";
-import {makeBackup,parseBackup} from "./storage.js?v=restore-4";
+import {audioBlocked,selectedLink,operationRoute,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-5";
+import {makeBackup,parseBackup} from "./storage.js?v=restore-5";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -356,7 +356,8 @@ export function stockUI($,run) {
   const prepare=originals($);
   for (const id of ["stock-fw-field","stock-am4-field"]) $(id).hidden=true;
   $("stock-go").onclick=()=>run(async context=>{
-    const {selected,lock}=context, {route}=selected;
+    const {lock}=context;
+    let {selected}=context, {route}=selected;
     const action=$("device-action").value;
     const stock=action==="stock";
     const {access,log,t}=context.updater;
@@ -398,7 +399,12 @@ export function stockUI($,run) {
     try {
       const version=$("stock-version").value;
       if (stock) targetFor(version);
-      progress(0,"Preparing…");
+      progress(1,"Checking the selected pedal…");
+      if (route==="app") {
+        route=await lock(()=>operationRoute(selected));
+        check(route!=="layout","Newer factory layout. A safe SPL change is not available.");
+        selected={...selected,route};
+      }
       const backup=stock && (route==="usb" || route==="resume") ? $("stock-backup").files[0] : null;
       const image=$("image-file").files[0], checksum=$("raw-sha").files[0];
       if (action==="backup") {
@@ -458,12 +464,9 @@ export function stockUI($,run) {
     choices.querySelector('[value="backup"]').disabled=route==="usb";
     const stock=choices.value==="stock", full=choices.value==="full";
     const resume=stock && (route==="usb" || route==="resume");
-    const available=!!route && route!=="layout";
-    const hint=device?.problem || ({
-      layout:"Newer factory layout. This installer cannot safely change the SPL or read this device over MIDI.",
-      editor:"We’ll save 52 presets before requesting access to 20 KiB of OTA scratch.",
-      store:"A temporary service reads the backup with audio stopped.",
-      nor:full?"Two reads, no Flash writes. Save .compute-device, BIN and SHA-256 together.":"Full backup available. We’ll save it before making changes.",
+    const available=!!route;
+    const hint=({
+      app:"Compatibility is checked before any changes are made.",
       verify:"V20 is installed. Check all 120 factory sounds without changing the pedal.",
       usb:full?"This staged backup includes 20 KiB of temporary service data. The pedal will restart.":"If writing started, select the original .compute-device file. Otherwise leave it empty to back up the pedal or return to its current firmware.",
       writer:"Select the same target backup to continue. Return to firmware is possible only before writing starts.",

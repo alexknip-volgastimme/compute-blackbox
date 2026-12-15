@@ -6,7 +6,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=rec
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-4";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-5";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -354,8 +354,9 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=restore-4");
-  ({identifyStock}=await import("./stock-midi.js?v=restore-4"));
+  const {stockUI}=await import("./stock.js?v=restore-5");
+  const midi=await import("./stock-midi.js?v=restore-5");
+  identifyStock=midi.identifyStock;
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;
@@ -378,11 +379,21 @@ if (restoreOnly) {
     if (writing || probing || !device) return;
     writing=true;
     render();
-    try { await action({selected:device,session,updater,lock:usePedal}); }
-    finally {
+    try {
+      if (!await usePedal(()=>midi.uniqueTarget(updater.access,device))) {
+        device=null;
+        $("state").textContent="Choose MIDI ports";
+        $("stock-message").textContent="Cannot identify a single pedal. Choose its MIDI input and output. No changes were made.";
+        $("stock-ports").hidden=false;
+        $("stock-ports").open=true;
+        return;
+      }
+      await action({selected:device,session,updater,lock:usePedal});
+    } finally {
       writing=false;
       const pair=device?.input?.state==="connected" && device.output.state==="connected" ? device : null;
-      await connect(pair);
+      if (device) await connect(pair);
+      else render();
     }
   });
   render();

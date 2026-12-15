@@ -27,7 +27,7 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#installCard")).to_be_visible()
     page.goto(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
-    expect(page.locator("#stock-heading")).to_contain_text("restore-4")
+    expect(page.locator("#stock-heading")).to_contain_text("restore-5")
     expect(page.locator("#stock-local")).to_be_hidden()
     for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
         expect(page.locator(element)).to_be_hidden()
@@ -82,7 +82,7 @@ def run(browser, fw=None, zipfile=None):
           }
           const msg=unpack7(frame.slice(1,-1)), h=msg.slice(6,13), i=h[5]+256*h[6];
           let body=[...h,0],cmd=73;
-          if(h[0]===43) m.storageRead=true;
+          if(h[0]===43 || h[0]===9) m.storageRead=true;
           if(msg[2]===35) {
             cmd=35;
             const addr=new DataView(Uint8Array.from(h).buffer).getUint32(1,true);
@@ -140,9 +140,12 @@ def run(browser, fw=None, zipfile=None):
     expect(ports).to_be_hidden()
     # Extra MIDI ports must not force a picker for one responding pair.
     page.evaluate("""midi.inputs.get('in').name='MIDIIN2 (Unknown pedal)';
-        midi.outputs.get('out').name='MIDIOUT2 (Unknown pedal)'""")
+        midi.outputs.get('out').name='MIDIOUT2 (Unknown pedal)';
+        midi.outputs.set('blocked',{...midi.outputs.get('out'),id:'blocked',
+            open(){ model.blocked=true; return new Promise(()=>{}); }})""")
     page.locator("#connect").click()
-    expect(go).to_be_enabled()
+    expect(go).to_be_enabled(timeout=2000)
+    assert page.evaluate("!model.blocked && midi.outputs.delete('blocked')")
     expect(ports).to_be_hidden()
     assert page.evaluate("model.standard && !model.storageRead && !model.foreign && !model.upgrades")
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
@@ -159,6 +162,8 @@ def run(browser, fw=None, zipfile=None):
     # Two responding outputs are ambiguous, even with identical identities.
     page.evaluate("""midi.outputs.set('second',{...midi.outputs.get('out'),id:'second'})""")
     page.locator("#connect").click()
+    expect(go).to_be_enabled()
+    go.click()
     expect(page.locator("#stock-pair")).to_be_visible()
     page.evaluate("""midi.outputs.delete('second');
         midi.inputs.get('in').name='A very strange instrument';
@@ -176,12 +181,18 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("model.badChecksum=false;model.unconfirmed=true")
     pair.click()
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
-    expect(go).to_be_disabled()
+    expect(go).to_be_enabled()
+    assert page.evaluate("!model.storageRead")
     expect(page.locator("#install")).to_be_disabled()
+    go.click()
+    expect(message).to_contain_text("No compatible editor")
+    expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
+    page.locator("#connect").click()
     pair.click()
-    expect(page.locator("#stock-compatibility")).to_contain_text("SPL")
-    expect(go).to_be_disabled()
+    go.click()
+    expect(message).to_contain_text("SPL")
+    expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()
     page.locator("#connect").click()
@@ -229,14 +240,14 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign');
        Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
     page.locator("#connect").click()
-    expect(page.locator("#stock-compatibility")).to_contain_text("52 presets")
+    expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
     go.click()
     expect(message).to_contain_text("All 120", timeout=60000)
     expect(go).to_have_text("Verify Stock")
     assert page.evaluate("model.opSaved && model.saved && model.upgrades===5")
     page.evaluate("""Object.assign(model,{op:false,direct:true,id:'Unlabelled synth',saved:false,captures:0})""")
     page.locator("#connect").click()
-    expect(page.locator("#stock-compatibility")).to_contain_text("Full backup")
+    expect(page.locator("#state")).to_have_text("Connected · Unlabelled synth")
     expect(page.locator("#stock-ports")).to_be_hidden()
     go.click()
     expect(go).to_have_text("Verify Stock", timeout=60000)
@@ -244,11 +255,12 @@ def run(browser, fw=None, zipfile=None):
     assert page.evaluate("model.saved && model.upgrades===7 && !model.foreign")
     page.evaluate("Object.assign(model,{op:8,direct:false,id:'PocketX_963'})")
     page.locator("#connect").click()
-    expect(page.locator("#stock-compatibility")).to_contain_text("Unconfirmed Black Box")
-    expect(go).to_be_disabled()
+    go.click()
+    expect(message).to_contain_text("Unconfirmed Black Box")
+    expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_963'")
     page.locator("#connect").click()
-    expect(page.locator("#stock-compatibility")).to_contain_text("52 presets")
+    expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
     page.evaluate("""document.querySelector('#stock-version').value='23'""")
     go.click()
     expect(message).to_contain_text("bootloader")
