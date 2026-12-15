@@ -9,6 +9,7 @@ const builds = [
   release("0.5.0-alpha", "8c99fe083c26488e465d84b14bf640b079f06270a90141d56a00085bf55bff92"),
 ];
 const experiments = [
+  {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;
 export function installerChoices() { return builds.slice(); }

@@ -8,6 +8,7 @@ Read this file on the branch under review. For the current installer default rea
 | LLFX, controls, presets | [LLFX workflow](../.agents/skills/compute-llfx/SKILL.md), [DSP index](DSP-INDEX.md) | [SDK](../sdk/llfx/README.md), [SPL2 worker](LLFX-SPL2.md), [minimum DMA](../sdk/llfx/MINIMUM-DMA.md), [control coordinates](../sdk/llfx/CONTROLS.md), [LLP](LLP.md) |
 | CPU, DMA, SRAM or audio parity | [Audio and firmware workflow](../.agents/skills/compute-firmware/SKILL.md) | [DMA recovery](DMA-ADAPTIVE-RECOVERY.md), [resource comparison](LLFX-DSP-RESOURCE-COMPARISON.md), [linker layout](../firmware/app.ld) |
 | Editor, library, device events | [Editor workflow](../.agents/skills/compute-editor/SKILL.md) | [Event protocol](EDITOR-EVENTS.md), [wireless transfers](WIRELESS-LIBRARY.md) |
+| FFT, Vector Core, EQ or SRC | [Hardware DSP diagnostic](HARDWARE-DSP.md) | [Driver](../firmware/core/hardware_dsp_driver.h), [USB MIDI model check](../tests/hwdsp_compumulator.py) |
 | Build, verify, prepare release | [Check selection](../tools/agent_checks.py), [release workflow](../.agents/skills/compute-release/SKILL.md) | [Make targets](../Makefile), [workflows](../.github/workflows), [model limitations](COMPUMULATOR.md) |
 | Engineering history | [Build-specific decisions](DEVELOPMENT-STATE.md), [measurements](evidence) | Find the build ID, setup, rejected alternatives and open board checks before extending a result |
 | One dev preset | [Existing dev preset workflow](../.agents/skills/compute-dev-preset/SKILL.md) | [Contract](DEV-PRESET.md) |
