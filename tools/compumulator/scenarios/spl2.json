@@ -1,0 +1,8 @@
+{
+  "require_execution": ["spl2.llfx"],
+  "require_cpu1_jobs": true,
+  "events": [
+    {"frame": 1024, "expect": {"fx_live.enabled": 1, "spl.long_on": 1, "spl.state_size": 1120, "spl.buffers": 0}},
+    {"frame": 11008, "expect": {"spl.misses": 0, "spl.drops": 0, "spl.overruns": 0, "fm1_cpu1_fault.count": 0}}
+  ]
+}

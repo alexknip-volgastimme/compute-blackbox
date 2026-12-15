@@ -57,7 +57,11 @@ def profile(hist, resolve, hz):
 
 
 def capture(args):
-    exe = binary()
+    # The paired packages share LIB4 but boot at different XIP offsets.
+    # Select the board before building, including runs with a saved NOR.
+    markers = args.firmware.read_bytes()[47:960:48]
+    product = bytes((b-i-1) & 255 for i, b in enumerate(markers) if b != 125)
+    exe = binary(modern=product == b"BlackBox_975")
     script = json.loads(args.scenario.read_text()) if args.scenario else {}
     base = args.scenario.resolve().parent if args.scenario else Path.cwd()
     modules = [p.resolve() for p in args.module] or [
@@ -135,10 +139,8 @@ def capture(args):
                 library_modules,
                 scenario.integer(script.get("dsp_limit",90),50,90),
             )
-            markers = args.firmware.read_bytes()[47:960:48]
-            product=bytes((b-i-1)&255 for i,b in enumerate(markers) if b!=125)
-            if product in (b"BlackBox_973", b"BlackBox_974"):
-                fixture = unified_fixture(fixture, product==b"BlackBox_974")
+            if product in (b"BlackBox_973", b"BlackBox_974", b"BlackBox_975"):
+                fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973")
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
             job["dma"] = 0 if dma == "minimal" else dma or 16
