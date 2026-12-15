@@ -1,5 +1,9 @@
 # SPEKTRALMASCHINE — additive motion alpha
 
+## v13 · DUCK in ENVELOPE
+
+DUCK appears alongside ATTACK and RELEASE on the pedal and in the editor.
+
 ## v12 · Hardware FFT and DUCK
 
 The module uses an in-place hardware real FFT2048 at the original 24 kHz analysis rate. The Hann window, onset detector, peak interpolation, 32-voice additive synthesis, spectral motion and HOLD/RETRIG/FOLLOW controls retain their original roles. The async CPU1 worker continues synthesis and polls completion on later jobs. The DUCK fader sits with DRY and WET and defaults to 0%. It follows the common amplitude envelope after attack shaping, aligned with the audible wet return. When WET is muted or the slot is bypassed, DRY returns to its normal level.
