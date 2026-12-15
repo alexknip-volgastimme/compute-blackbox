@@ -1,6 +1,12 @@
 name: Build and verify POLY24 LLFX
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/poly24.yml'
+      - 'modules/pedal-effects/poly24.json'
+      - 'tests/poly24.py'
   push:
     branches: [main, 'experiment/poly24']
     paths:
@@ -29,3 +35,8 @@ jobs:
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
         run: python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx
+      - name: Export verified public package for connector-only staging
+        if: github.event_name == 'pull_request'
+        run: |
+          base64 -w 1024 build/modules/pedal-effects/poly24.llfx | sed 's/^/LLFX_CHUNK:/'
+          sha256sum build/modules/pedal-effects/poly24.llfx

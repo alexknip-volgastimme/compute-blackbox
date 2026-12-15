@@ -11,12 +11,17 @@ PORT_BYTES=RAW_OFFSET+C.sizeof(C.c_void_p)
 P=C.c_uint8*PORT_BYTES
 RAW_DEFAULT=object()
 S=C.c_uint8*CAP
-def params(**kw):
+# Freeze earlier PCM regression settings independently of the factory preset.
+BASELINE_DEFAULTS=dict(fundamental=0,lower=0,upper=0,q=14,flatten=0,transrelease=12,width=100)
+FACTORY_DEFAULTS=dict(drive=60,fundamental=80,lower=70,upper=70,q=40,flatten=80,
+    attack=0,release=0,takeover=0,resynth_gain=24,transrelease=24,transtime=0,
+    spread=0,drift=0,drift_rate=42,unstable=0,drift_wave=0,filter=0,width=0,dry=0,wet=49)
+def params(factory=False,**kw):
     p=P()
     n=0
     for field in SPEC["parameters"]:
         name=field["name"].lower().replace(" ","_")
-        value=kw.get(name,field["default"])
+        value=kw.get(name,field["default"] if factory else BASELINE_DEFAULTS.get(name,field["default"]))
         for j in range(field["bits"]):
             if (value>>j)&1:p[44+(n+j)//8]|=1<<((n+j)%8)
         n+=field["bits"]
@@ -361,7 +366,7 @@ def compare_pcm(fn,count=None,references=None):
         "split": "41ec65a0acf98a96d1482c1d3669ca9f97c6cc0d82e5c7516953668213619d33",
         "spread": "d3c44485958011a6d3e54d7593036874e891ae304f49d1d0620dbeed5f4ef4e4"
     }
-    cases=("glide","switch","default","split","decoupled_mono","follow","edit","spread")
+    cases=("glide","switch","default","factory","split","decoupled_mono","follow","edit","spread")
     measured={}
     for dma in (8,16):
         Block=C.c_int32*(dma*2)
@@ -369,7 +374,7 @@ def compare_pcm(fn,count=None,references=None):
             state=S()
             settings={'default':{},'glide':GLIDE_BANK,'spread':SPREAD_BANK,
                       'decoupled_mono':dict(FULL_BANK,spread=0),'follow':dict(FULL_BANK,env_mode=1)}.get(case,FULL_BANK)
-            p=params(**settings)
+            p=params(factory=case=="factory",**settings)
             digest=hashlib.sha256()
             total=peak=0
             for i in range(0,len(signal)//2,dma):
@@ -409,6 +414,10 @@ if __name__=="__main__":
             "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
         host=C.CDLL(str(lib)).llfx_process
         verify(host)
+        defaults={p["name"].lower().replace(" ","_"):p["default"] for p in SPEC["parameters"]}
+        assert all(defaults[k]==v for k,v in FACTORY_DEFAULTS.items()),defaults
+        factory=run(host,params(factory=True),tone(8192),8)
+        assert amp(factory)>0 and factory==run(host,params(factory=True),tone(8192),16)
         host_references=compare_pcm(host)
         if len(sys.argv)>1:
             from pi32_model import translate

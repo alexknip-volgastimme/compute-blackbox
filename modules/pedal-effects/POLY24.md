@@ -124,3 +124,7 @@ Eight steady STRICT renders matched v11 bit for bit with equal silent warm-up (2
 ## v13: simplify post VCF
 
 Remove VCF MODE and its four-VCF PARALLEL topology, including the crossed filter states, processing and mode transition. The existing SPLIT sound is retained: one base-cutoff VCF on L, one decoupled VCF on R (a single VCF for mono input with identical cutoffs). LP24 uses two serial SVF sections per VCF. WIDTH still collapses the processed wet stereo output to mono, so both resonances are available at WIDTH=0. SPREAD, both ENV modes, resonance and the other v12 optimizations are unchanged. State decreases from 4,460 to 4,416 bytes. No added latency. Removing the descriptor compacts the development snapshot to 232 bits; controls after the removed bit move one bit earlier, so recreate/check old presets. Regression preserves the known default, SPLIT and spread PCM fingerprints and verifies the other cases across host/native DMA8/16. Physical timing remains unverified.
+
+## v15: factory preset
+
+Factory preset: DRIVE 60, FUNDAMENTAL 80, LOWER/UPPER 70, Q 20 (raw 40), FLATTEN 80, WIDTH/SPREAD 0, TRANSRELEASE +12 st (raw 24), TAKEOVER off, ATTACK/RELEASE/TRANSTIME 0 ms, RESYNTH GAIN 0 dB, DRIFT/UNSTABLE 0, DRIFT RATE 0.50 Hz, SINE, FILTER off, DRY mute, WET -12 dB. Hidden settings, parameter layout, DSP, state size and latency are unchanged. Existing saved parameter values are unaffected. Earlier regression fingerprints use their historical factory values explicitly; the v15 factory case separately checks host/native and DMA8/16 parity.
