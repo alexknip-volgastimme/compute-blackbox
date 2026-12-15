@@ -44,3 +44,10 @@ jobs:
           name: CHORUS-ENSEMBLE-LLFX
           path: build/modules/pedal-effects/chorus-ensemble.llfx
           if-no-files-found: error
+      - name: Export verified public package for connector-only staging
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "LLFX_BASE64:$(base64 -w0 build/modules/pedal-effects/chorus-ensemble.llfx)"
+          sha256sum build/modules/pedal-effects/chorus-ensemble.llfx
+          git fetch --depth=1 origin ${{ github.event.pull_request.head.sha }}
+          echo "LLFX_TREE:$(git rev-parse FETCH_HEAD^{tree})"
