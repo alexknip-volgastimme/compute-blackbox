@@ -1100,6 +1100,10 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
     unsigned count=fx_reserved_count();
     while (pos>=base && pos<=end-size) {
         uintptr_t edge=high ? pos+size : pos;
+#if COMPUTE_HWDSP
+        if (state && fx_overlap(pos,size,hd_lease_start,hd_lease_size))
+            edge=(uintptr_t)hd_lease_start+(high ? 0 : hd_lease_size);
+#endif
         unsigned leases=count;
 #if COMPUTE_M7
         leases+=2;

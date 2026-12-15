@@ -14,7 +14,8 @@ if build_id in ("m12-flash-headroom-01", "m12-nor-dump-01", "m12-nor-dump-02", "
     slot = 0x3b740
 unified = build_id in ("m12-unified-01","m12-unified-02","m12-unified-03","m12-unified-04")
 unified_version = 74 if build_id!="m12-unified-01" else 73
-profile = {"m12-unified": "Legacy", "m12-modern": "Modern"}.get(build_id)
+profile = {"m12-unified": "Legacy", "m12-modern": "Modern",
+           "m12-hwdsp-legacy": "Legacy", "m12-hwdsp-modern": "Modern"}.get(build_id)
 if profile:
     unified = True
     unified_version = 75 if profile == "Modern" else 74
@@ -25,6 +26,8 @@ manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
 header = Path("firmware/core/version.h").read_text()
 release = header.split('#define COMPUTE_VERSION "')[1].split('"')[0]
+if build_id.startswith("m12-hwdsp-"):
+    release += ".hwdsp.1"
 assert entry["model"] == "BlackBox"
 assert entry["file"] == f"COMPUTE-{release}-{profile or build_id}-BlackBox.fwsc"
 if profile:

@@ -149,14 +149,26 @@ void fm1_alnk0_irq(void)
         audio_fault(s,AF_IRQ);
     }
 #if COMPUTE_M5
+#if COMPUTE_HWDSP
+    int observed=0;
+#endif
     if (s->transfers != transfers) {
-        if (!split || (dma_meter.split_valid && dma.since == since))
+        if (!split || (dma_meter.split_valid && dma.since == since)) {
             dma_meter_block(split ? dma_meter.split_start : begin, end, dma.mode->period_ticks);
+#if COMPUTE_HWDSP
+            observed=1;
+#endif
+        }
         dma_meter.split_valid = 0;
     } else if (!split && (dma.pending[RX] || dma.pending[TX])) {
         dma_meter.split_start = begin;
         dma_meter.split_valid = 1;
     }
+#if COMPUTE_HWDSP
+    if (hd_irq_track)
+        hd_irq_observe(elapsed,observed,end-dma_meter.last_service,end,
+                       dma.mode->period_ticks,s->faults!=faults);
+#endif
     if (__builtin_expect(s->faults != faults,0)) {
         dma_meter.gap = 0;
         dma_meter.have_gap = 1;
@@ -247,6 +259,9 @@ static int wait_silent(void)
 // Start a fresh ownership/timing epoch. The foreground has excluded ALNK.
 static void reset_audio_epoch(unsigned id)
 {
+#if COMPUTE_HWDSP
+    ++hd_audio_epoch;
+#endif
     const AudioMode *mode = &modes[id];
     dma = (DmaPair){ .mode = mode, .stats = &stats[id],
                      .base = {jl_heap + 2 * mode->words, jl_heap} };

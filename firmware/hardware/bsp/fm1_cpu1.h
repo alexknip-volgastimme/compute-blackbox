@@ -203,7 +203,13 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
             fm1_cpu1_fn fn = fm1_cpu1_mb.fn;
             uint32_t arg = fm1_cpu1_mb.arg;
             if (fm1_cpu1_mb.check == FM1_CPU1_CHECK(fn, arg, request)) {
+#if COMPUTE_HWDSP
+                uint32_t begin = fm1_ticks();
+#endif
                 fn(arg);                        /* the work itself runs from the flash */
+#if COMPUTE_HWDSP
+                hd_cpu1_ticks += fm1_ticks()-begin;
+#endif
                 fm1_cpu1_mb.jobs++;
                 done = request;
                 FM1_CPU1_SYNC();

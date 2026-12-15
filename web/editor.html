@@ -37,7 +37,15 @@
     <summary>Diagnostics</summary>
     <pre id="firmware-details"></pre>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
-      <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option></select></label>
+      <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option>
+      <option value="hwdsp">Hardware DSP</option></select></label>
+      <label id="hwdsp-test-row" hidden>Test <select id="hwdsp-test">
+        <option value="5">ALL</option><option value="1">FFT</option><option value="2">Vector Core</option>
+        <option value="3">EQ</option><option value="4">SRC</option>
+      </select></label>
+      <label id="hwdsp-mode-row" hidden>Mode <select id="hwdsp-mode">
+        <option value="live">With audio</option><option value="isolated">Isolated (pauses audio)</option>
+      </select></label>
       <button id="read-bt" disabled>Read Report</button>
       <button id="copy-bt" disabled>Read &amp; Copy</button></div>
     <p id="bt-message" role="status"></p>
@@ -248,4 +256,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=ui-046"></script></body></html>
+</main><script type="module" src="editor-page.js?v=hwdsp-1"></script></body></html>

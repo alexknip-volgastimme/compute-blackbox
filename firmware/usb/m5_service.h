@@ -64,6 +64,16 @@ static void fx_service(void)
 #if COMPUTE_M6
 #if COMPUTE_BLE
         const uint8_t *p=ota_dec+6;
+#if COMPUTE_HWDSP
+        if (p[0]==HD_OP || hd_isolated()) {
+            uint8_t reply[8+14*4];
+            unsigned n;
+            if (p[0]==HD_OP) n=hd_exchange(p,decoded-7,reply);
+            else { memcpy(reply,p,7); reply[7]=FX_AUDIO_BUSY; n=8; }
+            ota_send_msg(FX_REPLY,reply,n);
+            return;
+        }
+#endif
 #if COMPUTE_NOR_DUMP
         if (p[0]==NOR_DUMP) { nor_request(p,decoded-7); return; }
 #endif

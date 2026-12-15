@@ -349,6 +349,13 @@ static void update_init(void)
 }
 static void update_service(void)
 {
+#if COMPUTE_HWDSP
+    if (hd_isolated() && !usb.ota_req && !usb.uboot_req) {
+        usb_retry(usb_ms);
+        fx_service();
+        return;
+    }
+#endif
 #if COMPUTE_M7
 #if COMPUTE_BLE
     if (bt.mode) bt_service();
@@ -361,6 +368,9 @@ static void update_service(void)
     if (usb.uboot_req) recovery();
 #if COMPUTE_M5
     fx_service();
+#if COMPUTE_HWDSP
+    if (hd_isolated() && !usb.ota_req && !usb.uboot_req) return;
+#endif
 #if COMPUTE_BLE
     if (bt.mode==BT_PERIPHERAL && !usb.ota_req && !usb.uboot_req) wireless_editor_service();
 #endif

@@ -15,6 +15,17 @@
 #include "build_id.h"
 #include "version.h"
 #include "iis.h"
+#if COMPUTE_HWDSP
+static uint8_t *hd_lease_start;
+static unsigned hd_lease_size;
+static volatile uint32_t hd_cpu1_ticks;
+static unsigned hd_irq_track, hd_irq_peak, hd_irq_slack, hd_irq_last_end, hd_irq_have_end, hd_audio_epoch;
+static void hd_irq_observe(unsigned elapsed, int paired, unsigned start, unsigned end,
+                           unsigned period, int fault);
+enum { HD_OP=65 };
+static unsigned hd_exchange(const uint8_t *, unsigned, uint8_t *);
+static int hd_isolated(void);
+#endif
 #if COMPUTE_M5
 #include "m5_cpu.h"
 #endif
@@ -174,6 +185,9 @@ static int foreground_due(uint32_t serviced_ms)
 #include "m8_panel_io.h"
 #include "m8_screen.h"
 #endif
+#if COMPUTE_HWDSP
+#include "hardware_dsp.h"
+#endif
 
 static __attribute__((minsize)) void run(void)
 {
@@ -313,6 +327,10 @@ static __attribute__((minsize)) void run(void)
 #endif
         fm1_wdt_feed();
         update_service();
+#if COMPUTE_HWDSP
+        hd_service();
+        if (hd_isolated()) continue;
+#endif
 #if COMPUTE_M6
         store_recover_audio();
 #endif

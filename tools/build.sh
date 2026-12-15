@@ -31,6 +31,13 @@ if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 expanded=0
 modern=0
+hardware_dsp=0
+if [ "${1:-}" = m12-hwdsp-modern ] || [ "${1:-}" = m12-hwdsp-legacy ]; then
+    test "$#" -eq 1
+    hardware_dsp=1
+    release=$release.hwdsp.1
+    if [ "$1" = m12-hwdsp-modern ]; then set -- m12-modern; else set -- m12-unified; fi
+fi
 if [ "${1:-}" = m12-modern ]; then modern=1; set -- m12-unified; fi
 if [ "${1:-}" = m12-unified ]; then expanded=1; set -- m12-dma-live; fi
 # Separate, immutable preparation package. Same M12 application, only
@@ -110,12 +117,15 @@ fi
 if [ "$modern" = 1 ]; then
     id=Modern; b=build/m12-modern; version=75; slot=0x41740
 fi
+if [ "$hardware_dsp" = 1 ]; then
+    if [ "$modern" = 1 ]; then b=build/m12-hwdsp-modern; else b=build/m12-hwdsp-legacy; fi
+fi
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
 mkdir -p "$b"
 build_id=$id
 if [ "$expanded" = 1 ]; then
-    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/build.sh tools/gains.py tools/usb_filter.py tools/pxpkg.py 2>/dev/null || echo unknown)
+    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/build.sh tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py tools/pxpkg.py 2>/dev/null || echo unknown)
 fi
 cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$build_id"
@@ -124,11 +134,15 @@ cat > "$b/build_id.h" <<EOF
 #define BOOT_MODE $boot
 EOF
 python3 tools/gains.py > "$b/gains.inc"
+if [ "$hardware_dsp" = 1 ]; then
+    python3 tools/hwdsp_sine.py > "$b/hwdsp_sine.inc"
+fi
 dump=$expanded
 if [ "${1:-}" = m12-nor-dump ]; then dump=1; fi
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
+        -DCOMPUTE_HWDSP=$hardware_dsp "-DCOMPUTE_VERSION=\"$release\"" \
         -DCOMPUTE_MODERN=$modern -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do

@@ -8,8 +8,13 @@ const release = (version, digest) => ({version, digest, title:"COMPUTE "+version
 const builds = [
   release("0.5.0-alpha", "8c99fe083c26488e465d84b14bf640b079f06270a90141d56a00085bf55bff92"),
 ];
+const experiments = [
+];
 export const defaultVersion = builds[0].version;
 export function installerChoices() { return builds.slice(); }
+export function experimentalVersion(version) {
+  return experiments.find(build => build.version === version)?.version;
+}
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
@@ -18,7 +23,8 @@ async function getBytes(url) {
 }
 
 export async function loadBuild(version, modern=false) {
-  let build = builds.find(entry => entry.version === version);
+  let build = builds.find(entry => entry.version === version) ||
+              experiments.find(entry => entry.version === version);
   if (!build) {
     const {archive} = await import("./firmware-archive.js?v="+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
