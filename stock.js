@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-c4c6e99a6527";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-f91d1f263b67";
 import {nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=native-5";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
@@ -9,7 +9,7 @@ import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=identity-1";
 import {LibraryError} from "./unified.js?v=native-5";
-import {validPrefs} from "./storage.js?v=dist-c4c6e99a6527";
+import {validPrefs} from "./storage.js?v=dist-f91d1f263b67";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

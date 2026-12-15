@@ -1,14 +1,14 @@
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
+import {fetchDevPreset} from "./dev-preset.js?v=ui-045";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-minimum-1";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=dma-minimum-1";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-045";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-045";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=bypass-state-01";
+import {localModule} from "./nam.js?v=ui-045";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -44,7 +44,7 @@ function saveFile(bytes,filename) {
 }
 
 function needsUpdate(row,item) {
-  return item && (item.version<row.version || (item.damaged && item.version===row.version));
+  return item && (item.version<row.version || ((item.damaged || item.incompatible) && item.version===row.version));
 }
 function availableUpdates(catalog, installed) {
   return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
@@ -86,7 +86,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   const definitions=new Map(), samples=new Map(), intents=new Map();
-  const sectionState=new Map();
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
   let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
@@ -350,7 +349,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (el) el.setAttribute("aria-busy","true");
     }
   }
+  function showScene(button,s,i) {
+    if (!button) return;
+    const on=!!(s.masks[s.scene] & (1<<i));
+    button.textContent="SCENE "+String.fromCharCode(65+s.scene)+" · "+(on?"ON":"BYPASS");
+    button.setAttribute("aria-pressed",String(on));
+  }
   function updateMasks(s) {
+    showScene($("block").querySelector(".instance-scene"),s,focusSlot);
     for (const tile of $("live-chain").querySelectorAll("[data-slot]")) {
       const i=Number(tile.dataset.slot), button=tile.querySelector(".pw");
       if (!button) continue;
@@ -598,20 +604,21 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       synced=!!n;
       for (const update of relabel) update();
     }
+    const tree=layout?.version===2;
     const widgets=params.map((p,k)=>{
-      if (p.hidden) return null;
+      if (!tree && p.hidden) return null;
       const style=layout?.fields[k].widget;
       // TALK descriptors encode AUTO as one choice alongside OFF and durations.
       // Keep that wire value and expose the manual choices as a separate range.
-      const autoIndex=p.name==="TALK" ? p.choices?.indexOf("AUTO") ?? -1 : -1;
+      const autoIndex=p.choices?.indexOf("AUTO") ?? -1;
       if (autoIndex>=0 && p.choices.some(label=>/^\d+ ms$/.test(label))) {
         const key=[s.active,i,s.ids[i],k].join("/");
         const autoValue=p.min+autoIndex*p.step;
         const manualChoices=p.choices.filter((_,index)=>index!==autoIndex);
-        const defaultIndex=Math.max(0,manualChoices.indexOf("270 ms"));
+        const defaultIndex=manualChoices.findIndex(label=>/^\d/.test(label));
         let autoOn=false;
-        const slider=h("input",{type:"range",min:0,max:manualChoices.length-1,step:1,ariaLabel:"TALK"});
-        const toggle=h("input",{type:"checkbox",ariaLabel:"AUTO TALK",disabled:!!p.readOnly});
+        const slider=h("input",{type:"range",min:0,max:manualChoices.length-1,step:1,ariaLabel:p.name});
+        const toggle=h("input",{type:"checkbox",ariaLabel:"AUTO "+p.name,disabled:!!p.readOnly});
         const output=h("output",{});
         const manualValue=()=>{
           const index=Number(slider.value);
@@ -642,7 +649,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         confirmValue(p.value);
         bindSlider(slider,k,manualValue,displayValue);
         return h("div",{className:"prm",confirmValue},
-          h("div",{className:"talk-label"},"TALK",h("label",{},toggle,"AUTO")),slider,output);
+          h("div",{className:"talk-label"},p.name,h("label",{},toggle,"AUTO")),slider,output);
       }
       if (p.semitones) {
         const label=p.name;
@@ -657,7 +664,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
       const choiceText=label=>paired ? syncChoice(label,synced) : label;
       const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
-        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dBFS|dB|%))$/i.test(label));
+        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)?(?: ?(?:ms|s|Hz|kHz|ct|ST|dBFS|dB|%))?)$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
         // The metadata promotion changes presentation order only. USB edits
         // keep the original wire value.
@@ -685,7 +692,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           h("span",{},p.name),slider,display);
       }
       if (p.choices) {
-        const pick=h("select",{});
+        const pick=h("select",{ariaLabel:p.name});
         const entries=p.choices.map((label,j)=>[label,p.min+j*p.step]);
         if (p.promoted) entries.splice(1,0,entries.splice(p.promoted-1,1)[0]);
         options(pick,entries,p.value);
@@ -702,7 +709,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
       }
       if (cab && (k===selected.ir || k===selected.longIR)) {
-        const pick=h("select",{});
+        const pick=h("select",{ariaLabel:p.name});
         const rows=k===selected.longIR ? [["Off",0],["On",1]]
           : impulses.filter(e=>e.id>=p.min && e.id<=p.max).map(e=>[e.name+" · "+e.id,e.id]);
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
@@ -796,18 +803,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
-    const sectionKey=i+"/"+s.ids[i];
-    block.dataset.sectionKey=sectionKey;
-    const sections=(layout?.sections||[]).map(({kind,title},index)=>{
-      const section=h(kind===2?"details":"fieldset",{},h(kind===2?"summary":"legend",{},title));
-      if (kind===2) {
-        section.dataset.section=index;
-        const key=sectionKey+"/"+index;
-        section.open=sectionState.get(key) || false;
-        section.ontoggle=()=>sectionState.set(key,section.open);
-      }
-      return section;
-    });
+    const section=title=>h("fieldset",{className:"effect-group"},h("legend",{},title));
+    // Flatten descendants into siblings. Menu ancestry never creates a
+    // stack of borders or another click in the editor.
+    const sections=(layout?.sections||[]).map(({title})=>section(title));
+    const primary=tree && sections.length ? section("PRIMARY") : null;
+    const setup=tree ? section("SETUP") : null;
+    if (setup) {
+      const scene=h("button",{type:"button",className:"instance-scene",onclick:()=>toggleSlot(i)});
+      showScene(scene,s,i);
+      setup.append(scene);
+      setup.classList.add("instance-setup");
+    }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
       const widget=widgets[k];
@@ -816,28 +823,58 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
       if (step>=0) {
-        if (sequence.length>=0 && step>=params[sequence.length].value) continue;
+        if (!tree && sequence.length>=0 && step>=params[sequence.length].value) continue;
         widget.className="pitch-step"; steps[step]=widget;
-      }
+      } else if (group===63) setup.append(widget);
       else if (group) sections[group-1].append(widget);
+      else if (primary) primary.append(widget);
       else ordered.push(widget);
     }
-    let columns;
-    for (const [i,section] of sections.entries()) {
-      if (section.children.length===1) continue;
-      if (layout.sections[i].kind!==1) { columns=null; ordered.push(section); }
-      else {
-        if (!columns) {columns=h("div",{className:"voice-columns"});ordered.push(columns);}
-        columns.append(section);
-      }
-    }
+    const fields=widgets.slice();
+    if (primary) ordered.push(primary);
+    const stepGroup=tree && sequence ? section("SEQUENCER") : null;
+    let copy;
     if (steps.some(Boolean)) {
       const row=h("div",{className:"pitch-steps"},...steps.filter(Boolean));
-      if (sequence.pattern>=0 && params[sequence.pattern].value<4)
-        row.append(h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)}));
-      ordered.push(row);
+      if (sequence.pattern>=0) {
+        copy=h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)});
+        row.append(copy);
+      }
+      if (stepGroup) stepGroup.append(row);
+      else ordered.push(row);
     }
-    widgets.splice(0,widgets.length,...ordered,...extras);
+    let columns;
+    for (const [j,group] of sections.entries()) {
+      if (group.children.length===1) continue;
+      if (layout.sections[j].kind!==1) { columns=null; ordered.push(group); }
+      else {
+        if (!columns) {columns=h("div",{className:"voice-columns"});ordered.push(columns);}
+        columns.append(group);
+      }
+    }
+    if (stepGroup) {
+      const first=sequence.steps[0], rank=params[first].order??first;
+      const after=ordered.findIndex(group=>[...group.querySelectorAll("[data-control-index]")]
+        .some(node=>params[node.dataset.controlIndex].order>rank));
+      ordered.splice(after<0 ? ordered.length : after,0,stepGroup);
+    }
+    if (setup) ordered.push(setup);
+    function refreshLayout(values) {
+      for (const [k,widget] of fields.entries()) {
+        if (!widget) continue;
+        const step=sequence?.steps.indexOf(k)??-1;
+        widget.hidden=!!values[k].hidden || (step>=0 && sequence.length>=0 && step>=values[sequence.length].value);
+      }
+      if (copy) copy.hidden=values[sequence.pattern].value>=4;
+      for (const group of [primary,...sections,stepGroup]) {
+        if (group) group.hidden=!group.querySelector("[data-control-index]:not([hidden])");
+      }
+      for (const el of ordered) if (el.classList.contains("voice-columns"))
+        el.hidden=![...el.children].some(child=>!child.hidden);
+    }
+    refreshLayout(params);
+    selected.refreshLayout=refreshLayout;
+    widgets.splice(0,widgets.length,...extras,...ordered);
     if (selectedDevice.microPresets && !selected.missing) {
       const group=h("details",{}), pick=h("select",{"ariaLabel":"Micro Preset"});
       const actions=h("div",{className:"row"});
@@ -924,7 +961,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
         ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
         h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
-      h("div",{className:"params"},...widgets.filter(Boolean)));
+      h("div",{className:tree?"params menu-ui":"params"},...widgets.filter(Boolean)));
   }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
@@ -1020,13 +1057,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     samples.set(i,Object.assign(sample,{id:s.ids[i]}));
     const params=schema.params.map((p,k)=>({...p,...sample.values[k],
       ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
-    const shape=p=>JSON.stringify({...p,value:undefined});
+    const tree=schema.layout?.version===2;
+    const shape=p=>JSON.stringify({...p,value:undefined,...(tree ? {hidden:undefined} : {})});
     const previous=row.params;
-    const updateInPlace=old && !row.loading && !schema.layout?.sequence && previous.length===params.length &&
+    const updateInPlace=old && old.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
       previous.every((p,k)=>shape(p)===shape(params[k]));
     Object.assign(row,schema,{loading:false,params});
     detailDue=false;
     if (updateInPlace) {
+      row.refreshLayout?.(params);
       for (const [k,p] of params.entries()) {
         if (p.value===previous[k].value) continue;
         const widget=$("block").querySelector('[data-control-index="'+k+'"]');
@@ -1034,7 +1073,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }
       return;
     }
+    const active=$("block").contains(document.activeElement) ? document.activeElement : null;
+    const index=active?.closest("[data-control-index]")?.dataset.controlIndex;
+    const y=active?.getBoundingClientRect().top;
     paintChain(s,rows); markPending();
+    if (index!==undefined && old?.crc===sample.crc) {
+      const selector=active.tagName==="INPUT" ? "input[type="+active.type+"]" : active.tagName;
+      const control=$("block").querySelector('[data-control-index="'+index+'"]:not([hidden]) '+selector);
+      if (control) {
+        control.focus({preventScroll:true});
+        window.scrollBy(0,control.getBoundingClientRect().top-y);
+      }
+    }
   }
   async function sync(link,device,fast=false) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);

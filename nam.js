@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A2-Lite shape and row layout adapted from OpenPocket (see NOTICE.md).
-import {checkModule} from "./module-library.js?v=bypass-state-01";
+import {checkModule} from "./module-library.js?v=ui-045";
 import {sha256hex} from "./pxpkg.js";
 
 const GROUP=[1,3,7,17,41,101,239];
@@ -9,7 +9,7 @@ const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
 const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
   "activation_post","layer1x1_post","head1x1_post"];
 const WORDS=1871, STRIDE=1872*4;
-const FACTORY_HASH="1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01";
+const FACTORY_HASH="9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8";
 const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
 const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
 const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
@@ -127,7 +127,11 @@ export function packNamBank(template,models,{factory=false}={}) {
   const code=template.subarray(-4-codeBytes,-4);
   const entry=header.getUint16(30,true)-(factory ? 0 : STRIDE+32);
   const labelStart=68+3*24, count=models.length;
-  const payload=Math.ceil((labelStart+12*count)/16)*16;
+  // LMD1 follows the original Model label. Keep the executable aligned
+  // and exclude the UI from the bank identity used by existing presets.
+  const meta=template.subarray(labelStart+12,labelStart+header.getUint32(64,true));
+  const labels=12*count+meta.length;
+  const payload=Math.ceil((labelStart+labels)/16)*16;
   const prefix=STRIDE*count+32;
   const size=payload+prefix+code.length+4;
   if (!count || size>65534) throw new Error("Select between one and seven A2-Lite models.");
@@ -136,7 +140,8 @@ export function packNamBank(template,models,{factory=false}={}) {
   v.setUint32(8,size,true);
   v.setUint16(28,prefix+code.length,true);
   v.setUint16(30,prefix+entry,true);
-  v.setUint32(64,12*count,true);
+  v.setUint32(64,labels,true);
+  out.set(meta,labelStart+12*count);
   v.setUint16(68+14,count-1,true);
   models.forEach(({name,weights},i)=>{
     out.set(new TextEncoder().encode(name),labelStart+12*i);
@@ -147,7 +152,10 @@ export function packNamBank(template,models,{factory=false}={}) {
   if (!factory) {
     // Stable per ordered bank. Installing another capture leaves saved presets
     // attached to the bank and model indices they were created with.
-    v.setUint32(12,(crc32(out.subarray(labelStart,payload+prefix)) & 0x0fffffff) | 0x30000000,true);
+    const identity=new Uint8Array(Math.ceil((labelStart+12*count)/16)*16-labelStart+prefix);
+    identity.set(out.subarray(labelStart,labelStart+12*count));
+    identity.set(out.subarray(payload,payload+prefix),identity.length-prefix);
+    v.setUint32(12,(crc32(identity) & 0x0fffffff) | 0x30000000,true);
     out.fill(0,40,60);
     out.set(new TextEncoder().encode("NAM "+models[0].name+"\0AMP"),40);
   }

@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=identity-1";
 import {migrationServices} from "./stock-plan.js?v=native-5";
-import {stockUI,installUnified,modernHint} from "./stock.js?v=dist-c4c6e99a6527";
+import {stockUI,installUnified,modernHint} from "./stock.js?v=dist-f91d1f263b67";
 import * as midi from "./stock-midi.js?v=identity-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=dist-c4c6e99a6527";
+import { loadBuild, defaultVersion } from "./catalog.js?v=dist-f91d1f263b67";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-c4c6e99a6527";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-f91d1f263b67";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -31,7 +31,6 @@ function progress(kind, n) {
   $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
 }
 
-const picker = $("firmware-version");
 let updater, device, build, renderStock;
 let writing = false, probing = false, selection = 0;
 
@@ -55,8 +54,6 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
-  $("version-options").hidden=legacyLink;
-  picker.disabled = writing || probing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
@@ -64,6 +61,8 @@ function render() {
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !modernHint(id);
+  $("release-label").textContent=legacyLink ? "Resume interrupted update" :
+    id && build?.profile ? "Offered update · "+build.profile : "Offered update · Legacy / Modern";
   $("install").hidden = !!loader;
   $("mode-label").hidden=!!loader || legacyLink;
   $("install-mode").disabled=writing || probing;
@@ -87,8 +86,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
-    if (!choices.some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
-    const verified = await loadBuild(picker.value, !legacyLink && modernHint(device?.id));
+    const verified = await loadBuild(legacyLink ? linkedVersion : defaultVersion, !legacyLink && modernHint(device?.id));
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = verified.displayLabel;
@@ -362,7 +360,6 @@ $("connect").onclick = ()=>connect();
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
-const choices = installerChoices();
 const query=new URLSearchParams(window.location.search);
 const experimentalStock=query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
@@ -374,19 +371,6 @@ $("clean-install").onchange=()=>{
   render();
 };
 bindTelemetryPreference($("installation-statistics"));
-if (legacyLink) {
-  // Explicit recovery links may only finish the named interrupted update.
-  choices.splice(0,choices.length,{version:linkedVersion,series:"M12",title:"Resume · "+linkedVersion});
-}
-$("firmware-m12").hidden = !choices.some(build => build.series === "M12");
-$("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
-for (const { version, title, series } of choices)
-  $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
-picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
-picker.onchange = async ()=>{
-  await loadManifest();
-  if (build) $("version-options").open=false;
-};
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();

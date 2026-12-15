@@ -1,10 +1,10 @@
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
-import { orderedModules } from "./module-library.js?v=dma-minimum-1";
-import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=dma-minimum-1";
+import { orderedModules } from "./module-library.js?v=ui-045";
+import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=ui-045";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=dma-minimum-1";
+import { startEditor } from "./editor.js?v=ui-045";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";

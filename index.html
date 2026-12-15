@@ -30,8 +30,8 @@
     <details id="stock-ports" hidden>
       <summary>Choose MIDI ports manually</summary>
       <p class="note">Select the input and output of the same pedal. Use Connect to refresh the list.</p>
-      <label class="version-select">MIDI input<select id="stock-in"></select></label>
-      <label class="version-select">MIDI output<select id="stock-out"></select></label>
+      <label class="port-select">MIDI input<select id="stock-in"></select></label>
+      <label class="port-select">MIDI output<select id="stock-out"></select></label>
       <button class="alt" id="stock-pair">Connect selected ports</button>
     </details>
     <dl class="dev" id="devinfo" hidden>
@@ -47,15 +47,6 @@
         <p class="release-label" id="release-label">Offered update</p>
         <strong id="pkgver">Checking package…</strong>
       </div>
-      <details class="version-options" id="version-options">
-        <summary>Change version</summary>
-        <label class="version-select">COMPUTE version
-          <select id="firmware-version">
-            <optgroup id="firmware-m12" label="COMPUTE"></optgroup>
-            <optgroup id="firmware-earlier" label="Earlier builds"></optgroup>
-          </select>
-        </label>
-      </details>
     </div>
     <p class="note" id="bbwarn" hidden>Experimental Modern profile · Native bootloader preserved. Physical layout detected automatically.</p>
     <label class="chk"><input type="checkbox" id="basic-modules" checked disabled><span>Install basic modules <small>(replaces installed effects)</small></span></label>
@@ -175,4 +166,4 @@
   <footer><span class="revision">Installer · compact-2</span><nav aria-label="Information"><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=dist-c4c6e99a6527"></script></body></html>
+</main><script type="module" src="installer.js?v=dist-f91d1f263b67"></script></body></html>

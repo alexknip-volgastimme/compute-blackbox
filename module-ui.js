@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // parameter and service references are one-based in the LMD1 wire format.
 export function decodeModuleUI(bytes,count) {
-  const extended=!!(bytes[0]&128), groups=bytes[0]&127, rules=bytes[1];
+  const extended=!!(bytes[0]&128), tree=!!(bytes[0]&64), groups=bytes[0]&63, rules=bytes[1];
   const first=extended ? 9 : 6, n=extended ? bytes[7] : 16, header=first+n;
-  if (groups>32 || n<2 || n>32 || bytes.length!==header+2*count+17*groups+8*rules)
+  if (groups>32 || n<2 || n>32 || bytes.length<header+2*count+17*groups+8*rules)
     throw Error("Invalid LLFX UI size");
   const roles=Array.from(bytes.slice(2,extended ? 7 : 6));
   const refs=Array.from(bytes.slice(first,header));
@@ -18,16 +18,28 @@ export function decodeModuleUI(bytes,count) {
   const fields=[];
   for (let i=0;i<count;++i) {
     const group=bytes[header+2*i], widget=bytes[header+1+2*i];
-    if (group>groups || widget>3) throw Error("Invalid LLFX widget");
+    if ((group>groups && !(tree && group===63)) || widget>3) throw Error("Invalid LLFX widget");
     fields.push({group,widget});
   }
   const sections=[];
-  let at=header+2*count;
-  for (let i=0;i<groups;++i,at+=17) {
-    const label=bytes.slice(at+1,at+17), end=label.indexOf(0);
-    if (bytes[at]>2 || end<1 || label.slice(0,end).some(c=>c<32 || c>126))
+  let at=header+2*count, alias=at+17*groups+8*rules;
+  function title(start) {
+    const label=bytes.slice(start,start+16), end=label.indexOf(0);
+    if (end<1 || label.slice(0,end).some(c=>c<32 || c>126))
       throw Error("Invalid LLFX section");
-    sections.push({kind:bytes[at],title:new TextDecoder().decode(label.slice(0,end))});
+    return new TextDecoder().decode(label.slice(0,end));
   }
-  return {sequence,fields,sections};
+  for (let i=0;i<groups;++i,at+=17) {
+    const flags=bytes[at], panel=title(at+1);
+    if (tree ? (flags&63)>i : flags>2) throw Error("Invalid LLFX menu parent");
+    const editor=flags&128 ? title(alias) : panel==="MORE" ? "ADVANCED" : panel;
+    if (flags&128) alias+=16;
+    sections.push({kind:tree ? (flags>>6)&1 : flags,title:editor,
+      ...(tree ? {parent:flags&63,panel} : {})});
+  }
+  if (bytes.length!==alias) throw Error("Invalid LLFX UI size");
+  for (let i=0;i<rules;++i,at+=8)
+    if (bytes[at]>=count || bytes[at+1]>2 || bytes[at+2]>count || bytes[at+3]>1)
+      throw Error("Invalid LLFX UI rule");
+  return {sequence,fields,sections,version:tree ? 2 : 1};
 }

@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
+import {decodeModuleUI} from "./module-ui.js?v=ui-045";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -39,13 +39,21 @@ function exchangeBytes(b,d,state) {
   return Math.ceil(state/16)*16+2*stride+16*b[d+15]*(b[61]+1);
 }
 
-export function minimumDmaDeclared(b) {
+function metadataFlag(b,flag) {
   if (b.length<68 || b[6]!==4 || !(b[4]&128)) return false;
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const labels=68+24*b[32], end=labels+v.getUint32(64,true);
   if (end>b.length-4 || end<labels+12) return false;
   const start=end-v.getUint16(end-2,true);
-  return start>=labels && start+10<=end-2 && !!(b[start+9]&64);
+  return start>=labels && start+10<=end-2 && !!(b[start+9]&flag);
+}
+
+export const minimumDmaDeclared=b=>metadataFlag(b,64);
+export function requiresMenuUI(b) {
+  if (!metadataFlag(b,16)) return false;
+  const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const end=68+24*b[32]+view.getUint32(64,true)-2;
+  return !!(b[end-view.getUint16(end-2,true)]&64);
 }
 
 export function moduleMemory(bytes) {
@@ -67,7 +75,10 @@ export function memoryDetails(row) {
     (row.splitStateBytes ? " + split state "+size(row.splitStateBytes) : "");
 }
 
-export const catalogURL="https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/main/web/modules/catalog.json";
+// The public editor and its library come from the same Pages deployment.
+export const catalogURL=globalThis.location?.hostname==="alexknip-volgastimme.github.io"
+  ? new URL("./modules/catalog.json",import.meta.url).href
+  : "https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/main/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
   const request=new URL(url);
@@ -232,7 +243,16 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if (extra<13 || extra>size-2) throw Error("Invalid LLFX UI length");
       const ui=b.subarray(end-2-extra,end-4);
       if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
-      const {sequence:seq}=decodeModuleUI(ui,b[32]);
+      const {sequence:seq,fields,version}=decodeModuleUI(ui,b[32]);
+      let sync=0;
+      for (const [k,{group,widget}] of fields.entries()) {
+        const d=68+24*k, unit=b[d+19];
+        if (version===2 && (group===63 ? unit!==4 && sync++ : unit===4 || unit===6))
+          throw Error("Invalid LLFX setup");
+        if ((widget===2 && !v.getUint16(d+22,true)) ||
+            (widget===3 && (v.getUint16(d+12,true)!==0 || v.getUint16(d+14,true)!==48 || b[d+18]!==1)))
+          throw Error("Invalid control widget");
+      }
       if (!!(b[start+9]&1)!==!!(seq && seq.pattern>=0)) throw Error("Invalid sequence service");
       if (ui[0]&128) {
         if (seq.pattern>=0 && !sequencePort) throw Error("Missing factory pattern port");
