@@ -6,7 +6,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=rec
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-3";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-4";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -92,10 +92,10 @@ async function connect(manual) {
   $("state").textContent = "Searching…";
   try {
     updater=await session.open();
-    device = await usePedal(()=>identifyStock ? identifyStock($,updater.access,manual) : updater.identify());
+    device = await usePedal(()=>identifyStock ? identifyStock($,updater,manual) : updater.identify());
     if (identifyStock) {
       $("connect").textContent=device ? "Reconnect" : "Connect";
-      $("state").textContent=device ? (device.problem ? "Compatibility unconfirmed" : device.id.text) : "Check MIDI ports";
+      $("state").textContent=device ? "Connected · "+device.id.text : "Check MIDI ports";
     } else $("state").textContent=device ? "Connected" : "Pedal not found";
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
@@ -354,8 +354,8 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=restore-3");
-  ({identifyStock}=await import("./stock-midi.js?v=restore-3"));
+  const {stockUI}=await import("./stock.js?v=restore-4");
+  ({identifyStock}=await import("./stock-midi.js?v=restore-4"));
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;

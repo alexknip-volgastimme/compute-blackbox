@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=universal-1";
-import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-3";
+import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-4";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js";
 import {verifyFactorySounds} from "./stock-sounds.js";
 import {sha256hex} from "./pxpkg.js?v=recovery-01";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {audioBlocked,selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-3";
-import {makeBackup,parseBackup} from "./storage.js?v=restore-3";
+import {audioBlocked,selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-4";
+import {makeBackup,parseBackup} from "./storage.js?v=restore-4";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

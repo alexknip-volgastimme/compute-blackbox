@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Only the experimental stock flow uses unfiltered MIDI pairs. The ordinary
-// updater retains its own discovery, source restrictions and loader matching.
+// Standard installer discovery first. The additional probe handles custom
+// identities, ambiguous pairs and explicit selection. Writes always recheck
+// the pinned pair and the full, checksummed identity via selectedLink.
 import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest,presetBank} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-3";
+import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-4";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -28,7 +29,7 @@ async function probe(input,output) {
   try {
     for (let i=0;i<2;i++) {
       if (!link.send(HS_QUERY)) break;
-      const end=Date.now()+900;
+      const end=Date.now()+1000;
       while (Date.now()<end) {
         const pkt=await link.read(end-Date.now());
         if (!pkt) break;
@@ -100,7 +101,7 @@ async function checkDirectory(link) {
   await presetBank(link);
 }
 
-export async function capabilities(link,id,storageOnly=false) {
+export async function capabilities(link,id,storageOnly=false,discovering=false) {
   if (id.text===loaderID) return "resume";
   if (id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
@@ -122,6 +123,9 @@ export async function capabilities(link,id,storageOnly=false) {
   check(valid,"Invalid capabilities.");
   check(id.model==="BlackBox","Device family unconfirmed. Full NOR read required.");
   check(caps.length>=3 && caps[2]===1,"Full NOR or compatible storage access required.");
+  // INFO can stop/restart audio. Defer it until userBackup/startService,
+  // both of which check the storage protocol before any OTA command.
+  if (discovering) return "store";
   try {
     const info=await storageRequest(link,43);
     check(info.length>=11 && info[8]===78,"Unrecognized storage capabilities.");
@@ -136,7 +140,8 @@ function describe(input,output,id) {
   return {input,output,id,inputId:input.id,outputId:output.id,name:input.name || "Unnamed MIDI input"};
 }
 
-export async function identifyStock($,access,manual) {
+export async function identifyStock($,updater,manual) {
+  const {access}=updater;
   const ins=connected(access.inputs), outs=connected(access.outputs);
   const picker=$("stock-ports");
   picker.hidden=true;
@@ -150,11 +155,31 @@ export async function identifyStock($,access,manual) {
     select.replaceChildren(...ports.map((p,i)=>new Option((i+1)+" · "+(p.name||"Unnamed MIDI port"),p.id)));
     if (ports.some(p=>p.id===previous)) select.value=previous;
   }
+  async function inspect({link,id}) {
+    const device=describe(link.input,link.output,id);
+    $("state").textContent="Connected · "+id.text+" · Checking support…";
+    try { device.route=await capabilities(link,id,false,true); }
+    catch (error) { device.problem=error.message; }
+    finally { link.close(); }
+    return device;
+  }
+  let selected;
+  // Use the ordinary installer's open ports and matching identity directly.
+  // Don't send a second handshake just to recreate that connection.
+  const found=manual ? null : await updater.identify();
+  if (found) {
+    // Some MIDI drivers close an input when the last listener detaches.
+    // Retry that pair in the normal probe loop if the handles went away.
+    let link;
+    try { link=updater.connectedLink(found); } catch { /* reopen below */ }
+    if (link) selected=await inspect({link,id:found.id});
+  }
+  const primary=selected;
   const pairs=manual ? [{
     input:access.inputs.get(manual.inputId),output:access.outputs.get(manual.outputId)
   }] : portPairs(access);
-  let selected;
   for (const {input,output} of pairs) {
+    if (primary && input.id===primary.inputId && output.id===primary.outputId) continue;
     let dev;
     try { dev=await probe(input,output); }
     catch (error) {
@@ -163,13 +188,13 @@ export async function identifyStock($,access,manual) {
       throw error;
     }
     if (!dev) continue;
-    try {
-      // Never pick the first of two responding pedals for a restore.
-      if (selected) { showPorts(); return null; }
-      selected=describe(input,output,dev.id);
-      try { selected.route=await capabilities(dev.link,dev.id); }
-      catch (e) { selected.problem=e.message; }
-    } finally { dev.link.close(); }
+    const candidate=await inspect(dev);
+    if (!selected || (!selected.route && candidate.route)) selected=candidate;
+    else if (selected.route && candidate.route) {
+      // Only a second supported pair makes the target ambiguous.
+      showPorts();
+      return null;
+    }
   }
   if (!selected || (manual && !selected.route)) showPorts();
   return selected || null;
