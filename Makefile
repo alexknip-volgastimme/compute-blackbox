@@ -572,9 +572,9 @@ build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_S
 unified-test:
 	@test -f "$(FW)" && test -f "$(ZIP)" || { echo "Set FW to BlackBox V20 FWSC and ZIP to M-EFCS"; exit 1; }
 	sh tools/build.sh m12-unified
-	python3 tests/package.py build/m12-unified-03
-	cmp build/m12-unified-03/manifest.json web/firmware/m12-unified-03/manifest.json
-	cmp build/m12-unified-03/*.fwsc web/firmware/m12-unified-03/*.fwsc
+	python3 tests/package.py build/m12-unified-04
+	cmp build/m12-unified-04/manifest.json web/firmware/m12-unified-04/manifest.json
+	cmp build/m12-unified-04/*.fwsc web/firmware/m12-unified-04/*.fwsc
 	@set -e; for s in factory unified rollback usb; do \
 	    sh tools/build-stock.sh "$$s" v4; dir=$$s; if [ "$$s" = usb ]; then dir=stock-usb; fi; cmp build/$$dir/stock-020.bin web/$$s-v4.bin; done
 	node tests/installer.mjs

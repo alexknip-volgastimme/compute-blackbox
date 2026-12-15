@@ -13,10 +13,11 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const defaultBuild = "m12-unified-03";
+const defaultBuild = "m12-unified-04";
+const previousBuild = "m12-unified-03";
 assert.equal(defaultVersion, installerChoices()[0].version);
 assert.equal(defaultVersion, defaultBuild);
-assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild]);
+assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, previousBuild]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -90,7 +91,7 @@ assert.equal(picker.value, defaultBuild);
 assert.equal(elements.has("select-latest"), false);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
-assert.deepEqual(picker.options.map(option => option.value), [defaultBuild]);
+assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, previousBuild]);
 assert.equal(el("basic-modules").disabled,false);
 el("basic-modules").checked=true;
 await el("firmware-version").onchange();
@@ -98,7 +99,7 @@ assert.equal(el("basic-modules").checked,true);
 el("basic-modules").checked=false;
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").map(option=>option.value),
-  [defaultBuild]);
+  [defaultBuild, previousBuild]);
 assert.equal(el("firmware-earlier").hidden, true);
 picker.value="m9-budget-01";
 await picker.onchange();
@@ -194,7 +195,8 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["?version="+defaultBuild, defaultBuild], ["?version=m12-dma-live-04", defaultBuild],
+  ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, previousBuild],
+  ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
   ["?version=unknown", defaultBuild]
@@ -205,7 +207,7 @@ for (const [query, expected] of [
   url.searchParams.set("scenario", expected + query);
   await (await import(url)).ready;
   assert.equal(picker.value, expected);
-  assert.deepEqual(picker.options.map(option => option.value), [defaultBuild]);
+  assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, previousBuild]);
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
 // An explicit recovery link cannot start a fresh install.
