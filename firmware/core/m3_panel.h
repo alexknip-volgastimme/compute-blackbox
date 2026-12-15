@@ -653,7 +653,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
 
 #if COMPUTE_M7
 // Foreground only. LCD initialization finishes in INVON (normal colors).
-static uint8_t lcd_inverted;
+static uint8_t lcd_inverted, foot_up_invert;
 static void panel_lcd_invert(unsigned active)
 {
     if (active==lcd_inverted) return;
@@ -662,7 +662,7 @@ static void panel_lcd_invert(unsigned active)
     lcd_cmd(active ? 0x20 : 0x21, NULL, 0);
     lcd_inverted=active;
 }
-enum { PANEL_RECOVERY=1, FOOT_UP_INVERT, PANEL_EDITOR_PROMPT };
+enum { PANEL_RECOVERY=1, PANEL_EDITOR_PROMPT };
 #endif
 
 // Single foot actions occur on release, so a chord cannot edit a parameter.
@@ -706,10 +706,13 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     // Release and overlays can return early. A cancelled gesture stays
     // disarmed until the next press, even if a chord loses one contact.
-    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) hold_mode=0;
+    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) {
+        hold_mode=0;
+        foot_up_invert=0;
+    }
 #if COMPUTE_BLE
     if (editor_prompt_buttons(keys,up)) {
-        pending_tap=second_tap=push_pending=0;
+        pending_tap=second_tap=push_pending=foot_up_invert=0;
         return PANEL_EDITOR_PROMPT;
     }
 #endif
@@ -808,6 +811,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         if (keys==FOOT_UP) hold_mode=1+live_mode;
         foot_claimed=single_foot==FOOT_UP && page!=TUNER && fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     }
+    if (hold_mode && single_foot==FOOT_UP && foot_long && raw==FOOT_UP) foot_up_invert=1;
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }
@@ -929,10 +933,6 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         else panel_turn(up & FOOT_UP ? 1 : -1);
 #endif
     }
-#if COMPUTE_M7
-    if (hold_mode && single_foot==FOOT_UP && foot_long && (raw==FOOT_UP || lcd_inverted))
-        return FOOT_UP_INVERT;
-#endif
     return 0;
 }
 
@@ -940,7 +940,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 static __attribute__((noinline,minsize)) void panel_display_state(int action)
 {
     static uint32_t previous_phase=CLOCK_BEAT;
-    unsigned invert=action==FOOT_UP_INVERT;
+    unsigned invert=foot_up_invert;
     if (tap_mode && !action) {
         uint32_t phase=clock_phase;
         // A wrap is a quarter-note boundary. Small backwards MIDI phase
