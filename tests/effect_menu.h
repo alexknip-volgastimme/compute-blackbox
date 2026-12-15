@@ -6,7 +6,14 @@ static void menu_frame(const char *capture)
     menu_time+=300;
     panel_dirty=1;
     status_bar(78,DMA48_8,0,50,menu_time);
+    unsigned pixels=ui_pixels;
     frame(menu_time,50);
+    if (capture && !strcmp(capture,"dry-mix")) {
+        assert(ui_pixels-pixels<=240*40*4);
+        pixels=ui_pixels;
+        frame(menu_time+1,50);
+        assert(ui_pixels==pixels);
+    }
     if (page!=SEQUENCE_VIEW) check_frame(menu_time+100,50);
     if (capture) {
         char file[128];
@@ -95,24 +102,60 @@ static int test_effect_menu(int count,char **files)
             panel_effect_turn(1,0);
         }
         assert(fx_field==initial);
+        if (!tree && view.count>FX_ROWS) {
+            for (unsigned k=1;k<view.count;k++) {
+                panel_effect_turn(1,0);
+                menu_frame(NULL);
+                assert(fx_top[0]==(k<FX_ROWS ? 0 : k+1-FX_ROWS));
+            }
+            for (unsigned k=view.count-1;k>0;k--) {
+                panel_effect_turn(-1,0);
+                menu_frame(NULL);
+                assert(fx_top[0]==(k-1<view.count-FX_ROWS ? k-1 : view.count-FX_ROWS));
+            }
+        }
+        if (tree && fx_u32(fx_transfer+12)==0x43505253) {
+            panel_effect_turn(3,0); menu_frame(NULL);
+            assert(!fx_top[0]);
+            panel_effect_turn(1,0); menu_frame("dry-mix");
+            assert(fx_top[0]==1 && !strcmp(glass[5][0].text,"DRY MIX"));
+            assert(!strcmp(glass[2][0].text,"ATTACK"));
+            panel_effect_turn(1,0); menu_frame(NULL);
+            assert(!strcmp(glass[1][0].text,"SETUP") && !*glass[3][0].text);
+            panel_effect_turn(-1,0); menu_frame(NULL);
+            assert(fx_top[0]==1 && !strcmp(glass[5][0].text,"DRY MIX"));
+            panel_effect_turn(-3,0); menu_frame(NULL);
+            assert(fx_top[0]==1);
+            panel_effect_turn(-1,0); menu_frame(NULL);
+            assert(!fx_top[0]);
+        }
         if (tree && fx_u32(fx_transfer+12)==0x5254414d) {
             fx_menu=1; fx_field=FX_BACK; // Open EQ when replacing the previous module.
             fx_menu_build(&view,inst);
             assert(!fx_menu && fx_field==initial && view.setup==9);
             panel_effect_turn(4,0); menu_frame("ritmik-eq");
-            assert(!strcmp(glass[2][0].text,"BASS"));
+            assert(fx_top[0]==1 && !strcmp(glass[5][0].text,"BASS"));
+            for (unsigned k=2;k<=5;++k) {
+                panel_effect_turn(1,0);
+                menu_frame(k==5 ? "ritmik-last" : NULL);
+                assert(fx_top[0]==k);
+            }
         }
         if (tree && fx_u32(fx_transfer+12)==0x4348454e) {
             menu_frame("chorus");
             assert(view.setup==4 && !strcmp(glass[5][0].text,"MORE"));
-            assert(!strcmp(glass[0][1].text,"1/2"));
+            assert(glass[0][0].width==240);
             panel_effect_turn(3,0);
             panel_push();
             menu_frame("more");
+            panel_effect_turn(4,0); menu_frame(NULL);
+            assert(fx_top[fx_menu]==1);
+            panel_effect_turn(-4,0); menu_frame(NULL);
+            assert(!strcmp(glass[2][0].text,"< BACK"));
             panel_push();
             panel_effect_turn(1,0);
             menu_frame("setup");
-            assert(!strcmp(glass[1][0].text,"SETUP") && !strcmp(glass[0][1].text,"2/2"));
+            assert(!strcmp(glass[1][0].text,"SETUP"));
             assert(!strcmp(glass[3][0].text,"SYNC") && !*glass[4][0].text);
         }
         if (tree && fx_u32(fx_transfer+12)==0x5054534d) {
@@ -131,6 +174,16 @@ static int test_effect_menu(int count,char **files)
         }
         if (tree && fx_u32(fx_transfer+12)==0x5354524b) {
             menu_frame("streckwerk");
+            panel_effect_turn(5,0);
+            panel_effect_turn(-2,0);
+            unsigned parent=fx_field;
+            assert(fx_top[0]==2 && parent>FX_BACK);
+            panel_push(); menu_frame(NULL);
+            assert(fx_menu && fx_field==FX_BACK);
+            panel_effect_turn(-1,0); menu_frame(NULL);
+            panel_effect_turn(1,0); panel_push(); menu_frame(NULL);
+            assert(!fx_menu && fx_field==parent && fx_top[0]==2);
+            assert(!strcmp(glass[3][0].text,"TEXTURE"));
             for (unsigned k=0;k<total;k++) {
                 const char *label=(const char *)fx_param(fx_transfer,k);
                 if (!strcmp(label,"PEDAL HOLD") || !strcmp(label,"RETRIG RATE")) fx_put(fx_transfer,inst->value,k,1);
@@ -139,7 +192,15 @@ static int test_effect_menu(int count,char **files)
             assert(view.count-view.setup==5);
             fx_field=view.items[view.setup]; menu_frame("setup1");
             panel_effect_turn(4,0); menu_frame("setup2");
-            assert(!strcmp(glass[2][0].text,"HOLD MODE"));
+            assert(!strcmp(glass[5][0].text,"HOLD MODE"));
+            assert(!strcmp(glass[2][0].text,"SYNC"));
+            panel_effect_turn(-1,0);
+            unsigned foot=fx_field;
+            fx_put(fx_transfer,inst->value,view.items[view.setup+2],0);
+            menu_frame(NULL);
+            fx_menu_build(&view,inst);
+            assert(fx_field!=foot && view.cursor>=view.first && view.cursor<view.end);
+            assert(view.first==view.setup && !strcmp(glass[1][0].text,"SETUP"));
         }
         for (unsigned k=0;k<total;++k) if (tree && fx_control(fx_transfer,k).unit==LLFX_UNIT_TAILS) {
             assert(u[ui_header(u)+2*k]==UI_SETUP);

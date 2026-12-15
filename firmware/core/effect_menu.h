@@ -3,11 +3,28 @@
 // Menu IDs are disjoint even for a full 255-field extended snapshot.
 enum { FX_BACK=256, FX_ROWS=4 };
 static unsigned fx_menu;
+// Root plus 32 UI groups. At most 255 fields and one host action.
+static uint8_t fx_top[33];
 typedef struct {
     uint16_t items[256+32];
-    unsigned count, cursor, setup;
+    unsigned count, cursor, setup, first, end;
     const uint8_t *groups;
 } FxMenu;
+
+// Track every detent, including turns queued between LCD frames.
+// Only the root SETUP boundary splits a list into separate windows.
+static void fx_window(FxMenu *v,unsigned cursor)
+{
+    unsigned base=cursor>=v->setup ? v->setup : 0;
+    unsigned end=cursor<v->setup && v->setup<v->count ? v->setup : v->count;
+    unsigned first=fx_top[fx_menu];
+    if (first>cursor) first=cursor;
+    if (first+FX_ROWS<=cursor) first=cursor+1-FX_ROWS;
+    if (first+FX_ROWS>end) first=end-base>FX_ROWS ? end-FX_ROWS : base;
+    if (first<base) first=base;
+    v->first=fx_top[fx_menu]=first;
+    v->end=end;
+}
 
 static unsigned fx_parent(const FxMenu *v,unsigned id)
 {
@@ -74,10 +91,17 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
         v->cursor=0;
         while (v->cursor<n && v->items[v->cursor]!=fx_field) ++v->cursor;
         if (v->cursor==n) {
-            v->cursor=0;
-            fx_field=v->items[0];
+            // A mode change can hide the selected control. Stay in its
+            // region, even if the previous top row has also disappeared.
+            unsigned settings=tree && !fx_menu && fx_field<total && fields[2*fx_field]>=UI_BEHAVIOR;
+            unsigned limit=settings || v->setup>n ? n : v->setup;
+            v->cursor=fx_top[fx_menu];
+            if (v->cursor>=limit) v->cursor=limit ? limit-1 : 0;
+            if (settings && v->cursor<v->setup) v->cursor=v->setup;
+            fx_field=v->items[v->cursor];
             page=FX_VIEW;
         }
+        fx_window(v,v->cursor);
         if (fx_field>=total || !fx_writable(inst,fx_field)) page=FX_VIEW;
         return;
     }

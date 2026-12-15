@@ -550,12 +550,6 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     FxMenu view;
     fx_menu_build(&view,inst);
     unsigned setup=view.cursor>=view.setup;
-    unsigned base=setup ? view.setup : 0;
-    unsigned first=base+(view.cursor-base)/FX_ROWS*FX_ROWS;
-    unsigned end=setup || view.count<view.setup ? view.count : view.setup;
-    unsigned pages=(end+FX_ROWS-1)/FX_ROWS;
-    unsigned main_pages=(view.setup+FX_ROWS-1)/FX_ROWS;
-    if (view.setup<view.count) pages=main_pages+(view.count-view.setup+FX_ROWS-1)/FX_ROWS;
     char val[18],scene[]="SCENE A";
     scene[6]+=llp_edit.scene;
     uint16_t color=llfx_categories[inst->category].color;
@@ -563,12 +557,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     uint16_t title_fg,title_bg;
     path_colors(fx_selected,color,&title_fg,&title_bg);
     const char *name=slot_title(fx_selected);
-    char *tail=number(val,1+(setup ? main_pages : 0)+(first-base)/FX_ROWS);
-    *tail++='/'; number(tail,pages);
-    unsigned width=12+ft_width(&FT_SM,val);
-    if (ft_width(&FT_SM,name)+12+width>240) width=0;
-    cell(0,0,240-width,name,NAME,title_fg,title_bg,FX_TITLE);
-    if (width) cell(0,1,width,val,SMALL,title_fg,title_bg,FLAT);
+    cell(0,0,240,name,NAME,title_fg,title_bg,FX_TITLE);
     if (panel_fx_notice && fm1_ticks()-panel_notice_at>1800000u*FM1_TICKS_PER_US) panel_fx_notice=NULL;
     const char *notice=llp_learning ? (page==FX_EDIT ? "Move MIDI CC" : "Move CC: bypass") : panel_fx_notice;
     if (notice) line(1,notice,SMALL,YEL,BLK);
@@ -594,8 +583,8 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         line(5,"Turn: value   Push: done",SMALL,UI_DIM,BLK);
         return;
     }
-    for (unsigned i=0;i<FX_ROWS && first+i<end;++i) {
-        unsigned k=view.items[first+i];
+    for (unsigned i=0;i<FX_ROWS && view.first+i<view.end;++i) {
+        unsigned k=view.items[view.first+i];
         if (k>=FX_BACK || (k<total && fx_step_index(inst,k)==0)) {
             const char *label=k==FX_BACK ? "< BACK" : k>FX_BACK ? fx_menu_name(&view,k-FX_BACK) : "SEQUENCER";
             uint16_t fg=k==fx_field ? color : WHT, bg=k==fx_field ? UI_CARD : BLK;

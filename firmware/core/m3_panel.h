@@ -331,6 +331,7 @@ static void panel_effect_open(unsigned slot)
     fx_field = 0;
 #if COMPUTE_M7
     fx_menu=0;
+    fx_top[0]=0;
     if (fx_live.slot[slot]) fx_field=fx_field_order(fx_live.slot[slot],0);
 #endif
     if (page != TUNER) page = FX_VIEW;
@@ -382,7 +383,9 @@ static void panel_effect_turn(int step, int modifiers)
     fx_menu_build(&view,inst);
     int held_edit=page==FX_VIEW && (modifiers & ENC_PARA);
     if (page==FX_VIEW && !held_edit) {
-        fx_field=view.items[wrapped(view.cursor,step%(int)view.count,view.count)];
+        unsigned next=wrapped(view.cursor,step%(int)view.count,view.count);
+        fx_window(&view,next);
+        fx_field=view.items[next];
         return;
     }
     if (before!=fx_field) return;
