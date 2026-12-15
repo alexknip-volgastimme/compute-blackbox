@@ -4,7 +4,7 @@
 // the pinned pair and the full, checksummed identity via selectedLink.
 import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest,presetBank} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-4";
+import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-5";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -21,15 +21,22 @@ export function stockIdentity(pkt) {
   return identityFromText(text) || {text,model:"",version:null};
 }
 
-async function probe(input,output) {
+async function probe(input,output,timeout=1000,tries=2) {
   if (input?.state!=="connected" || output?.state!=="connected") return null;
-  await input.open();
-  await output.open();
+  const ports=[input,output].filter(p=>p.connection!=="open");
+  if (ports.length) {
+    let timer;
+    try {
+      const opened=await Promise.race([Promise.all(ports.map(p=>p.open())),
+        new Promise(resolve=>{ timer=setTimeout(()=>resolve(null),timeout); })]);
+      if (!opened) return null;
+    } finally { clearTimeout(timer); }
+  }
   const link=new Link(input,output);
   try {
-    for (let i=0;i<2;i++) {
+    for (let i=0;i<tries;i++) {
       if (!link.send(HS_QUERY)) break;
-      const end=Date.now()+1000;
+      const end=Date.now()+timeout;
       while (Date.now()<end) {
         const pkt=await link.read(end-Date.now());
         if (!pkt) break;
@@ -155,31 +162,25 @@ export async function identifyStock($,updater,manual) {
     select.replaceChildren(...ports.map((p,i)=>new Option((i+1)+" · "+(p.name||"Unnamed MIDI port"),p.id)));
     if (ports.some(p=>p.id===previous)) select.value=previous;
   }
-  async function inspect({link,id}) {
-    const device=describe(link.input,link.output,id);
-    $("state").textContent="Connected · "+id.text+" · Checking support…";
-    try { device.route=await capabilities(link,id,false,true); }
-    catch (error) { device.problem=error.message; }
-    finally { link.close(); }
-    return device;
+  // Connect ends on the same reply as the regular installer. Route hints
+  // only configure the UI. They never authorize a read or a write.
+  function select(input,output,id) {
+    const route=id.text===loaderID ? "resume" : id.text===stockID ? "verify" :
+      [backupID,previousBackup].includes(id.text) ? "writer" :
+      [usbID,previousUSB].includes(id.text) ? "usb" : "app";
+    return {...describe(input,output,id),route,auto:!manual || !!manual.auto};
   }
-  let selected;
-  // Use the ordinary installer's open ports and matching identity directly.
-  // Don't send a second handshake just to recreate that connection.
-  const found=manual ? null : await updater.identify();
-  if (found) {
-    // Some MIDI drivers close an input when the last listener detaches.
-    // Retry that pair in the normal probe loop if the handles went away.
-    let link;
-    try { link=updater.connectedLink(found); } catch { /* reopen below */ }
-    if (link) selected=await inspect({link,id:found.id});
+  if (!manual) {
+    const found=await updater.identify();
+    if (found) {
+      const input=access.inputs.get(found.inputId),output=access.outputs.get(found.outputId);
+      if (input?.state==="connected" && output?.state==="connected") return select(input,output,found.id);
+    }
   }
-  const primary=selected;
   const pairs=manual ? [{
     input:access.inputs.get(manual.inputId),output:access.outputs.get(manual.outputId)
   }] : portPairs(access);
   for (const {input,output} of pairs) {
-    if (primary && input.id===primary.inputId && output.id===primary.outputId) continue;
     let dev;
     try { dev=await probe(input,output); }
     catch (error) {
@@ -188,16 +189,33 @@ export async function identifyStock($,updater,manual) {
       throw error;
     }
     if (!dev) continue;
-    const candidate=await inspect(dev);
-    if (!selected || (!selected.route && candidate.route)) selected=candidate;
-    else if (selected.route && candidate.route) {
-      // Only a second supported pair makes the target ambiguous.
-      showPorts();
-      return null;
-    }
+    dev.link.close();
+    return select(input,output,dev.id);
   }
-  if (!selected || (manual && !selected.route)) showPorts();
-  return selected || null;
+  showPorts();
+  return null;
+}
+
+// A second responsive pedal requires explicit selection before any action.
+// Bound the scan even when a virtual MIDI driver never finishes opening.
+export async function uniqueTarget(access,device) {
+  if (!device.auto) return true;
+  const deadline=Date.now()+2000;
+  for (const {input,output} of portPairs(access)) {
+    if (input===device.input && output===device.output) continue;
+    if (Date.now()>=deadline) return false;
+    const other=await probe(input,output,400,1).catch(()=>null);
+    if (!other) continue;
+    other.link.close();
+    if (other.id.model!=="PocketX" || other.id.text===device.id.text) return false;
+  }
+  return true;
+}
+
+export async function operationRoute(device) {
+  const link=await selectedLink(device);
+  try { return await capabilities(link,device.id,false,true); }
+  finally { link.close(); }
 }
 
 // A reboot can give the same physical pedal new Web MIDI handles. Exclude
