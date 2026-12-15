@@ -50,9 +50,10 @@ button,summary {cursor:pointer}
 .appbar h1 {font:normal 2.45rem/.95 var(--compute-font);letter-spacing:.03em}
 .appbar>div>span,.pos,.cap-io,.device-bar,small {color:var(--dim)}
 .tabs {gap:3px}
-#editor-view .tabs :is(button,a) {display:inline-flex;align-items:center;min-height:34px;padding:3px 14px;text-decoration:none;border:0;color:var(--ink)}
+#editor-view .tabs :is(button,a) {display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:3px 14px;text-decoration:none;border:0;color:var(--ink)}
 #editor-view .tabs button[aria-pressed=true] {color:var(--bg);background:var(--ink)}
 .appbar>nav:last-child {margin-left:auto}
+.appbar>nav:last-child>a {font:normal 1.28rem/1.12 var(--compute-font)}
 .device-bar {padding:8px 0}
 .pill {font:inherit;border:0;color:var(--dim);padding:0}
 .card {padding:14px;border:1px solid var(--line);gap:10px}
@@ -274,7 +275,8 @@ footer {padding:10px 0}
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-#editor-view :is(.tabs button,.tabs a) {font-family:var(--compute-font);font-weight:400}
+/* Keep the editor tabs independent of the imported installer link typography. */
+#editor-view .tabs :is(button,a) {font:normal 1.28rem/1.12 var(--compute-font)}
 #block :is(legend,summary) {font-weight:500}
 #editor-view :is(output,.msg,.pill,small), dialog p {font-family:var(--control-font);font-weight:400;line-height:1.4}
 #editor-view :is(output,.value,.readout) {font-variant-numeric:tabular-nums}
