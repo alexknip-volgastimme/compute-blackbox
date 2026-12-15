@@ -651,6 +651,19 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     panel_dirty = 1;
 }
 
+#if COMPUTE_M7
+// Foreground only. LCD initialization finishes in INVON (normal colors).
+static void panel_hold_display(unsigned active)
+{
+    static uint8_t inverted;
+    if (active==inverted) return;
+    // Finish pixel DMA before lcd_cmd changes CS and D/C.
+    lspi_wait();
+    lcd_cmd(active ? 0x20 : 0x21, NULL, 0);
+    inverted=active;
+}
+#endif
+
 // Single foot actions occur on release, so a chord cannot edit a parameter.
 // Consume chord releases before rearming. HOME + FX retains ROM recovery.
 static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
@@ -661,6 +674,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static uint32_t home_release, key_since[6], push_since;
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
+    static uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode
     static unsigned drain_keys;
     drain_keys &= keys;
     keys &= ~drain_keys;
@@ -689,6 +703,12 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
+    // Release and overlays can return early. A cancelled gesture stays
+    // disarmed until the next press, even if a chord loses one contact.
+    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) {
+        hold_mode=0;
+        panel_hold_display(0);
+    }
 #if COMPUTE_BLE
     if (editor_prompt_buttons(keys,up)) {
         pending_tap=second_tap=push_pending=0;
@@ -787,8 +807,11 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     if (!foot_chord && (down & FEET)) {
         single_foot=down & FEET;
         foot_at=ticks;
+        if (keys==FOOT_UP) hold_mode=1+live_mode;
         foot_claimed=single_foot==FOOT_UP && page!=TUNER && fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     }
+    if (hold_mode && single_foot==FOOT_UP && foot_long && raw==FOOT_UP)
+        panel_hold_display(1);
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }

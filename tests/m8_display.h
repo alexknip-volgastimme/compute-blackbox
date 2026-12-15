@@ -851,6 +851,51 @@ static void test_horizontal_chain(void)
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");
 }
 
+static int test_hold_display(void)
+{
+    uint8_t image[96]={[6]=2,[32]=2,[33]=3,[64+10]=1,[64+14]=1};
+    FxInstance listener={.image=image,.hold_field=1};
+    listener.value[0]=1;
+    panel_home();
+    keys_at(FOOT_UP,0); keys_at(0,120);
+    assert(!lcd_commands);
+    for (unsigned i=0;i<3;i++) {
+        unsigned t=1000+i*1000;
+        fx_live=(FxSetup){.slot={i ? &listener : NULL},.enabled=i==1};
+        page=i ? FX_EDIT : PLAY;
+        live_mode=!i;
+        panel_dirty=0;
+        keys_at(FOOT_UP,t);
+        assert(!!listener.value[LLFX_FOOT_HELD]==(i==1));
+        assert(!!listener.claimed_contacts==(i==1));
+        keys_at(FOOT_UP,t+299);
+        assert(lcd_commands==2*i);
+        keys_at(FOOT_UP,t+300);
+        assert(lcd_last==0x20 && lcd_commands==2*i+1 && !panel_dirty);
+        keys_at(FOOT_UP,t+700);
+        assert(lcd_commands==2*i+1);
+        keys_at(0,t+800);
+        assert(lcd_last==0x21 && lcd_commands==2*i+2 && !listener.value[LLFX_FOOT_HELD]);
+    }
+    page=FX_VIEW;
+    keys_at(FOOT_UP,4000); keys_at(FOOT_UP,4300);
+    keys_at(FEET,4400);
+    assert(lcd_commands==8 && lcd_last==0x21);
+    keys_at(FOOT_UP,4500); keys_at(0,4600);
+    assert(lcd_commands==8);
+    keys_at(FOOT_UP,5000); keys_at(FOOT_UP,5300);
+    live_mode=1;
+    keys_at(FOOT_UP,5400); keys_at(FOOT_UP,5500);
+    assert(lcd_commands==10 && lcd_last==0x21);
+    keys_at(0,5600);
+    keys_at(FOOT_UP,6000); keys_at(FOOT_UP,6300);
+    page=SEQUENCE_VIEW;
+    keys_at(FOOT_UP,6400); keys_at(0,6500);
+    assert(lcd_commands==12 && lcd_last==0x21 && lcd_waits==lcd_commands);
+    puts("PASS FOOT UP short, 300 ms, LIVE, edit, active/bypassed/empty, release, chord and mode cancellation");
+    return 0;
+}
+
 static void test_foot_holds(void)
 {
     unsigned preset=llp_active, scene=llp_edit.scene;

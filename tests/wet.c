@@ -201,6 +201,7 @@ static int test_retained_bypass_state(const char *path)
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==2 && !strcmp(argv[1],"--hold-display")) return test_hold_display();
     if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
     if (argc>=3 && !strcmp(argv[1],"--effect-menu")) return test_effect_menu(argc-2,argv+2);
 #endif

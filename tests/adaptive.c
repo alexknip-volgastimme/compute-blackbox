@@ -153,6 +153,17 @@ enum { LCD_FONT_HEIGHT = 20, BLK=0, WHT=0xffff, GRN=0x07e0, YEL=0xffe0 };
 #define lcd_rect(x,y,w,h,color) ((void)(color))
 #define lcd_text(x,y,s,fg,bg,scale) ((void)(y), (void)(s))
 static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n); }
+#if COMPUTE_M7
+static unsigned lcd_waits, lcd_commands, lcd_last;
+static void lspi_wait(void) { ++lcd_waits; }
+static void lcd_cmd(uint8_t cmd,const uint8_t *data,uint32_t n)
+{
+    assert(lcd_waits==lcd_commands+1 && !data && !n);
+    assert(cmd==(lcd_commands%2 ? 0x21 : 0x20));
+    ++lcd_commands;
+    lcd_last=cmd;
+}
+#endif
 #include "../firmware/core/m3_panel.h"
 #include "m6_nor.h"
 #include "../firmware/core/m5_upload.h"
