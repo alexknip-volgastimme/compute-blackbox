@@ -9,7 +9,7 @@ import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=identity-1";
 import {LibraryError} from "./unified.js?v=native-5";
-import {validPrefs} from "./storage.js?v=identity-1";
+import {validPrefs} from "./storage.js?v=basic-6fafe879307a";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

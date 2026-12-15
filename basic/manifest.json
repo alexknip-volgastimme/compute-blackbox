@@ -8,25 +8,28 @@
       "category": "Amp",
       "panelButton": "AMP",
       "file": "ritmik-amp.llfx",
-      "sha256": "901067ce5d5f53fd7b9da87fb2fb6e8093f1f7137ffa6f69250721012f28b7c9"
+      "sha256": "901067ce5d5f53fd7b9da87fb2fb6e8093f1f7137ffa6f69250721012f28b7c9",
+      "origin": "COMPUTE"
     },
     {
       "id": 1128353616,
       "version": 1,
       "name": "CAB OPEN",
-      "category": "Cabinet",
+      "category": "Cab",
       "panelButton": "CAB",
       "file": "CAB-OPEN.llfx",
-      "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391"
+      "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391",
+      "origin": "LEGACY"
     },
     {
       "id": 1330860378,
       "version": 1,
       "name": "ORANGE SQUEEZER",
-      "category": "Dynamics",
+      "category": "Comp",
       "panelButton": "FX",
       "file": "orange-squeezer.llfx",
-      "sha256": "98aa0901518a73f34c698eac79205440aaa3c114b13b798f75bd1a57fa092459"
+      "sha256": "98aa0901518a73f34c698eac79205440aaa3c114b13b798f75bd1a57fa092459",
+      "origin": "COMPUTE"
     },
     {
       "id": 1263292238,
@@ -35,16 +38,18 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "KENTAUR.llfx",
-      "sha256": "2df251413469c35c198a1f1c5412857f15e23268f9add1e901b81615c21246bc"
+      "sha256": "2df251413469c35c198a1f1c5412857f15e23268f9add1e901b81615c21246bc",
+      "origin": "COMPUTE"
     },
     {
       "id": 1095585844,
       "version": 2,
-      "name": "AMPERE DISTORTION",
+      "name": "Ampere Distiortion",
       "category": "Drive",
       "panelButton": "FX",
       "file": "ampere.llfx",
-      "sha256": "7e1ad629370352194cfbea1764ad99e08213b7099758953383c78b621147e289"
+      "sha256": "7e1ad629370352194cfbea1764ad99e08213b7099758953383c78b621147e289",
+      "origin": "COMPUTE"
     },
     {
       "id": 1346720323,
@@ -53,7 +58,8 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "percolator.llfx",
-      "sha256": "8265ea0ce0c3286e3d68fb2694ac14d12977f818f21f8f4c7dc0d825355058d0"
+      "sha256": "8265ea0ce0c3286e3d68fb2694ac14d12977f818f21f8f4c7dc0d825355058d0",
+      "origin": "COMPUTE"
     },
     {
       "id": 1296651092,
@@ -62,7 +68,8 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "MISTRESS.llfx",
-      "sha256": "72df2f58d51f2a056f1d21b0d9d272473dd6d4d884638d922f8a39cf788cc8ce"
+      "sha256": "72df2f58d51f2a056f1d21b0d9d272473dd6d4d884638d922f8a39cf788cc8ce",
+      "origin": "COMPUTE"
     },
     {
       "id": 1128612680,
@@ -71,7 +78,8 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "ce-chorus.llfx",
-      "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9"
+      "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9",
+      "origin": "LEGACY"
     },
     {
       "id": 1347703629,
@@ -80,16 +88,18 @@
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231"
+      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231",
+      "origin": "COMPUTE"
     },
     {
       "id": 1196181844,
-      "version": 6,
+      "version": 7,
       "name": "GLITSCHMASCHINE",
-      "category": "Glitch",
+      "category": "SFX",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "a9a5ad47fe829ebd6e71df63c349f9df192e54f6cd7be377a0ac98d0bac1c987"
+      "sha256": "975a4045af7bee0092ba79d2a2c586fb1c7e83d8654c2926f788d7bf813b4a96",
+      "origin": "COMPUTE"
     },
     {
       "id": 1313161804,
@@ -98,16 +108,18 @@
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "6349b838f3d1970c51466531982234b6dc3f14de19c70bc14cef676849786dce"
+      "sha256": "6349b838f3d1970c51466531982234b6dc3f14de19c70bc14cef676849786dce",
+      "origin": "COMPUTE"
     },
     {
       "id": 1396918362,
-      "version": 6,
+      "version": 7,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "6ff99565644dcdad62bf7b4e23a14431f40443a68635f1a7e0ec02fb95a68807",
+      "sha256": "0e72b1802b2c06624d7b028dfc5d3bd6539730e1ba7d7d1ecab595cca0df32c1",
+      "origin": "COMPUTE",
       "variant": "CPU1 wet"
     },
     {
@@ -117,7 +129,8 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "stutter.llfx",
-      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf"
+      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf",
+      "origin": "COMPUTE"
     },
     {
       "id": 1447641669,
@@ -126,7 +139,8 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "uni-vibe.llfx",
-      "sha256": "f43b8253a9682c5c08786bceb017e78759cd93af30080716e818951f6504186d"
+      "sha256": "f43b8253a9682c5c08786bceb017e78759cd93af30080716e818951f6504186d",
+      "origin": "COMPUTE"
     },
     {
       "id": 1129271879,
@@ -135,7 +149,8 @@
       "category": "Synth",
       "panelButton": "FX",
       "file": "church-organ.llfx",
-      "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2"
+      "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2",
+      "origin": "LEGACY"
     },
     {
       "id": 1145326681,
@@ -145,6 +160,7 @@
       "panelButton": "DLY",
       "file": "DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "80e2526a324d7377a074a47198e05d3c152976ce2a4fd02bf9928b6191b33ea6",
+      "origin": "LEGACY",
       "variant": "CPU1 wet · tempo sync"
     },
     {
@@ -154,7 +170,8 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "muff-pro.llfx",
-      "sha256": "fb40f7eeb4d2e3800dabe6c172cd24c89404b31e67fefd8101ed34e219b41c36"
+      "sha256": "fb40f7eeb4d2e3800dabe6c172cd24c89404b31e67fefd8101ed34e219b41c36",
+      "origin": "COMPUTE"
     },
     {
       "id": 1414352217,
@@ -163,7 +180,8 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "tommy.llfx",
-      "sha256": "56fcba4c7410f1722b9c038498e9c25e9cdb9d33e2a3eb5f8573f8660796ee59"
+      "sha256": "56fcba4c7410f1722b9c038498e9c25e9cdb9d33e2a3eb5f8573f8660796ee59",
+      "origin": "COMPUTE"
     }
   ]
 }

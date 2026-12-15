@@ -3,14 +3,14 @@
   "modules": [
     {
       "id": 1129337427,
-      "version": 3,
+      "version": 4,
       "name": "COMPUTRESSOR",
       "category": "Comp",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/computressor.llfx",
-      "sha256": "a9938fae5eb045723725100477ad63085895e5dfb363e420c34e2d8565f4f336",
-      "packageBytes": 2578,
+      "sha256": "413f6e424a4f19e76f4be8fdc809a13978dfc286790c2369ef590e2cf2a60312",
+      "packageBytes": 2690,
       "stateBytes": 68,
       "splitStateBytes": 0
     },
@@ -77,6 +77,32 @@
       "origin": "LEGACY",
       "packageBytes": 1042,
       "stateBytes": 32,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1178948675,
+      "version": 1,
+      "name": "FET COMP",
+      "category": "Comp",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/fet-comp.llfx",
+      "sha256": "5cda0e8466d8d624c167c67e71e77cf0933f1e5eaa6b8fec5848f5c54e393340",
+      "packageBytes": 4704,
+      "stateBytes": 52,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1330664515,
+      "version": 1,
+      "name": "OPTO COMP",
+      "category": "Comp",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/opto-comp.llfx",
+      "sha256": "9215a11170937db725b82d2c14b2294043f7a851fd2d13b6caeedc269b4861cd",
+      "packageBytes": 4898,
+      "stateBytes": 60,
       "splitStateBytes": 0
     },
     {
@@ -555,7 +581,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/ce-chorus.llfx",
       "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 996,
       "stateBytes": 4648,
       "splitStateBytes": 0
@@ -620,7 +646,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "a53c74b57ae678b26fe02eca2abc9a72ae6d352f2f35b75fafefc4f65d89e1c5",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 766,
       "stateBytes": 36,
       "splitStateBytes": 0
@@ -646,7 +672,7 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/small-stone.llfx",
       "sha256": "cfcf3d77e8c2ccb18a5e2fb9918b8ac138a820fd5d024d20949ea8ba391be8cf",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 838,
       "stateBytes": 44,
       "splitStateBytes": 0
@@ -691,19 +717,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1380930637,
-      "version": 4,
-      "name": "ROTORMASCHINE",
-      "category": "Modulation",
-      "origin": "COMPUTE",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/rotormaschine.llfx",
-      "sha256": "1e71e7d32bc6e3e190eeca1751db4991cd7c3f0c131e5f05c67db6e9da871091",
-      "packageBytes": 3702,
-      "stateBytes": 1228,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1346917202,
       "version": 5,
       "name": "PHASER",
@@ -730,6 +743,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1380930637,
+      "version": 4,
+      "name": "ROTORMASCHINE",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/rotormaschine.llfx",
+      "sha256": "1e71e7d32bc6e3e190eeca1751db4991cd7c3f0c131e5f05c67db6e9da871091",
+      "packageBytes": 3702,
+      "stateBytes": 1228,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1380535879,
       "version": 2,
       "name": "RING MOD",
@@ -744,15 +770,28 @@
     },
     {
       "id": 1146048582,
-      "version": 2,
+      "version": 5,
       "name": "DOPPELFILTER",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/doppelfilter.llfx",
-      "sha256": "7545174958bda7dcb4029090f68e00bba88814c9b42d6f92fbb63fd8e5248aa7",
-      "packageBytes": 2700,
-      "stateBytes": 92,
+      "sha256": "213a45ef81490d83039783070f0422253c7ee37dda82f539229193c485c633f0",
+      "packageBytes": 3102,
+      "stateBytes": 100,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1128809806,
+      "version": 5,
+      "name": "CHORUS ENSEMBLE",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/chorus-ensemble.llfx",
+      "sha256": "13e5ca7799b421fded86503bbe17a95f6c978efe65db2e258e5db88e6a2a430b",
+      "packageBytes": 6836,
+      "stateBytes": 16740,
       "splitStateBytes": 0
     },
     {
@@ -966,15 +1005,15 @@
     },
     {
       "id": 1396918362,
-      "version": 6,
+      "version": 7,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/schwarzloch.llfx",
-      "sha256": "6ff99565644dcdad62bf7b4e23a14431f40443a68635f1a7e0ec02fb95a68807",
+      "sha256": "0e72b1802b2c06624d7b028dfc5d3bd6539730e1ba7d7d1ecab595cca0df32c1",
       "variant": "CPU1 wet",
       "origin": "COMPUTE",
-      "packageBytes": 4980,
+      "packageBytes": 7822,
       "stateBytes": 65732,
       "splitStateBytes": 0
     },
@@ -1122,6 +1161,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1330792271,
+      "version": 4,
+      "name": "ORGANOID",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/organoid.llfx",
+      "sha256": "5d2795a87e5bba8d8f4c9bd1ed4a28df0671dc89692de55a3e7aa2f78b8ec6fe",
+      "packageBytes": 3272,
+      "stateBytes": 8428,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161956107,
       "version": 2,
       "name": "PAD",
@@ -1161,19 +1213,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1398033750,
-      "version": 9,
-      "name": "STIMMASCHINE",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/stimmaschine.llfx",
-      "sha256": "07ffba0c7372e998903f9b6051415c0b17d527662389400f5f7b19dfdb30aba2",
-      "origin": "COMPUTE",
-      "packageBytes": 11946,
-      "stateBytes": 300,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1161956098,
       "version": 1,
       "name": "STRINGS",
@@ -1200,29 +1239,29 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1330792271,
-      "version": 3,
-      "name": "ORGANOID",
+      "id": 1161956109,
+      "version": 1,
+      "name": "EPIANO",
       "category": "Synth",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "panelButton": "FX",
-      "file": "pedal-effects-v1/organoid.llfx",
-      "sha256": "3b1d944aecc896e3825e96139c6738da867ca4f0dac191a3bfe8c9c73fb60059",
-      "packageBytes": 3096,
-      "stateBytes": 8428,
+      "file": "ettorebox/epiano.llfx",
+      "sha256": "4455902add3bfeb88e2f6743a7d5a64ce5891edc4023ff56c8422857963154da",
+      "packageBytes": 6686,
+      "stateBytes": 7676,
       "splitStateBytes": 0
     },
     {
-      "id": 1145128521,
-      "version": 3,
-      "name": "DAFILTER",
+      "id": 1396912178,
+      "version": 2,
+      "name": "STIMMASCHINE",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
-      "file": "pedal-effects-v1/dafilter.llfx",
-      "sha256": "6bf4e2e2fcfa248030bd5ef4cf01bb9b164815293b555a0576d4e3747096c63a",
-      "packageBytes": 2828,
-      "stateBytes": 164,
+      "file": "pedal-effects-v1/sc-02maschine.llfx",
+      "sha256": "f4f6101698cb5be788f6432f9c25b63143593d864a359a56745e813cac471b86",
+      "packageBytes": 13794,
+      "stateBytes": 300,
       "splitStateBytes": 0
     },
     {
@@ -1279,14 +1318,14 @@
     },
     {
       "id": 1398035019,
-      "version": 6,
+      "version": 10,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/STRECKWERK.llfx",
-      "sha256": "dfe2f4b483721e0db5e5c4b766d1504edf629942b38bde4632a67d3776acf1f7",
-      "packageBytes": 13720,
-      "stateBytes": 38984,
+      "sha256": "7b60cda9fe8ad40013126539af47d86ae09ec5051da08d4f7e044092ffd859b4",
+      "packageBytes": 15506,
+      "stateBytes": 39012,
       "splitStateBytes": 0,
       "origin": "COMPUTE"
     },
@@ -1356,6 +1395,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1398035028,
+      "version": 1,
+      "name": "STEREOTOOL",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/stereotool.llfx",
+      "sha256": "482ba3712f990cde5cbe42d509be4f096d572d2fa7a3961abff06bc394cc0c1e",
+      "packageBytes": 2882,
+      "stateBytes": 56,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1414483533,
       "version": 7,
       "name": "TNMSCHN ALPHA",
@@ -1370,29 +1422,28 @@
     },
     {
       "id": 1345467441,
-      "version": 12,
+      "version": 13,
       "name": "POLY24",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly24.llfx",
-      "sha256": "61855a3f00378b49f58813371d9587e94094e5a031e7f7f4143a1195d32a1b6c",
-      "packageBytes": 23066,
-      "stateBytes": 4460,
+      "sha256": "824be622d52a5b2f859d6fcac495fe204614357d81fe9143e4bfc6bbac1a8964",
+      "packageBytes": 22228,
+      "stateBytes": 4416,
       "splitStateBytes": 0
     },
     {
-      "id": 1515341389,
-      "version": 2,
-      "name": "ZERFALLMASCHINE",
-      "category": "FX",
+      "id": 1397769547,
+      "version": 9,
+      "name": "SPEKTRALMASCHINE",
+      "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
-      "file": "pedal-effects-v1/zerfallmaschine.llfx",
-      "variant": "Experimental · BANDGATE",
-      "sha256": "f33cb087e9c5aaf25e69be7e82419c2f11d6f33626350df6b95d0565db33918f",
-      "packageBytes": 3134,
-      "stateBytes": 4040,
+      "file": "pedal-effects-v1/spektralmaschine.llfx",
+      "sha256": "c8e026967f14928feb65a2851bdee48450858f7a37b331692119d64a6897ad07",
+      "packageBytes": 7844,
+      "stateBytes": 21456,
       "splitStateBytes": 0
     }
   ]
