@@ -213,7 +213,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
     }
     float snap = p[SNAP] * .01f;
     float speed = p[SPEED] ? 1.f / (p[SPEED] * (48.f / CONTROL_HOP)) : 1.f;
-    float rate = p[FORMANT] == 50 ? 1.f : exp2_control(((int)p[FORMANT] - 50) * .005f);
+    float formant = (int)p[FORMANT] - 50;
+    float octaves = formant * .005f;
+    // Keep the original curve through the middle half of the control and
+    // add up to three more semitones toward either end.
+    float outer = (__builtin_fabsf(formant) - 25.f) * .04f;
+    if (outer > 0.f) octaves += (formant < 0.f ? -.25f : .25f) * outer * outer;
+    float rate = formant == 0.f ? 1.f : exp2_control(octaves);
     float mix = p[MIX] * .01f;
     unsigned w = s->input.write;
     for (unsigned i = 0; i < frames; ++i, stereo += 2) {
