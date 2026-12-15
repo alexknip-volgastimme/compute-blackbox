@@ -218,7 +218,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
             int32_t *out=audio+2*i+ch;
             float input=*out;
             s->last_wet[ch]=dry*input+processed;
-            *out=pcm24(input+gate*(s->last_wet[ch]-input));
+            // Once engaged, avoid subtracting the original dry sample from
+            // the mixed result: stereo cancellation rounding must not leak
+            // different L/R values into the centered wet-only voice.
+            *out=pcm24(gate==1.f ? s->last_wet[ch] : input+gate*(s->last_wet[ch]-input));
         }
         s->write=(s->write+1)&MASK;
     }
