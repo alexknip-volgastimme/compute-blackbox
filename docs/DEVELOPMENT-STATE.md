@@ -2,6 +2,10 @@
 
 This is a build-specific historical engineering log, not the current feature list or a hardware support matrix. For the present M8 platform, start with the [project overview](../README.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md). Preserve earlier findings with their original firmware IDs; passing a software or emulator test does not qualify the physical pedal.
 
+## Legacy migration on hardware · 2026-12-15
+
+The operator completed COMPUTE 0.4.0 → stock V20 (120 factory sounds matched M-EFCS, 122.7 s) → OpenPocket → COMPUTE 0.4.0 on one physical Black Box. The COMPUTE installer completed the OpenPocket migration with an unknown installed-version display. Direct COMPUTE → OpenPocket using the third-party installer was unavailable and is not a supported COMPUTE exit route. Exact alpha suffix and OpenPocket version were not separately recorded in the operator report. [Canonical physical evidence and remaining Modern gates](RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
+
 ## Measured DMA admission · m12-dma-admission-02
 
 MINIMAL uses the same foreground publisher for module edits, bypass and latency changes.

@@ -17,6 +17,15 @@ As of 2026-12-01, the firmware version string is 0.2.2 and the installer default
 | Connectivity | USB MIDI and experimental USB Audio / ASRC / reamp, 44.1/48 kHz host paths | Full USB MIDI and BLE MIDI qualification; sustained USB Audio duplex and reamp testing; recovery and coexistence under load |
 | Developer tools | LLFX SDK, host tests, COMPUMULATOR | Maintain reproducible examples and distinguish emulator timing from measured pedal timing |
 
+## Installer migration · physical evidence 2026-12-15
+
+- **PASS (Legacy, one physical pedal):** COMPUTE 0.4.0 → stock V20, all 120 factory sounds matched M-EFCS (122.7 s); stock V20 → OpenPocket; OpenPocket → COMPUTE 0.4.0 despite an unknown installed-version display.
+- **Supported exit to OpenPocket:** restore stock V20, then use the OpenPocket installer. A direct third-party installation over COMPUTE is not a COMPUTE release gate.
+- **Open:** direct V20 → COMPUTE as a separate hardware run, Modern V23 → COMPUTE Modern → V23, V22, other third-party variants and the remaining physical backup/restore and connectivity tests.
+- **Out of current scope:** changing the native SPL to migrate between Legacy and Modern (V20 ↔ V23).
+
+[Operator report and recovery routes](RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
+
 ## Outstanding stability and validation
 
 The following four areas are explicitly **not yet release-ready**. Implementation or successful host/emulator tests do not constitute complete physical hardware validation.

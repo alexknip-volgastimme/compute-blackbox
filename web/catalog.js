@@ -176,12 +176,16 @@ const builds = [
   { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
 ];
 
-// Keep the newest stable release selected even when staging a paired
-// prerelease. Direct links can opt into the other visible build.
+// Promote a specifically approved prerelease; staging another prerelease does
+// not change the default. A newer stable release supersedes this promotion.
 const stable=builds.find(b=>b.paired && !b.linkOnly && !b.version.split("+")[0].includes("-"));
-export const defaultVersion = stable.version;
+const promoted=builds.find(b=>b.version==="0.4.0-alpha.2" && b.paired && !b.linkOnly);
+const selected=promoted && builds.indexOf(promoted)<builds.indexOf(stable) ? promoted : stable;
+const newest=builds.find(b=>b.paired && !b.linkOnly);
+const alternative=newest!==selected ? newest : stable!==selected ? stable : builds.find(b=>b!==selected && !b.linkOnly);
+export const defaultVersion = selected.version;
 export function installerChoices() {
-  return [stable, ...builds.filter(b=>b!==stable && !b.linkOnly)].slice(0, 2).map(build =>
+  return [selected, alternative].filter(Boolean).map(build =>
     build.modern ? {...build,title:"Previous experimental build"} : build);
 }
 

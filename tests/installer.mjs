@@ -16,12 +16,15 @@ assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const prerelease=candidate.split("+")[0].includes("-");
-const defaultBuild=prerelease ? "0.3.0" : candidate;
-if (prerelease) assert.equal(installerChoices()[1].version,candidate);
+const defaultBuild=defaultVersion;
+if (candidate==="0.4.0-alpha.2") {
+  assert.equal(defaultVersion,candidate);
+  assert.equal(installerChoices()[1].version,"0.3.0");
+} else if (prerelease) assert(installerChoices().some(build=>build.version===candidate));
+else assert.equal(defaultVersion,candidate);
 const previousBuild = installerChoices()[1].version;
 assert.notEqual(previousBuild,defaultBuild);
 assert.equal(defaultVersion, installerChoices()[0].version);
-assert.equal(defaultVersion, defaultBuild);
 assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, previousBuild]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);

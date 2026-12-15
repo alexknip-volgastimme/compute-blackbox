@@ -64,7 +64,7 @@ Edit the signal chain, preset and scene assignments, and LLFX parameters from th
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module brings its own DSP implementation, controls and parameter descriptors. The firmware loads compatible code into executable memory and allocates state for each instance. Modules can be installed, updated or removed independently of the firmware.
 
-The [current catalog](web/modules/catalog.json) contains 93 module packages, including original COMPUTE designs, circuit-inspired algorithms and adaptations from EttoreBox and OpenPocket. The optional [basic kit](web/basic/manifest.json) contains 18 modules. These counts describe the current catalog, not the number of effects that fit on a single pedal at once.
+The [current catalog](web/modules/catalog.json) contains original COMPUTE designs, circuit-inspired algorithms and adaptations from EttoreBox and OpenPocket. The optional [basic kit](web/basic/manifest.json) contains 30 modules selected by [stable LLFX IDs](tools/basic-pack.json). These counts describe the current catalog, not the number of effects that fit on a single pedal at once.
 
 ### Selected instruments and effects
 
@@ -120,7 +120,7 @@ TONE3000 downloads require its account/authorization flow. Imported resources an
 
 ## Hardware compatibility and limitations
 
-[Restore Stock · Experimental](docs/RESTORE-STOCK.md) selects V20 for Legacy and V23 for Modern. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. The user confirmed V20 boot and factory sound on a physical pedal. Modern hardware acceptance is pending.
+[Restore Stock · Experimental](docs/RESTORE-STOCK.md) selects V20 for Legacy and V23 for Modern. It checks factory files locally, saves a private backup and verifies all 120 sounds after restart. Automatic or manual MIDI selection works with arbitrary port names. A physical Legacy pedal completed COMPUTE 0.4.0 → stock V20 (all 120 factory sounds matched M-EFCS) → OpenPocket → COMPUTE 0.4.0 on 2026-12-15. An unknown installed-version display did not prevent the tested OpenPocket migration. To leave COMPUTE for OpenPocket, restore stock V20 first, then use OpenPocket's installer; direct third-party installation over COMPUTE is not supported. Modern V23 → COMPUTE → V23 is model-tested and awaits hardware acceptance. The COMPUTE installer does not convert the native SPL between Legacy and Modern (V20 ↔ V23). [Physical evidence and compatibility routes](docs/RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
 
 - **NAM CPU1:** some captures report **NAM needs CPU1** even in an empty preset. The current diagnostic build investigates this issue; emulator success is not proof of physical compatibility.
 - One active NAM reserves CPU1. Long CAB, wet workers/tails and USB streaming can compete with it. Other effects are limited by executable SRAM, state RAM and callback deadlines. The engine can reject a graph rather than admit an unsafe workload.

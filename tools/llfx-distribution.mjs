@@ -41,7 +41,8 @@ if (!refresh) assert.deepEqual(wantedFiles.sort(), files.sort());
 const manifest = JSON.stringify({format: 1, modules}, null, 2) + "\n";
 expected.set("web/basic/manifest.json", manifest);
 const digest = sha256(manifest);
-const revision = "basic-" + digest.slice(0, 12);
+// The installer entry point must be refreshed when either the pack or the firmware catalog changes.
+const revision = "dist-" + sha256(manifest + read("web/catalog.js", "utf8")).slice(0, 12);
 const storage = read("web/storage.js", "utf8");
 const manifestPin = /(?<=const basicManifestSHA256=")[a-f0-9]{64}(?=";)/;
 assert.match(storage, manifestPin);
@@ -53,7 +54,9 @@ function versionImport(file, dependency) {
   assert.match(source, query);
   expected.set(file, source.replace(query, revision));
 }
-// Carry an updated manifest pin through the browser's ES module cache.
+// Carry an updated manifest pin and catalog through the browser's ES module cache.
+versionImport("web/stock.js", "catalog.js");
+versionImport("web/installer.js", "catalog.js");
 versionImport("web/stock.js", "storage.js");
 versionImport("web/installer.js", "storage.js");
 versionImport("web/installer.js", "stock.js");
