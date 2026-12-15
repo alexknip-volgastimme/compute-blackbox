@@ -364,7 +364,6 @@ drawSteps();
 export const ready=loadManifest();
 
 {
-  if (experimentalStock && !legacyLink) $("device-action").value="stock";
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;
