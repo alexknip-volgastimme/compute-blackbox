@@ -2,7 +2,7 @@
 
 [Экспериментальная установка](https://alexknip-volgastimme.github.io/compute-blackbox/?version=m12-unified-03) · [Backup & Restore](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental)
 
-Аппаратная приёмка этого выпуска ещё не проведена. По умолчанию выбран m12-dma-live-04. Интеграция продолжает ea5d08d на базе 7149dc1. Карта и преобразование LIB4 взяты из 83e016a. В манифесте разделены прошивка COMPUTE, платформа BlackBox, разметка LIB4 и загрузчик UFS3. Транспорт сохраняет BlackBox_974 для распознавания семейства, числовой версии и совместимости с прежними клиентами.
+Аппаратная приёмка этого выпуска ещё не проведена. Для установки доступна только m12-unified-03. [Продолжить прерванное обновление m12-dma-live-04](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental&version=m12-dma-live-04) можно через Resume. Интеграция продолжает ea5d08d на базе 7149dc1. Карта и преобразование LIB4 взяты из 83e016a. В манифесте разделены прошивка COMPUTE, платформа BlackBox, разметка LIB4 и загрузчик UFS3. Транспорт сохраняет BlackBox_974 для распознавания семейства, числовой версии и совместимости с прежними клиентами.
 
 Пакет весит 303 713 Б. SHA-256 `24b477c0bd3c8fefd99c743e9fdddcdc72a894dd393664fd1652e1deb4ff5f10`.
 
