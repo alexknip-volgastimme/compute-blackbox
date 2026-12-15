@@ -1,49 +1,83 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=universal-1";
-import {stockID,loaderID,usbID,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-1";
+import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-3";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js";
 import {verifyFactorySounds} from "./stock-sounds.js";
 import {sha256hex} from "./pxpkg.js?v=recovery-01";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=ports-2";
-import {makeBackup,parseBackup} from "./storage.js?v=m12-adaptive-recovery-01";
+import {audioBlocked,selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-3";
+import {makeBackup,parseBackup} from "./storage.js?v=restore-3";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const check=(ok,message)=>{ if (!ok) throw Error(message); };
 const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 
+// Paint the instruction before a blocking browser permission or confirmation.
+const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+async function approve(progress,message) {
+  progress(null,message);
+  await painted();
+  return confirm(message);
+}
+
 async function source(file) {
   if (file) {
-    check(file.size<=2<<20,"FWSC exceeds the size limit.");
+    check(file.size===700436,"Choose the original V20 FWSC (700436 bytes).");
     return officialImage(new Uint8Array(await file.arrayBuffer()));
   }
-  let bytes;
-  try {
-    const response=await fetch(firmwareURL,{credentials:"omit",referrerPolicy:"no-referrer",
-      signal:AbortSignal.timeout(20000)});
-    check(response.ok && Number(response.headers.get("content-length"))===700436);
-    bytes=new Uint8Array(await response.arrayBuffer());
-  } catch {
-    throw Error("Automatic download unavailable. Download V20 and M-EFCS ZIP using the links, then select both files.");
+  const response=await fetch(firmwareURL,{credentials:"omit",referrerPolicy:"no-referrer",
+    signal:AbortSignal.timeout(20000)});
+  const size=response.headers.get("content-length");
+  check(response.ok && (!size || Number(size)===700436),"V20 download failed.");
+  const bytes=new Uint8Array(700436);
+  let offset=0;
+  for await (const chunk of response.body) {
+    check(offset+chunk.length<=bytes.length,"Invalid V20 download.");
+    bytes.set(chunk,offset);
+    offset+=chunk.length;
   }
+  check(offset===bytes.length,"Incomplete V20 download.");
   return officialImage(bytes);
 }
 
-async function files(fw,assets,service) {
-  const image=await source(fw);
-  if (!assets.length) {
-    try { assets=[await fetchEditor()]; }
-    catch { throw Error("Download the M-EFCS Windows ZIP and select it here. No installation needed."); }
-  }
-  const bank=await factoryBank(assets);
-  return {image,bank,ufw:await fetchService(service)};
+// Keep only verified originals in memory. A failed download exposes only
+// the corresponding local picker. Retrying never redownloads a good asset.
+function originals($) {
+  const cache={};
+  return async progress=>{
+    progress(1,"Downloading and checking V20 and all 120 factory sounds…");
+    const fw=$("stock-fw").files[0], assets=Array.from($("stock-am4").files);
+    const load=async (key,read)=>{
+      if (cache[key]) return;
+      const field=$("stock-"+key+"-field");
+      if (!field.hidden && !$("stock-"+key).files.length) throw Error("Select the missing original file.");
+      try { cache[key]=await read(); field.hidden=true; }
+      catch (error) {
+        field.hidden=false;
+        $("stock-local").hidden=false;
+        $("stock-local").open=true;
+        throw error;
+      }
+    };
+    const results=await Promise.allSettled([
+      load("fw",()=>source(fw)),
+      load("am4",async()=>factoryBank(assets.length ? assets : [await fetchEditor()]))
+    ]);
+    const failed=results.find(r=>r.status==="rejected");
+    if (failed) throw Error((fw || assets.length ? failed.reason.message : "Automatic download failed.")+
+      " Choose the missing files above and retry.");
+    $("stock-local").hidden=true;
+    return {image:cache.fw,bank:cache.am4};
+  };
 }
 
 async function fetchService(service) {
-  const path=service===backupID ? "./backup-usb.bin" : service===usbID ? "./stock-usb-020.bin" : "./stock-020.bin";
-  const response=await fetch(path,{cache:"no-store"});
+  const paths={[backupID]:"backup-usb-v2.bin",[previousBackup]:"backup-usb.bin",
+    [usbID]:"stock-usb-v2.bin",[previousUSB]:"stock-usb-020.bin",[loaderID]:"stock-020.bin"};
+  check(paths[service],"Unknown USB service.");
+  const response=await fetch("./"+paths[service],{cache:"no-store"});
   check(response.ok,"USB service unavailable.");
   return serviceImage(new Uint8Array(await response.arrayBuffer()),service);
 }
@@ -72,18 +106,26 @@ async function capture(device,progress) {
 async function userBackup(device,file,progress) {
   const link=await selectedLink(device);
   try {
-    const route=await capabilities(link,device.id);
+    const route=await capabilities(link,device.id,device.storageOnly);
     check(route===device.route,"Firmware capabilities changed. Reconnect.");
     if (route==="editor") {
       const bytes=await opBackup(link,device.id,p=>progress(2+7*p,"Reading and checking all 52 editor slots…"));
       await save(await file("op-presets.json"),bytes);
     } else if (route==="store") {
-      const data=await makeBackup(link,msg=>progress(3,msg));
+      let data;
+      try { data=await makeBackup(link,msg=>progress(3,msg)); }
+      catch (error) {
+        if (!audioBlocked(error)) throw error;
+        // The firmware may fail restarting audio after any storage read.
+        // Leave the preset alone and capture NOR with audio stopped instead.
+        return false;
+      }
       const saved=await save(await file("compute-backup"),new Uint8Array(await data.arrayBuffer()));
       await parseBackup(new Blob([saved]));
     } else {
       throw Error("No verified staging protocol.");
     }
+    return true;
   } finally { link.close(); }
 }
 
@@ -101,11 +143,19 @@ export function stageGuard(size) {
   };
 }
 
-async function startService(updater,device,ufw,progress,id=usbID) {
+async function stageBackup(selected,file,progress) {
+  const saved=await userBackup(selected,file,progress);
+  const note=saved ? "User data saved." : "Audio blocked the separate preset copy. The service will back up the pedal with audio stopped.";
+  return approve(progress,note+" The temporary service replaces 20 KiB of update space. Its original bytes will not be in the backup. Continue?");
+}
+
+async function startService(updater,device,ufw,progress,state,id=usbID) {
   const next=handoff(updater,device);
   const link=await selectedLink(device);
   try {
-    check(await capabilities(link,device.id)===device.route,"Firmware capabilities changed. Reconnect.");
+    check(await capabilities(link,device.id,device.storageOnly)===device.route,"Firmware capabilities changed. Reconnect.");
+    state.starting=true;
+    state.findService=()=>next(id,3000);
     check(link.send(UPGRADE),"USB disconnected.");
     await wait(updater.t.afterUpgrade);
     const first=await updater.serve(link,ufw,0xe0000000,updater.t.step1Idle,
@@ -113,7 +163,9 @@ async function startService(updater,device,ufw,progress,id=usbID) {
     check(first.finished,"Service interrupted. Reconnect and retry the operation.");
   } finally { link.close(); }
   await wait(updater.t.afterStep1);
-  return next(id,updater.t.loaderWait);
+  state.service=await next(id,updater.t.loaderWait);
+  state.starting=false;
+  return state.service;
 }
 
 async function leave(device) {
@@ -131,15 +183,16 @@ async function verify(device,progress) {
   progress(100,"Black Box V20 answered. All 120 factory sounds match M-EFCS. Check the audio on the pedal.");
 }
 
-async function restore({selected,updater,file,fw,assets,backup,progress,version}) {
+async function restore({selected,updater,file,original,backup,progress,version,state}) {
   const profile=targetFor(version);
   const {route}=selected;
   if (route==="verify") return verify(selected,progress);
   const resume=route==="resume" || route==="usb";
   const direct=route==="nor";
   check(resume || direct || ["editor","store"].includes(route),"Unsupported device or layout.");
-  progress(1,"Checking service, official firmware and factory sounds…");
-  const {image,bank,ufw}=await files(fw,assets,route==="resume" ? loaderID : usbID);
+  const {image,bank}=original;
+  progress(1,"Checking the USB service…");
+  const ufw=await fetchService(resume ? selected.id.text : usbID);
   let service=selected, archive,transfer;
   if (resume && (backup || route==="resume")) {
     check(backup?.size===0x10002c,"Select the .compute-device file saved at the start of this restore.");
@@ -147,27 +200,25 @@ async function restore({selected,updater,file,fw,assets,backup,progress,version}
   } else if (direct) {
     archive=await save(await file("compute-device"),await capture(selected,
       p=>progress(2+11*p,"Backing up and verifying 1 MiB…")));
+    progress(13,"Checking the bootloader, application and radio calibration…");
     transfer=await stockPlan(archive,image,bank,ufw,version);
-    if (!confirm("Experimental · Restore Black Box V20? This erases the current firmware, effects, presets and user data. Keep power and USB connected.")) return false;
+    if (!await approve(progress,"Experimental · Restore Black Box V20? This erases the current firmware, effects, presets and user data. Keep power and USB connected.")) return false;
     const fresh=await capture(selected,p=>progress(13+11*p,"Checking that the pedal has not changed…"));
     check(same(fresh,archive),"NOR changed since backup. Start again with the same pedal.");
-    service=await startService(updater,selected,ufw,progress);
+    service=await startService(updater,selected,ufw,progress,state);
   } else {
     if (!resume) {
-      await userBackup(selected,file,progress);
-      if (!confirm("Start the temporary USB service? The verified local backup contains "+
-        ({editor:"52 presets",store:"modules, presets and settings"})[route]+
-        ". This firmware must use its 20 KiB OTA scratch before the full NOR can be read. The app stays in place. Stock installation needs a separate confirmation.")) return false;
-      service=await startService(updater,selected,ufw,progress);
+      if (!await stageBackup(selected,file,progress)) return false;
+      service=await startService(updater,selected,ufw,progress,state);
     }
-    archive=await save(await file("compute-device"),await capture(service,
+    archive=await save(await file("staged.compute-device"),await capture(service,
       p=>progress(27+10*p,"Saving and verifying 1 MiB including the temporary service…")));
   }
   if (!transfer) {
     const continuing=resume && !!backup;
+    progress(37,"Checking the bootloader, application and radio calibration…");
     transfer=await stockPlan(archive,image,bank,ufw,version,!continuing);
-    if (!confirm("Experimental · "+(continuing?"Resume":"Restore")+" Black Box V20? This erases firmware, effects, presets and user data. Keep power and USB connected.")) {
-      if (!continuing) await leave(service);
+    if (!await approve(progress,"Experimental · "+(continuing?"Resume":"Restore")+" Black Box V20? This erases firmware, effects, presets and user data. Keep power and USB connected.")) {
       return false;
     }
     if (!continuing) {
@@ -179,16 +230,17 @@ async function restore({selected,updater,file,fw,assets,backup,progress,version}
   const link=await selectedLink(service);
   try {
     check(await capabilities(link,service.id)===(route==="resume"?"resume":"usb"),"Service changed.");
-    const result=await updater.write({link,id:service.id},transfer,(_,n)=>progress(45+Math.min(43,n*43/3571),
-      n<1804 ? "Verifying the device and transfer…" : "Writing and checking V20 and the factory bank…"));
-    check(result.finished,(errors[result.refused] || "Transfer stopped")+". Keep power connected. Reconnect and select Restore Stock with the original backup.");
+    state.writing=true;
+    const result=await updater.write({link,id:service.id},transfer,(_,n)=>progress(45+Math.min(43,n*43/3604),
+      n<1820 ? "Verifying the device and transfer…" : "Writing and checking V20 and the factory bank…"));
+    if (result.refused && result.refused<=6 && !resume) state.writing=false;
+    check(result.finished,(errors[result.refused] || "Transfer stopped")+".");
+    state.finished=true;
   } finally { link.close(); }
   progress(89,"Waiting for Black Box V20 to restart…");
   await wait(updater.t.afterWrite);
   await verify(await next(profile.product,updater.t.backWait),progress);
 }
-
-const stagingNotice="The temporary USB service will replace 20 KiB of OTA scratch. Its original bytes cannot be read. The staged backup includes the service. Keep USB and power connected. Continue?";
 
 async function returnToApp(updater,service,original) {
   const next=handoff(updater,service);
@@ -196,47 +248,43 @@ async function returnToApp(updater,service,original) {
   if (original) await next(original.id.text,updater.t.backWait);
 }
 
-async function fullBackup({selected,updater,file,progress}) {
+async function fullBackup({selected,updater,file,progress,state}) {
   const direct=selected.route==="nor", connected=selected.route==="usb";
   check(direct || connected || ["store","editor"].includes(selected.route),"No supported NOR read protocol.");
   let service=selected,reader;
   if (!direct) {
-    reader=await fetchService(usbID);
+    reader=await fetchService(connected ? selected.id.text : usbID);
     if (!connected) {
-      await userBackup(selected,file,progress);
-      if (!confirm(stagingNotice)) return false;
-      service=await startService(updater,selected,reader,progress);
+      if (!await stageBackup(selected,file,progress)) return false;
+      service=await startService(updater,selected,reader,progress,state);
     }
   }
-  let returnable=!direct && !connected;
-  try {
-    const start=direct ? 1 : 28;
-    const archive=await capture(service,p=>progress(start+(90-start)*p,"Reading 1 MiB twice and checking both passes…"));
-    const raw=await verifiedArchive(archive);
-    if (!direct) {
-      checkStage(raw,reader);
-      // A reconnected reader could be in the middle of a stock installation.
-      if (connected) await readSnapshot(archive,"",[reader]);
-      returnable=true;
-    }
-    progress(92,"Saving and reading back the archive, BIN and SHA-256…");
-    const prefix=direct ? "" : "staged.";
-    await save(await file(prefix+"compute-device"),archive);
-    const bin=await file(prefix+"bin");
-    await save(bin,raw);
-    const sum=await sha256hex(raw);
-    await save(await file(prefix+"bin.sha256"),new TextEncoder().encode(sum+"  "+bin.name+"\n"));
-  } finally {
-    if (returnable) {
-      progress(97,"Returning to the installed firmware…");
-      await returnToApp(updater,service,connected ? null : selected);
-    }
+  const start=direct ? 1 : 28;
+  const archive=await capture(service,p=>progress(start+(90-start)*p,"Reading 1 MiB twice and checking both passes…"));
+  const raw=await verifiedArchive(archive);
+  if (!direct) {
+    checkStage(raw,reader);
+    // A reconnected reader could be in the middle of a stock installation.
+    if (connected) await readSnapshot(archive,"",[reader]);
+  }
+  progress(92,"Saving and reading back the archive, BIN and SHA-256…");
+  const prefix=direct ? "" : "staged.";
+  await save(await file(prefix+"compute-device"),archive);
+  const bin=await file(prefix+"bin");
+  await save(bin,raw);
+  const sum=await sha256hex(raw);
+  await save(await file(prefix+"bin.sha256"),new TextEncoder().encode(sum+"  "+bin.name+"\n"));
+  if (!direct) {
+    progress(97,"Returning to the installed firmware…");
+    await returnToApp(updater,service,connected ? null : selected);
+    state.service=null;
+    state.returned=true;
   }
   progress(100,direct ? "Full backup verified. Saved .compute-device, BIN and SHA-256. Flash was unchanged." :
     "Staged backup verified. It includes the service in 20 KiB of OTA scratch. Check that the pedal restarted.");
 }
 
-async function restoreBackup({selected,updater,file,progress,image,checksum}) {
+async function restoreBackup({selected,updater,file,progress,image,checksum,state}) {
   const direct=selected.route==="nor", connected=selected.route==="writer";
   check(direct || connected || ["store","editor"].includes(selected.route),"No compatible restore service.");
   check(image && [0x100000,0x10002c].includes(image.size),"Choose a 1 MiB BIN or .compute-device file from this pedal.");
@@ -246,54 +294,51 @@ async function restoreBackup({selected,updater,file,progress,image,checksum}) {
     check(checksum?.size<=512,"Choose the original .sha256 file for this BIN.");
     hash=(await checksum.text()).trim().split(/\s+/)[0];
   }
-  const [writer,reader]=await Promise.all([fetchService(backupID),fetchService(usbID)]);
-  const snapshot=await readSnapshot(new Uint8Array(await image.arrayBuffer()),hash,[reader,writer]);
+  const services=await Promise.all([backupID,previousBackup,usbID,previousUSB].map(fetchService));
+  const writer=services[selected.id.text===previousBackup ? 1 : 0];
+  const snapshot=await readSnapshot(new Uint8Array(await image.arrayBuffer()),hash,services);
   let service=selected, before;
   if (!connected) {
     if (direct) {
       before=await save(await file("compute-device"),await capture(selected,
         p=>progress(2+11*p,"Saving a verified rollback backup…")));
       await backupPlan(snapshot,before,writer);
-      if (!confirm("Start the temporary USB service in reserved OTA scratch? A verified backup has been saved. You’ll confirm separately before replacing the firmware.")) return false;
+      if (!await approve(progress,"Backup verified. Restore "+image.name+" and replace the installed firmware, presets and user data? Keep USB and power connected.")) return false;
       const fresh=await capture(selected,p=>progress(13+11*p,"Checking that the pedal has not changed…"));
       check(same(before,fresh),"The pedal changed after backup. Start again.");
     } else {
-      await userBackup(selected,file,progress);
-      if (!confirm(stagingNotice)) return false;
+      if (!await stageBackup(selected,file,progress)) return false;
     }
-    service=await startService(updater,selected,writer,progress,backupID);
+    service=await startService(updater,selected,writer,progress,state,backupID);
   }
-  let returnable=!connected;
+  const live=await capture(service,p=>progress(27+10*p,"Checking the physical layout and pedal identity…"));
+  const {transfer,resume}=await backupPlan(snapshot,live,writer,true);
+  state.writing=resume;
+  if (!resume && !direct) await save(await file("staged.compute-device"),live);
+  if (before) {
+    const current=(await verifiedArchive(live)).slice();
+    current.fill(255,0xe0000,0xe5000);
+    check(same(current,await verifiedArchive(before)),"Pedal data changed while starting the service.");
+  }
+  if (!direct && !await approve(progress,(resume?"Resume":"Restore")+" "+image.name+"? This replaces firmware, presets and user data. "+
+    (snapshot.staged?"The service in the backup will be removed. ":"")+"Keep the pedal powered and connected.")) return false;
+  const fresh=await capture(service,p=>progress(37+8*p,"Rechecking the pedal before writing…"));
+  check(same(live,fresh),"The pedal changed. Reconnect and verify again.");
+  const next=handoff(updater,service);
+  const link=await selectedLink(service);
   try {
-    const live=await capture(service,p=>progress(27+10*p,"Checking the physical layout and pedal identity…"));
-    const {transfer,resume}=await backupPlan(snapshot,live,writer,true);
-    returnable=!resume;
-    if (!resume && !direct) await save(await file("staged.compute-device"),live);
-    if (before) {
-      const current=(await verifiedArchive(live)).slice();
-      current.fill(255,0xe0000,0xe5000);
-      check(same(current,await verifiedArchive(before)),"Pedal data changed while starting the service.");
-    }
-    if (!confirm((resume?"Resume":"Restore")+" "+image.name+"? This replaces firmware, presets and user data. "+
-      (snapshot.staged?"The service in the backup will be removed. ":"")+"Keep the pedal powered and connected.")) return false;
-    const fresh=await capture(service,p=>progress(37+8*p,"Rechecking the pedal before writing…"));
-    check(same(live,fresh),"The pedal changed. Reconnect and verify again.");
-    const next=handoff(updater,service);
-    const link=await selectedLink(service);
-    try {
-      check(await capabilities(link,service.id)==="writer","Restore service changed.");
-      returnable=false;
-      const result=await updater.write({link,id:service.id},transfer,(_,n)=>
-        progress(45+Math.min(50,n*50/3460),n<1729?"Verifying all sectors…":"Writing and checking sectors…"));
-      check(result.finished,"Restore interrupted. Reconnect and choose Restore Backup with the same file.");
-    } finally { link.close(); }
-    progress(96,"Sectors verified. Waiting for the restored application…");
-    await wait(updater.t.afterWrite);
-    await next(snapshot.product,updater.t.backWait);
-    progress(100,"Restore verified. "+snapshot.product+" answered after restart. Check your presets and audio.");
-  } finally {
-    if (returnable) await returnToApp(updater,service,connected ? null : selected);
-  }
+    check(await capabilities(link,service.id)==="writer","Restore service changed.");
+    state.writing=true;
+    const result=await updater.write({link,id:service.id},transfer,(_,n)=>
+      progress(45+Math.min(50,n*50/3460),n<1729?"Verifying all sectors…":"Writing and checking sectors…"));
+    if (result.refused && result.refused<=6 && !resume) state.writing=false;
+    check(result.finished,"Restore interrupted.");
+    state.finished=true;
+  } finally { link.close(); }
+  progress(96,"Sectors verified. Waiting for the restored application…");
+  await wait(updater.t.afterWrite);
+  await next(snapshot.product,updater.t.backWait);
+  progress(100,"Restore verified. "+snapshot.product+" answered after restart. Check your presets and audio.");
 }
 
 export function stockUI($,run) {
@@ -308,39 +353,100 @@ export function stockUI($,run) {
       $("stock-message").textContent="Service cancelled. Reconnect to check the original firmware.";
     } catch { $("stock-message").textContent="Cannot confirm cancellation. Reconnect and resume with the original backup."; }
   });
+  const prepare=originals($);
+  for (const id of ["stock-fw-field","stock-am4-field"]) $(id).hidden=true;
   $("stock-go").onclick=()=>run(async context=>{
-    const route=context.selected.route;
+    const {selected,lock}=context, {route}=selected;
     const action=$("device-action").value;
     const stock=action==="stock";
+    const {access,log,t}=context.updater;
+    const updater=new Updater(access,log,t);
+    const connected=route==="usb" || route==="writer";
+    const state={service:connected ? selected : null,writing:route==="resume"};
+    let percent=0,stage="Preparing";
     const progress=(value,message)=>{
-      $("stock-progress").hidden=value===0;
-      $("stock-bar").style.width=value.toFixed(1)+"%";
-      $("stock-progress").setAttribute("aria-valuenow",value.toFixed(1));
+      if (value!==null) {
+        stage=message;
+        percent=Math.max(percent,Math.min(100,value));
+      }
+      $("stock-progress").hidden=!percent;
+      $("stock-bar").style.width=percent.toFixed(1)+"%";
+      $("stock-progress").setAttribute("aria-valuenow",percent.toFixed(1));
       $("stock-message").textContent=message;
+    };
+    const stop=async()=>{
+      if (state.writing || state.finished || state.returned) return;
+      if (state.starting && !state.service) state.service=await state.findService().catch(()=>null);
+      if (!state.service) return;
+      progress(null,"Returning to the installed firmware…");
+      try {
+        await returnToApp(updater,state.service,connected ? null : selected);
+        state.returned=true;
+      } catch { state.returnFailed=true; }
+    };
+    const outcome=()=>{
+      if (state.finished || route==="verify") return stock ?
+        "Reconnect and run Verify Stock. Startup and sounds are not confirmed." :
+        "Sectors verified. Reconnect and check the restored version.";
+      if (state.writing) return "Keep power connected. Reconnect and "+(stock ?
+        "select the original .compute-device file to resume." : "resume Restore Backup with the same target file.");
+      if (state.returned) return connected ? "Return requested. Check the pedal after restart." :
+        "The original firmware restarted. Keep your backup and retry.";
+      if (state.starting || state.returnFailed || state.service) return "Keep power connected. Reconnect and choose Return to current firmware. If writing already started, resume with the original file.";
+      return "No firmware was written.";
     };
     try {
       const version=$("stock-version").value;
       if (stock) targetFor(version);
       progress(0,"Preparing…");
       const backup=stock && (route==="usb" || route==="resume") ? $("stock-backup").files[0] : null;
+      const image=$("image-file").files[0], checksum=$("raw-sha").files[0];
+      if (action==="backup") {
+        check(image && [0x100000,0x10002c].includes(image.size),"Choose a backup from this pedal.");
+        check(image.size!==0x100000 || checksum?.size<=512,"Choose the original .sha256 file for this BIN.");
+      }
+      const original=stock && route!=="verify" ? await prepare(progress) : null;
       let file;
       if (route!=="verify" && route!=="resume" && !backup) {
         check(window.showDirectoryPicker,"Use desktop Chrome or Edge to save and verify the backup.");
+        progress(1,"Select a folder to save your device backup.");
+        await painted();
+        // A network download can outlive Chrome's transient user activation.
+        if (navigator.userActivation && !navigator.userActivation.isActive) {
+          progress(null,"Files verified. Click again to select a folder for the backup.");
+          return;
+        }
         const folder=await window.showDirectoryPicker({mode:"readwrite",id:"compute-backups"});
         const base="BlackBox-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
         file=extension=>folder.getFileHandle(base+"."+extension,{create:true});
       }
-      const {access,log,t}=context.updater;
-      const options={...context,file,progress,updater:new Updater(access,log,t)};
-      const ok=await context.lock(()=>{
-        if (action==="full") return fullBackup(options);
-        if (action==="backup") return restoreBackup({...options,image:$("image-file").files[0],checksum:$("raw-sha").files[0]});
-        return restore({...options,version,fw:$("stock-fw").files[0],assets:Array.from($("stock-am4").files),backup});
+      const options={selected,updater,file,progress,state};
+      const ok=await lock(async()=>{
+        try {
+          const execute=()=>action==="full" ? fullBackup(options) :
+            action==="backup" ? restoreBackup({...options,image,checksum}) :
+            restore({...options,version,original,backup});
+          let done;
+          try { done=await execute(); }
+          catch (error) {
+            // Even NOR_CLOSE may fail to restart the live DMA. Allow the
+            // separate, confirmed storage path only before staging begins.
+            if (route!=="nor" || state.starting || state.service || state.writing ||
+                !audioBlocked(error)) throw error;
+            options.selected={...selected,route:"store",storageOnly:true};
+            done=await execute();
+          }
+          if (done===false) await stop();
+          return done;
+        } catch (error) {
+          await stop();
+          throw error;
+        }
       });
-      if (ok===false) progress(0,"Cancelled. Keep your saved backups.");
+      if (ok===false) progress(null,"Cancelled before continuing. "+outcome());
     } catch (error) {
-      if (stock && /download|FWSC|M-EFCS|AM4|ZIP|firmware file/i.test(error.message)) $("stock-local").open=true;
-      $("stock-message").textContent=error.name==="AbortError" ? "Cancelled." : error.message;
+      const reason=error.name==="AbortError" ? "Selection cancelled." : error.message;
+      progress(null,stage.replace(/[….]$/,"")+" — "+reason+" "+outcome());
     }
   });
   return (device,busy)=>{
@@ -356,7 +462,7 @@ export function stockUI($,run) {
     const hint=device?.problem || ({
       layout:"Newer factory layout. This installer cannot safely change the SPL or read this device over MIDI.",
       editor:"We’ll save 52 presets before requesting access to 20 KiB of OTA scratch.",
-      store:"We’ll save user data first. The temporary service replaces 20 KiB of OTA scratch.",
+      store:"A temporary service reads the backup with audio stopped.",
       nor:full?"Two reads, no Flash writes. Save .compute-device, BIN and SHA-256 together.":"Full backup available. We’ll save it before making changes.",
       verify:"V20 is installed. Check all 120 factory sounds without changing the pedal.",
       usb:full?"This staged backup includes 20 KiB of temporary service data. The pedal will restart.":"If writing started, select the original .compute-device file. Otherwise leave it empty to back up the pedal or return to its current firmware.",
@@ -377,9 +483,10 @@ export function stockUI($,run) {
     showHash();
     $("stock-version").disabled=busy || resume || verify;
     $("stock-resume").hidden=!resume;
-    const toggleLeave=()=>{ $("stock-leave").hidden=!writer && (route!=="usb" || (stock && !!$("stock-backup").files.length)); };
-    $("stock-backup").onchange=toggleLeave;
-    toggleLeave();
+    $("stock-leave").hidden=!writer && route!=="usb";
+    $("stock-next").hidden=!available || verify || resume || writer;
+    $("stock-next").textContent=(stock ? "V20 restores 20 amps, 20 cabinets and 80 presets. " : "")+
+      "Select a folder to save your device backup when prompted.";
     for (const name of ["image-file","raw-sha","stock-fw","stock-am4","stock-backup","stock-in","stock-out","stock-pair","stock-leave"]) $(name).disabled=busy;
   };
 }
