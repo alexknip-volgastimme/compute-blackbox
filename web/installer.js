@@ -354,8 +354,8 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=backup-1");
-  ({identifyStock}=await import("./stock-midi.js?v=backup-1"));
+  const {stockUI}=await import("./stock.js?v=ports-2");
+  ({identifyStock}=await import("./stock-midi.js?v=ports-2"));
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;

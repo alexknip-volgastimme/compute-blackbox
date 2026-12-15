@@ -119,8 +119,22 @@ def run(browser, fw=None, zipfile=None):
     }""", not fw)
     go = page.locator("#stock-go")
     message = page.locator("#stock-message")
+    ports = page.locator("#stock-ports")
+    expect(ports).to_be_hidden()
+    # Extra MIDI ports must not force a picker for one responding pair.
+    page.evaluate("""midi.inputs.get('in').name='MIDIIN2 (Unknown pedal)';
+        midi.outputs.get('out').name='MIDIOUT2 (Unknown pedal)'""")
+    page.locator("#connect").click()
+    expect(go).to_be_enabled()
+    expect(ports).to_be_hidden()
+    assert page.evaluate("!model.foreign && !model.upgrades")
+    # Two responding outputs are ambiguous, even with identical identities.
+    page.evaluate("""midi.outputs.set('second',{...midi.outputs.get('out'),id:'second'})""")
     page.locator("#connect").click()
     expect(page.locator("#stock-pair")).to_be_visible()
+    page.evaluate("""midi.outputs.delete('second');
+        midi.inputs.get('in').name='A very strange instrument';
+        midi.outputs.get('out').name='No label'""")
     expect(go).to_be_disabled()
     assert page.locator("#stock-version option[value='23']").evaluate("o=>o.disabled")
     expect(page.locator("#stock-blocked")).to_contain_text("bootloader")

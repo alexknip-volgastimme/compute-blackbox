@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Only the experimental stock flow uses unfiltered MIDI pairs. The ordinary
 // updater retains its own discovery, source restrictions and loader matching.
-import {HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
+import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
 import {stockID,usbID,backupID,loaderID} from "./stock-plan.js?v=backup-1";
 
@@ -134,23 +134,29 @@ export async function identifyStock($,access,manual) {
     select.replaceChildren(...ports.map((p,i)=>new Option((i+1)+" · "+(p.name||"Unnamed MIDI port"),p.id)));
     if (ports.some(p=>p.id===previous)) select.value=previous;
   }
-  if (!manual && (ins.length!==1 || outs.length!==1)) {
-    showPorts();
-    return null;
+  const pairs=manual ? [{
+    input:access.inputs.get(manual.inputId),output:access.outputs.get(manual.outputId)
+  }] : portPairs(access);
+  let selected;
+  for (const {input,output} of pairs) {
+    let dev;
+    try { dev=await probe(input,output); }
+    catch (error) {
+      if (!manual) continue;
+      showPorts();
+      throw error;
+    }
+    if (!dev) continue;
+    try {
+      // Never pick the first of two responding pedals for a restore.
+      if (selected) { showPorts(); return null; }
+      selected=describe(input,output,dev.id);
+      try { selected.route=await capabilities(dev.link,dev.id); }
+      catch (e) { selected.problem=e.message; }
+    } finally { dev.link.close(); }
   }
-  const input=manual ? access.inputs.get(manual.inputId) : ins[0];
-  const output=manual ? access.outputs.get(manual.outputId) : outs[0];
-  let dev;
-  try { dev=await probe(input,output); }
-  catch (error) { showPorts(); throw error; }
-  if (!dev) { showPorts(); return null; }
-  try {
-    const selected=describe(input,output,dev.id);
-    try { selected.route=await capabilities(dev.link,dev.id); }
-    catch (e) { selected.problem=e.message; }
-    if (!selected.route) showPorts();
-    return selected;
-  } finally { dev.link.close(); }
+  if (!selected || (manual && !selected.route)) showPorts();
+  return selected || null;
 }
 
 // A reboot can give the same physical pedal new Web MIDI handles. Exclude
