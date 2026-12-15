@@ -52,12 +52,10 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
 }
 
 static unsigned __attribute__((noinline,minsize))
-probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision)
+probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision, GraphTiming *history)
 {
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
-    GraphTiming *history=timing_for(&decision->key);
-    fm1_irq_on();
     if (history->retry && fm1_ticks()-history->retry<1000000u*FM1_TICKS_PER_US) {
         adaptive_notice("DMA trial: retry shortly");
         return FX_MODE;
@@ -203,7 +201,10 @@ restore:
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;
+            if (dma_admission.result==PROBE_FAULT || dma_admission.result==PROBE_OVER_BUDGET)
+                history->probe_failed|=bit;
             if (dma_admission.result==PROBE_ACCEPTED) {
+                history->probe_failed &= ~bit;
                 passed|=bit;
                 history->demand[mode]=dma_admission.peak;
                 history->window[mode]=dma_admission.interval;

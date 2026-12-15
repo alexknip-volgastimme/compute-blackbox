@@ -227,6 +227,81 @@ int main(int argc, char **argv)
         return 0;
     }
 #endif
+#if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--live-toggle")) {
+        unsigned n=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));
+        assert(!set_latency(-1,80));
+        mode_is(8);
+        run_periods(48);
+        assert(!fx_toggle(1));
+        run_periods(48);
+        FxInstance *dry=fx_live.slot[0], *returning=fx_live.slot[1];
+        // An edited dry control has reached ALNK but foreground has not
+        // assigned a fresh graph key. Independent cold peaks cannot fit.
+        dry->ticks8=dry->ticks16=400*FM1_TICKS_PER_US;
+        memset(dry->window_ticks,0,sizeof dry->window_ticks);
+        fx_put(dry->image,dry->value,0,fx_get(dry,0) ? 0 : 1);
+        fx_controls_written();
+        run_periods(3);
+        assert(budget_changed && dry->budget_key==fx_budget_key(dry));
+        FxSetup next=fx_live;
+        next.enabled=3;
+        assert(plan_graph(&next,0,-1,90).mode<0);
+        unsigned opened=opens, attempts=dma_admission.attempts;
+        unsigned frames=returning->budget_frames;
+        returning->budget_frames=0;
+        assert(plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE).mode<0);
+        returning->budget_frames=frames;
+        DmaDecision decision=plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE);
+        assert(decision.mode==DMA48_8);
+        GraphTiming *history=timing_for(&decision.key);
+        history->paired[DMA48_8]=SHORT_PROVEN_BLOCKS;
+        history->window[DMA48_8]=period;
+        history->demand[DMA48_8]=period*5/4;
+        assert(plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE).mode<0);
+        history->paired[DMA48_8]=history->window[DMA48_8]=history->demand[DMA48_8]=0;
+        history->faults=1u<<DMA48_8;
+        assert(plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE).mode<0);
+        history->faults=~0u;
+        history->retry=fm1_ticks()-2*1000000u*FM1_TICKS_PER_US;
+        assert(fx_toggle(1)==FX_MODE && fx_live.enabled==1);
+        assert(opens==opened && dma_admission.attempts==attempts);
+        history->faults=history->retry=0;
+        assert(!fx_toggle(1) && fx_live.enabled==3);
+        assert(opens==opened && dma_admission.attempts==attempts);
+        assert(!history->qualified && !history->paired[DMA48_8]);
+        run_periods(40);
+        assert(history->paired[DMA48_8]==SHORT_PROVEN_BLOCKS);
+        // Cached admission at 128 must arm the same downshift path as
+        // live pressure, even when no muted probe was needed this time.
+        assert(!fx_toggle(1));
+        mode_is(8);
+        run_periods(40);
+        history->faults=(1u<<DMA48_8)|(1u<<DMA48_16)|(1u<<DMA48_32)|(1u<<DMA48_64);
+        history->qualified=1u<<DMA48_128;
+        history->window[DMA48_128]=modes[DMA48_128].period_ticks;
+        history->demand[DMA48_128]=history->window[DMA48_128]/2;
+        assert(!fx_toggle(1));
+        mode_is(128);
+        assert(dma_recovery.pending && dma_admission.attempts==attempts);
+        dry->ticks8=20*FM1_TICKS_PER_US;
+        // An actual failed sweep vetoes an automatic retry, while transient
+        // live faults alone can recover after a stable interval.
+        history->probe_failed=history->faults;
+        assert(plan_graph_for(&fx_live,0,-1,90,0,DMA_RECOVER).mode==DMA48_128);
+        history->probe_failed=0;
+        simulated_ticks=100;
+        run_periods(48);
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!dma_recovery.pending);
+        puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
+        return 0;
+    }
+#endif
     if (argc==3 && !strcmp(argv[1],"--usb-admission")) {
         unsigned size=read_file(argv[2],fx_transfer,sizeof fx_transfer);
         assert(!fx_install(fx_transfer,size,0,0));
