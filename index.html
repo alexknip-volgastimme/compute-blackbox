@@ -36,7 +36,7 @@
     </details>
     <dl class="dev" id="devinfo" hidden>
       <dt>Installed</dt><dd id="d-fw"></dd>
-      <dd><details><summary>Diagnostics</summary><pre id="firmware-details"></pre>Port · <span id="d-port"></span></details></dd>
+
     </dl>
   </section>
 
@@ -48,7 +48,6 @@
         <strong id="pkgver">Checking package…</strong>
       </div>
     </div>
-    <p class="note" id="bbwarn" hidden>Experimental Modern profile · Native bootloader preserved. Physical layout detected automatically.</p>
     <label class="chk"><input type="checkbox" id="basic-modules" checked disabled><span>Install basic modules <small>(replaces installed effects)</small></span></label>
     <details id="mode-label" class="inline-details">
       <summary>Installation options</summary>
@@ -61,7 +60,7 @@
     </details>
     <p class="note" id="backup-note" hidden>Select a private folder when prompted. Keep the backup for Resume. A staged backup includes the temporary service.</p>
     <div class="row install-actions">
-      <button class="go" id="install" disabled>Install firmware</button>
+      <button class="go" id="install" disabled>Install COMPUTE</button>
       <button class="go" id="resume" hidden>Resume update</button>
       <span class="note" id="install-warning">Do not disconnect USB during the update.</span>
     </div>
@@ -71,15 +70,15 @@
     </div>
     <p class="msg" id="msg" role="status"></p>
   </section>
-  <section class="card" id="stock-card" hidden>
-    <h2>Backup &amp; Restore</h2>
-    <label id="stock-version-field" hidden>Target firmware
+  <section class="card" id="stock-card" aria-labelledby="migration-tool-title" hidden>
+    <h2 id="migration-tool-title">Migration tool</h2>
+    <label id="stock-version-field" hidden>Stock version
       <select id="stock-version"><option value="20">V20</option><option value="23">V23</option></select>
     </label>
-    <div class="operation-actions" id="operation-actions" role="group" aria-label="Backup and restore operations">
+    <div class="operation-actions" id="operation-actions" role="group" aria-label="Migration tool operations">
+      <button type="button" class="alt" id="action-stock" disabled>Restore Stock</button>
       <button type="button" class="alt" id="action-full" disabled>Full Backup</button>
       <button type="button" class="alt" id="action-backup" disabled>Restore Backup</button>
-      <button type="button" class="alt" id="action-stock" disabled>Restore Stock</button>
     </div>
     <select id="device-action" aria-label="Operation" hidden>
       <option value="full">Full Backup</option>
@@ -107,13 +106,14 @@
         <label id="stock-fw-field" hidden><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">Download V20 firmware</a>
           <input type="file" id="stock-fw" accept=".fwsc" aria-label="Original V20 FWSC"></label>
         <label id="stock-am4-field" hidden><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">Download M-EFCS ZIP</a>
-          <input type="file" id="stock-am4" accept=".zip" aria-label="M-EFCS ZIP"></label>
+          <input type="file" id="stock-am4" accept=".zip,.bin" multiple aria-label="M-EFCS ZIP or both original AM4 files"></label>
       </details>
       <label id="stock-service-field" hidden><a id="stock-service-link" download></a>
         <input type="file" id="stock-service" accept=".bin" aria-label="Verified USB service"></label>
     </div>
     <p id="stock-next" class="note" hidden></p>
     <div class="row"><button class="go" id="stock-go" disabled hidden>Restore Stock</button>
+      <button class="alt" id="stock-verify" hidden>Verify factory sounds</button>
       <button class="alt" id="stock-leave" hidden>Return to current firmware</button>
     </div>
     <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Operation progress" aria-valuenow="0"><i id="stock-bar"></i></div>
@@ -122,16 +122,13 @@
   <section data-install class="advanced-panel" aria-label="Advanced settings">
     <details id="advanced-options">
       <summary>Advanced</summary>
-      <section class="advanced-section">
-        <h3>Experimental SPL migration · 008</h3>
-        <p class="note">Changing Legacy ↔ Modern replaces the bootloader. Power loss may prevent startup. Independent ROM recovery is unproven. <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md#rom-probe" target="_blank" rel="noopener">Check ROM recovery</a></p>
-        <label class="chk"><input id="experimental-layout" type="checkbox" autocomplete="off"> Enable V20 ↔ V23 in Restore Stock and compatible Restore Backup</label>
-        <div id="layout-options" hidden>
-          <p class="note">Choose Target firmware above. Direct COMPUTE reads save a verified Full Backup automatically. On stock firmware, select this pedal’s earlier direct Full Backup unless saved in this tab. A staged copy is for Resume only.</p>
-          <p class="note">Select a saved archive to check RF, BTIF and key_mac locally without connecting a pedal. Offline, the target shown is the opposite layout.</p>
-          <label>Direct Full Backup <input type="file" id="layout-original" accept=".compute-device"></label>
-          <p id="layout-diagnostics" class="note" role="status"></p>
-        </div>
+      <section class="advanced-section" aria-labelledby="migration-diagnostics-title">
+        <h3 id="migration-diagnostics-title">Firmware migration diagnostics · 009</h3>
+        <pre id="firmware-details"></pre>
+        <p class="note" id="port-details" hidden>Port · <span id="d-port"></span></p>
+        <p class="note">Select a saved archive to check compatibility locally.</p>
+        <label>Saved device backup <input type="file" id="layout-original" accept=".compute-device"></label>
+        <p id="layout-diagnostics" class="note" role="status"></p>
       </section>
       <section class="advanced-section" aria-labelledby="storage-title">
       <h3 id="storage-title">COMPUTE user data</h3>
@@ -181,4 +178,4 @@
   <footer><span class="revision">Installer · compact-2</span><nav aria-label="Information"><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=dist-07b875340b95"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-ca0913608835"></script></body></html>

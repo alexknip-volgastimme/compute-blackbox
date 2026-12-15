@@ -3,7 +3,8 @@
 // the pinned pair and the full, checksummed identity via selectedLink.
 import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=identity-1";
 import {storageRequest,presetBank} from "./llfx.js?v=identity-1";
-import {layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restart-8";
+import {stockVersion} from "./firmware-info.js?v=universal-9";
+import {layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=universal-9";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -121,7 +122,7 @@ export async function capabilities(link,id,storageOnly=false,discovering=false) 
   const valid=caps && caps[0]>=3 && caps[0]<=16 && caps.length<=7;
   if (!storageOnly && valid && (caps[6]&64)) return "nor";
   if ([stockID,"BlackBox_023"].includes(id.text)) return "verify";
-  if (!valid && id.model==="BlackBox" && id.version>0 && id.version<=23) return "factory";
+  if (!valid && stockVersion(id)!==null) return "factory";
   if (NEW_LAYOUT(id)) return "layout";
   if (!valid && id.model==="BlackBox" && [970,971].includes(id.version)) return "legacy";
   if (!caps) {
