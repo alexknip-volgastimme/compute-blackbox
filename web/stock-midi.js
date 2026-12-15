@@ -3,7 +3,7 @@
 // updater retains its own discovery, source restrictions and loader matching.
 import {HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,loaderID} from "./stock-plan.js?v=universal-1";
+import {stockID,usbID,backupID,loaderID} from "./stock-plan.js?v=backup-1";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -91,9 +91,9 @@ export async function opBackup(link,id,progress) {
 
 export async function capabilities(link,id) {
   if (id.text===loaderID) return "resume";
-  if (id.text===usbID) {
+  if (id.text===usbID || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
-    return "usb";
+    return id.text===usbID ? "usb" : "writer";
   }
   if (id.text===stockID) return "verify";
   if (NEW_LAYOUT(id)) return "layout";

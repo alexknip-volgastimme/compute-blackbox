@@ -24,3 +24,5 @@ jobs:
           cmp web/backup-usb.bin build/backup-usb/stock-020.bin
           node tests/backup_usb.mjs > /tmp/usb-log 2>&1 || { head -c 1500 /tmp/usb-log; tail -c 500 /tmp/usb-log; exit 1; }
           cat /tmp/usb-log
+          python3 -m pip install -q playwright
+          python3 tests/stock_browser.py
