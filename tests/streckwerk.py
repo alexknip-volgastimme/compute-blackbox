@@ -33,6 +33,8 @@ def check(path):
     assert struct.unpack_from("<I", data, len(data) - 4)[0] == zlib.crc32(data[:-4])
     assert layout["primary"][:3] == ["ENGINE","CAPTURE","MIX"]
     fields = layout["primary"][:3]+[n for s in layout["primary"][3:] for n in s["fields"]]+["SYNC"]
+    assert layout["setup"]["fields"] == ["PEDAL HOLD", "FOOT MODE", "HOLD MODE"]
+    fields.extend(layout["setup"]["fields"])
     assert sorted(fields) == sorted(expected_defaults)
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
