@@ -1,14 +1,14 @@
 {
   "audio_headroom": true,
   "id": "0x4e45424c",
-  "version": 14,
+  "version": 15,
   "snapshot_bytes": 32,
   "name": "NEBELMASCHINE",
   "category": "REV",
   "abi_minor": 4,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 67636,
+  "state_bytes": 67596,
   "latency_frames": 0,
   "parameters": [
     {

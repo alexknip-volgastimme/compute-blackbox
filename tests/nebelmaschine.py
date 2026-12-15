@@ -294,7 +294,7 @@ if __name__ == "__main__":
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
             'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
-            'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')
+            'float voice_rate(Nebel *e,unsigned i) {return i < e->voices ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
                         "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_SNAPSHOT_BYTES=32",
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)

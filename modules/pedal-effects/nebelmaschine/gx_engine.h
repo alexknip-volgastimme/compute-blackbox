@@ -9,21 +9,20 @@ enum { GX_HISTORY = 32768, GX_MASK = GX_HISTORY - 1, GX_VOICES = 48, GX_RATE = 2
 typedef struct {
     uint32_t pos;                 // unsigned Q16, wrapping in the history
     float rate, multiplier;       // signed Q16 step, exponential glide/sample
-    uint32_t phase, increment;    // one envelope cycle over the grain
+    uint32_t phase, increment, last_phase; // envelope phase and final sample
     float left, right;
-    unsigned remaining;
 } Grain;
 
 typedef struct {
+    // Grains are stored in the order in which they are mixed.
     Grain grains[GX_VOICES];
-    // Active slots occupy the prefix, free slots occupy the suffix.
-    uint8_t slots[GX_VOICES];
     unsigned write, voices, random, resume_left, norm_clock;
     float resume_from;
     uint8_t saved[17], assignment, last_press, latch, frozen, cancel;
     float window[65];
     unsigned window_cursor, window_pending, gain_ramp;
     float size, variation, overlap, mean_length, launch_step, sync_hz, shape, pitch, spread, reverse, position, spray;
+    float glide_ratio, rate_limit;
     unsigned scale;
     float scan, motion_rate, depth, glide, width, jitter, norm;
     float lowpass, highpass, feedback_target, dry_target, wet_target;

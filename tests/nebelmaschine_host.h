@@ -4,6 +4,43 @@
 #include "../modules/pedal-effects/nebelmaschine/gx_engine.h"
 #undef pcm24
 
+static void nebel_panel_edits(FxInstance *inst, unsigned settings[24], unsigned *visited, unsigned *now)
+{
+    FxMenu menu;
+    unsigned total=inst->image[32];
+    for (;;) {
+        fx_menu_build(&menu,inst);
+        unsigned field=menu.items[menu.cursor];
+        assert(page==FX_VIEW && fx_field==field);
+        if (field>FX_BACK) {
+            panel_push();
+            panel_turn(1);
+            nebel_panel_edits(inst,settings,visited,now);
+            panel_turn(1); // wrap to Back
+            assert(fx_field==FX_BACK);
+            panel_push();
+            assert(fx_field==field);
+        } else if (field<total) {
+            unsigned before=fx_get(inst,field);
+            panel_push();
+            panel_turn(1);
+            frame(*now+=100,50);
+            assert(page==FX_EDIT && fx_get(inst,field)==before+1);
+            assert(!strcmp(glass[2][0].text,(const char *)fx_param(inst->image,field)));
+            if (menu.cursor>=menu.setup) assert(!strcmp(glass[1][0].text,"SETUP"));
+            char label[18];
+            const char *choice=fx_panel_choice(inst,field,before+1,label);
+            if (choice) assert(!strcmp(glass[3][0].text,choice));
+            panel_push();
+            settings[field]=before+1;
+            *visited|=1u<<field;
+        }
+        fx_menu_build(&menu,inst); // enabling HOLD makes FOOT MODE visible
+        if (menu.cursor+1==menu.count) return;
+        panel_turn(1);
+    }
+}
+
 static int test_nebelmaschine_host(char **files)
 {
     unsigned n = read_file(files[1],fx_transfer,sizeof fx_transfer);
@@ -112,20 +149,9 @@ static int test_nebelmaschine_host(char **files)
 
     panel_effect_open(0);
     unsigned settings[24];
-    for (unsigned field=0; field<24; ++field) {
-        assert(page == FX_VIEW && fx_field == field);
-        unsigned before = fx_get(inst,field);
-        panel_push();
-        panel_turn(1);
-        frame(500+field*100,50);
-        assert(page == FX_EDIT && fx_get(inst,field) == before+1);
-        assert(!strcmp(glass[2][0].text,(const char *)fx_param(inst->image,field)));
-        const char *choice = fx_choice(inst->image,field,before+1);
-        if (choice) assert(!strcmp(glass[3][0].text,choice));
-        panel_push();
-        panel_turn(1);
-        settings[field] = before+1;
-    }
+    unsigned visited=0, edit_time=400;
+    nebel_panel_edits(inst,settings,&visited,&edit_time);
+    assert(visited==(1u<<24)-1);
     // A wide parameter at a non-byte offset through the web editor, plus
     // MIDI learn on field 22 (encoded index skips the bypass control).
     assert(!editor_action(ED_PARAM,(uint8_t[]){0,7,0xd2,4},4));
