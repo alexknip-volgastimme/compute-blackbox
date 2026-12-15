@@ -749,7 +749,8 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         if (keys & KEY_MOD) mod_used=1;
         // A chord takes ownership until both contacts are released.
         if (single_foot==FOOT_UP && !tap_mode) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
-        single_foot=foot_long=0;
+        single_foot=foot_long=tap_entry=0;
+        if (tap_mode) tempo_mode_toggle();
     }
 #endif
     if ((keys & ROM_KEYS) == ROM_KEYS) {

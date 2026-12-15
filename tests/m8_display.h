@@ -1102,6 +1102,14 @@ static void test_foot_holds(void)
         keys_at(exits[i],t+2000); keys_at(0,t+2040); keys_at(0,t+2320);
         assert(page==SETTINGS_HUB && !tap_mode && llp_edit.scene==scene);
     }
+    t=36000;
+    llp_edit.long_tap_unmuted=0;
+    keys_at(FOOT_DOWN,t); keys_at(FOOT_DOWN,t+300); keys_at(FOOT_DOWN,t+1200);
+    assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
+    keys_at(FOOT_DOWN|ROM_KEYS,t+1250);
+    assert(!tap_mode && !(auto_tap.mode & AUTO_LISTEN) && !lcd_inverted);
+    keys_at(ROM_KEYS,t+1300); keys_at(0,t+1400);
+    assert(!tap_mode && page==SETTINGS_HUB);
     puts("PASS TAP entry, rehold to AUTO TAP, short release and panel exits");
     llp_edit.long_tap_unmuted=saved_unmuted;
     llp_set_bpm(saved_bpm);
