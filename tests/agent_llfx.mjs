@@ -27,7 +27,9 @@ for (const row of modules) {
   const bytes = await readFile(new URL(row.file, root));
   assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
   assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
-  assert.equal(requiresMenuUI(bytes), row.origin==="COMPUTE", row.file);
+  // Authorship/provenance is independent of the installed UI capability.
+  assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
+  assert.equal(requiresMenuUI(bytes), row.uiVersion===2, row.file);
   if (requiresMenuUI(bytes)) {
     assert.equal(row.uiVersion,2,row.file);
     assert.equal(row.minFirmware,requiresPanelUI(bytes)?"0.4.6":"0.4.5",row.file);
