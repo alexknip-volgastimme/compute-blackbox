@@ -1,0 +1,16 @@
+{
+  "version": 74,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_974",
+      "file": "COMPUTE-0.2.2-m12-unified-03-BlackBox.fwsc",
+      "size": 303713,
+      "sha256": "24b477c0bd3c8fefd99c743e9fdddcdc72a894dd393664fd1652e1deb4ff5f10",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS3"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-unified-03"
+}

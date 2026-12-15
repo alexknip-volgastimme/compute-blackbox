@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // COMPUTE Editor GATT. The value carries raw editor bodies, outside MIDI.
-import {identityFromText} from "./pxota.js?v=m9-ble-editor-01";
+import {identityFromText} from "./pxota.js?v=unified-3";
 import {decodeEditorEvent} from "./editor-events.js?v=events-1";
 
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
@@ -166,7 +166,7 @@ async function openEditor(pedal,disconnected,stage) {
     show("Identifying pedal");
     const identity=await request(Uint8Array.of(0),2000);
     const id=identityFromText(new TextDecoder().decode(identity.subarray(2)));
-    if (identity[0] || !id || id.text!=="BlackBox_972") throw new Error("Unexpected COMPUTE editor identity");
+    if (identity[0] || !id || !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id.text)) throw new Error("Unexpected COMPUTE editor identity");
     chunk=Math.max(14,Math.min(80,identity[1]-6));
     show("Checking editor access");
     let status=await readStatus();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest} from "./llfx.js?v=bypass-state-01";
+import {storageRequest} from "./llfx.js?v=unified-3";
 
 const sectorBytes=3840;
 const headerBytes=7, entryBytes=37;
@@ -105,6 +105,15 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     $("total").textContent=kb(snapshot.total);
     $("used").textContent=kb(snapshot.total===undefined ? undefined : snapshot.total-snapshot.free);
     $("free").textContent=kb(snapshot.free);
+    const overhead=$("overhead");
+    if (overhead) {
+      const slots=snapshot.total/sectorBytes;
+      overhead.hidden=slots!==114 && slots!==144;
+      if (!overhead.hidden) {
+        const padding=snapshot.entries.reduce((n,e)=>n+e.allocated-e.size,0);
+        overhead.textContent=((slots+2)*4)+" KiB physical · "+(8+slots/4)+" KiB reserved · "+kb(padding)+" padding included in Used";
+      }
+    }
   }
   function controls(writable=canWrite) {
     canWrite=writable;

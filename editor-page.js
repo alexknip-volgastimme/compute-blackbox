@@ -1,15 +1,15 @@
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=reinstall-01";
-import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=nor-dump-01";
+import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=unified-3";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=update-list-01";
+import { startEditor } from "./editor.js?v=unified-3";
 
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
+import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=ble-storage-01";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=unified-3";
 let readingReport=false;
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
@@ -39,7 +39,7 @@ async function selectedLink(selected) {
   }
 }
 let editor;
-const hasStore=id=>["BlackBox_971","BlackBox_972"].includes(id?.text);
+const hasStore=id=>["BlackBox_971","BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
 function stageText(selected,label) {
   if (selected && (device!==selected || selected.transport!=="Bluetooth")) return;
   $("state").textContent=label+(selected ? " · Bluetooth · "+selected.name : "");
@@ -86,7 +86,7 @@ function render(){
   $("persist-effect").disabled=writing || probing || !persistent || !$("effect-file").files?.length;
   $("installed-effects").hidden=!persistent;
   $("effect-list").disabled=writing || probing || !catalog?.length;
-  $("activate-effect").hidden=id?.text!=="BlackBox_972";
+  $("activate-effect").hidden=!["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
   $("activate-effect").disabled=writing || probing || !catalog?.length;
   $("remove-effect").disabled=writing || probing || !persistent || !catalog?.length;
   for (const control of ["effect-slot","effect-route","effect-file"]) $(control).disabled=writing;
@@ -150,8 +150,8 @@ async function connect() {
       if (hasStore(device?.id)) {
         const link = await selectedLink(device);
         try {
-          if (device.id.text === "BlackBox_972") Object.assign(device, await effectCapabilities(link));
-          if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
+          if (["BlackBox_972","BlackBox_973","BlackBox_974"].includes(device.id.text)) Object.assign(device, await effectCapabilities(link));
+          if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, ["BlackBox_972","BlackBox_973","BlackBox_974"].includes(device.id.text)));
         }
         catch (error) { if (bluetooth) throw new Error("Synchronizing — "+error.name+" · "+error.message); $("effect-status").textContent = error.message; }
         finally { link.close(); }
@@ -180,7 +180,7 @@ async function effectAction(action) {
       try {
         if (action==="install") {
           if (!file) throw Error("Select a local LLFX file.");
-          const limit=selected.id.text==="BlackBox_972" ? 65534 : 4096;
+          const limit=["BlackBox_972","BlackBox_973","BlackBox_974"].includes(selected.id.text) ? 65534 : 4096;
           if (file.size<68 || file.size>limit) throw Error("This pedal accepts LLFX files from 68 to "+limit+" bytes.");
           await upload(link,new Uint8Array(await file.arrayBuffer()),slot,parallel,true,{installed:catalog ?? []});
           status.textContent=file.name+" installed on the pedal.";
@@ -193,7 +193,7 @@ async function effectAction(action) {
       } finally {
         showCatalog(null);
         if (!link.lost) {
-          try {showCatalog(await installedEffects(link,selected.id.text==="BlackBox_972"));}
+          try {showCatalog(await installedEffects(link,["BlackBox_972","BlackBox_973","BlackBox_974"].includes(selected.id.text)));}
           catch(error) {status.textContent+=" Catalog unavailable. "+error.message;}
         } else {
           device=null;

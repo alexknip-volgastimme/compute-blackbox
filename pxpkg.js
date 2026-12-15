@@ -76,5 +76,11 @@ export async function verifyPackage(bytes, entry) {
   const ents = ufwEntries(image);
   const fl = ents && ents.find((e) => e.type === 0), ota = ents && ents.find((e) => e.type === 100);
   if (!fl || !ota || !fl.crcOk || !ota.crcOk) throw new Error("the package is damaged (UFW / CRC)");
-  return { product, model: m[1], image };
+  if (product==="BlackBox_974") {
+    const marker=new TextDecoder().decode(image.subarray(ota.off+72,ota.off+140));
+    if (entry.model!=="BlackBox" || entry.firmware!=="COMPUTE" || entry.layout!=="LIB4" ||
+        entry.loader!=="UFS3" || fl.len!==0x48000 || ents.length!==2 ||
+        !marker.includes("FELUCCA-LOADER-1UFS3")) throw Error("Incompatible Unified package");
+  }
+  return { product, model: m[1], image, layout:entry.layout, firmware:entry.firmware };
 }
