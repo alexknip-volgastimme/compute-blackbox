@@ -1,6 +1,6 @@
 # Backup & Restore · M-VAVE Black Box · Experimental
 
-[Открыть Experimental Installer](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental&v=restore-3) в настольном Chrome или Edge. Проверьте метку **Experimental · restore-3**. После **Connect** выберите **Full Backup**, **Restore Backup** или **Restore Stock**. Ручной выбор MIDI появляется только при неоднозначном или неудачном подключении. В [обычном инсталлере](https://alexknip-volgastimme.github.io/compute-blackbox/) кнопка **Reset COMPUTE data** очищает хранилище и оставляет COMPUTE установленной. Физическая приёмка восстановления пока не проведена.
+[Открыть Experimental Installer](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental&v=restore-4) в настольном Chrome или Edge. Проверьте метку **Experimental · restore-4**. После **Connect** выберите **Full Backup**, **Restore Backup** или **Restore Stock**. Connect использует поиск обычного инсталлера. Инсталлер проверяет доступ к хранилищу только при запуске операции. Ручной выбор MIDI появляется только при неоднозначном или неудачном подключении. В [обычном инсталлере](https://alexknip-volgastimme.github.io/compute-blackbox/) кнопка **Reset COMPUTE data** очищает хранилище и оставляет COMPUTE установленной. Физическая приёмка восстановления пока не проведена.
 
 ## Копия и возврат своей прошивки
 

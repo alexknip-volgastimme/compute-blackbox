@@ -27,7 +27,7 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#installCard")).to_be_visible()
     page.goto(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
-    expect(page.locator("#stock-heading")).to_contain_text("restore-3")
+    expect(page.locator("#stock-heading")).to_contain_text("restore-4")
     expect(page.locator("#stock-local")).to_be_hidden()
     for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
         expect(page.locator(element)).to_be_hidden()
@@ -35,6 +35,12 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async isBackup => {
+      const standard=await import("./pxota.js?v=recovery-01");
+      const identify=standard.Updater.prototype.identify;
+      standard.Updater.prototype.identify=function(...args) {
+        model.standard=true;
+        return identify.apply(this,args);
+      };
       const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=universal-1");
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
@@ -76,6 +82,7 @@ def run(browser, fw=None, zipfile=None):
           }
           const msg=unpack7(frame.slice(1,-1)), h=msg.slice(6,13), i=h[5]+256*h[6];
           let body=[...h,0],cmd=73;
+          if(h[0]===43) m.storageRead=true;
           if(msg[2]===35) {
             cmd=35;
             const addr=new DataView(Uint8Array.from(h).buffer).getUint32(1,true);
@@ -137,7 +144,18 @@ def run(browser, fw=None, zipfile=None):
     page.locator("#connect").click()
     expect(go).to_be_enabled()
     expect(ports).to_be_hidden()
-    assert page.evaluate("!model.foreign && !model.upgrades")
+    assert page.evaluate("model.standard && !model.storageRead && !model.foreign && !model.upgrades")
+    expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
+    # A second MIDI controller can speak identity but lack backup support.
+    page.evaluate("""midi.outputs.set('other',{...midi.outputs.get('out'),id:'other',send(frame) {
+        const original=model.id;
+        model.id='PocketX_960';
+        try { midi.outputs.get('out').send(frame); } finally { model.id=original; }
+    }})""")
+    page.locator("#connect").click()
+    expect(go).to_be_enabled()
+    expect(ports).to_be_hidden()
+    page.evaluate("midi.outputs.delete('other')")
     # Two responding outputs are ambiguous, even with identical identities.
     page.evaluate("""midi.outputs.set('second',{...midi.outputs.get('out'),id:'second'})""")
     page.locator("#connect").click()
@@ -157,7 +175,7 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_be_disabled()
     page.evaluate("model.badChecksum=false;model.unconfirmed=true")
     pair.click()
-    expect(page.locator("#state")).to_have_text("Compatibility unconfirmed")
+    expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
     expect(go).to_be_disabled()
     expect(page.locator("#install")).to_be_disabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
