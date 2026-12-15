@@ -33,6 +33,8 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
+const bridgeSource = (id,product) => product==="BlackBox_972" && id?.model==="BlackBox" && [20,21].includes(id.version);
+const bridgeLoader = (id,product) => product==="BlackBox_972" && id?.text==="ota-OpenPocket_900";
 const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
@@ -54,10 +56,10 @@ function render() {
   $("devinfo").hidden = restoreOnly || !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
-  $("m6-bridge").hidden = !id || loader || blocked || m6SourceOK(id, build?.product);
-  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !m6SourceOK(id, build?.product);
+  $("m6-bridge").hidden = !bridgeSource(id,build?.product);
+  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
   $("resume").hidden = !loader;
-  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !matchingLoader(id, build?.product);
+  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !(matchingLoader(id, build?.product) || bridgeLoader(id,build?.product));
   if (device) {
     $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
@@ -111,7 +113,8 @@ async function install(resume) {
   const selected = device;
   const version = picker.value;
   const legacy = hasStore(device.id) && device.id.text > build.product;
-  if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
+  const bridge=bridgeSource(selected.id,build.product) || (resume && bridgeLoader(selected.id,build.product));
+  if (!confirm((bridge ? "This installs a preparation firmware first and removes factory sounds and presets. " : legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
   const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
@@ -127,7 +130,21 @@ async function install(resume) {
         dev?.link.close();
         throw new Error("The device changed. Reconnect the pedal.");
       }
-      if (resume) {
+      if (bridge) {
+        const preparation=await loadBuild("m5-dma16-01");
+        $("msg").textContent="Preparing the pedal for "+build.displayLabel+"…";
+        if (resume) {
+          dev.link.close();
+          if (!await updater.resume(preparation.image,preparation.product,progress)) throw Error("Preparation interrupted. Reconnect and use Resume update.");
+        } else await updater.installOn(dev,preparation.image,preparation.product,progress);
+        $("msg").textContent="Preparation complete. Installing "+build.displayLabel+"…";
+        const prepared=await updater.find(id=>id.text===preparation.product);
+        if (!prepared || prepared.link.input.id!==selected.inputId || prepared.link.output.id!==selected.outputId) {
+          prepared?.link.close();
+          throw Error("Preparation completed. Reconnect the pedal and click Install to continue.");
+        }
+        await updater.installOn(prepared,build.image,build.product,progress);
+      } else if (resume) {
         if (!matchingLoader(dev.id, build.product)) { dev.link.close(); throw new Error("Unknown update loader"); }
         dev.link.close();
         if (!await updater.resume(build.image, build.product, progress)) throw new Error("Update loader disconnected");
