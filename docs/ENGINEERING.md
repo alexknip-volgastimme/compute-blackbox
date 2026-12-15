@@ -20,6 +20,14 @@ Commit the firmware inputs first. From a checkout with Git history, run `python3
 
 USB and Bluetooth use the existing capabilities command (op 9). Bit 7 of payload byte 6 at index 0 advertises index 1. Its reply is ASCII `COMPUTE|version|profile|layout|ABI|build` without a terminator. Read the protocol ID separately from the M-UPGRADE or GATT handshake. A missing or malformed page leaves the installed version unknown. This query requires no Flash access. Package selection uses OTA compatibility and the physical JLFS check during migration. MIDI port labels only affect probe order.
 
+## Web publication
+
+Publish prepared artifacts under `web/` in `main`. [Publish COMPUTE web distribution](../.github/workflows/publish-web.yml) runs after website changes and after the existing workflows that write releases to `main` using `GITHUB_TOKEN`. Add new release-writing workflows to that list. A manual dispatch on `main` also uses the latest committed distribution.
+
+The publisher checks the catalog inventory, LLFX identity, CRC and SHA-256. It refreshes the Basic Pack from the active catalog using the module IDs in `web/basic/manifest.json`, and regenerates the manifest pin and published checksum list. To make those updates locally, run `node tools/llfx-distribution.mjs --refresh`. The unflagged command verifies the derived files without writing. Archived LLFX stay under `archive/llfx/` on `main`.
+
+The publication workflow serializes updates. It preserves Pages-only preview and recovery URLs, mirrors `web/modules/` and `web/basic/` exactly, and overlays the rest of `web/`. It pushes both branches together without force and retries when another publisher advances either branch. The workflow explicitly requests a Pages build from `gh-pages` because a push made with `GITHUB_TOKEN` does not start one. Do not copy release assets from a local checkout directly to `gh-pages`.
+
 ## Running checks
 
 Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, FFmpeg (including ffprobe) for cabinet impulse responses, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.

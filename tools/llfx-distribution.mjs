@@ -1,0 +1,70 @@
+// Refresh or verify the derived distribution files using the active catalog.
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync as read, writeFileSync as write, readdirSync} from "node:fs";
+import {basename} from "node:path";
+import {checkModule} from "../web/module-library.js";
+
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const json = file => JSON.parse(read(file));
+const refresh = process.argv[2] === "--refresh";
+assert(process.argv.length === 2 || (refresh && process.argv.length === 3),
+       "Usage: node tools/llfx-distribution.mjs [--refresh]");
+const catalog = json("web/modules/catalog.json");
+const basic = json("web/basic/manifest.json");
+assert.equal(catalog.format, 1);
+assert.equal(basic.format, 1);
+const byId = new Map(catalog.modules.map(row => [row.id, row]));
+assert.equal(byId.size, catalog.modules.length);
+assert.deepEqual(new Set(basic.modules.map(row => row.id)).size, basic.modules.length);
+const files = readdirSync("web/basic").filter(file => file.endsWith(".llfx"));
+assert.deepEqual(basic.modules.map(row => row.file).sort(), files.sort());
+
+const expected = new Map();
+const modules = basic.modules.map(({id, file}) => {
+  const row = byId.get(id);
+  assert(row, `Basic Pack module ${id} is not in the active catalog`);
+  assert.equal(file, basename(file));
+  const image = read("web/modules/" + row.file);
+  assert.deepEqual(checkModule(image), {id, version: row.version}, row.file);
+  assert.equal(sha256(image), row.sha256, row.file);
+  expected.set("web/basic/" + file, image);
+  const {version, name, category, panelButton, sha256: digest, origin, variant} = row;
+  return {id, version, name, category, panelButton, file, sha256: digest, origin,
+          ...(variant === undefined ? {} : {variant})};
+});
+const manifest = JSON.stringify({format: 1, modules}, null, 2) + "\n";
+expected.set("web/basic/manifest.json", manifest);
+const digest = sha256(manifest);
+const revision = "basic-" + digest.slice(0, 12);
+const storage = read("web/storage.js", "utf8");
+const manifestPin = /(?<=const basicManifestSHA256=")[a-f0-9]{64}(?=";)/;
+assert.match(storage, manifestPin);
+expected.set("web/storage.js", storage.replace(manifestPin, digest));
+
+function versionImport(file, dependency) {
+  const source = expected.get(file) ?? read(file, "utf8");
+  const query = new RegExp(`(?<=["/]\\b${dependency.replace(".", "\\.")}\\?v=)[\\w-]+(?=")`);
+  assert.match(source, query);
+  expected.set(file, source.replace(query, revision));
+}
+// Carry an updated manifest pin through the browser's ES module cache.
+versionImport("web/stock.js", "storage.js");
+versionImport("web/installer.js", "storage.js");
+versionImport("web/installer.js", "stock.js");
+versionImport("web/index.html", "installer.js");
+
+const prefix = "pedal-effects-v1/";
+const sums = catalog.modules.filter(row => row.file.startsWith(prefix))
+  .map(row => [row.file.slice(prefix.length), row.sha256])
+  .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  .map(([file, digest]) => `${digest}  ${file}\n`).join("");
+expected.set("web/modules/" + prefix + "SHA256SUMS", sums);
+
+for (const [file, value] of expected) {
+  const bytes = Buffer.from(value);
+  if (bytes.equals(read(file))) continue;
+  assert(refresh, `Stale distribution file ${file}. Run node tools/llfx-distribution.mjs --refresh`);
+  write(file, bytes);
+}
+console.log(`PASS Basic Pack (${modules.length} active LLFX), manifest pin and library SHA256SUMS`);

@@ -1,0 +1,66 @@
+name: Publish COMPUTE web distribution
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'tools/publish-web.sh'
+      - 'tools/llfx-distribution.mjs'
+      - 'tests/agent_llfx.mjs'
+      - '.github/workflows/publish-web.yml'
+  workflow_dispatch:
+  # Pushes from GITHUB_TOKEN do not generate push workflow runs.
+  workflow_run:
+    workflows:
+      - Build and verify CHORUS ENSEMBLE LLFX
+      - Build and verify DDLY LLFX
+      - Build and verify DOPPELFILTER LLFX
+      - Build and verify EPIANO LLFX
+      - Build and verify FET COMP LLFX
+      - Build and verify FLANGER LLFX
+      - Build and verify OPTO COMP LLFX
+      - Build and verify PHASER LLFX
+      - Build and verify POLY24 LLFX
+      - Build and verify RING MOD LLFX
+      - Build and verify ROTORMASCHINE LLFX
+      - Build and verify SCHWARZLOCH LLFX
+      - Build and verify SPEKTRALMASCHINE alpha LLFX
+      - Build and verify STEREOTOOL LLFX
+      - Build and verify STRECKWERK LLFX
+      - Build and publish STIMMASCHINE (SC-02)
+      - Build and publish TNMSCHN ALPHA
+      - Build experimental onboard sequence editor
+      - LLFX colors firmware
+    branches: [main]
+    types: [completed]
+
+concurrency:
+  group: compute-web-publication
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate and synchronize the latest main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tools/publish-web.sh
+      - name: Request GitHub Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A GITHUB_TOKEN push to the Pages source branch won't start a build.
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
