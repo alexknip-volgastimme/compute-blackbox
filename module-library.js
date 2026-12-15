@@ -49,7 +49,8 @@ function metadataFlag(b,flag) {
 }
 
 export const minimumDmaDeclared=b=>metadataFlag(b,64);
-export const realFft2048Declared=b=>metadataFlag(b,128);
+export const realFft2048Declared=b=>b[35]===1 && metadataFlag(b,128);
+export const splitFft256Declared=b=>b[35]===2 && metadataFlag(b,128);
 export function asyncDuckDeclared(b) {
   if (b.length<68 || b[6]!==4 || b.length<68+24*b[32]) return false;
   for (let i=0;i<b[32];++i) if (b[68+24*i+19]===11) return true;
@@ -307,7 +308,10 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
         size!==base+extra+dmaBytes+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
-    if ((b[start+9]&128) && (b[35]!==1 || state<4*2050)) throw new Error("Invalid real FFT2048 profile");
+    if (b[start+9]&128) {
+      if (b[35]===2 ? b[60]!==128 : b[35]!==1 || state<4*2050)
+        throw new Error("Invalid hardware FFT profile");
+    }
     if (b[start+9]&32) {
       if (!retainedBypassState) throw Error("Module requires firmware with retained bypass state (m12-bypass-state-01 or later).");
       if (b[35] || b[33]===5 || state<16) throw Error("Invalid retained bypass state profile");
