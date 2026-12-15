@@ -18,7 +18,7 @@ _Static_assert(sizeof(HdAudioWindow)==48, "Hardware DSP audio window");
 
 static struct {
     uint32_t id, started, retained, next_ms, epoch, graph, capture_epoch, playback_epoch;
-    unsigned stage, test, isolated, stop, count, block, index, mhz, frames, rate, usb;
+    unsigned stage, test, isolated, stop, count, block, index, mhz, actual_mhz, frames, rate, usb;
     int mode;
     HdAudioSample start;
     HdAudioWindow baseline, load;
@@ -121,9 +121,10 @@ static void hd_service(void)
     }
     if (!hd.stage) return;
     if (!usb.config || usb_ms-hd.started>=HD_RUN_MS) { hd_finish(HD_EXPIRED); return; }
-    if (clock_domain!=hd.mhz || hd_audio_epoch!=hd.epoch || topology_edited_at!=hd.graph ||
-        usb_audio.capture.epoch!=hd.capture_epoch || usb_audio.playback.epoch!=hd.playback_epoch ||
-        active_mode!=(hd.isolated ? -1 : hd.mode)) {
+    int moved=hd.isolated ? (active_mode>=0 || usb_audio.capture.enabled || usb_audio.playback.enabled) :
+        (active_mode!=hd.mode || hd_audio_epoch!=hd.epoch || topology_edited_at!=hd.graph ||
+         usb_audio.capture.epoch!=hd.capture_epoch || usb_audio.playback.epoch!=hd.playback_epoch);
+    if (clock_domain!=hd.mhz || moved) {
         // A mode change can reset its source counters. Discard that interval.
         hd_finish(HD_AUDIO_MOVED);
         hd.load=(HdAudioWindow){.slack=~0u};
@@ -181,7 +182,8 @@ static unsigned hd_open(uint32_t id, unsigned selection)
     hd.test=test; hd.block=test==HD_TEST_ALL ? HD_TEST_FFT : test;
     hd.started=hd.next_ms=usb_ms;
     hd.work=work; hd_lease_start=(uint8_t *)work; hd_lease_size=sizeof *work;
-    hd.frames=modes[mode].frames; hd.rate=modes[mode].rate; hd.mhz=mhz; hd.usb=usb;
+    hd.frames=modes[mode].frames; hd.rate=modes[mode].rate;
+    hd.mhz=mhz; hd.actual_mhz=clock_actual_mhz; hd.usb=usb;
     hd.epoch=hd_audio_epoch; hd.graph=topology_edited_at;
     hd.capture_epoch=usb_audio.capture.epoch; hd.playback_epoch=usb_audio.playback.epoch;
     hd.baseline.slack=hd.load.slack=~0u;
@@ -205,7 +207,7 @@ static unsigned hd_exchange(const uint8_t *p, unsigned length, uint8_t *reply)
     reply[7]=FX_OK;
     if (page==1) {
         const uint32_t fields[]={HD_VERSION,hd.stage,hd.count,hd.stop,hd.frames,hd.rate,
-                                 hd.mhz,hd.usb,sizeof(HdWorkspace),hd_unavailable};
+                                 hd.mhz,hd.usb,sizeof(HdWorkspace),hd_unavailable,hd.actual_mhz};
         memcpy(reply+n,fields,sizeof fields);
         return n+sizeof fields;
     }

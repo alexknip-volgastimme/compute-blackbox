@@ -85,7 +85,7 @@ export async function hardwareDspDiagnostic(link,test,isolated,progress) {
     const deadline=Date.now()+5000;
     let status;
     do {
-      status=words(await request(1),10);
+      status=words(await request(1),11);
       if (status[0]!==1 || status[1]<2 || status[1]>4 || status[2]>90)
         throw new Error("Unsupported Hardware DSP report");
       progress?.(status[2]);

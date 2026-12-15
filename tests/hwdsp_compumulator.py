@@ -50,11 +50,15 @@ def main():
         script.update(allow_dma_gap_frames=read_at, transitions=[
             {"start": 240, "end": read_at, "allow": ["masked", "amp"]}
         ])
+    else:
+        script["latency_impulse_frame"] = 4800
     scenario.write_text(json.dumps(script))
     signal = args.out / "input.wav"
     with wave.open(str(signal), "wb") as wav:
         wav.setparams((2, 2, 48000, 0, "NONE", ""))
-        wav.writeframes(bytes(4*(events[-1]["frame"]+960)))
+        samples=bytearray(4*(events[-1]["frame"]+960))
+        struct.pack_into("<hh",samples,4800*4,8192,-8192)
+        wav.writeframes(samples)
     result = args.out / "capture"
     cli = ["tools/compumulator.sh", "run", "--firmware", str(args.firmware),
            "--mode", "strict", "--input", str(signal), "--scenario", str(scenario),
@@ -64,13 +68,14 @@ def main():
     proc = subprocess.run(cli, check=False)
     report = json.loads((result / "report.json").read_text())
     pages = dict(reply for msg in report["usb"]["midi_received"] if (reply := decode(msg)))
-    header = struct.unpack("<10I", pages[1])
+    header = struct.unpack("<11I", pages[1])
     assert header[:7] == (1, 4, row_count, 0, args.dma, 48000, 360), header
     assert header[9] == 0 and pages[0] == b"", pages
     windows = {name: struct.unpack("<12I", pages[i]) for i, name in ((2, "baseline"), (3, "diagnostic"))}
     assert not any(windows["diagnostic"][6:7]), windows
     if not args.isolated:
         assert proc.returncode == 0 and windows["diagnostic"][7] > 0, report["diagnostics"]
+        assert report["impulse_latency_frames"] is not None, report["diagnostics"]
         if args.module:
             assert windows["diagnostic"][5] > 0, windows
     rows = [struct.unpack("<8I4i2I", pages[16+i]) for i in range(row_count)]
@@ -79,6 +84,8 @@ def main():
     (args.out / "hwdsp.json").write_text(json.dumps({
         "evidence": "COMPUMULATOR model", "dma": args.dma, "isolated": args.isolated,
         "header": header, "windows": windows, "rows": rows,
+        "impulse_latency_frames": report.get("impulse_latency_frames"),
+        "late_blocks": report["late_blocks"], "dma_gap_frames": report["dma_gap_frames"],
     }, indent=2)+"\n")
     print(f"PASS Hardware DSP USB MIDI, DMA{args.dma}, {len(rows)} cases")
 

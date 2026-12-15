@@ -21,11 +21,12 @@ function audioWindow(label,window) {
 
 export function formatHardwareDsp(report,device) {
   const {test,isolated,status,baseline,load,rows}=report;
-  const [,,count,stop,frames,rate,mhz,usb,sram,failed]=status;
+  const [,,count,stop,frames,rate,mhz,usb,sram,failed,actual]=status;
   const lines=[
     "COMPUTE Hardware DSP · "+tests[test]+" · "+(isolated ? "isolated" : "with audio"),
     firmwareDetails(device),
-    "TIMER4 24 MHz · "+rate+" Hz · DMA"+frames+" · "+mhz+" MHz · USB Audio "+["off","capture","playback","duplex"][usb],
+    "TIMER4 24 MHz · "+rate+" Hz · DMA"+frames+" · "+mhz+" MHz nominal"+
+      (actual ? " / "+actual+" MHz measured" : "")+" · USB Audio "+["off","capture","playback","duplex"][usb],
     "Diagnostic workspace "+sram+" bytes · "+count+" cases · "+(stopReasons[stop] || "Unknown run status"),
   ];
   if (!isolated) lines.push(audioWindow("Before",baseline));

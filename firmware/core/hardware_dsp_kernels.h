@@ -123,7 +123,8 @@ static void hd_test_fft(HdWorkspace *w, HdRow *r, unsigned index)
     int32_t *hw=w->fft.hw;
     IrPair *sw=w->fft.sw;
     unsigned words=real ? n : 2*n;
-    int packed=real && n<=512;
+    // CAB's real postpass indexes its 128-frame partition table.
+    int packed=real && n<=256;
     CpuStamp start=cpu_stamp();
     for (unsigned i=0; i<words; ++i) hw[i]=hd_sample(i);
     HdJob job=hd_fft_buffer(w,cfg[0],hw);

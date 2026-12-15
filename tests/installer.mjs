@@ -2,7 +2,7 @@
 // Exercise the deployed catalog and the browser's connect/install boundary offline.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
+import { loadBuild, installerChoices, defaultVersion, experimentalVersion } from "../web/catalog.js";
 import { Updater, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 
 const root = new URL("../web/", import.meta.url);
@@ -16,6 +16,7 @@ assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
+const hardwareDspBuild=experimentalVersion("0.5.0-alpha.hwdsp.1");
 assert.equal(defaultBuild,candidate);
 assert.deepEqual(installerChoices().map(build=>build.version),[candidate]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
@@ -32,6 +33,14 @@ assert.equal(current.profile,"Legacy");
 assert.equal(current.build,modern.build);
 assert.match(current.build,/^[a-f0-9]{12,40}$/);
 assert.notEqual(current.sha256,modern.sha256);
+if (hardwareDspBuild) {
+  const legacyDiagnostic=await loadBuild(hardwareDspBuild);
+  const modernDiagnostic=await loadBuild(hardwareDspBuild,true);
+  assert.equal(legacyDiagnostic.product,"BlackBox_974");
+  assert.equal(modernDiagnostic.product,"BlackBox_975");
+  assert.equal(legacyDiagnostic.build,modernDiagnostic.build);
+  assert.match(modernDiagnostic.displayLabel,/Hardware DSP/);
+}
 const previousModern=await loadBuild(previousBuild,true);
 assert.equal(previousModern.product,"BlackBox_975");
 assert.equal(previousModern.selection,previousBuild);
@@ -265,7 +274,8 @@ for (const [query, expected] of [
   ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
-  ["?version=unknown", defaultBuild]
+  ["?version=unknown", defaultBuild],
+  ...(hardwareDspBuild ? [["?version="+hardwareDspBuild,hardwareDspBuild]] : [])
 ]) {
   window.location.search = query;
   const url = new URL(entry, root);
