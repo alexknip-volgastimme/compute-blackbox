@@ -49,6 +49,28 @@ with tempfile.TemporaryDirectory() as work:
         src=sine(level)
         out=render(src,settings(100,0,25))
         print("peak input",level,"gain",round(gain(src,out),2))
+    # Independent static makeup on a probe below the new knee, and the
+    # actual gain reduction relative to that makeup across the COMP range.
+    quiet=sine(-66); loud=sine(-12)
+    makeups=[]; reductions=[]
+    for c,threshold in ((0,0),(25,-24),(50,-32),(75,-40),(100,-48)):
+        p=settings(c,0,25)
+        makeup=gain(quiet,render(quiet,p))
+        reduction=makeup-gain(loud,render(loud,p))
+        expected_mk=.75*.75*max(0,-18-threshold)
+        expected_gr=.75*max(0,-12-threshold)
+        assert abs(makeup-expected_mk)<.4, (c, makeup, expected_mk)
+        assert abs(reduction-expected_gr)<.8, (c, reduction, expected_gr)
+        makeups.append(round(makeup,2)); reductions.append(round(reduction,2))
+    assert reductions==sorted(reductions) and reductions[-1]>26
+    print("COMP 0/25/50/75/100 makeup dB",makeups,"actual gain reduction dB",reductions,flush=True)
+    # Synthetic lower-output pickup level (not a hardware calibration).
+    single=sine(-30)
+    for c,expected in ((50,1.5),(75,7.5),(100,13.5)):
+        p=settings(c,0,25)
+        actual=gain(quiet,render(quiet,p))-gain(single,render(single,p))
+        assert abs(actual-expected)<.8,(c,actual,expected)
+        print("COMP",c,"-30 dBFS peak gain reduction",round(actual,2),flush=True)
     low=sine(-12); high=sine(-6)
     gl=gain(low,render(low,settings(100,0,25)))
     gh=gain(high,render(high,settings(100,0,25)))
