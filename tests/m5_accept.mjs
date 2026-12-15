@@ -8,7 +8,8 @@ import {upload} from "../tools/load-llfx.mjs";
 import {pack7, unpack7} from "../web/pxota.js";
 
 const hash = data => createHash("sha256").update(data).digest("hex");
-const core = () => hash(readFileSync(`build/m5-dma${process.env.DMA_FRAMES || 16}-01/COMPUTE-0.2.2.bin`));
+const release = readFileSync("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+const core = () => hash(readFileSync(`build/m5-dma${process.env.DMA_FRAMES || 16}-01/COMPUTE-${release}.bin`));
 const before = core();
 const pedal = spawn("python3", ["-u","tests/m5_pedal.py"], {stdio:["pipe","pipe","inherit"]});
 const lines = createInterface({input:pedal.stdout})[Symbol.asyncIterator]();

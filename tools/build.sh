@@ -105,16 +105,20 @@ case "${1:-default}" in
     *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5, m6 or adaptive" >&2; exit 2 ;;
 esac
 if [ "$expanded" = 1 ]; then
-    id=m12-unified-04; b=build/$id; version=74; slot=0x43740
+    id=Legacy; b=build/m12-unified; version=74; slot=0x43740
 fi
 if [ "$modern" = 1 ]; then
-    id=m12-modern-01; b=build/$id; version=75; slot=0x41740
+    id=Modern; b=build/m12-modern; version=75; slot=0x41740
 fi
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
 mkdir -p "$b"
+build_id=$id
+if [ "$expanded" = 1 ]; then
+    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/build.sh tools/gains.py tools/usb_filter.py tools/pxpkg.py 2>/dev/null || echo unknown)
+fi
 cat > "$b/build_id.h" <<EOF
-#define BUILD_ID "$id"
+#define BUILD_ID "$build_id"
 #define COMPUTE_BENCH $bench
 #define COMPUTE_TRACE $trace
 #define BOOT_MODE $boot
@@ -176,6 +180,6 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
 "$od" -h "$b/compute.elf" > "$b/app-sections.txt"
 "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
-python3 tools/check_layout.py "$b" "$slot"
+python3 tools/check_layout.py "$b" "$slot" "$release"
 python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
 python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --app-slot "$slot" --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"

@@ -786,7 +786,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
     }
     if (hub) {
 #ifdef BUILD_ID
-        line(1,"0.2.2  " BUILD_ID,SMALL,UI_DIM,BLK);
+        line(1,COMPUTE_VERSION "  " BUILD_ID,SMALL,UI_DIM,BLK);
 #endif
 #if COMPUTE_BLE
         unsigned first=1;

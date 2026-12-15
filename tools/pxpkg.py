@@ -242,6 +242,16 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         if version == 75:
             man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS4", appStart=0x6000)
         print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
+    if version in (74, 75):
+        # The same immutable string is returned over USB and BLE (op 9, index 1).
+        profile = "Modern" if version == 75 else "Legacy"
+        entry, = man["packages"]
+        identity = app.split(b"COMPUTE|", 1)[1].split(b"\0", 1)[0].decode("ascii")
+        release, hardware, layout, abi, commit = identity.split("|")
+        if hardware != profile or layout != entry["layout"] or label != f"COMPUTE {release} {profile}":
+            raise ValueError("firmware identity mismatch")
+        entry.update(profile=profile, protocolId=entry.pop("product"))
+        man.update(product="COMPUTE", version=release, label=f"COMPUTE {release}", build=commit, llfxAbi=abi)
     (outdir / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
     return man
 

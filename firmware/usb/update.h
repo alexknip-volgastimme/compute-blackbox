@@ -3,7 +3,7 @@
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
 #if !COMPUTE_M3
-#define FELUCCA_USB_PRODUCT "COMPUTE BlackBox"
+#define FELUCCA_USB_PRODUCT "COMPUTE"
 #define FELUCCA_USB_MANUFACTURER "COMPUTE"
 #endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")

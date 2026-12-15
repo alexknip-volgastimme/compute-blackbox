@@ -74,7 +74,7 @@ static void describe(void)
     assert(d[4] == 0xef && d[5] == 2 && d[6] == 1);
     assert(d[8] == 0x54 && d[9] == 0x36 && d[10] == 0x56 && d[11] == 0x77);
     check_string(d[14], "Jieli Technology");
-    check_string(d[15], "BlackBox");
+    check_string(d[15], "COMPUTE");
     assert(get_desc(0x200,&d,&len));
     assert(len == (d[2] | d[3] << 8) && d[4] == 5);
     unsigned formats = 0, endpoints = 0, groups = 0, collections = 0;
@@ -86,13 +86,13 @@ static void describe(void)
             const uint8_t midi[] = {8, 11, 3, 2, 1, 1, 0, 9};
             assert(d[i] == sizeof pcm && groups < 2);
             assert(!memcmp(d+i, groups == 0 ? pcm : midi, sizeof pcm));
-            check_string(d[i+7], groups == 0 ? "USB-Audio" : "USB-Midi");
+            check_string(d[i+7], "COMPUTE");
             ++groups;
         }
         if (d[i+1] == 4) {
             interface = d[i+2];
             if (interface == 0 || interface == 3)
-                check_string(d[i+8], interface == 0 ? "USB-Audio" : "USB-Midi");
+                check_string(d[i+8], "COMPUTE");
         }
         if (d[i+1] == 0x24 && d[i+2] == 1 && (interface == 0 || interface == 3)) {
             if (interface == 0) {

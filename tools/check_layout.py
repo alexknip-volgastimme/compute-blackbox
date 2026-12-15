@@ -46,7 +46,7 @@ def check(stem, binary, ranges, origin, limit):
     assert all(a[1] <= b[0] for a, b in zip(ends, ends[1:]))
 
 
-check("compute", "COMPUTE-0.2.2.bin", app_ranges, base, slot_end)
+check("compute", f"COMPUTE-{sys.argv[3]}.bin", app_ranges, base, slot_end)
 loader = (0x1C0A800, 0x1C0A800 + 0x14000)
 check("loader", "loader.bin", dict.fromkeys((".text", ".bss"), loader), *loader)
 print("Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.")

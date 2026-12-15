@@ -48,6 +48,23 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     }
 #endif
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_UNIFIED
+    // Index zero stays seven bytes for older USB and wireless clients.
+    // Index one is read-only and needs neither a Flash mount nor an audio pause.
+    if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==1) {
+        static const char identity[]="COMPUTE|" COMPUTE_VERSION
+#if COMPUTE_MODERN
+            "|Modern"
+#else
+            "|Legacy"
+#endif
+            "|LIB4|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+        _Static_assert(sizeof identity-1<=STORE_REPLY_BYTES-8,"firmware identity reply");
+        reply[7]=FX_OK;
+        memcpy(reply+n,identity,sizeof identity-1);
+        return n+sizeof identity-1;
+    }
+#endif
     if (p[0] == FX_SLOT_COUNT && length == 7 && fx_u32(p+1) && !fx_u16(p+5)) {
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
@@ -60,7 +77,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #if COMPUTE_BLE
         reply[n++] = 255; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
 #if COMPUTE_NOR_DUMP
-        reply[n++] = 127; // USB physical NOR reader
+        reply[n++] = 127 | (COMPUTE_UNIFIED ? 128 : 0); // NOR reader, firmware identity
 #else
         reply[n++] = 63;
 #endif

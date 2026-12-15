@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "version.h"
 // Black Box controls and chromatic meter adapted from the pinned OpenPocket
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
@@ -1010,7 +1011,7 @@ static void panel_render(int diagnostics)
     if ((page==FX_VIEW || page==FX_EDIT) && !fx_live.slot[fx_selected]) panel_home();
 #endif
 #if COMPUTE_M7
-    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,"COMPUTE 0.2.2");
+    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,"COMPUTE " COMPUTE_VERSION);
 #endif
     int changed_page = painted != page;
 #if COMPUTE_M5

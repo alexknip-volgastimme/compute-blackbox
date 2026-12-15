@@ -13,6 +13,7 @@
 #include "display.h"
 #include "lcd_value.h"
 #include "build_id.h"
+#include "version.h"
 #include "iis.h"
 #if COMPUTE_M5
 #include "m5_cpu.h"
@@ -188,7 +189,7 @@ static __attribute__((minsize)) void run(void)
     int splash;
 
 #else
-    lcd_text(8, 3, "COMPUTE 0.2.2", YEL, BLK, 1);
+    lcd_text(8, 3, "COMPUTE " COMPUTE_VERSION, YEL, BLK, 1);
     lcd_text(8, 25, BUILD_ID, WHT, BLK, 1);
     lcd_text(8, 47, "Master", WHT, BLK, 1);
 #endif
@@ -234,7 +235,7 @@ static __attribute__((minsize)) void run(void)
     splash=logo_enabled;
     if (splash) {
         wordmark_strip(0,LOGO_W,YEL);
-        lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
+        lcd_text(8,215,COMPUTE_VERSION "  " BUILD_ID,WHT,BLK,1);
     }
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
@@ -434,7 +435,7 @@ static __attribute__((minsize)) void run(void)
             }
             if (!configured || page!=PLAY) {
                 lcd_rect(0,24,240,216,BLK);
-                lcd_text(8,25,"COMPUTE 0.2.2",YEL,BLK,1);
+                lcd_text(8,25,"COMPUTE " COMPUTE_VERSION,YEL,BLK,1);
             }
             splash=0;
             panel_dirty=1;

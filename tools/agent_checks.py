@@ -375,7 +375,10 @@ def check_identities(old, manifests):
 
 
 def check_release(old, current, image):
+    local = image.parent / "manifest.json"
     version = image.parent.name
+    if local.is_file() and version in ("m12-unified", "m12-modern"):
+        version = json.loads(local.read_bytes())["version"]
     staged = current / "web/firmware" / version
     for previous in (old / "web/firmware").glob("*/*"):
         if previous.name != "manifest.json" and previous.suffix != ".fwsc":
@@ -390,7 +393,7 @@ def check_release(old, current, image):
         raise ValueError(
             f"Stage the candidate manifest and package in {staged.relative_to(current)} for release verification"
         )
-    (entry,) = json.loads(manifest.read_bytes())["packages"]
+    (entry,) = (e for e in json.loads(manifest.read_bytes())["packages"] if e["file"] == image.name)
     if not (staged / entry["file"]).read_bytes() == image.read_bytes():
         raise ValueError(f"Staged {version} differs from the freshly built firmware")
     print("PASS immutable release history and staged firmware match")

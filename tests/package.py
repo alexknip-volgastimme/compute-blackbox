@@ -14,18 +14,31 @@ if build_id in ("m12-flash-headroom-01", "m12-nor-dump-01", "m12-nor-dump-02", "
     slot = 0x3b740
 unified = build_id in ("m12-unified-01","m12-unified-02","m12-unified-03","m12-unified-04")
 unified_version = 74 if build_id!="m12-unified-01" else 73
+profile = {"m12-unified": "Legacy", "m12-modern": "Modern"}.get(build_id)
+if profile:
+    unified = True
+    unified_version = 75 if profile == "Modern" else 74
+start = 0x6000 if profile == "Modern" else 0x4000
 if unified:
-    slot = 0x43740
+    slot = 0x41740 if profile == "Modern" else 0x43740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
-assert manifest["label"] == f"COMPUTE 0.2.2 {build_id}" and entry["model"] == "BlackBox"
-assert entry["file"] == f"COMPUTE-0.2.2-{build_id}-BlackBox.fwsc"
-assert manifest["version"] == (unified_version if unified else 72 if m6 else 70)
+header = Path("firmware/core/version.h").read_text()
+release = header.split('#define COMPUTE_VERSION "')[1].split('"')[0]
+assert entry["model"] == "BlackBox"
+assert entry["file"] == f"COMPUTE-{release}-{profile or build_id}-BlackBox.fwsc"
+if profile:
+    assert manifest["product"] == "COMPUTE" and manifest["version"] == release
+    assert manifest["label"] == f"COMPUTE {release}" and entry["profile"] == profile
+    assert entry["layout"] == "LIB4" and manifest["llfxAbi"] == "1.4"
+else:
+    assert manifest["label"] == f"COMPUTE {release} {build_id}"
+    assert manifest["version"] == (unified_version if unified else 72 if m6 else 70)
 raw = (out / entry["file"]).read_bytes()
 assert len(raw) == entry["size"] and sha256(raw).hexdigest() == entry["sha256"]
 markers = raw[47:960:48]
 product = bytes(b - i - 1 for i, b in enumerate(markers) if b != 0x7d)
-assert product == entry["product"].encode() == (f"BlackBox_9{unified_version}".encode() if unified else b"BlackBox_972" if m6 else b"BlackBox_970")
+assert product == entry.get("protocolId", entry.get("product")).encode() == (f"BlackBox_9{unified_version}".encode() if unified else b"BlackBox_972" if m6 else b"BlackBox_970")
 logical = b"".join(raw[i:i+47] for i in range(0, 960, 48)) + raw[960:]
 
 
@@ -55,9 +68,15 @@ for i in range(count):
 assert payloads[100, b"ota.bin"] == (out / "ota.bin").read_bytes()
 flash = payloads[0, b"flash.bin"]
 assert len(flash) == (0x48000 if unified else 0x40000 if m6 else 0xa3000)
-app = (out / "COMPUTE-0.2.2.bin").read_bytes()
-assert b"COMPUTE 0.2.2" in app and build_id.encode() + b"\0" in app and b"OP-PRODUCT:" + product in app
-area = flash[0x4000:]
+app = (out / f"COMPUTE-{release}.bin").read_bytes()
+assert f"COMPUTE {release}".encode() in app and b"OP-PRODUCT:" + product in app
+if profile:
+    commit = manifest["build"]
+    assert f"COMPUTE|{release}|{profile}|LIB4|1.4|{commit}\0".encode() in app
+    assert f"{release} {commit}\0".encode() in app
+else:
+    assert build_id.encode() + b"\0" in app
+area = flash[start:]
 plain = b"".join(decode(area[i:i+32], 0x980f ^ (i >> 2)) for i in range(0, len(area), 32))
 assert plain[0x120:0x120+len(app)] == app
 assert plain[0x120+len(app):0x120+slot] == b'\xff' * (slot-len(app))
@@ -79,7 +98,7 @@ if m6:
         assert plain[offset+16:].startswith(expected_name + b"\0") and pos+size <= area_size
         assert crc_hqx(plain[pos:pos+size], 0) == crc
     cfg_crc, start, size = descriptor(area_size)
-    assert start == 32 and 0x4000 + area_size + size <= (0x48000 if unified else 0x40000)
+    assert start == 32 and start + area_size + size <= (0x48000 if unified else 0x40000)
     assert crc_hqx(plain[area_size+32:area_size+size], 0) == cfg_crc
     assert [descriptor(i)[1:] for i in range(96, 224, 32)] == [
         (0xa3000, 0x1b000), (0, 0xa3000), (0xbe000, 4096), (0xbf000, 0x40000)]

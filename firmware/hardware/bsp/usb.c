@@ -37,7 +37,7 @@
 #define FELUCCA_USB_PID 0x7756
 #define BLACKBOX_AUDIO_STRING 5
 #define BLACKBOX_MIDI_STRING 9
-#define FELUCCA_USB_PRODUCT "BlackBox"
+#define FELUCCA_USB_PRODUCT "COMPUTE"
 #define FELUCCA_USB_MANUFACTURER "Jieli Technology"
 #define FELUCCA_UAC 1
 #define FELUCCA_UAC_OUT 1
@@ -581,9 +581,8 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
 #endif
 #if COMPUTE_M3 && !defined(FELUCCA_LOADER)
         case BLACKBOX_AUDIO_STRING:
-            return usb_str_desc("USB-Audio", d, l);
         case BLACKBOX_MIDI_STRING:
-            return usb_str_desc("USB-Midi", d, l);
+            return usb_str_desc(FELUCCA_USB_PRODUCT, d, l);
 #endif
         default:
             return 0;
