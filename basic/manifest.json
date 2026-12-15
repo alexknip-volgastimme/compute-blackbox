@@ -302,12 +302,12 @@
     },
     {
       "id": 1345467441,
-      "version": 14,
+      "version": 15,
       "name": "POLY24",
       "category": "Synth",
       "panelButton": "FX",
       "file": "poly24.llfx",
-      "sha256": "d5ffa2c85085a0baa777777fef859fd632a807ec1dc99367da92e1437a44e3ca",
+      "sha256": "37b315fba7d1b2beb40d2828e3569c3a1d805d73fd05e4735325f42d8a463aab",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
