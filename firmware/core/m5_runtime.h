@@ -11,6 +11,18 @@
 #define FX_SPL2 0
 #endif
 #endif
+// The diagnostic profile owns FFT/Vector from its foreground probes.
+#if COMPUTE_UNIFIED && COMPUTE_WET
+#define FX_WET_ENVELOPE 1
+#include "wet.h"
+#else
+#define FX_WET_ENVELOPE 0
+#endif
+#if FX_WET_ENVELOPE && !COMPUTE_HWDSP
+#define FX_HARDWARE_FFT 1
+#else
+#define FX_HARDWARE_FFT 0
+#endif
 static int fx_exchange(const uint8_t *p) { return FX_SPL2 && p[35]==3; }
 static int fx_phased(const uint8_t *p) { return p[35]==2 || fx_exchange(p); }
 #include "midi.h"
@@ -19,6 +31,10 @@ static int fx_phased(const uint8_t *p) { return p[35]==2 || fx_exchange(p); }
 static unsigned clock_actual_mhz, clock_domain=360;
 static const char *clock_notice;
 static void preset_clock_set(unsigned target);
+#endif
+#ifndef FX_WET_ENVELOPE
+#define FX_WET_ENVELOPE 0
+#define FX_HARDWARE_FFT 0
 #endif
 
 #ifndef COMPUTE_M7
@@ -598,13 +614,17 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
     }
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
-    unsigned bits=0, labels=0, levels=0, native=0, tails=0;
+    unsigned bits=0, labels=0, levels=0, native=0, tails=0, duck=0;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_MS_TABLE || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_DUCK || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
-        if (c.unit>=LLFX_UNIT_HZ_TABLE) {
+        if (c.unit==LLFX_UNIT_DUCK) {
+            if (!FX_WET_ENVELOPE || p[6]!=4 || p[35]!=1) return FX_ABI;
+            if (duck || c.min || c.max!=100 || c.initial || c.step!=1 || fx_u16(v+22)) return FX_FORMAT;
+            duck=1;
+        } else if (c.unit>=LLFX_UNIT_HZ_TABLE) {
             if (tails || p[33]<3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
         } else if (c.unit>=LLFX_UNIT_SYNC) {
             unsigned mask=1u<<(c.unit-LLFX_UNIT_SYNC);
@@ -661,7 +681,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
     }
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
     if ((p[33]==3 || fx_sequence(p)) && !native) return FX_FORMAT;
-    if (levels && levels!=3) return FX_FORMAT;
+    if ((levels || duck) && levels!=3) return FX_FORMAT;
     if (bank_bytes) {
         const uint8_t *b=micro_factory(p);
         unsigned w=micro_width(p);
@@ -753,6 +773,9 @@ static unsigned fx_worker_port_bytes(const uint8_t *image)
 #if COMPUTE_M7
 #include "split_lane.h"
 #include "nam_lane.h"
+#endif
+#if FX_HARDWARE_FFT
+#include "wet_fft.h"
 #endif
 #include "wet_lane.h"
 #endif
@@ -1103,6 +1126,12 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
 #if COMPUTE_HWDSP
         if (state && fx_overlap(pos,size,hd_lease_start,hd_lease_size))
             edge=(uintptr_t)hd_lease_start+(high ? 0 : hd_lease_size);
+#endif
+#if FX_HARDWARE_FFT
+        const void *pending=wet_fft_buffer;
+        unsigned fft_bytes=sizeof(int32_t)*LLFX_REAL_FFT_WORDS;
+        if (state && pending && fx_overlap(pos,size,pending,fft_bytes))
+            edge=(uintptr_t)pending+(high ? 0 : fft_bytes);
 #endif
         unsigned leases=count;
 #if COMPUTE_M7

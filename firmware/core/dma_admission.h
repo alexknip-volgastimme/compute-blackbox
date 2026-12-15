@@ -5,6 +5,9 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
 {
     enum { TIMEOUT_US=500000 };
     unsigned misses=wet.misses, faults=stats[mode].faults;
+#if FX_HARDWARE_FFT
+    unsigned fft_failed=wet_fft_failed;
+#endif
     dma_admission.frames=modes[mode].frames;
     dma_admission.blocks=dma_admission.peak=dma_admission.interval=0;
     dma_admission.result=PROBE_START;
@@ -41,6 +44,10 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
         stop_audio();
     }
     unsigned failed=worker_busy() && fm1_cpu1_wait();
+#if FX_HARDWARE_FFT
+    wet_fft_drain();
+    failed |= wet_fft_failed!=fft_failed;
+#endif
     admission_frame=0;
     admission_signal=NULL;
     dma_admission.faults=stats[mode].faults-faults;
@@ -109,6 +116,9 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     }
     if (services!=requested_services()) goto resume;
     if (worker_busy() && fm1_cpu1_wait()) goto resume;
+#if FX_HARDWARE_FFT
+    wet_fft_drain();
+#endif
 
     // Existing histories are opaque. Preserve only touched instances and
     // elide their trailing zero bytes (notably newly loaded bypassed LLFX).
@@ -117,7 +127,11 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
         unsigned i=__builtin_ctz(mask);
         FxInstance *inst=fx_instances+i;
         unsigned n=fx_state_bytes(inst->image);
-        while (n && !inst->state[n-1]) --n;
+        unsigned skip=0;
+#if FX_HARDWARE_FFT
+        skip=wet_fft_reserved_prefix(inst->state);
+#endif
+        while (n>skip && !inst->state[n-1]) --n;
         lengths[i]=n;
         bytes+=n;
     }
@@ -151,7 +165,12 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     for (uint32_t mask=old&touched;mask;mask&=mask-1) {
         FxInstance *inst=fx_instances+__builtin_ctz(mask);
         unsigned size=lengths[__builtin_ctz(mask)];
-        if (size) { memcpy(buffer,inst->state,size); buffer+=size; }
+        unsigned skip=0;
+#if FX_HARDWARE_FFT
+        skip=wet_fft_reserved_prefix(inst->state);
+#endif
+        if (size>skip) memcpy(buffer+skip,inst->state+skip,size-skip);
+        if (size) buffer+=size;
     }
 
     unsigned passed=0;
@@ -183,7 +202,13 @@ restore:
         unsigned size=fx_state_bytes(inst->image);
         if (!size) continue;
         unsigned n=(old&(1u<<i)) ? lengths[i] : 0;
-        if (n) { memcpy(inst->state,buffer,n); buffer+=n; }
+        unsigned skip=0;
+#if FX_HARDWARE_FFT
+        skip=wet_fft_reserved_prefix(inst->state);
+#endif
+        if (n>skip) memcpy(inst->state+skip,buffer+skip,n-skip);
+        if (n) buffer+=n;
+        if (skip>n) n=skip;
         memset(inst->state+n,0,size-n);
     }
     if (probing) {
@@ -243,6 +268,9 @@ restore:
             return FX_OK;
         }
         if (worker_busy()) fm1_cpu1_wait();
+#if FX_HARDWARE_FFT
+        wet_fft_drain();
+#endif
         dma_admission.faults=stats[mode].faults-faults;
         dma_admission.result=dma_admission.faults ? PROBE_FAULT : PROBE_START;
         dma_admission.per_mode[mode]=dma_admission.result;

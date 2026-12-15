@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
-enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32, META_MIN_DMA=64 };
+enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32, META_MIN_DMA=64, META_REAL_FFT2048=128 };
 // Metadata is available only in packed ABI 1.4 containers.
 static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
 {
@@ -119,9 +119,16 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     }
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16|META_RETAIN_BYPASS|META_MIN_DMA)) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) ||
         ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)))
         return FX_FORMAT;
+    if (m[9]&META_REAL_FFT2048) {
+#if FX_HARDWARE_FFT
+        if (p[35]!=1 || fx_state_bytes(p)<sizeof(int32_t)*LLFX_REAL_FFT_WORDS) return FX_FORMAT;
+#else
+        return FX_ABI;
+#endif
+    }
     unsigned end=base+row*m[8];
     if (end+2>size) return FX_FORMAT;
     if (m[9]&16) {

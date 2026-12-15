@@ -319,6 +319,9 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_WET
         worker_health();
 #endif
+#if FX_HARDWARE_FFT
+        wet_fft_service();
+#endif
         int load = cpu_read(&cpu_window, fm1_ticks());
         if (load >= 0 && (load != cpu0_percent || page == CPU_VIEW)) {
             cpu0_percent = load;

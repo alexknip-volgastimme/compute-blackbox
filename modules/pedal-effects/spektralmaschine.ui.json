@@ -24,7 +24,8 @@
       "title": "OUTPUT",
       "fields": [
         "DRY",
-        "WET"
+        "WET",
+        "DUCK"
       ]
     }
   ],

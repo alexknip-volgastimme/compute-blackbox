@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // AC79 SDK jl_fft.c, fftvec_math_drv.h, WL82.h, eq.h and src.h.
 // Completion IRQs are disabled. The caller owns all buffers until completion.
+#pragma once
 #define HD_REGS(address) ((volatile uint32_t *)(address))
 #define HD_FFT HD_REGS(0x1ee0400u)
 #define HD_EQ HD_REGS(0x1e000u)
@@ -9,6 +10,7 @@
 #define HD_ADDR(p) ((uint32_t)(uintptr_t)(p))
 
 enum { HD_FFT_UNIT, HD_EQ_UNIT, HD_SRC_UNIT, HD_UNITS };
+enum { HD_REAL_FFT2048_FORWARD = 0x38000a42 };
 typedef struct {
     uint32_t start, register_value, ticks;
     unsigned unit;
@@ -21,7 +23,7 @@ static const uint32_t hd_fft_config[7][2][2] = {
     {{0x21000830,0x31000804}, {0x31000732,0x31000706}},
     {{0x22000930,0x42000914}, {0x32000832,0x42000806}},
     {{0x24000a40,0x34000a04}, {0x34000942,0x34000906}},
-    {{0x28000b40,0x48000b14}, {0x38000a42,0x48000a06}}
+    {{0x28000b40,0x48000b14}, {HD_REAL_FFT2048_FORWARD,0x48000a06}}
 };
 
 static volatile uint32_t *hd_con(unsigned unit)
@@ -46,6 +48,14 @@ static HdJob hd_fft_launch(uint32_t *descriptor, int vector, uint32_t constant)
     HD_FFT[1] = HD_ADDR(descriptor);
     HD_FFT[2] = constant;
     return hd_start(HD_FFT_UNIT, (1u<<8) | (1u<<6) | ((unsigned)vector<<3) | 1u);
+}
+
+static inline HdJob hd_real_fft2048(uint32_t *descriptor,int32_t *buffer)
+{
+    descriptor[0]=HD_REAL_FFT2048_FORWARD|1u;
+    descriptor[1]=descriptor[2]=HD_ADDR(buffer);
+    descriptor[3]=0;
+    return hd_fft_launch(descriptor,0,0);
 }
 
 static HdJob hd_eq_launch(const void *in, void *out, void *spill, unsigned frames,

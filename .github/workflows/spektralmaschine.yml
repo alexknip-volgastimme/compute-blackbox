@@ -7,8 +7,10 @@ on:
       - '.github/workflows/spektralmaschine.yml'
       - 'modules/pedal-effects/spektralmaschine.c'
       - 'modules/pedal-effects/spektralmaschine.json'
+      - 'modules/pedal-effects/spektralmaschine.ui.json'
       - 'tests/spektralmaschine.py'
-      - 'tests/pi32_model.py'
+      - 'tests/fixtures/spektralmaschine_fft.c'
+      - 'sdk/llfx/wet.h'
 permissions:
   contents: read
 jobs:
@@ -21,7 +23,7 @@ jobs:
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/spektralmaschine.llfx
-      - name: Native model smoke test
+      - name: Check native package descriptors and FFT reference
         run: python3 tests/spektralmaschine.py build/modules/pedal-effects/spektralmaschine.llfx
       - uses: actions/upload-artifact@v4
         with:

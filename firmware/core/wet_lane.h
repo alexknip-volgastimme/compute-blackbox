@@ -11,6 +11,10 @@ typedef struct {
     volatile unsigned done;
     uint8_t params[FX_WORKER_PORT_BYTES]; // byte 16 requests a discontinuity reset
     int32_t pcm[2*WET_MAX];
+#if FX_WET_ENVELOPE
+    uint16_t envelope[WET_MAX];
+    uint8_t duck, fft;
+#endif
 } WetBank;
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
 static struct {
@@ -20,6 +24,11 @@ static struct {
     uint8_t tail_params[FX_WORKER_PORT_BYTES];
     uint8_t dry_field, wet_field; // one-based, zero for additive wet-only modules
     LlfxLevels levels;
+#if FX_WET_ENVELOPE
+    float duck, duck_step;
+    uint16_t duck_bit; // one-based offset into the worker parameter port
+    uint8_t duck_width, duck_target, duck_ramp, fft;
+#endif
 #if COMPUTE_M7
     uint32_t first_frame, first_phase;
 #endif
@@ -36,6 +45,22 @@ static void wet_render(uint32_t bank)
 {
     WetBank *job = &wet_banks[bank];
     unsigned start = fm1_ticks();
+#if FX_WET_ENVELOPE
+    LlfxWetPort services={0};
+    if (job->duck || job->fft) {
+        const LlfxWetPort *port=&services;
+        if (job->duck) {
+            services.envelope=job->envelope;
+        }
+#if FX_HARDWARE_FFT
+        if (job->fft) {
+            services.fft_buffer=job->state;
+            services.fft=wet_fft_request;
+        }
+#endif
+        memcpy(job->params+LLFX_WET_PORT_OFFSET,&port,sizeof port);
+    }
+#endif
     job->process(job->state, job->params, job->pcm, job->frames);
     job->ticks = fm1_ticks()-start;
     worker_sync();
@@ -80,7 +105,13 @@ static FxInstance *wet_retained(const FxSetup *g)
     return owner;
 }
 
-typedef struct { FxInstance *inst; unsigned dry, wet; } WetChange;
+typedef struct {
+    FxInstance *inst;
+    unsigned dry, wet;
+#if FX_WET_ENVELOPE
+    unsigned duck_bit, duck_width, fft;
+#endif
+} WetChange;
 static WetChange wet_change(const FxSetup *g)
 {
     WetChange c={.inst=wet_requested(g)};
@@ -89,7 +120,18 @@ static WetChange wet_change(const FxSetup *g)
             unsigned unit=fx_control(c.inst->image,i).unit;
             if (unit==LLFX_UNIT_DRY) c.dry=i+1;
             if (unit==LLFX_UNIT_WET) c.wet=i+1;
+#if FX_WET_ENVELOPE
+            if (unit==LLFX_UNIT_DUCK) {
+                const uint8_t *d=fx_param(c.inst->image,i);
+                c.duck_bit=1+d[20]+8*fx_parameter_offset(c.inst->image);
+                c.duck_width=d[21];
+            }
+#endif
         }
+#if FX_HARDWARE_FFT
+        const uint8_t *meta=fx_metadata(c.inst->image);
+        c.fft=meta && (meta[9]&META_REAL_FFT2048);
+#endif
     }
     return c;
 }
@@ -114,6 +156,13 @@ static void wet_publish(const FxSetup *g,const WetChange *c)
         wet.dry_field=c->dry;
         wet.wet_field=c->wet;
         wet.levels=(LlfxLevels){0};
+#if FX_WET_ENVELOPE
+        wet.duck_bit=c->duck_bit;
+        wet.duck_width=c->duck_width;
+        wet.fft=c->fft;
+        wet.duck=0.f;
+        wet.duck_target=wet.duck_ramp=0;
+#endif
         wet.owner = inst;
     }
     wet.active = 1;
@@ -133,6 +182,37 @@ static int32_t wet_add(int32_t dry, int32_t echo)
     return sum>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : sum < -LLFX_BUS_FS ? -LLFX_BUS_FS : sum;
 }
 
+#if FX_WET_ENVELOPE
+static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *play,unsigned n,unsigned target)
+{
+    if (target!=wet.duck_target) {
+        wet.duck_target=target;
+        wet.duck_ramp=LLFX_LEVEL_RAMP;
+        wet.duck_step=(target*.01f-wet.duck)*(1.f/LLFX_LEVEL_RAMP);
+    }
+    const uint16_t *envelope=play->envelope+wet.offset;
+    const int32_t *ret=play->pcm+2*wet.offset;
+    unsigned playable=wet.playable;
+    for (unsigned i=0;i<n;++i) {
+        llfx_levels_tick(&wet.levels);
+        if (wet.duck_ramp)
+            wet.duck=--wet.duck_ramp ? wet.duck+wet.duck_step : wet.duck_target*.01f;
+        float dry=wet.levels.dry;
+        float left=pcm[2*i], right=pcm[2*i+1];
+        if (playable) {
+            dry*=1.f-wet.duck*(envelope[i]*(1.f/LLFX_ENVELOPE_FULL));
+            left=left*dry+ret[2*i]*wet.levels.wet;
+            right=right*dry+ret[2*i+1]*wet.levels.wet;
+        } else {
+            left*=dry;
+            right*=dry;
+        }
+        pcm[2*i]=llfx_bus_sample(left);
+        pcm[2*i+1]=llfx_bus_sample(right);
+    }
+}
+#endif
+
 static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
 {
     if (inst != wet.owner || !wet.active) return;
@@ -146,7 +226,16 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
     memcpy(wet_banks[wet.capture].pcm+at, pcm, n*2*sizeof *pcm);
     if (wet.dry_field) {
         // Capture the unscaled stereo input even when both outputs are muted.
-        llfx_levels_set(&wet.levels,fx_get(inst,wet.dry_field-1),fx_get(inst,wet.wet_field-1));
+        unsigned wet_value=fx_get(inst,wet.wet_field-1);
+        llfx_levels_set(&wet.levels,fx_get(inst,wet.dry_field-1),wet_value);
+#if FX_WET_ENVELOPE
+        unsigned duck=wet.duck_bit && wet_value ? llfx_bits(inst->value,wet.duck_bit-1,wet.duck_width) : 0;
+        if (duck || wet.duck_target || wet.duck_ramp) {
+            wet_mix_duck(pcm,&wet_banks[wet.play],n,duck);
+            wet.sent=1;
+            return;
+        }
+#endif
         const int32_t *ret=wet_banks[wet.play].pcm+at;
         for (unsigned i=0;i<2*n;i+=2) {
             llfx_levels_tick(&wet.levels);
@@ -207,6 +296,10 @@ static void wet_boundary(void)
         job->state = wet.owner->state;
         job->frames = wet.frames;
         job->done = 0;
+#if FX_WET_ENVELOPE
+        job->duck=wet.duck_bit!=0;
+        job->fft=wet.fft;
+#endif
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, fx_worker_port_bytes(wet.owner->image));
         job->params[LLFX_RESET] = wet.reset;
 #if COMPUTE_M7

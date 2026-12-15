@@ -309,6 +309,7 @@ static void panel_control_text(char *out,unsigned value,unsigned unit)
     } else {
         char *end=number(out,value);
         if (unit==LLFX_UNIT_MS) memcpy(end," ms",4);
+        if (unit==LLFX_UNIT_DUCK) memcpy(end,"%",2);
     }
 }
 #endif

@@ -49,6 +49,12 @@ function metadataFlag(b,flag) {
 }
 
 export const minimumDmaDeclared=b=>metadataFlag(b,64);
+export const realFft2048Declared=b=>metadataFlag(b,128);
+export function asyncDuckDeclared(b) {
+  if (b.length<68 || b[6]!==4 || b.length<68+24*b[32]) return false;
+  for (let i=0;i<b[32];++i) if (b[68+24*i+19]===11) return true;
+  return false;
+}
 export function requiresMenuUI(b) {
   if (!metadataFlag(b,16)) return false;
   const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
@@ -176,14 +182,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   }
   if (!v.getUint32(12,true) || !v.getUint32(16,true) || !label(40,20)) throw new Error("Invalid LLFX identity");
   const tables=new Map();
-  let bit=0, usedLabels=0, levels=0, native=0, tails=false;
+  let bit=0, usedLabels=0, levels=0, native=0, tails=false, duck=false;
   for (let i=0; i<b[32]; ++i) {
     const offset=start+stride*i, wide=b[6]>=2;
     const nameWidth=wide && !packed ? 8 : 12, values=offset+nameWidth;
     const [min,max,initial,step]=wide ?
       [v.getUint16(values,true),v.getUint16(values+2,true),v.getUint16(values+4,true),b[values+6]] :
       b.slice(offset+12,offset+16);
-    if (!label(offset,nameWidth) || (wide && b[values+7]>10) || min>initial ||
+    if (!label(offset,nameWidth) || (wide && b[values+7]>11) || min>initial ||
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
     for (let j=0;bankBytes && j<b[bank+5];++j) {
       const row=bank+8+j*(16+width), data=row+16;
@@ -195,7 +201,11 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
     const unit=wide ? b[values+7] : 0;
     const numericTable=unit===9 || unit===10;
-    if (numericTable) {
+    if (unit===11) {
+      if (duck || !packed || b[35]!==1 || min || max!==100 || initial || step!==1 || v.getUint16(offset+22,true))
+        throw new Error("Invalid async DUCK control");
+      duck=true;
+    } else if (numericTable) {
       if (tails || b[33]<3 || !packed || !v.getUint16(offset+22,true)) throw new Error("Invalid physical display");
     } else if (unit>=6) {
       if (unit===7 && max===2 && !attackRetrig) throw new Error("STUTTER requires firmware m8-stutter-01 or later");
@@ -239,7 +249,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
   }
   if ((b[33]===3 || sequencePort) && !native) throw new Error("Missing native control");
-  if (levels && levels!==3) throw new Error("Incomplete LLFX level pair");
+  if ((levels || duck) && levels!==3) throw new Error("Incomplete LLFX level pair");
   if (levels && !levelControls) throw new Error("Dry/Wet controls require firmware m8-wet-01 or later");
   if (!b[35] && v.getUint16(62,true) && !tails) throw new Error("Missing LLFX Tails control");
   if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
@@ -295,8 +305,9 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
           throw Error("Invalid LLFX minimum DMA value");
       }
     }
-    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>127 ||
+    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
         size!==base+extra+dmaBytes+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    if ((b[start+9]&128) && (b[35]!==1 || state<4*2050)) throw new Error("Invalid real FFT2048 profile");
     if (b[start+9]&32) {
       if (!retainedBypassState) throw Error("Module requires firmware with retained bypass state (m12-bypass-state-01 or later).");
       if (b[35] || b[33]===5 || state<16) throw Error("Invalid retained bypass state profile");

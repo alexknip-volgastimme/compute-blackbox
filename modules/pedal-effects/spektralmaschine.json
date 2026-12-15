@@ -1,16 +1,17 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 11,
+  "version": 12,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 21456,
+  "state_bytes": 13292,
   "latency_frames": 0,
   "optimize": "speed",
   "no_jump_tables": true,
+  "real_fft2048": true,
   "async_wet": {
     "block_frames": 128,
     "return_blocks": 2,
@@ -130,8 +131,17 @@
       "max": 1,
       "default": 0,
       "step": 1,
-      "bits": 8,
+      "bits": 1,
       "unit": "pedal_hold"
+    },
+    {
+      "name": "DUCK",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 7,
+      "unit": "duck"
     }
   ],
   "lcd_name": "SPEKTRALMACHINE",
@@ -189,6 +199,10 @@
       "PARTICLES": [
         114,
         6
+      ],
+      "DUCK": [
+        120,
+        7
       ]
     },
     "legacy": [
@@ -244,6 +258,6 @@
   "host_tails": {
     "index": 11,
     "default": true,
-    "bits": 8
+    "bits": 1
   }
 }

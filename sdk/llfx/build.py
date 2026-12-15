@@ -217,6 +217,10 @@ def ui_metadata(spec, ui, names, condition):
 def module_metadata(spec, ui=None):
     dma = spec.get("min_dma_frames", 8)
     has_dma = "min_dma_frames" in spec
+    fft = spec.get("real_fft2048", False)
+    if type(fft) is not bool or (fft and (spec.get("abi_minor") != 4 or
+            not spec.get("async_wet") or spec["state_bytes"] < 4*2050)):
+        raise ValueError("real_fft2048 requires ABI 1.4 async wet and a 2050-word state prefix")
     retain = spec.get("retain_bypass_state", False)
     if type(retain) is not bool or (retain and (spec.get("abi_minor") != 4 or
             spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split") or
@@ -279,7 +283,7 @@ def module_metadata(spec, ui=None):
     extended = bool(limit or ports)
     meta = spec.get("metadata")
     if meta is None:
-        if not raw_input and not midi and not extended and not retain and not has_dma and ui is None:
+        if not raw_input and not midi and not extended and not retain and not has_dma and not fft and ui is None:
             return b""
         meta = {}
     params = spec["parameters"]
@@ -316,6 +320,7 @@ def module_metadata(spec, ui=None):
     if sequence_controls and not spec.get("factory_patterns"):
         raise ValueError("sequence controls require a sequence port")
     result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1) | (int(bool(midi)) << 2) | (int(extended)<<3) | (int(retain)<<5)))
+    if fft: result[9] |= 128
     stable = meta.get("stable", {})
     if stable and set(stable) != set(names):
         raise ValueError("give every control a stable bit offset and width")
@@ -614,7 +619,7 @@ def build(module, source, output, defines, version):
     tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
     if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
         raise ValueError("invalid synchronous tail window")
-    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native][-1:] or
+    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native and p.get("unit")!="duck"][-1:] or
                   [tails[0][k] for k in ("min", "max", "step")] != [0, 1, 1]):
         raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
@@ -636,6 +641,10 @@ def build(module, source, output, defines, version):
     if levels and (minor < 2 or sorted(p["unit"] for p in levels) != ["dry_db", "wet_db"] or
                    any((p["min"], p["max"], p["step"]) != (0, 67, 1) for p in levels)):
         raise ValueError("Dry and Wet require a pair of 0..67 gain controls")
+    duck = [p for p in spec["parameters"] if p.get("unit") == "duck"]
+    if duck and (len(duck) != 1 or minor != 4 or not wet or not levels or "choices" in duck[0] or
+                 [duck[0][k] for k in ("min", "max", "default", "step")] != [0, 100, 0, 1]):
+        raise ValueError("Duck requires ABI 1.4 async wet, Dry/Wet and a 0..100 control")
     for param in spec["parameters"]:
         lo, hi, initial, step = [param[k] for k in ("min", "max", "default", "step")]
         if not (0 <= lo <= initial <= hi <= (65535 if minor >= 2 else 255) and 0 < step <= 255
@@ -670,7 +679,7 @@ def build(module, source, output, defines, version):
                                + ("ms " if note.startswith("GRID/") else " ") + note
                                for ms, note in zip(choices, synced)]
                 offset = table_offset(b"".join(label(choice, 12) for choice in choices), 12)
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8, "duck": 11}[param.get("unit", "")]
             if display:
                 unit, table = display_table(display, lo, hi, step)
                 offset = table_offset(bytes(table), 2)

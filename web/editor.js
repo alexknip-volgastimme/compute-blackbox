@@ -3,8 +3,8 @@ import {fetchDevPreset} from "./dev-preset.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-046";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-046";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-1";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=fft-1";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -760,7 +760,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       };
       value.onblur=()=>{draftScene=null;value.value=slider.value;};
       const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
-      return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
+      return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : p.percent ? " (%)" : "")),slider,value);
     });
     // Both quick edit acknowledgments and external updates (MIDI, recall)
     // can confirm values in place without rebuilding the controls.

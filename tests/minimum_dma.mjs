@@ -31,5 +31,5 @@ flags=7;
 await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/ritmik-amp.llfx")),/0.4.6 or later/);
 await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/midimaschine.llfx")),/0.4.6 or later/);
 flags=15;
-assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true});
+assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true,realFft2048:false,asyncDuck:false});
 console.log("PASS UI 2 requires host capability before transfer");
