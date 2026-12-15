@@ -52,6 +52,13 @@ function checkExport(bytes) {
   if (!magic || word(bytes,0)!==magic || word(bytes,4)!==size ||
       word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
 }
+// Mirror prefs_valid() in firmware/core/m7_panel.h.
+function validPrefs(word) {
+  return Number.isInteger(word) && word>=0 && word<=0xffffffff &&
+    ([0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(word) ||
+     ((word>>>17)===(0x43540000>>>17) && ((word>>>14)&7)<=4 &&
+      ((word>>>8)&3)<3 && ((word>>>11)&3)<3 && ((word&255)>>2)<=51));
+}
 export async function makeBackup(link,status) {
   const device=await info(link), bank=await presetBank(link), files=[];
   const entries=await directory(link);
@@ -87,6 +94,12 @@ export async function makeBackup(link,status) {
     throw Error("Pedal changed during backup. Retry.");
   const content={format:1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
+  // STORAGE_INFO exposes the raw NOR word even when prefs_load() uses
+  // defaults. Keep the original as metadata only. Never send it to the settings writer.
+  if (!validPrefs(device.prefs)) {
+    content.sourcePrefs=device.prefs;
+    content.prefs=0xffffffff;
+  }
   return new Blob([JSON.stringify({content,sha256:await digest(content)})],{type:"application/json"});
 }
 function validMicroBank(bytes,version) {
@@ -109,10 +122,7 @@ export async function parseBackup(file) {
   if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
-  const prefs=b.prefs;
-  if (!Number.isInteger(prefs) || prefs<0 || prefs>0xffffffff ||
-      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>17)!==(0x43540000>>>17) || ((prefs>>>14)&7)>4 || ((prefs>>>8)&3)===3 || ((prefs>>>11)&3)===3 || ((prefs&255)>>2)>51)))
-    throw Error("Unsupported panel settings.");
+  if (!validPrefs(b.prefs)) throw Error("Unsupported panel settings.");
   const keys=new Set();
   for (const f of b.files) {
     const key=f.kind+"/"+f.id;
