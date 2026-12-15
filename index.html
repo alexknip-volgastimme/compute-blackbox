@@ -20,21 +20,14 @@
   </header>
   <p data-install>Independent low-latency modular firmware for the M-VAVE Black Box. Build a signal chain from installable LLFX effects, save sounds with four performance scenes and control the pedal from the browser.</p>
   <p data-install class="note"><a href="editor.html#library">Effect library</a> · <a href="editor.html#copilot">Copilot</a> · <a href="https://github.com/alexknip-volgastimme/compute-blackbox">Documentation &amp; SDK</a></p>
-  <aside data-install class="release-warning"><strong>Development preview · pre-alpha.</strong> Packages are experimental, including diagnostic builds. Hardware compatibility and real-time limits are still being validated. Back up your pedal before experimenting.</aside>
-  <header id="stock-heading" hidden>
-    <div><p class="tag">COMPUTE / M-VAVE Black Box</p>
-      <h1>Backup &amp; Restore</h1></div>
-    <span class="pill warn">Experimental · restore-6</span>
-    <nav><a href="./">Back to firmware installer</a></nav>
-  </header>
-  <p id="stock-intro" hidden>Connect one Black Box by USB. Save a full backup, restore your own backup or reinstall the original firmware. Files stay on this computer.</p>
+  <p class="note"><strong>Installer · universal-4</strong> · Experimental Unified v2.1</p>
   <section class="card" id="nomidi" hidden>
     <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
 
   <section class="card">
     <h2><b>1</b><span>Connect your pedal</span></h2>
-    <p class="note" id="connect-note">Connect one Black Box via USB and allow MIDI and SysEx access. The Connect button reads the pedal ID.</p>
+    <p class="note" id="connect-note">Connect one Black Box via USB and allow MIDI and SysEx access. <strong>Do not disconnect USB during the update.</strong></p>
     <div class="row">
       <button class="go" id="connect">Connect</button>
       <span class="pill" id="state" role="status">Waiting for USB</span>
@@ -53,13 +46,52 @@
     </dl>
   </section>
 
+  <section data-install class="card" id="installCard">
+    <h2><b>2</b><span>Firmware Installation</span></h2>
+    <label class="version-select">COMPUTE version
+      <select id="firmware-version">
+        <optgroup id="firmware-m12" label="M12 releases"></optgroup>
+        <optgroup id="firmware-earlier" label="Earlier builds"></optgroup>
+      </select>
+    </label>
+    <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
+    <label class="version-select" id="mode-label">Installation
+      <select id="install-mode">
+        <option value="keep">Install / Update · Keep compatible data</option>
+        <option value="clean">Clean Install · Reset user data</option>
+      </select>
+    </label>
+    <p class="note" id="backup-note">Choose a private backup folder when prompted. A staged copy includes the temporary service. Keep the folder for Resume.</p>
+    <p class="note warnbox" id="bbwarn" hidden>This version uses a larger SPL. The application starts at 0x6000. The installed firmware is unchanged. Use a matching vendor update.</p>
+    <div class="row">
+      <button class="go" id="install" disabled>Install firmware</button>
+      <button class="alt" id="resume" hidden>Resume update</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="basic-modules" disabled>Install basic modules (replaces existing modules!)</label>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="steps" id="steps"></div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+  <section data-install class="card" aria-labelledby="storage-title">
+    <h2 id="storage-title"><b>3</b><span>Storage Management</span></h2>
+    <p class="note">Reset clears user data and keeps COMPUTE installed. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
+    <div class="row">
+      <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
+      <button class="alt" id="restore" disabled>Restore user data</button>
+      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
+    </div>
+    <input id="backup-file" type="file" accept=".compute-backup" hidden>
+    <p class="msg" id="storage-status" role="status"></p>
+    <a id="download-backup" hidden>Download backup again</a>
+  </section>
   <section class="card" id="stock-card" hidden>
-    <h2><b>2</b><span id="stock-step">Choose operation</span></h2>
+    <h2><b>4</b>Backup &amp; Restore</h2>
+    <p class="note" id="stock-step">Choose operation</p>
     <label class="version-select">Operation
       <select id="device-action">
         <option value="full">Full Backup</option>
         <option value="backup">Restore Backup</option>
-        <option value="stock" selected>Restore Stock</option>
+        <option value="stock">Restore Stock</option>
       </select>
     </label>
     <div id="image-files" hidden>
@@ -99,46 +131,6 @@
     <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Operation progress" aria-valuenow="0"><i id="stock-bar"></i></div>
     <p class="msg" role="status" id="stock-message"></p>
   </section>
-  <section data-install class="card" id="installCard">
-    <h2><b>2</b><span>Firmware Installation</span></h2>
-    <label class="version-select">COMPUTE version
-      <select id="firmware-version">
-        <optgroup id="firmware-m12" label="M12 releases"></optgroup>
-        <optgroup id="firmware-earlier" label="Earlier builds"></optgroup>
-      </select>
-    </label>
-    <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
-    <p class="note warnbox">These builds require the supported AC791N Black Box with a 1 MiB flash layout and app at 0x4000. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
-    <p class="note warnbox" id="bbwarn" hidden>Factory firmware V22 and later uses a different flash layout. Installation is blocked.</p>
-
-    <p class="note" id="m6-bridge" hidden>The installer will prepare the pedal automatically before installing the selected version. Factory sounds and presets will be removed.</p>
-    <div class="row">
-      <button class="go" id="install" disabled>Install firmware</button>
-      <button class="alt" id="resume" hidden>Resume update</button>
-    </div>
-    <label class="chk"><input type="checkbox" id="basic-modules" disabled>Install basic modules (replaces existing modules!)</label>
-    <div class="bar"><i id="bar"></i></div>
-    <div class="steps" id="steps"></div>
-    <p class="msg" id="msg" role="status"></p>
-  </section>
-  <section data-install class="card" aria-labelledby="storage-title">
-    <h2 id="storage-title"><b>3</b><span>Storage Management</span></h2>
-    <p class="note">Reset clears user data and keeps COMPUTE installed. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
-    <div class="row">
-      <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
-      <button class="alt" id="restore" disabled>Restore user data</button>
-      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
-    </div>
-    <input id="backup-file" type="file" accept=".compute-backup" hidden>
-    <p class="msg" id="storage-status" role="status"></p>
-    <a id="download-backup" hidden>Download backup again</a>
-  </section>
-  <section data-install class="card" id="backup-restore-entry">
-    <h2>Backup &amp; Restore</h2>
-    <p class="note">Save a full device backup, restore your backup, or return to original Black Box V20 firmware.</p>
-    <a class="recovery-link" href="?restore=experimental">Open Backup &amp; Restore</a>
-    <p class="note">Experimental. V23 is unavailable.</p>
-  </section>
   <section data-install class="card" id="advanced" aria-label="Device recovery" hidden>
     <details>
       <summary>Advanced Recovery</summary>
@@ -170,7 +162,7 @@
   </dialog>
   <section data-install class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
   <p data-install class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>
-  <footer><a id="stock-help" hidden href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
+  <footer><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=unified-panel-1"></script></body></html>
+</main><script type="module" src="installer.js?v=universal-4"></script></body></html>

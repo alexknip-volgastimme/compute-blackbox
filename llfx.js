@@ -1,3 +1,4 @@
+import {crc32 as norCRC} from "./stock-assets.js?v=universal-4";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
@@ -47,7 +48,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -65,32 +66,58 @@ function transaction() {
 }
 
 // Raw bytes never leave the USB link and browser memory.
-export async function dumpNor(link, progress) {
+export async function dumpNor(link, progress, previous) {
   if (link.exchange) throw Error("NOR dump requires USB MIDI.");
   const header=transaction(), request=i=>exchange(link,header(61,i),[]);
   let failed=false;
   try {
     const info=await request(65535);
-    if (info.length!==8) throw Error("Invalid NOR identity reply.");
+    const fast=info.length===9 && info[8]===4;
+    if (!fast && info.length!==8) throw Error("Invalid NOR identity reply.");
     const view=new DataView(info.buffer,info.byteOffset,8);
     const jedec=view.getUint32(0,true), size=view.getUint32(4,true);
     if ((jedec&255)!==20 || size!==0x100000) throw Error("Unsupported NOR capacity.");
-    const first=new Uint8Array(size), second=new Uint8Array(size);
-    for (let pass=0; pass<2; ++pass) {
-      progress(jedec,size,pass,0);
-      for (let offset=0; offset<size; offset+=128) {
-        const data=await request((pass*size+offset)/128);
-        if (data.length!==128) throw Error("Incomplete NOR page.");
-        if (pass && data.some((v,i)=>v!==first[offset+i]))
-          throw Error("NOR verification failed at page 0x"+offset.toString(16));
-        (pass ? second : first).set(data,offset);
-        if ((offset+128)%4096===0) progress(jedec,size,pass,offset+128);
+    const first=new Uint8Array(size);
+    if (fast) {
+      // The RAM service has exclusive access. Independently reread Flash for
+      // CRCs, including every reused sector. Never trust a stale cached page.
+      if (previous && (previous.jedec!==jedec || previous.bytes.length!==size))
+        throw Error("NOR identity changed. Reconnect the original pedal.");
+      const checksum=async sector=>{
+        const reply=await request(2048+sector);
+        if (reply.length!==4) throw Error("Incomplete NOR checksum.");
+        return new DataView(reply.buffer,reply.byteOffset).getUint32(0,true);
+      };
+      for (let sector=0;sector<256;sector++) {
+        const offset=sector*4096, block=first.subarray(offset,offset+4096);
+        if (previous) block.set(previous.bytes.subarray(offset,offset+4096));
+        if (!previous || norCRC(block)!==await checksum(sector)) {
+          for (let i=0;i<8;i++) {
+            const data=await request(sector*8+i);
+            if (data.length!==512) throw Error("Incomplete NOR block.");
+            block.set(data,i*512);
+          }
+          if (norCRC(block)!==await checksum(sector))
+            throw Error("NOR checksum mismatch at 0x"+offset.toString(16)+". Reconnect and retry.");
+        }
+        progress(jedec,size,0,offset+4096,1);
+      }
+    } else {
+      for (let pass=0; pass<2; ++pass) {
+        progress(jedec,size,pass,0);
+        for (let offset=0; offset<size; offset+=128) {
+          const data=await request((pass*size+offset)/128);
+          if (data.length!==128) throw Error("Incomplete NOR page.");
+          if (pass && data.some((v,i)=>v!==first[offset+i]))
+            throw Error("NOR verification failed at page 0x"+offset.toString(16));
+          if (!pass) first.set(data,offset);
+          if ((offset+128)%4096===0) progress(jedec,size,pass,offset+128);
+        }
       }
     }
-    const hashes=await Promise.all([first,second].map(async bytes=>
-      Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("")));
-    if (hashes[0]!==hashes[1]) throw Error("NOR SHA-256 mismatch.");
-    return {bytes:first,sha256:hashes[0],jedec};
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",first)),
+      v=>v.toString(16).padStart(2,"0")).join("");
+    return {bytes:first,sha256,jedec};
   } catch (error) {
     failed=true;
     throw error;
@@ -610,8 +637,8 @@ export async function copilotAction(link,action,epoch,slot,presetMidi=false) {
   return performanceState(await exchange(link,transaction()(42,action+(presetMidi ? 256 : 0)),args,1));
 }
 
-export function storageRequest(link,op,index=0,data=[]) {
-  return exchange(link,transaction()(op,index),data);
+export function storageRequest(link,op,index=0,data=[],attempts=3) {
+  return exchange(link,transaction()(op,index),data,attempts);
 }
 export async function workingPreset(link,meta) {
   const file=new Uint8Array(712);

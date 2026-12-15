@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {crc16,enc,logicalImage,productOf,sha256hex,ufwEntries} from "./pxpkg.js?v=recovery-01";
-import {verifiedArchive} from "./recovery.js?v=universal-1";
-import {crc32} from "./stock-assets.js";
+import {verifiedArchive} from "./recovery.js?v=universal-4";
+import {crc32} from "./stock-assets.js?v=universal-4";
 
-import {checkVm,expandLibrary,readDirectory,verifyBank} from "./unified.js?v=3";
+import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=universal-4";
 export const unifiedID="ota-COMPUTE-Backup_003", factoryID="ota-COMPUTE-From20_003",
   rollbackID="ota-COMPUTE-V20_003";
+export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_004",
+  stockWriterID="ota-COMPUTE-V20_004", readerID="ota-COMPUTE-USB_004";
+export const factoryServices=[factoryID,familyID], migrationServices=[unifiedID,writerID,...factoryServices];
 const serviceHashes={
+  [familyID]:"34145d0f2f0d9febfff7f8c8d7481e427e563cef9e23d9e6d74a71bbd6f1d8d7",
+  [writerID]:"bade88bb2512a2d9a61e7bf191435e25ee1c8accdca18c8c15b2b530c58f7ec1",
+  [stockWriterID]:"567103a4273160770fbda0da75b150b5316ddc4cb886c6f14627e1e512c4baba",
+  [readerID]:"1ebd13e7a069191e48a06b8bdc4ee622b0df15a819663cce8e3f9e2c5e51d5aa",
   [factoryID]:"31690c83dafb077cc56f5acadfb9e521b2d679f2df5e871f041aa91f3ab19292",
   [unifiedID]:"b0cf6a125aa0502d90cfb43676e58495504e99ff13508f8447ee674c171d0243",
   [rollbackID]:"c4d12ac862bb938b6b5175ffd5e77d4bc6b112f4b34319d10d3e550e53ffcfb9"
@@ -48,15 +55,21 @@ function descriptor(bytes,offset,name) {
   return [u32(d,4),u32(d,8),u16(d,2)];
 }
 
-function partitions(app,base) {
+function partitions(app,base,external=false) {
   for (const [i,name,start,size] of [[96,"VM",base,0xbe000-base],[128,"PRCT",0,base],
       [160,"BTIF",0xbe000,4096],[192,"USR",0xbf000,0x40000]]) {
+    if (external && name==="USR" && blank(app.subarray(i,i+32))) {
+      const code=decoder.decode(app.subarray(0x120,0x120+u32(app,40)));
+      require(code.includes("EXT_RESERVED/pd40j") && code.includes("EXT_RESERVED/usr"),
+        "Cannot locate the factory user bank.");
+      continue;
+    }
     const [a,n]=descriptor(app,i,name);
     require(a===start && n===size,"Unexpected "+name+" partition.");
   }
 }
 
-function application(raw,limit,vm) {
+function application(raw,limit,vm,external=false) {
   const app=raw.slice(0x4000,limit);
   for (let i=0;i<app.length;i+=32) enc(app.subarray(i,i+32),0x980f^(i>>2));
   const [entry,end,sum]=descriptor(app,0,"app_area_head");
@@ -67,7 +80,7 @@ function application(raw,limit,vm) {
   const [rel,n,cfg]=descriptor(app,end,"cfg");
   require(rel===32 && n>=64 && end+n<=app.length &&
     crc16(app.subarray(end+32,end+n))===cfg,"Invalid nested configuration.");
-  partitions(app,vm);
+  partitions(app,vm,external);
   return app;
 }
 
@@ -154,8 +167,8 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   const sector=a=>raw.subarray(a,a+4096);
   const serviceHash=await sha256hex(ufw.subarray(1024));
   const unified=await lib4(raw);
-  require(unified===(serviceHash===serviceHashes[rollbackID]),"Wrong service for this source layout.");
-  const extended=unified || serviceHash===usbSHA;
+  require(unified===[rollbackID,stockWriterID].some(id=>serviceHash===serviceHashes[id]),"Wrong service for this source layout.");
+  const extended=unified || serviceHash===usbSHA || serviceHash===serviceHashes[readerID];
   let vm=0;
   for (const a of [0xa3000,0xa4000]) {
     const block=sector(a);
@@ -269,8 +282,7 @@ export async function stockPlan(archive,image,bank,ufw,version=20,stagedCapture=
   return transfer;
 }
 
-function compatibleApp(raw) {
-  const app=application(raw,0xa3000,0xa3000);
+function compatibleApp(raw,app=application(raw,0xa3000,0xa3000)) {
   const instructions=app.subarray(0x120,0x120+u32(app,40));
   // PI32V2 staging code loads the absolute address E4F00 to inspect,
   // publish and read back the record. Check aligned instructions in app.bin
@@ -278,7 +290,7 @@ function compatibleApp(raw) {
   let recordLoads=0;
   for (let i=0;i+6<=instructions.length;i+=2)
     if (instructions[i]===0xc0 && instructions[i+1]===0xff && u32(instructions,i+2)===0xe4f00) ++recordLoads;
-  require(recordLoads===3,"Cannot confirm the E4F00 OTA record location.");
+  require(recordLoads>=3,"Cannot confirm the E4F00 OTA record location.");
   const code=decoder.decode(instructions);
   require(["ota-FM-1_015","FELUCCA-LOADER-1","LOADER.BIN"].every(s=>code.includes(s)),
     "Cannot confirm the temporary OTA staging protocol.");
@@ -350,7 +362,8 @@ export async function readSnapshot(bytes,hash,services) {
 }
 
 export async function backupPlan(snapshot,current,ufw,active=false,safety=null) {
-  if (await sha256hex(ufw.subarray(1024))===serviceHashes[unifiedID])
+  const hash=await sha256hex(ufw.subarray(1024));
+  if ([unifiedID,writerID].some(id=>hash===serviceHashes[id]))
     return unifiedPlan(snapshot,current,ufw,active,safety);
   require(!snapshot.expanded,"Unified requires the LIB4 backup service.");
   const {raw,jedec}=snapshot;
@@ -399,17 +412,13 @@ const digestOf=async b=>new Uint8Array(await crypto.subtle.digest("SHA-256",b));
 function sectorTable(out,raw) {
   for (let a=0;a<0x100000;a+=4096) put32(out,a/1024,crc32(raw.subarray(a,a+4096)));
 }
-async function qualified(raw) {
-  require(await sha256hex(raw.subarray(0,0x4000))==="d540d2217091c3eb8948bcdcc7133375256cf2d764cf9d024870255e1554ddcf",
-    "Unified requires the verified V20 SPL and configuration.");
-}
+const geometry=chip=>[0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
 async function lib4(raw) {
   const app=application(raw,0xa3000,0xa3000);
-  const expanded=u32(app,40)===0x43740 && decoder.decode(app).includes("OP-PRODUCT:BlackBox_974\0");
+  const expanded=u32(app,40)===0x43740 && decoder.decode(app).includes("UFS3");
   if (expanded) {
-    await qualified(raw);
     checkVm(raw,true);
-    readDirectory(raw,true,true);
+    require(readDirectory(raw,true,true).state==="valid","Missing LIB4 directory.");
   }
   return expanded;
 }
@@ -421,7 +430,7 @@ async function legacyVM(raw) {
   require(blank(raw.subarray(0xa6000,0xba000)),"Unrecognized legacy VM records.");
 }
 
-function factoryStage(raw,ufw) {
+export function factoryStage(raw,ufw) {
   // The factory header has uninitialised padding after LOADER.BIN.
   // Validate the header CRC, exact compressed loader and stock restart request.
   const a=0xba000, r=0xbcf00, n=ufw.length-1024;
@@ -431,7 +440,7 @@ function factoryStage(raw,ufw) {
     equal(raw.subarray(a+32,a+n),ufw.subarray(1056)) &&
     blank(raw.subarray(a+n,0xbcd00)) && blank(raw.subarray(0xbcd40,r)) &&
     pendingAt(raw,r) && u16(raw,r) && u32(raw,r+72)===a &&
-    equal(raw.subarray(r+8,r+25),ascii("ota-BlackBox_020\0")),"Unverified stock staging or VM location.");
+    /^ota-BlackBox_[0-9]{3}\0$/.test(decoder.decode(raw.subarray(r+8,r+25))),"Unverified stock staging or VM location.");
 }
 
 export function migrationStarted(raw,factory) {
@@ -439,46 +448,72 @@ export function migrationStarted(raw,factory) {
   return !blank(raw.subarray(tag,tag+64));
 }
 
-export async function migrationPlan(archive,current,ufw,build,factory) {
-  const raw=(await verifiedArchive(archive)).slice();
-  require(u32(archive,8)===0x856014 && u32(current,8)===0x856014 &&
-    await sha256hex(ufw.subarray(1024))===serviceHashes[factory?factoryID:unifiedID],
-    "Incompatible migration service or NOR.");
-  await qualified(raw);
+// A compatible SPL must boot the staged service, pass backupHead's full
+// header, payload and config CRCs, and map JLFS at 4000 with this chip key.
+export async function migrationSource(archive,ufw,factory) {
+  const raw=await verifiedArchive(archive);
+  const hash=await sha256hex(ufw.subarray(1024));
+  const service=(factory ? factoryServices : [writerID,unifiedID]).find(id=>serviceHashes[id]===hash);
+  require(service && (u32(archive,8)===0x856014 ||
+    ([writerID,familyID].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
   const vm=backupHead(raw);
   require(vm!==0xa4000,"Calibration occupies a library sector.");
   const clean=raw.slice();
-  let old=false;
+  let layout;
   if (factory) {
     factoryStage(raw,ufw);
-    require(!migrationStarted(raw,true) && vm===0xbd000 && blank(raw.subarray(0xa5000,0xa6000)) &&
-      await sha256hex(raw.subarray(0,0xa5000))==="a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5",
-      "Expected original V20 with its VM saved by factory OTA.");
-    settings(raw);
-    clean.fill(255,0xba000,0xbd000);
-    // Stock OTA has copied the live journal to BD. Retired VM sectors
-    // must be erased or exact redundant copies of that same journal.
-    for (let a=0xa6000;a<0xba000;a+=4096) {
+    const [base]=descriptor(enc(raw.slice(0x4060,0x4080),0x980f^24),0,"VM");
+    require(base>=0x9f000 && base<=0xa5000 && !(base%4096),"Unsupported factory VM location.");
+    application(raw,base,base,true);
+    require(!migrationStarted(raw,true) && vm===0xbd000,"Factory OTA did not save the journal at BD000.");
+    for (let a=base;a<0xba000;a+=4096) {
       const page=raw.subarray(a,a+4096);
-      require(blank(page) || equal(page,raw.subarray(0xbd000,0xbe000)),"Unknown stock VM data.");
+      require(blank(page) || (a!==0xa4000 && equal(page,raw.subarray(0xbd000,0xbe000))),
+        "Unknown VM data at 0x"+a.toString(16)+". Keep the original firmware.");
     }
-    clean.fill(255,0xa6000,0xba000);
-    clean.fill(255,0x40000,0xa3000);
-    clean.fill(255,OTA,END);
+    clean.fill(255,0xba000,0xbd000);
+    layout="factory";
   } else {
     if (!blank(raw.subarray(OTA,END))) checkStage(raw,ufw);
-    clean.fill(255,OTA,END);
-    const code=compatibleApp(raw);
-    old=code.includes("OP-PRODUCT:BlackBox_973\0");
-    const slot=u32(application(raw,0xa3000,0xa3000),40);
-    require(old ? slot===0x43740 : code.includes("OP-PRODUCT:BlackBox_972\0") && [0x3a740,0x3b740].includes(slot),
-      "Expected verified COMPUTE 972 or 973.");
-    await legacyVM(raw);
-    if (!old) await verifyBank(raw);
+    const app=application(raw,0xa3000,0xa3000);
+    const code=compatibleApp(raw,app), slot=u32(app,40);
+    if (slot===0x43740) layout=code.includes("UFS3") ? "LIB4" : "LIB3";
+    else if ([0x3a740,0x3b740].includes(slot)) layout="LIB2";
+    else if (slot===0x7a740 && code.includes("COMPUTE ")) {
+      layout="pairs";
+      // 971 uses only 80000..8FFFF. Lower pages contain old app code,
+      // not a LIB2 directory. Preserve the paired payloads for store_import.
+      clean.fill(255,0x40000,0x80000);
+      clean.fill(255,0x90000,0xa3000);
+    }
+    else layout="custom";
+    if (layout==="LIB4") checkVm(raw,true);
+    else await legacyVM(raw);
   }
-  noRequests(clean);
-  clean.fill(255,0xa4000,0xa5000);
-  const target=expandLibrary(clean,old);
+  if (!factory) {
+    const source=raw.slice();
+    source.fill(255,OTA,END);
+    noRequests(source);
+  } else noRequests(clean);
+  clean.fill(255,OTA,END);
+  return {clean,layout,vm,raw};
+}
+
+export async function migrationPlan(archive,current,ufw,build,factory,reset=false) {
+  const {clean,layout,vm,raw}=await migrationSource(archive,ufw,factory);
+  if (!reset && layout==="custom")
+    throw new LibraryError("incompatible","This application uses a different preset and module format.");
+  const fresh=factory || reset;
+  let target;
+  if (!fresh && layout==="LIB4") {
+    if (readDirectory(clean,true,true).state!=="valid")
+      throw new LibraryError("uninitialized","LIB4 has not been initialized.");
+    target=clean;
+  } else {
+    target=expandLibrary(clean,layout==="LIB3",fresh);
+    // Keep COMPUTE's Bluetooth journal, which shares the panel sector.
+    if (fresh && layout.startsWith("LIB")) target.set(raw.subarray(0x9a004,0x9b000),0x9a004);
+  }
   const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
   require(build.layout==="LIB4" && build.product==="BlackBox_974" && app?.crcOk && app.len===0x48000,
     "Invalid Unified image.");
@@ -491,7 +526,7 @@ export async function migrationPlan(archive,current,ufw,build,factory) {
 async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migration=false) {
   const live=await verifiedArchive(current), chip=u32(current,8);
   const {raw,jedec,vm,expanded}=snapshot;
-  require(chip===0x856014 && (!jedec || chip===jedec),"Different or unsupported NOR.");
+  require(geometry(chip) && (!jedec || chip===jedec),"Different or unsupported NOR.");
   const tag=factory?0xbcd00:TAG;
   const resume=active && migrationStarted(live,factory);
   require(!resume || safety,"Resume requires the original safety copy.");
@@ -507,13 +542,16 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
     noRequests(before);
     compatibleApp(before);
   }
-  await qualified(before);
   backupHead(before);
-  const source=!factory && await lib4(before);
-  require(source || expanded,"Use the legacy restore service.");
+  const source=!migration && !factory && await lib4(before);
+  if (!source && !expanded) {
+    require(await sha256hex(ufw.subarray(1024))===serviceHashes[writerID],"Use the legacy restore service.");
+    require(equal(before.subarray(0xa3000,0xbf000),raw.subarray(0xa3000,0xbf000)),
+      "Protected VM differs. Use a backup from this pedal.");
+  }
   if (!migration) {
-    if (!source) await legacyVM(before);
-    if (!expanded) await legacyVM(raw);
+    if (!source && expanded) await legacyVM(before);
+    if (source && !expanded) await legacyVM(raw);
     noRequests(raw);
   }
   for (const [a,b] of [[0,0x4000],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],[0xfd000,0x100000]])
@@ -529,6 +567,7 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   for (const [a,b] of [[0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
     transfer.set(target.subarray(a,b),a);
   if (!factory) transfer.fill(0,OTA,END);
+  if (!source && !expanded) transfer.fill(0,0xa3000,0xbf000);
   const meta=transfer.subarray(0x100000);
   meta.set(ascii("CBKP0001")); put32(meta,8,chip); put32(meta,20,vm);
   meta[24]=(source?1:0)|(expanded?2:0);

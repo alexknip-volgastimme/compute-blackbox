@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Standard installer discovery first. The additional probe handles custom
-// identities, ambiguous pairs and explicit selection. Writes always recheck
+// Probe responding input/output pairs regardless of labels. Writes recheck
 // the pinned pair and the full, checksummed identity via selectedLink.
-import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=unified-3";
-import {storageRequest,presetBank} from "./llfx.js?v=unified-3";
-import {factoryID,unifiedID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=unified-3";
+import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=unified-3";
+import {storageRequest,presetBank} from "./llfx.js?v=universal-4";
+import {migrationServices,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=universal-4";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -110,28 +109,29 @@ async function checkDirectory(link) {
 
 export async function capabilities(link,id,storageOnly=false,discovering=false) {
   if (id.text===loaderID) return "resume";
-  if ([unifiedID,factoryID,rollbackID].includes(id.text) || id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
+  if ([...migrationServices,stockWriterID,readerID,rollbackID].includes(id.text) || id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
-    return [unifiedID,factoryID].includes(id.text) || id.text===backupID || id.text===previousBackup ? "writer" : "usb";
+    return migrationServices.includes(id.text) || id.text===backupID || id.text===previousBackup ? "writer" : "usb";
   }
   // A third-party app can report a factory-like version. Direct read
   // lets us check the physical layout before even staging a service.
   let caps;
-  try { caps=await storageRequest(link,9); }
+  try { caps=await storageRequest(link,9,0,[],discovering ? 1 : 3); }
   catch { /* Older applications may speak only OP or factory MIDI. */ }
   const valid=caps && caps[0]>=3 && caps[0]<=16 && caps.length<=7;
   if (!storageOnly && valid && (caps[6]&64)) return "nor";
   if (id.text===stockID) return "verify";
+  if (!valid && id.model==="BlackBox" && id.version>0 && id.version<22) return "factory";
   if (NEW_LAYOUT(id)) return "layout";
+  if (!valid && id.model==="BlackBox" && [970,971].includes(id.version)) return "legacy";
   if (!caps) {
     await opInfo(link,id);
     return "editor";
   }
   check(valid,"Invalid capabilities.");
   check(id.model==="BlackBox","Device family unconfirmed. Full NOR read required.");
-  check(caps.length>=3 && caps[2]===1,"Full NOR or compatible storage access required.");
-  // INFO can stop/restart audio. Defer it until userBackup/startService,
-  // both of which check the storage protocol before any OTA command.
+  if (caps[2]!==1) return "legacy";
+  // INFO can stop/restart audio. Discovery only needs the capability flags.
   if (discovering) return "store";
   try {
     const info=await storageRequest(link,43);
@@ -166,57 +166,57 @@ export async function identifyStock($,updater,manual) {
   // only configure the UI. They never authorize a read or a write.
   function select(input,output,id) {
     const route=id.text===loaderID ? "resume" : id.text===stockID ? "verify" :
-      [unifiedID,factoryID,backupID,previousBackup].includes(id.text) ? "writer" :
-      [rollbackID,usbID,previousUSB].includes(id.text) ? "usb" : "app";
+      [...migrationServices,backupID,previousBackup].includes(id.text) ? "writer" :
+      [stockWriterID,readerID,rollbackID,usbID,previousUSB].includes(id.text) ? "usb" : "app";
     return {...describe(input,output,id),route,auto:!manual || !!manual.auto};
   }
-  if (!manual) {
-    const found=await updater.identify();
-    if (found) {
-      const input=access.inputs.get(found.inputId),output=access.outputs.get(found.outputId);
-      if (input?.state==="connected" && output?.state==="connected") return select(input,output,found.id);
+  if (manual) {
+    const input=access.inputs.get(manual.inputId),output=access.outputs.get(manual.outputId);
+    const dev=await probe(input,output).catch(()=>null);
+    if (dev) {
+      dev.link.close();
+      return select(input,output,dev.id);
     }
-  }
-  const pairs=manual ? [{
-    input:access.inputs.get(manual.inputId),output:access.outputs.get(manual.outputId)
-  }] : portPairs(access);
-  for (const {input,output} of pairs) {
-    let dev;
-    try { dev=await probe(input,output); }
-    catch (error) {
-      if (!manual) continue;
-      showPorts();
-      throw error;
+  } else {
+    const routes=await discover(access);
+    if (routes.length===1) {
+      const {input,output,id}=routes[0];
+      return select(input,output,id);
     }
-    if (!dev) continue;
-    dev.link.close();
-    return select(input,output,dev.id);
   }
   showPorts();
   return null;
 }
 
-// Silent MIDI ports are not evidence of another pedal. Probe independent
-// inputs concurrently, but keep a single Link (onmidimessage) per input.
-export async function conflictingTarget(access,device) {
-  if (!device.auto) return null;
-  const groups=new Map();
-  for (const {input,output} of portPairs(access)) {
-    if (input.id===device.input.id && output.id===device.output.id) continue;
-    if (!groups.has(input)) groups.set(input,[]);
-    groups.get(input).push(output);
-  }
-  const replies=await Promise.all([...groups].map(async ([input,outputs])=>{
+// Listen on all inputs for one output at a time. Never pair two ports by
+// label or count an unrelated controller as a second pedal.
+async function discover(access) {
+  const routes=[];
+  const open=async port=>{
+    try {
+      return await Promise.race([Promise.resolve(port.open()).then(()=>port),wait(500)]);
+    } catch { return null; }
+  };
+  const [inputs,outputs]=await Promise.all([access.inputs,access.outputs].map(async ports=>
+    (await Promise.all(connected(ports).map(open))).filter(Boolean)));
+  try {
     for (const output of outputs) {
-      const other=await probe(input,output,400,1).catch(()=>null);
-      if (!other) continue;
-      other.link.close();
-      if (other.id.model!=="PocketX" || other.id.text===device.id.text)
-        return describe(input,output,other.id);
+      const replies=new Map();
+      for (const input of inputs) input.onmidimessage=event=>{
+        const id=stockIdentity(Array.from(event.data));
+        if (id && id.model!=="PocketX") replies.set(input,id);
+      };
+      try { output.send(HS_QUERY); } catch { continue; }
+      await wait(outputs.length===1 ? 300 : 120);
+      for (const [input,id] of replies) routes.push(describe(input,output,id));
     }
-    return null;
-  }));
-  return replies.find(Boolean) || null;
+  } finally { for (const input of inputs) input.onmidimessage=null; }
+  return routes;
+}
+
+export async function conflictingTarget(access,device) {
+  if (!device.auto || (access.inputs.size===1 && access.outputs.size===1)) return null;
+  return (await discover(access)).find(other=>other.input!==device.input || other.output!==device.output);
 }
 
 export async function uniqueTarget(access,device) {
@@ -244,10 +244,26 @@ export function handoff(updater,selected) {
       const dev=await probe(ins[0],outs[0]);
       if (dev) {
         dev.link.close();
-        if (dev.id.text===expected) return describe(ins[0],outs[0],dev.id);
+        if (typeof expected==="function" ? expected(dev.id) : dev.id.text===expected) return describe(ins[0],outs[0],dev.id);
       }
       await wait(updater.t.poll);
     } while (Date.now()<end);
-    throw Error("Cannot confirm "+expected+". Keep power connected. Reconnect USB and choose the pedal manually.");
+    throw Error("Cannot confirm "+(typeof expected==="function"?"the restarted pedal":expected)+". Reconnect USB and choose the pedal manually.");
   };
+}
+
+// Ordinary OTA also stays on the selected pair. Only a reboot may change
+// its handles, and only when a single replacement appears.
+export function pinnedUpdater(updater,selected) {
+  const follow=handoff(updater,selected);
+  return new class extends Updater {
+    async find(filter) {
+      if (filter && !filter(selected.id)) return null;
+      return {...selected,link:await selectedLink(selected)};
+    }
+    async waitFor(filter,ms) {
+      selected=await follow(filter,ms);
+      return this.find(filter);
+    }
+  }(updater.access,updater.log,updater.t);
 }
