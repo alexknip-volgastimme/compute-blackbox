@@ -7,14 +7,14 @@ export const stockID="BlackBox_020", loaderID="ota-COMPUTE-Stock_020";
 export const firmwareURL="https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc";
 const firmwareSHA="c0fef191b860d3b20f77fc492a24986eef2d12df44bb5e38355684820e26cb08";
 export const backupID="ota-COMPUTE-Backup_001";
-const backupSHA="WRITER_HASH";
+const backupSHA="52bd1809efeee50f96ee94c7db8045aa1f14a7b8b8106b8c22c4684d5463f3c3";
 export const usbID="ota-COMPUTE-USB_020";
 export const targets=Object.freeze({
   20:Object.freeze({product:stockID,start:0x4000,vm:0xa5000,url:firmwareURL,sha:firmwareSHA}),
   23:Object.freeze({product:"BlackBox_023",start:0x6000,vm:0x9f000,
     url:"https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
     sha:"67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c",
-    blocked:"V23 is locked. A power cut during its bootloader update could leave the pedal unable to start."})
+    blocked:"V23 needs a different bootloader and sound bank layout. Safe recovery after an interrupted bootloader update has not been verified."})
 });
 export function targetFor(version) {
   const target=targets[version];

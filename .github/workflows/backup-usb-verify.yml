@@ -21,9 +21,6 @@ jobs:
           sh tools/build-stock.sh usb
           cmp build/stock-usb/stock-020.bin web/stock-usb-020.bin
           sh tools/build-stock.sh backup
-          echo RAM_BEGIN
-          base64 build/backup-usb/stock-020.bin
-          echo RAM_END
-          cp build/backup-usb/stock-020.bin web/backup-usb.bin
-          sed -i "s/WRITER_HASH/$(sha256sum web/backup-usb.bin | cut -d' ' -f1)/" web/stock-plan.js
-          node tests/backup_usb.mjs
+          cmp web/backup-usb.bin build/backup-usb/stock-020.bin
+          node tests/backup_usb.mjs > /tmp/usb-log 2>&1 || { head -c 1500 /tmp/usb-log; tail -c 500 /tmp/usb-log; exit 1; }
+          cat /tmp/usb-log

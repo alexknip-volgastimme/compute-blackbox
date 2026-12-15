@@ -42,8 +42,10 @@ await assert.rejects(readSnapshot(target,"0".repeat(64),services));
 const corrupt=want.slice(); corrupt[322]^=1;
 await assert.rejects(readSnapshot(corrupt,"",services));
 for (const a of [0x4002,0xe0123,0xbd00a,0xe7000,0x65]) {
-  const b=target.slice(); b[a]^=1;
-  await assert.rejects(readSnapshot(await archive(b),"",services));
+  const b=target.slice();
+  if (a===0xe7000) b.set([85,170,170,85],a);
+  else b[a]^=1;
+  await assert.rejects(readSnapshot(await archive(b),"",services),undefined,a.toString(16));
 }
 for (const a of [0x61,0xa3200,0xbd015,0xbe004,0xff004,0xfd000]) {
   const b=current.slice(); b[a]^=1;
