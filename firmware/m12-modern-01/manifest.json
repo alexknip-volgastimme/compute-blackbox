@@ -1,0 +1,17 @@
+{
+  "version": 75,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_975",
+      "file": "COMPUTE-0.2.2-m12-modern-01-BlackBox.fwsc",
+      "size": 303715,
+      "sha256": "698d98cb2ae5e9ffe2c299cc2a0ddb89cd9389cd08c3f591c93fcb96fc0447a6",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS4",
+      "appStart": 24576
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-modern-01"
+}

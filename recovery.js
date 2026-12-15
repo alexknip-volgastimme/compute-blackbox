@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js?v=recovery-01";
-import {dumpNor, effectCapabilities} from "./llfx.js?v=universal-4";
+import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js?v=native-5";
+import {dumpNor, effectCapabilities} from "./llfx.js?v=native-5";
 
 const size = 1 << 20;
 const magic = new TextEncoder().encode("CNOR0001");
@@ -17,20 +17,21 @@ function layout(raw) {
   check(raw.length === size, "Expected a full 1 MiB dump.");
   const entry = enc(new Uint8Array(raw.subarray(96,128)));
   const view = new DataView(entry.buffer);
+  const start=view.getUint32(4,true);
   check(crc16(entry.subarray(2)) === view.getUint16(0,true) &&
-        text.decode(entry.subarray(16,28)) === "app_dir_head" && view.getUint32(4,true) === 0x4000,
+        text.decode(entry.subarray(16,28)) === "app_dir_head" && [0x4000,0x6000].includes(start),
         "Unsupported boot layout. Use the read-only ROM inspection tool.");
   // Decode a temporary copy of the JLFS directory, leaving the backup physical.
   const boot = enc(new Uint8Array(raw.subarray(64,96)));
   const cfg = new DataView(boot.buffer).getUint32(4,true);
-  check(cfg >= 160 && cfg+34 <= 0x4000, "Invalid configuration bounds.");
+  check(cfg >= 160 && cfg+34 <= start, "Invalid configuration bounds.");
   const key = raw.subarray(cfg,cfg+32);
   let sum = key.subarray(0,16).reduce((a,b)=>a+b,0) & 255;
   if (sum >= 224) sum = 170;
   else if (sum <= 16) sum = 85;
   let seed = 0;
   for (let i=0; i<16; i++) if ((key[16+i] ^ key[15-i]) < sum) seed |= 1 << i;
-  const app = new Uint8Array(raw.subarray(0x4000,0xa3000));
+  const app = new Uint8Array(raw.subarray(start,0xa3000));
   for (let i=0; i<app.length; i+=32) enc(app.subarray(i,i+32),seed ^ (i>>2));
   const dir = new DataView(app.buffer);
   const end = dir.getUint32(8,true);
@@ -40,6 +41,8 @@ function layout(raw) {
   if (!contents.includes("OP-PRODUCT:")) return {kind:"stock", info:"Possible stock firmware. Verify with official FWSC."};
   const build = contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
   const slot = dir.getUint32(40,true);
+  if (slot===(start===0x6000?0x41740:0x43740) && contents.includes(start===0x6000?"UFS4":"UFS3"))
+    return {kind:"unified",info:"COMPUTE LIB4 · "+(start===0x6000?"Modern":"Legacy")+" · "+build};
   const legacy = /OP-PRODUCT:BlackBox_97[012]\0/.test(contents) && contents.includes("COMPUTE ") &&
     [0x3a740,0x3b740,0x9d740].includes(slot);
   if (legacy) {

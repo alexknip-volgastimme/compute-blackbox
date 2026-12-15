@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from isod89/openpocket 995c84b, docs/pxfactory.js (PR 26).
-// Read the complete factory sound bank from running BlackBox V20 over USB MIDI.
-import { pack7, unpack7 } from "./pxota.js";
-import { sha256hex } from "./pxpkg.js";
+// Read the complete factory sound bank from running BlackBox V20 or V23 over USB MIDI.
+import { pack7, unpack7 } from "./pxota.js?v=native-5";
+import { sha256hex } from "./pxpkg.js?v=native-5";
 
 export const BLACKBOX_V20 = "BlackBox_020";
 const AMP_CAB_SHA = "7e77ce724e53b8880415b5f3c40e60b5760a49ea110012931beeab6b93e7ec0d";
@@ -28,7 +28,7 @@ async function read(link, object, address, length) {
     if (bytes[0] !== 0 || bytes[1] !== 0x59 || bytes.length < 8 ||
         checksum(bytes.subarray(6, -1)) !== bytes.at(-1)) continue;
     if (bytes.length === 8 && bytes[2] === 0 && bytes[6] !== 0)
-      throw new Error("V20 refused access to its sound bank. Restore is incomplete.");
+      throw new Error("Black Box refused access to its sound bank. Restore is incomplete.");
     if (bytes.length !== length + 15 || bytes[2] !== 0x23 || bytes[6] !== object) continue;
     const reply = new DataView(bytes.buffer);
     if (reply.getUint32(7, true) === address && reply.getUint16(11, true) === length)
@@ -46,9 +46,10 @@ async function readBank(link, object, start, length, chunkSize, onProgress) {
   return bank;
 }
 
-export async function verifyFactorySounds(updater, onProgress = () => {}) {
-  const dev = await updater.find((id) => id.text === BLACKBOX_V20);
-  if (!dev) throw new Error("Connect a BlackBox running official V20");
+export async function verifyFactorySounds(updater, onProgress = () => {}, product = BLACKBOX_V20) {
+  if (![BLACKBOX_V20,"BlackBox_023"].includes(product)) throw Error("Unsupported stock product.");
+  const dev = await updater.find((id) => id.text === product);
+  if (!dev) throw new Error("Connect a BlackBox running official "+product);
   try {
     const models = await readBank(dev.link, 5, 0x70000000, 0x3C000, 512, (p) => onProgress(p * 0.95));
     const presets = await readBank(dev.link, 4, 0, 7360, 92, (p) => onProgress(0.95 + p * 0.05));

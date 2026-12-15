@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { sha256hex, verifyPackage } from "./pxpkg.js?v=unified-3";
+import { sha256hex, verifyPackage } from "./pxpkg.js?v=native-5";
 
 export const latestM12Version = "m12-unified-03";
 
 // Publish the newest build first.
+export const modernVersion = "m12-modern-01";
 const builds = [
+  { version: modernVersion, series: "M12", title: "Experimental M12 · Unified v2.1 · Modern", linkOnly:true, digest:"e3fa18a1143172cff429caf7380dcf34ab960e4c776262a6f0a2a4d6cf7afb43" },
   { version: latestM12Version, series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
   { version: "m12-nor-dump-02", series: "M12", title: "Experimental M12 · Restore Stock preparation", digest: "77c48bca2ebacb1fb8a058ed56df418a9a93f00de661ea648afd0da25c3ebe03", linkOnly: true },
   { version: "m12-dma-live-04", series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },

@@ -1,8 +1,8 @@
-import {crc32 as norCRC} from "./stock-assets.js?v=universal-4";
+import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
-import { pack7, unpack7 } from "./pxota.js?v=copilot-01";
+import { pack7, unpack7 } from "./pxota.js?v=native-5";
 
 const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "Audio configuration rejected",
