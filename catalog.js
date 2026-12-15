@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js?v=unified-3";
 
-export const latestM12Version = "m12-dma-live-04";
+export const latestM12Version = "m12-unified-03";
 
 // Publish the newest build first.
 const builds = [
-  { version: "m12-unified-03", series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
   { version: "m12-nor-dump-02", series: "M12", title: "Experimental M12 · Restore Stock preparation", digest: "77c48bca2ebacb1fb8a058ed56df418a9a93f00de661ea648afd0da25c3ebe03", linkOnly: true },
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
+  { version: "m12-dma-live-04", series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
   { version: "m12-dma-live-03", series: "M12", title: "Experimental M12 · DMA recovery and soft mute", digest: "5ac48a8189dfdbb54293a02f6d68680a7546e30826d05dec092b75dbab7cf945" },
   { version: "m12-memory-01", series: "M12", title: "Experimental M12 · USERSPACE Memory", digest: "9400b13a51c14d35d2a556a4a0468fdb9e32d497e836aa11ec7728b18520f50e" },
   { version: "m12-sync-labels-01", series: "M12", title: "Experimental M12 · Sync labels", digest: "f40cf1f33cc17f1201cb58823498120770e48b561d326760971c88c9bfdb4d76" },
@@ -170,14 +170,11 @@ const builds = [
   { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
 ];
 
-// Keep archived packages in the catalog for engineering and recovery, but expose
-// only the two most recent public builds in the browser installer.
+// Keep old packages available for recovery without offering new installs.
+export const defaultVersion = latestM12Version;
 export function installerChoices() {
-  return builds.filter(build => !build.linkOnly).slice(0, 2).sort((a,b)=>Number(b.version===latestM12Version)-Number(a.version===latestM12Version));
+  return builds.filter(build => build.version === defaultVersion);
 }
-
-// Keep DMA Live first during Unified hardware acceptance.
-export const defaultVersion = installerChoices()[0].version;
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });

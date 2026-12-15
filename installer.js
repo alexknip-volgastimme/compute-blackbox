@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=unified-3";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=unified-3";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=unified-default-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=unified-3";
@@ -59,7 +59,7 @@ function render() {
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
   $("m6-bridge").hidden = !bridgeSource(id,build?.product);
-  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
+  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
   $("resume").hidden = !loader;
   $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product) || bridgeLoader(id,build?.product));
   if (device) {
@@ -111,7 +111,7 @@ async function connect(manual) {
   }
 }
 async function install(resume) {
-  if (writing || probing || !device || !build) return;
+  if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
   const version = picker.value;
   const legacy = hasStore(device.id) && device.id.text > build.product;
@@ -362,7 +362,7 @@ const linkedVersion = new URLSearchParams(window.location.search).get("version")
 const choices = installerChoices();
 const query=new URLSearchParams(window.location.search);
 const experimentalStock=query.get("restore")==="experimental";
-const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01"].includes(linkedVersion);
+const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 const restoreOnly=experimentalStock && !legacyLink;
 $("advanced").hidden=restoreOnly || query.get("recovery")!=="advanced";
 if (restoreOnly) {
@@ -373,9 +373,8 @@ if (restoreOnly) {
   $("connect").disabled=true;
 } else bindTelemetryPreference($("installation-statistics"));
 if (legacyLink) {
-  // Allow the existing Resume flow to finish an interrupted preparation.
-  choices.push({version:"m12-nor-dump-02",series:"M12",title:"Experimental · m12-nor-dump-02 · Preparation"});
-  choices.push({version:"m5-dma16-01",title:"Experimental · M5 DMA16 · Bridge from V20"});
+  // Explicit recovery links may only finish the named interrupted update.
+  choices.splice(0,choices.length,{version:linkedVersion,series:"M12",title:"Resume · "+linkedVersion});
 }
 $("firmware-m12").hidden = !choices.some(build => build.series === "M12");
 $("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
