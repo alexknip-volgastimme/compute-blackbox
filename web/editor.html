@@ -24,17 +24,18 @@
 
   <section class="device-bar" aria-label="Pedal connection">
     <select aria-label="Connection transport" id="transport"><option>USB</option><option>Bluetooth</option></select>
-    <button class="go" id="connect">Connect</button><span class="pill" id="state" role="status">Waiting for USB</span>
+    <button class="go" id="connect">Connect</button><span class="pill" id="state" role="status">Waiting for USB</span><strong id="pedal-version"></strong>
 
   </section>
 
 
   <section id="settings" hidden><div class="card"><h2>Connection</h2><p class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>    <dl class="dev" id="devinfo" hidden>
       <dt>Pedal</dt><dd id="d-model"></dd>
-      <dt>Firmware ID</dt><dd id="d-fw"></dd>
-      <dt>Device</dt><dd id="d-port"></dd>
+      <dt>Version</dt><dd id="d-fw"></dd>
+      <dt>Port</dt><dd id="d-port"></dd>
     </dl>  <p id="usb-note" hidden>USB required for module and resource transfers, preset files, diagnostics and firmware.</p></div><details class="card" open>
     <summary>Diagnostics</summary>
+    <pre id="firmware-details"></pre>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
       <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option></select></label>
       <button id="read-bt" disabled>Read Report</button>
@@ -244,7 +245,7 @@
     <span id="cp-status" role="status">Waiting for USB</span>
     <select aria-label="Connection transport" id="cp-transport"><option>USB</option><option>Bluetooth</option></select>
     <button id="cp-connect">Connect</button>
-    <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
+    <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=native-5"></script></body></html>
+</main><script type="module" src="editor-page.js?v=identity-1"></script></body></html>

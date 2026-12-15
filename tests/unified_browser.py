@@ -16,7 +16,7 @@ def run(browser,modern=False):
         {value:async()=>window.midi}); window.questions=[]; window.confirm=msg=>{questions.push(msg); return true;}""")
     page.goto(ORIGIN + "/index.html?version=m12-unified-03")
     page.evaluate("""async modern => {
-      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=native-5");
+      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=identity-1");
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const raw=new Uint8Array(await (await fetch("./from20")).arrayBuffer());
       const {crc32}=await import("./stock-assets.js?v=native-5");
@@ -75,17 +75,18 @@ def run(browser,modern=False):
     }""",modern)
     stock="BlackBox_023" if modern else "BlackBox_020"
     page.locator("#connect").click()
-    expect(page.locator("#state")).to_contain_text("Connected · "+stock)
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: "+stock)
     page.evaluate("""midi.outputs.set("other",{...midi.outputs.get("out"),id:"other"})
         && true""")
     page.locator("#install").click()
-    expect(page.locator("#msg")).to_contain_text("Another MIDI route answered as "+stock)
+    expect(page.locator("#msg")).to_contain_text("Another MIDI route answered")
     assert page.evaluate("upgrades") == []
     expect(page.locator("#stock-pair")).to_be_visible()
     page.evaluate('midi.outputs.delete("other")')
     page.locator("#connect").click()
     page.locator("#install").click()
-    expect(page.locator("#msg")).to_contain_text("Installed", timeout=20000)
+    expect(page.locator("#msg")).to_contain_text("Package sent", timeout=20000)
     assert page.evaluate("upgrades") == [stock, "ota-COMPUTE-Factory_005"]
     print("PASS Chromium",stock,"→ Unified in one Install, verified staged backup, no M5")
 

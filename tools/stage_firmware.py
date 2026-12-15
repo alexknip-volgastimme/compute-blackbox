@@ -48,13 +48,13 @@ def main():
     digest = hashlib.sha256(manifest).hexdigest()
     catalog = Path("web/catalog.js")
     source = catalog.read_text()
-    row = f'  {{ version: "{version}", series: "M12", title: "COMPUTE {version}", paired: true, digest: "{digest}" }},'
+    row = f'  release("{version}", "{digest}"),'
     marker = "const builds = [\n"
     if check:
         if row not in source or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
     else:
-        if source.count(marker) != 1 or f'version: "{version}"' in source:
+        if source.count(marker) != 1 or f'version: "{version}"' in source or f'release("{version}",' in source:
             raise SystemExit("Unexpected catalog or duplicate version")
         dest.mkdir()
         for name, data in files.items():

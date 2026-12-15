@@ -8,7 +8,7 @@
 <title>COMPUTE — Modular Firmware for Black Box</title>
 <meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
 <link rel="stylesheet" href="compute.css?v=terminal">
-<link rel="stylesheet" href="installer.css?v=compact-2">
+<link rel="stylesheet" href="installer.css?v=identity-1">
 </head>
 <body class="installer-page"><main class="wrap">
   <header data-install>
@@ -21,7 +21,7 @@
   <section class="card connection" aria-label="Pedal connection">
     <div class="connection-head">
       <div>
-        <h2>Black Box</h2>
+        <h2>COMPUTE</h2>
         <span class="pill" id="state" role="status">Waiting for USB</span>
       </div>
       <button class="go" id="connect">Connect</button>
@@ -35,9 +35,8 @@
       <button class="alt" id="stock-pair">Connect selected ports</button>
     </details>
     <dl class="dev" id="devinfo" hidden>
-      <dt>Device</dt><dd id="d-model"></dd>
-      <dt>Firmware</dt><dd id="d-fw"></dd>
-      <dt>Port</dt><dd id="d-port"></dd>
+      <dt>Installed</dt><dd id="d-fw"></dd>
+      <dd><details><summary>Diagnostics</summary><pre id="firmware-details"></pre>Port · <span id="d-port"></span></details></dd>
     </dl>
   </section>
 
@@ -45,14 +44,14 @@
     <h2>Firmware</h2>
     <div class="release-row">
       <div class="release-current">
-        <p class="release-label" id="release-label">Selected package</p>
+        <p class="release-label" id="release-label">Offered update</p>
         <strong id="pkgver">Checking package…</strong>
       </div>
       <details class="version-options" id="version-options">
         <summary>Change version</summary>
         <label class="version-select">COMPUTE version
           <select id="firmware-version">
-            <optgroup id="firmware-m12" label="M12 releases"></optgroup>
+            <optgroup id="firmware-m12" label="COMPUTE"></optgroup>
             <optgroup id="firmware-earlier" label="Earlier builds"></optgroup>
           </select>
         </label>
@@ -176,4 +175,4 @@
   <footer><span class="revision">Installer · compact-2</span><nav aria-label="Information"><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=compact-1"></script></body></html>
+</main><script type="module" src="installer.js?v=identity-1"></script></body></html>

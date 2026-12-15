@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {Updater} from "./pxota.js?v=native-5";
+import {Updater} from "./pxota.js?v=identity-1";
 import {decodeUSBEditorEvent} from "./editor-events.js?v=events-1";
 
 // Each page owns its connection. Identity, port pairing and actual SysEx

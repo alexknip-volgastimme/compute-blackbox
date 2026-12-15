@@ -29,7 +29,7 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async isBackup => {
-      const standard=await import("./pxota.js?v=native-5");
+      const standard=await import("./pxota.js?v=identity-1");
       const {crc32}=await import("./stock-assets.js?v=native-5");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
@@ -149,7 +149,8 @@ def run(browser, fw=None, zipfile=None):
     assert page.evaluate("model.blocked && midi.outputs.delete('blocked')")
     expect(ports).to_be_hidden()
     assert page.evaluate("!model.storageRead && !model.foreign && !model.upgrades")
-    expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
     # A stalled automatic download must not lock local file selection.
     page.evaluate("""() => { window.realFetch=window.fetch;
       window.fetch=(url,options={})=>String(url).startsWith('http') ?
@@ -196,7 +197,8 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_be_disabled()
     page.evaluate("model.badChecksum=false;model.unconfirmed=true")
     pair.click()
-    expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
     expect(go).to_be_enabled()
     assert page.evaluate("!model.storageRead")
     expect(page.locator("#install")).to_be_enabled()
@@ -206,7 +208,7 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(go).to_have_text("Verify Stock")
-    expect(page.locator("#pkgver")).to_contain_text("m12-modern-01")
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + page.locator("#firmware-version").input_value())
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()
@@ -254,7 +256,8 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign');
        Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
     page.locator("#connect").click()
-    expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
     go.click()
     expect(message).to_contain_text("All 120", timeout=60000)
     expect(go).to_have_text("Verify Stock")
@@ -277,7 +280,8 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_be_disabled()
     page.evaluate("model.id='BlackBox_963'")
     page.locator("#connect").click()
-    expect(page.locator("#state")).to_have_text("Connected · BlackBox_963")
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
     expect(page.locator("#stock-target")).to_contain_text("V20")
     assert page.evaluate("model.upgrades===7 && !model.foreign")
     assert not errors, errors
@@ -319,7 +323,7 @@ def check_backup(page, work, go, message):
     expect(action).to_be_disabled()
     page.evaluate("model.interrupt=false")
     go.click()
-    expect(message).to_contain_text("BlackBox_970 answered", timeout=60000)
+    expect(message).to_contain_text("pedal answered", timeout=60000)
     assert page.evaluate("model.upgrades===4 && model.saved && !model.foreign"), page.evaluate("model.upgrades")
 
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
-import { Updater, pack7, unpack7 } from "../web/pxota.js?v=native-5";
+import { Updater, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
@@ -13,8 +13,10 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const defaultBuild = "m12-unified-04";
-const previousBuild = "m12-unified-03";
+const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
+const defaultBuild=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+const previousBuild = installerChoices()[1].version;
+assert.notEqual(previousBuild,defaultBuild);
 assert.equal(defaultVersion, installerChoices()[0].version);
 assert.equal(defaultVersion, defaultBuild);
 assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, previousBuild]);
@@ -23,7 +25,18 @@ const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
 assert.equal(current.layout,"LIB4");
 assert.equal(current.firmware,"COMPUTE");
-assert.equal(current.label,"COMPUTE 0.2.2 "+defaultBuild);
+assert.equal(current.label,"COMPUTE "+defaultBuild);
+const modern=await loadBuild(defaultBuild,true);
+assert.equal(modern.label,current.label);
+assert.equal(modern.product,"BlackBox_975");
+assert.equal(modern.profile,"Modern");
+assert.equal(current.profile,"Legacy");
+assert.equal(current.build,modern.build);
+assert.match(current.build,/^[a-f0-9]{12,40}$/);
+assert.notEqual(current.sha256,modern.sha256);
+const previousModern=await loadBuild(previousBuild,true);
+assert.equal(previousModern.product,"BlackBox_975");
+assert.equal(previousModern.selection,previousBuild);
 assert.equal((await loadBuild("m9-ble-02")).label, "COMPUTE 0.2.2 m9-ble-02");
 assert.equal((await loadBuild("m9-ble-01")).label, "COMPUTE 0.2.2 m9-ble-01");
 assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
@@ -58,7 +71,7 @@ const input = { state:"connected",id: "in", name: "USB-Midi", open() {} };
 const output = { state:"connected",id: "out", name: input.name, open() {} };
 const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
 const frames = [];
-let capabilities = 143;
+let capabilities = 143, identity=null;
 let rejectCommit = false, installed = false;
 const recorded = [0x24,1,0,0, 2,0,0,0, 1,0,0,0, 0, ...new TextEncoder().encode("KENTAUR"), ...Array(13).fill(0)];
 output.send = frame => {
@@ -73,7 +86,11 @@ output.send = frame => {
     assert.deepEqual(d.slice(0, 3), [0, 0x59, 0x48]);
     frames.push(d);
     const body = [...d.slice(6,13), Number(rejectCommit && d[6] === 3)];
-    if (d[6] === 9) body.push(16,capabilities,0,capabilities===143 ? 1 : 0);
+    if (d[6] === 9) {
+      if (d[11]===1 && identity) body.push(...new TextEncoder().encode(identity));
+      else if (identity) body.push(16,255,0,255,255,255,255);
+      else body.push(16,capabilities,0,capabilities===143 ? 1 : 0);
+    }
     if (d[6] === 4) installed = true;
     if (d[6] === 6) installed = false;
     if (d[6] === 5 && installed) body.push(...recorded);
@@ -130,10 +147,10 @@ assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLa
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
-  identified = {id: {text: "BlackBox_" + version, model: "BlackBox", version}, name: input.name, inputId: input.id, outputId: output.id};
+  identified = {id: {text: "BlackBox_" + String(version).padStart(3,"0"), model: "BlackBox", version}, name: input.name, inputId: input.id, outputId: output.id};
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
-  assert.equal(el("d-fw").textContent, identified.id.text);
+  assert.equal(el("d-fw").textContent,version===970 ? "COMPUTE · Version unknown" : "Version unknown");
   assert.equal(el("install").disabled, false);
   assert.equal(frames.length,0);
 }
@@ -142,6 +159,20 @@ assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
 assert.match(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0],/\bchecked\b/);
 identified={id:{text:"BlackBox_974",model:"BlackBox",version:974},name:input.name,inputId:input.id,outputId:output.id};
 await el("connect").onclick();
+assert.equal(el("d-fw").textContent,"COMPUTE · Version unknown");
+identity="COMPUTE|0.4.0-rc.1|Legacy|LIB4|1.4|feed1234beef";
+await el("connect").onclick();
+assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
+assert.match(el("firmware-details").textContent,/Build: feed1234beef\nProtocol ID: BlackBox_974/);
+picker.value=previousBuild;
+await picker.onchange();
+assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
+picker.value=defaultBuild;
+await picker.onchange();
+assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+identity=null;
+assert(frames.every(frame=>frame[6]===9));
+frames.length=0;
 assert.equal(el("action-full").disabled,false);
 assert.equal(el("action-stock").textContent,"Restore Stock · V20");
 assert.equal(el("stock-go").hidden,true);
@@ -152,7 +183,7 @@ assert.equal(el("stock-go").textContent,"Restore selected backup");
 assert.equal(el("stock-go").hidden,false);
 // Exercise the UI action dispatch independently of any Flash operation.
 {
-  const {stockUI}=await import("../web/stock.js?v=compact-1");
+  const {stockUI}=await import("../web/stock.js?v=identity-1");
   const controls=pageElements(html);
   const c=id=>controls.get(id);
   let dispatches=0, route={route:"app",id:{text:"BlackBox_974"}};
@@ -195,7 +226,7 @@ dialog.showModal=()=>{
   dialog.onclose();
 };
 await el("clear").onclick();
-assert.equal(frames.length,0);
+assert.deepEqual(frames.map(f=>[f[6],f[11]]),[[9,0]]); // reconnect only
 assert.equal(el("storage-status").textContent,"Cancelled.");
 // An ordinary same-layout update uses one button and no redundant prompt.
 globalThis.confirm = () => { throw Error("Unexpected confirmation"); };
@@ -244,7 +275,9 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   identified={...rebooted,id:{text:"BlackBox_"+String(version).padStart(3,"0"),model:"BlackBox",version}};
   await el("connect").onclick();
   assert.equal(el("install").disabled,false);
-  assert.equal(el("pkgver").textContent.includes("m12-modern-01"),[22,23,975].includes(version));
+  assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+  assert.equal(el("bbwarn").hidden,![22,23,975].includes(version));
+  assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
 for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
@@ -323,4 +356,15 @@ el("effect-slot").value="3";
 slots.onchange();
 assert.equal(el("effect-route").value,"serial");
 assert.equal(el("effect-route").disabled,true);
+assert.equal(el("pedal-version").textContent,"COMPUTE · Version unknown");
+await el("connect").onclick();
+identified.id={text:"BlackBox_975",model:"BlackBox",version:975};
+identity="COMPUTE|0.4.0-rc.1|Modern|LIB4|1.4|cabba9e12345";
+await el("connect").onclick();
+assert.equal(el("pedal-version").textContent,"COMPUTE 0.4.0-rc.1");
+assert.equal(el("firmware-details").textContent,[
+  "Product: COMPUTE","Version: 0.4.0-rc.1","Profile: Modern","Flash layout: LIB4",
+  "LLFX ABI: 1.4","Build: cabba9e12345","Protocol ID: BlackBox_975"].join("\n"));
+await el("connect").onclick();
+assert.equal(el("pedal-version").textContent,"");
 console.log("PASS separate installer and editor, protected firmware updates and local LLFX management");

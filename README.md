@@ -22,7 +22,7 @@ COMPUTE is independent, open-source firmware for guitarists, bassists and sound 
 
 The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to pitch sequencing, granular textures, stutter and formant synthesis.
 
-> **Development preview · pre-alpha.** The current firmware reports 0.2.2; individual M8 build IDs identify experimental packages. The installer currently defaults to `m8-nam-diag-01`, a diagnostic build. This is not a stable release. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
+> **Development preview · pre-alpha.** The installer offers the latest [COMPUTE release](web/catalog.js) for Legacy and Modern. The editor reads the installed firmware version from the connected pedal. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
 
 > **Important — not yet release-ready:** Reliable NAM playback, USB MIDI, BLE MIDI and USB Audio are still under development and have not completed end-to-end testing and stabilization on physical hardware. Some of these features are already implemented and usable in development builds, but their presence does not imply stable support. Do not rely on them for critical live or recording work yet.
 
@@ -105,7 +105,7 @@ The architecture is intended to let new effects evolve without rebuilding the fi
 ## Get started
 
 1. COMPUTE supports two 1 MiB AC791N Black Box layouts. The installer checks the physical JLFS layout and preserves the native bootloader. Legacy starts at `0x4000`. Modern starts at `0x6000` and is experimental pending hardware acceptance. V23 was tested in COMPUMULATOR. V22 requires the same compatible layout and OTA protocol.
-2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=m12-unified-03&rev=native-5) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and click **Install firmware**. Choose a private backup folder if prompted. Factory migration clears user sounds and settings after confirmation. Do not disconnect USB during the update.
+2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and click **Install firmware**. Choose a private backup folder if prompted. Factory migration clears user sounds and settings after confirmation. Do not disconnect USB during the update.
 3. On compatible current firmware, use **Back up modules & user space** before updates or destructive operations. **Install basic modules** replaces the installed module collection; leave it unchecked to preserve that collection. Restore and Clear require confirmation.
 4. Open the [editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html). Connect, install compatible modules from the LLFX library, add them to a chain and save an LLP preset. Edit or recall sounds on the pedal itself.
 5. For performance, open [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) in a Web MIDI-capable browser, including Android Chrome with USB OTG. Switch scenes, navigate presets and use the pedal's tuner.

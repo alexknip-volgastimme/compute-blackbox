@@ -12,6 +12,14 @@ Read this file on the branch under review. For the current installer default rea
 | Engineering history | [Build-specific decisions](DEVELOPMENT-STATE.md), [measurements](evidence) | Find the build ID, setup, rejected alternatives and open board checks before extending a result |
 | One dev preset | [Existing dev preset workflow](../.agents/skills/compute-dev-preset/SKILL.md) | [Contract](DEV-PRESET.md) |
 
+## Firmware identity and publication
+
+Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
+
+Commit the firmware inputs first. From a checkout with Git history, run `python3 tools/stage_firmware.py`. It builds and checks both `m12-unified` (Legacy) and `m12-modern` (Modern), then creates one manifest and two packages in `web/firmware/<version>/` and inserts their catalog entry. Build is the abbreviated Git commit of the latest firmware or build input change. The staging command refuses an existing release. Preserve earlier artifacts and catalog digests. Run `python3 tools/stage_firmware.py --check` to compare local builds with the staged files, `node tests/installer.mjs`, `node tests/firmware_update.mjs` and `python3 tests/firmware_identity.py`. Follow the [publication workflow](../.agents/skills/compute-release/SKILL.md) for deployment.
+
+USB and Bluetooth use the existing capabilities command (op 9). Bit 7 of payload byte 6 at index 0 advertises index 1. Its reply is ASCII `COMPUTE|version|profile|layout|ABI|build` without a terminator. Read the protocol ID separately from the M-UPGRADE or GATT handshake. A missing or malformed page leaves the installed version unknown. This query requires no Flash access. Package selection uses OTA compatibility and the physical JLFS check during migration. MIDI port labels only affect probe order.
+
 ## Running checks
 
 Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, FFmpeg (including ffprobe) for cabinet impulse responses, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.

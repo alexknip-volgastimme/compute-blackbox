@@ -50,16 +50,22 @@ function parse(argv) {
 }
 
 // the manifest entry for a package file (by its name) or for a model
-function manifestEntry(manifestPath, { file, model }) {
+function manifestPackages(manifestPath) {
   let man;
   try { man = JSON.parse(readFileSync(manifestPath, "utf8")); } catch (e) { throw refuse(`cannot read the manifest ${manifestPath}: ${e.message}`); }
-  const entry = (man.packages || []).find((p) => (file ? p.file === file : p.model === model));
+  return man.packages || [];
+}
+
+function manifestEntry(manifestPath, { file, model, protocolId }) {
+  const packages = manifestPackages(manifestPath);
+  const exact = !file && protocolId && packages.find(p => p.model === model && p.protocolId === protocolId);
+  const entry = exact || packages.find(p => file ? p.file === file : p.model === model);
   if (!entry) throw refuse(file ? `${file} is not listed in ${manifestPath}: refusing an unlisted package` : `${manifestPath} has no package for ${model}`);
   return entry;
 }
 
-async function loadPackage(manifestPath, { file, model }) {
-  const entry = manifestEntry(manifestPath, { file: file && basename(file), model });
+async function loadPackage(manifestPath, { file, model, protocolId }) {
+  const entry = manifestEntry(manifestPath, { file: file && basename(file), model, protocolId });
   const path = file || resolve(dirname(manifestPath), entry.file);
   let bytes;
   try { bytes = new Uint8Array(readFileSync(path)); } catch (e) { throw refuse(`cannot read the package ${path}: ${e.message}`); }
@@ -101,7 +107,12 @@ const describe = (p) => `${basename(p.path)}: ${p.product}, SHA-256 ${p.sha256.s
 async function rescue(args, given, access, t, say) {
   const pkgs = {};
   if (given) pkgs[given.model] = given;
-  else for (const m of MODELS) { try { pkgs[m] = await loadPackage(args.manifest, { model: m }); } catch (_) { /* no package for this model */ } }
+  else for (const entry of manifestPackages(args.manifest)) {
+    if (!MODELS.includes(entry.model)) continue;
+    const pkg = await loadPackage(args.manifest, {model: entry.model, protocolId: entry.protocolId});
+    pkgs[entry.protocolId ?? entry.model] = pkg;
+  }
+  const pick = (model, protocolId) => pkgs[protocolId] ?? pkgs[model];
   if (!Object.keys(pkgs).length) throw refuse(`${args.manifest} lists no package for ${MODELS.join(" or ")}`);
   if (!given) for (const p of Object.values(pkgs)) say(`package ${describe(p)}`);
   const secs = (ms) => Math.ceil(ms / 1000);
@@ -116,7 +127,7 @@ async function rescue(args, given, access, t, say) {
         const dev = found[0];
         say(`pedal answered: ${dev.id.text} on "${dev.name}"`);
         if (NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
-        const want = pkgs[dev.id.model];
+        const want = pick(dev.id.model, dev.id.text);
         if (IS_OTA(dev.id)) {
           if (!given) throw refuse(`the pedal is in update mode (${dev.id.text}), which does not tell its model: add --package FILE to finish the update. Nothing was sent.`);
           if (!matchingLoader(dev.id, given.product)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes an OpenPocket update. Nothing was sent.`);
@@ -143,7 +154,7 @@ async function rescue(args, given, access, t, say) {
   };
   let reported;
   try {
-    reported = await new Updater(access, null, t).rescueWithin((m) => (pkgs[m] ? { image: pkgs[m].image, product: pkgs[m].product } : null),
+    reported = await new Updater(access, null, t).rescueWithin(pick,
       step, { timeoutMs: Math.max(0, end - Date.now()), onEvent, loader: given ? { image: given.image, product: given.product } : null });
   } catch (e) {
     if (e.code === "pkg") throw refuse(`wrong model: the pedal is a ${e.detail}, the package is ${Object.values(pkgs).map((p) => p.product).join(", ")}. Nothing was sent.`);
@@ -180,7 +191,7 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
     say(`pedal: ${dev.id.text} on "${dev.name}"`);
     if (IS_OTA(dev.id)) throw refuse(`the pedal is in update mode (${dev.id.text}), not running firmware. Power-cycle it, then try again; the installer page can also finish an interrupted update.`);
 
-    if (!pkg) { pkg = await loadPackage(args.manifest, { model: dev.id.model }); say(`package ${describe(pkg)}`); }
+    if (!pkg) { pkg = await loadPackage(args.manifest, { model: dev.id.model, protocolId: dev.id.text }); say(`package ${describe(pkg)}`); }
     if (pkg.model !== dev.id.model) throw refuse(`wrong model: the pedal is a ${dev.id.text}, the package is ${pkg.product}. Nothing was sent.`);
 
     if (NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
