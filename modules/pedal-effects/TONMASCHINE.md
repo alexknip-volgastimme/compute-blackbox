@@ -44,5 +44,5 @@ sh tools/setup-toolchain.sh
 make build/modules/pedal-effects/tonmaschine.llfx
 ```
 
-Install TNMSCHN ALPHA from Other in the COMPUTE editor's LLFX library. Alpha: pi32 deadline
+The v8 package is in archive/llfx/tnmschn-alpha/. Alpha: pi32 deadline
 admission, worst-case CPU load and physical pedal testing still required.
