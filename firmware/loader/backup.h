@@ -37,10 +37,15 @@ static int backup_session(void)
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
     for (unsigned i=0;i<32;i++) tag[i+32]=(uint8_t)~tag[i];
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
+        // Check the physical sectors too, even on an interrupted restore.
+        if (backup_range(a) && (ldr_fread(a,actual,ST_BLOCK) ||
+            pending(actual+0xf00) || ((a==0xe7000 || a==0xe8000) &&
+            ota_rd32(actual)==0x55aaaa55))) return -4;
         if (backup_range(a) ? receive(a,target,ST_BLOCK) : ldr_fread(a,target,ST_BLOCK)) return -3;
         if (!backup_check(a,target)) return -4;
         if (a>=0x4000 && (a==0x4000 || a-0x4000<end)) {
             uint32_t off=a-0x4000;
+            if (!off && (ota_rd16(target)==0xffff || !ota_rd16(target))) return -5;
             ldr_sfc(target,ST_BLOCK,off,key);
             if (!off) {
                 end=ota_rd32(target+8);
@@ -61,6 +66,14 @@ static int backup_session(void)
     if (!ota_memeq(actual,tag,64) && (ldr_prog(BACKUP_TAG,tag,64) ||
         ldr_fread(BACKUP_TAG,actual,64) || !ota_memeq(actual,tag,64))) return -7;
     // The verified restart request remains live until all readbacks pass.
+    uint8_t zero[2]={0,0};
+    if (ldr_fread(0x4000,actual,32)) return -7;
+    ldr_sfc(actual,32,0,key);
+    if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) {
+        if (ldr_prog(0x4000,zero,2) || ldr_fread(0x4000,actual,32)) return -7;
+        ldr_sfc(actual,32,0,key);
+        if (ota_rd16(actual)==ota_crc16(actual+2,30,0)) return -7;
+    }
     if (ldr_erase(0x4000) || ldr_fread(0x4000,actual,ST_BLOCK) || !erased(actual,ST_BLOCK)) return -7;
     for (uint32_t a=0x5000;a<ST_META;a+=ST_BLOCK) {
         if (backup_range(a)) {
@@ -76,7 +89,6 @@ static int backup_session(void)
     if (ldr_fread(BACKUP_TAG,actual,64) || !ota_memeq(actual,tag,64)) return -10;
     int rc=install_sector(0x4000);
     if (rc) return rc;
-    uint8_t zero[2]={0,0};
     if (ldr_prog(OTA_RES,zero,2) || ldr_fread(OTA_RES,actual,2) || ota_rd16(actual)) return -11;
     ldr_record_clear();
     (void)ota_read(0xf0000000u,target,8);
