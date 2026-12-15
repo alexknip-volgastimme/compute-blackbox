@@ -63,20 +63,36 @@ static uint32_t sync_active(const FxSetup *g)
     return mask;
 }
 
-static uint32_t sync_tail_plan(const FxSetup *next)
+// Foreground owns slot membership and tail controls. The audio IRQ can
+// retire an existing tail at any time, so never snapshot ringing here.
+typedef struct { uint32_t active, leaving, spill; } SyncChange;
+
+static SyncChange sync_change(const FxSetup *next)
 {
-    uint32_t active=sync_active(next), mask=sync_tails.ringing & ~active;
-    for (uint32_t bits=sync_active(&fx_live) & ~active;bits;bits&=bits-1) {
+    SyncChange c={.active=sync_active(next)};
+    c.leaving=sync_active(&fx_live) & ~c.active;
+    for (uint32_t bits=c.leaving;bits;bits&=bits-1) {
         unsigned i=__builtin_ctz(bits);
-        if (fx_u16(fx_instances[i].image+62) && fx_tails_on(fx_instances+i)) mask |= 1u<<i;
+        if (fx_u16(fx_instances[i].image+62) && fx_tails_on(fx_instances+i)) c.spill |= 1u<<i;
     }
-    return mask & ~next->retire;
+    return c;
 }
 
-static void sync_tail_commit(const FxSetup *next)
+static uint32_t sync_remaining(const FxSetup *next, const SyncChange *c)
 {
-    uint32_t active=sync_active(next), mask=sync_tail_plan(next);
-    for (uint32_t bits=sync_active(&fx_live) & ~active;bits;bits&=bits-1) {
+    return ((sync_tails.ringing & ~c->active) | c->spill) & ~next->retire;
+}
+
+static uint32_t sync_tail_plan(const FxSetup *next)
+{
+    SyncChange c=sync_change(next);
+    return sync_remaining(next,&c);
+}
+
+static void sync_publish(const FxSetup *next, const SyncChange *c)
+{
+    uint32_t mask=sync_remaining(next,c);
+    for (uint32_t bits=c->leaving;bits;bits&=bits-1) {
         unsigned i=__builtin_ctz(bits), bit=1u<<i;
         if (!(mask & bit)) {
             fx_instances[i].value[LLFX_RESET]=SYNC_SCRUB;
@@ -87,6 +103,12 @@ static void sync_tail_commit(const FxSetup *next)
         else sync_tails.half_gain &= ~bit;
     }
     sync_tails.ringing=mask;
+}
+
+static inline void sync_tail_commit(const FxSetup *next)
+{
+    SyncChange c=sync_change(next);
+    sync_publish(next,&c);
 }
 
 static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n,int guitar)

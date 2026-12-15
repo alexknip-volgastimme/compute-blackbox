@@ -63,8 +63,8 @@ static void midi_port_set(uint8_t *parameters,LlfxMidiBlock *block)
     __builtin_memcpy(parameters+LLFX_SNAPSHOT32_PORT_BYTES,&block,sizeof block);
 }
 
-// Called in the same IRQ-masked section as graph publication.
-static void midi_graph_commit(const FxSetup *next,int restart)
+// Before the first publication there are no live MIDI voice producers.
+static void midi_graph_init(void)
 {
     if (!midi_voices_ready) {
         memset(midi_voices,0,sizeof midi_voices);
@@ -74,14 +74,12 @@ static void midi_graph_commit(const FxSetup *next,int restart)
         }
         midi_voices_ready=1;
     }
-    uint32_t listeners=0;
-    int changed=restart || next->enabled!=fx_live.enabled;
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        FxInstance *inst=next->slot[i];
-        if (inst && inst->midi_flags && (next->enabled&(1u<<i))) listeners|=1u<<(inst-fx_instances);
-        changed |= inst!=fx_live.slot[i];
-    }
-    if ((listeners || midi_listeners) && changed) {
+}
+
+// Keep live cursors and pending Note Offs atomic with route publication.
+static __attribute__((noinline,minsize)) void midi_graph_commit(const FxSetup *next,int restart,uint32_t listeners,int changed)
+{
+    if (changed || restart) {
         uint32_t legacy=midi_listeners&~midi_voice_instances;
         uint32_t previous=midi_voice_instances;
         midi_voice_instances=0;

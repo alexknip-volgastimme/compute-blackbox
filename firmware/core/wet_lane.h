@@ -80,9 +80,23 @@ static FxInstance *wet_retained(const FxSetup *g)
     return owner;
 }
 
-static void wet_commit(const FxSetup *g)
+typedef struct { FxInstance *inst; unsigned dry, wet; } WetChange;
+static WetChange wet_change(const FxSetup *g)
 {
-    FxInstance *inst = wet_requested(g);
+    WetChange c={.inst=wet_requested(g)};
+    if (c.inst) {
+        for (unsigned i=0;i<c.inst->image[32];++i) {
+            unsigned unit=fx_control(c.inst->image,i).unit;
+            if (unit==LLFX_UNIT_DRY) c.dry=i+1;
+            if (unit==LLFX_UNIT_WET) c.wet=i+1;
+        }
+    }
+    return c;
+}
+
+static void wet_publish(const FxSetup *g,const WetChange *c)
+{
+    FxInstance *inst=c->inst;
     if (wet.owner && !wet.cut && (!wet.active || wet.owner!=inst) &&
         (!wet_retained(g) || !fx_tails_on(wet.owner))) wet_cut();
     if (!inst) {
@@ -97,18 +111,20 @@ static void wet_commit(const FxSetup *g)
         wet.offset = wet.playable = wet.sent = wet.cut = 0;
         wet.capture = wet.inflight ? (wet.work+1)%WET_BANKS : 0;
         wet.reset = 1;
-        wet.dry_field=wet.wet_field=0;
+        wet.dry_field=c->dry;
+        wet.wet_field=c->wet;
         wet.levels=(LlfxLevels){0};
-        for (unsigned i=0;i<inst->image[32];++i) {
-            unsigned unit=fx_control(inst->image,i).unit;
-            if (unit==LLFX_UNIT_DRY) wet.dry_field=i+1;
-            if (unit==LLFX_UNIT_WET) wet.wet_field=i+1;
-        }
         wet.owner = inst;
     }
     wet.active = 1;
     wet.quiet = 0;
     wet.tail_gain = g->parallel && g->slot[0] && g->slot[1] ? 2 : 1;
+}
+
+static inline void wet_commit(const FxSetup *g)
+{
+    WetChange c=wet_change(g);
+    wet_publish(g,&c);
 }
 
 static int32_t wet_add(int32_t dry, int32_t echo)

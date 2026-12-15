@@ -128,7 +128,8 @@ static __attribute__((noinline,minsize)) GraphTiming *find_timing(const GraphKey
     return 0;
 }
 
-// IRQs excluded. Keep recent graph evidence across bypass and topology edits.
+// Only foreground allocates. The ISR writes only observing (never evicted).
+// TIMER5 can look up a key, so hide a victim until its new key is complete.
 static __attribute__((noinline,minsize)) GraphTiming *timing_for(const GraphKey *key)
 {
     GraphTiming *record = find_timing(key);
@@ -140,8 +141,11 @@ static __attribute__((noinline,minsize)) GraphTiming *timing_for(const GraphKey 
         if (record == usb_baseline) usb_baseline = 0;
 #endif
         next_timing = (next_timing + 1) % capacity;
+        record->used=0;
+        __asm__ volatile("" ::: "memory");
         memset(record,0,sizeof *record);
         record->key=*key;
+        __asm__ volatile("" ::: "memory");
         record->used=1;
     }
     return record;
@@ -567,6 +571,10 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         floor=modes[resume_mode].frames+1;
     }
 #endif
+#if COMPUTE_WET
+    uint32_t ringing=sync_tails.ringing;
+    FxInstance *owner=wet.owner;
+#endif
     DmaDecision d;
     int keep_current=fixed<0;
 #if COMPUTE_M7
@@ -584,6 +592,37 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                          limit,floor,transition);
     }
     if (hold_dma && fixed>=0 && d.mode>=0 && !d.warning) d.reason="Scene / DMA held";
+    // No publication below can allocate a different record while this
+    // foreground transaction is in progress. Probes can change the decision.
+    GraphTiming *prepared=d.mode>=0 ? timing_for(&d.key) : NULL;
+    EffectRoute old_route=guitar_route;
+    int reordered=memcmp(next->slot,fx_live.slot,sizeof fx_live.slot)!=0;
+#if COMPUTE_WET
+    SyncChange sync=sync_change(next);
+    WetChange effect=wet_change(next);
+#endif
+#if COMPUTE_M7
+    midi_graph_init();
+    FxInstance *cab=NULL, *nam=nam_requested(next);
+    // A tail can only leave ringing during preparation. Read it before
+    // checking reset tags so a concurrent retirement cannot be missed.
+    unsigned scrub=sync.active & sync_tails.ringing;
+    __asm__ volatile("" ::: "memory");
+    unsigned resident=0, listeners=0, updates=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=next->slot[i];
+        if (!inst) continue;
+        unsigned active=next->enabled&(1u<<i);
+        if (split_effect(inst)) {
+            resident=1;
+            if (active) cab=inst;
+        }
+        if (active && inst->value[LLFX_RESET]==SYNC_SCRUB) scrub=1;
+        if (active && inst->midi_flags) listeners|=1u<<(inst-fx_instances);
+        if (inst->value[LLFX_BPM]!=master_bpm || (!active && inst->value[LLFX_FOOT_HELD]))
+            updates|=1u<<i;
+    }
+#endif
     // Foreground owns topology and parameters. Planning may be preempted by
     // audio; only route publication needs global exclusion.
     fm1_irq_off();
@@ -625,12 +664,11 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     int restart = probed || previous != d.mode;
     int startup_pressure=0;
 #if COMPUTE_M7
-    if (!restart && next!=&fx_live) {
+    if (!restart && next!=&fx_live && scrub) {
         sync_prepare(next);
         if (services!=requested_services()) goto services_changed;
     }
 #endif
-    EffectRoute old_route = guitar_route;
     unsigned old_services = adaptive_services;
     if (restart && !probed) {
         store_audio_restarted = 0;
@@ -680,18 +718,16 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                     failure = audio_stop_reason;
                     goto rollback;
                 }
-                fm1_irq_off();
                 GraphTiming *record = timing_for(&d.key);
                 record->clean[d.mode] = 0;
                 record->faults |= 1u << d.mode;
                 if (fixed >= 0) {
                     failure = "DMA faults";
-                    fm1_irq_on();
                     goto rollback;
                 }
                 startup_pressure=1;
                 d = plan_graph_for(next, services, fixed, limit, floor, transition);
-                fm1_irq_on();
+                prepared=timing_for(&d.key);
             }
             fm1_irq_off();
         }
@@ -702,7 +738,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         }
     }
 
-    GraphTiming *record = timing_for(&d.key);
+    GraphTiming *record = prepared ? prepared : timing_for(&d.key);
 #if COMPUTE_WET
     if (restart || next != &fx_live || ((old_services ^ services) & ~(LOAD_IN | LOAD_OUT))) {
         usb_baseline = 0;
@@ -714,49 +750,55 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         record->paired[d.mode] = 0;
     }
 #endif
-    if (record != observing && !restart)
-        dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
+    if (record != observing && !restart) {
+        memset(&dma_meter,0,sizeof dma_meter);
+        dma_meter.fault_base=dma.stats->faults;
+    }
     // A same-route publication is not a new DMA epoch. Do not lose an
     // interrupt that happened during foreground planning.
     if (restart || record!=observing || fixed!=fixed_mode)
         strikes = clean_blocks = adaptive_pending = 0;
     observing = record;
     if (d.reason==peak_warning) record->clean[d.mode]=0;
-    budget_changed=0;
 #if COMPUTE_WET
-    sync_tail_commit(next);
-    wet_commit(next);
-#if COMPUTE_M7
-    if (nam_lane.owner!=nam_requested(next)) nam_detach();
+    // Preserve invalidation if ALNK retired a tail after graph_key().
+    // Parameter changes made before planning are already in the new key.
+    budget_changed=ringing!=sync_tails.ringing || owner!=wet.owner;
+#else
+    budget_changed=0;
 #endif
+#if COMPUTE_WET
+    if (sync.leaving || sync_tails.ringing) sync_publish(next,&sync);
+    if (effect.inst || wet.owner) wet_publish(next,&effect);
 #if COMPUTE_M7
-    split_commit(next,restart || ((services^old_services)&LOAD_REAMP));
+    if (nam_lane.owner!=nam) nam_detach();
+    if (resident || spl.resident || restart || ((services^old_services)&LOAD_REAMP))
+        split_commit(cab,resident,restart || ((services^old_services)&LOAD_REAMP));
 #endif
 #endif
 #if COMPUTE_M7
     if (restart) scene_arm=scene_left=0;
     else if (!(services & LOAD_REAMP) && next->enabled!=fx_live.enabled) scene_arm=1;
+    for (;updates;updates&=updates-1) {
+        unsigned i=__builtin_ctz(updates);
+        next->slot[i]->value[LLFX_BPM]=master_bpm;
+        if (!(next->enabled&(1u<<i))) next->slot[i]->value[LLFX_FOOT_HELD]=0;
+    }
+    if (listeners || midi_listeners)
+        midi_graph_commit(next,restart || ((services^old_services)&LOAD_REAMP),listeners,
+                          reordered || next->enabled!=fx_live.enabled);
 #endif
-#if COMPUTE_M7
-    fx_graph_tempo(next);
-    midi_graph_commit(next,restart || ((services^old_services)&LOAD_REAMP));
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if (next->slot[i] && !(next->enabled & (1u<<i))) next->slot[i]->value[LLFX_FOOT_HELD]=0;
-#endif
-    // A routing-only publication can use topology admission, but only changed
-    // slot contents/order earn a later downshift.
-    if (transition==DMA_TOPOLOGY && fixed<0 && memcmp(fx_live.slot,next->slot,sizeof fx_live.slot)) {
-        topology_edited_at=fm1_ticks();
-        topology_check_pending=1;
-    } else if (fixed>=0 || transition==DMA_EDIT || pressure) topology_check_pending=0;
-    fx_live = *next;
+    if (reordered) fx_live = *next;
+    else {
+        fx_live.enabled=next->enabled;
+        fx_live.parallel=next->parallel;
+    }
 #if COMPUTE_WET
     fx_live.retire=0;
 #endif
     fixed_mode = fixed;
     dsp_limit = limit;
     last_stream_mode = d.mode;
-    retry_services = 0;
     if (restart) {
         resume_mode = -1;
         store_audio_restarted = 1;
@@ -788,6 +830,17 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     staged_graph = 0;
     adaptive_busy = 0;
     adaptive_status(&d);
+    fm1_irq_on();
+
+    // Foreground bookkeeping is not consumed by ALNK or TIMER5.
+    retry_services=0;
+    // A routing-only publication can use topology admission, but only changed
+    // slot contents/order earn a later downshift.
+    if (transition==DMA_TOPOLOGY && fixed<0 && reordered) {
+        topology_edited_at=fm1_ticks();
+        topology_check_pending=1;
+    } else if (fixed>=0 || transition==DMA_EDIT || pressure) topology_check_pending=0;
+    return FX_OK;
 unchanged:
     fm1_irq_on();
     return FX_OK;
@@ -851,8 +904,9 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         budget_changed=0;
         fm1_irq_on();
         GraphKey current=graph_key(&fx_live,adaptive_services);
+        GraphTiming *sample=timing_for(&current);
         fm1_irq_off();
-        if (!budget_changed) observing=timing_for(&current);
+        if (!budget_changed) observing=sample;
         fm1_irq_on();
     }
     if (dma_recovery.pending && !topology_check_pending && !adaptive_pending && !strikes &&

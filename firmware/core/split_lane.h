@@ -48,15 +48,8 @@ static void split_tail_epoch(void)
     split_epoch();
     spl.head_reset=head_reset;
 }
-static void split_commit(const FxSetup *g,int restart)
+static void split_commit(FxInstance *next,unsigned resident,int restart)
 {
-    FxInstance *next=0;
-    unsigned resident=0;
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (!split_effect(g->slot[i])) continue;
-        resident=1;
-        if (g->enabled & (1u<<i)) next=g->slot[i];
-    }
     // Bypassed slots still pin scratch RAM. Re-enabling the same IR must
     // not stop audio for another NOR read during a scene change.
     spl.resident=resident;
