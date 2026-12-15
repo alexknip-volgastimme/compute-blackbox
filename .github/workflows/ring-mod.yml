@@ -10,7 +10,7 @@ on:
       - 'modules/pedal-effects/ring-mod.ui.json'
       - 'tests/ring-mod.py'
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -29,30 +29,3 @@ jobs:
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
         run: python3 tests/ring-mod.py build/modules/pedal-effects/ring-mod.llfx
-      - name: Publish RING MOD to the library
-        if: github.ref == 'refs/heads/main'
-        run: |
-          cp build/modules/pedal-effects/ring-mod.llfx web/modules/pedal-effects-v1/ring-mod.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
-          const path='web/modules/catalog.json',file='pedal-effects-v1/ring-mod.llfx';
-          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x52494e47||version!==JSON.parse(readFileSync('modules/pedal-effects/ring-mod.json','utf8')).version)throw Error('Unexpected package identity');
-          const catalog=JSON.parse(readFileSync(path,'utf8'));
-          catalog.modules=catalog.modules.filter(m=>m.id!==0x45420302);
-          const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!=='RING MOD'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'RING MOD',category:'Modulation',origin:'COMPUTE',panelButton:panelButton('MOD'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
-          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Modulation');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
-          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
-          JS
-          git rm --ignore-unmatch modules/ettorebox/ring-mod.c modules/ettorebox/ring-mod.json web/modules/ettorebox/ring-mod.llfx
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/ring-mod.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified RING MOD LLFX'
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi

@@ -31,7 +31,9 @@ def check(path):
     assert struct.unpack_from("<H", data, 26)[0] == spec["state_bytes"]
     assert struct.unpack_from("<H", data, 36)[0] == 0
     assert struct.unpack_from("<I", data, len(data) - 4)[0] == zlib.crc32(data[:-4])
-    assert [n for s in layout["sections"] for n in s["fields"]] == spec["metadata"]["order"]
+    assert layout["primary"][:3] == ["ENGINE","CAPTURE","MIX"]
+    fields = layout["primary"][:3]+[n for s in layout["primary"][3:] for n in s["fields"]]+["SYNC"]
+    assert sorted(fields) == sorted(expected_defaults)
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
         lines = ["static const struct { unsigned bit,width,min,max,initial; } controls[] = {"]

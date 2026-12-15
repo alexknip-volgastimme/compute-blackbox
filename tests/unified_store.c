@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "wet_model.h"
+#include "storage_model.h"
 #define FL_IN(a,n,lo,hi) ((a)>=(lo) && (a)<=(hi) && (n)<=(hi)-(a))
 static void put32(uint8_t *p,uint32_t v) { memcpy(p,&v,4); }
 
@@ -19,6 +20,7 @@ static void load_object(const char *path,unsigned kind)
 
 int main(int argc,char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     assert(argc==4);
     store_supported=1;
     memset(nor,0xff,sizeof nor);
@@ -34,9 +36,9 @@ int main(int argc,char **argv)
     for (unsigned i=0;i<256;i++) {
         unsigned a=i*4096;
         int writable=seen[i] || (i>=0x90 && i<0xa3) || (i>=0xe0 && i<0xe5);
-        assert(!!UNIFIED_WRITE_OK(a,4096)==writable);
+        assert((!!UNIFIED_WRITE_OK(a,4096))==writable);
         for (unsigned off=a;off<a+4096;off+=256)
-            assert(!!UNIFIED_WRITE_OK(off,256)==writable);
+            assert((!!UNIFIED_WRITE_OK(off,256))==writable);
     }
     assert(!UNIFIED_WRITE_OK(0xa4fff,2) && !UNIFIED_WRITE_OK(0xfffff000u,4096));
     load_object(argv[1],STORE_FX);

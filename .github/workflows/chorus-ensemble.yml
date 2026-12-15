@@ -10,7 +10,7 @@ on:
       - 'modules/pedal-effects/chorus-ensemble.ui.json'
       - 'tests/chorus_ensemble.py'
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -36,28 +36,3 @@ jobs:
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
         run: python3 tests/chorus_ensemble.py build/modules/pedal-effects/chorus-ensemble.llfx
-      - name: Publish CHORUS ENSEMBLE to the library
-        if: github.ref == 'refs/heads/main'
-        run: |
-          cp build/modules/pedal-effects/chorus-ensemble.llfx web/modules/pedal-effects-v1/chorus-ensemble.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
-          const path='web/modules/catalog.json',file='pedal-effects-v1/chorus-ensemble.llfx';
-          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x4348454e||version!==JSON.parse(readFileSync('modules/pedal-effects/chorus-ensemble.json','utf8')).version)throw Error('Unexpected package identity');
-          const catalog=JSON.parse(readFileSync(path,'utf8'));
-          const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!=='CHORUS ENSEMBLE'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'CHORUS ENSEMBLE',category:'Modulation',origin:'COMPUTE',panelButton:panelButton('MOD'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
-          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Modulation');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
-          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
-          JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/chorus-ensemble.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified CHORUS ENSEMBLE LLFX'
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi

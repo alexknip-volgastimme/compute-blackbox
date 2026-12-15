@@ -1,15 +1,8 @@
-name: Build and publish TNMSCHN ALPHA
+name: Build and verify TNMSCHN ALPHA
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/tnmschn-alpha.yml'
-      - 'modules/pedal-effects/tonmaschine.c'
-      - 'modules/pedal-effects/tonmaschine.json'
-      - 'tests/tonmaschine.py'
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -30,33 +23,3 @@ jobs:
           name: TNMSCHN-ALPHA
           path: build/modules/pedal-effects/tonmaschine.llfx
           if-no-files-found: error
-      - name: Publish module to Other
-        if: github.ref == 'refs/heads/main'
-        run: |
-          cp build/modules/pedal-effects/tonmaschine.llfx web/modules/pedal-effects-v1/tonmaschine.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
-          const path = 'web/modules/catalog.json';
-          const file = 'pedal-effects-v1/tonmaschine.llfx';
-          const bytes = readFileSync('web/modules/' + file);
-          const { id, version } = checkModule(bytes);
-          if (id !== 0x544f4e4d || version < 6) throw Error('Unexpected package identity');
-          const catalog = JSON.parse(readFileSync(path, 'utf8'));
-          const existing = catalog.modules.find(m => m.id === id);
-          if (existing && !['TNMSCHN ALPHA','TONMASCHINE'].includes(existing.name)) throw Error('Module ID collision');
-          if (existing && existing.version > version) throw Error('Newer package published');
-          const row = { id, version, name: 'TNMSCHN ALPHA', category: 'Other', origin: 'COMPUTE', panelButton: panelButton('FX'), file, sha256: createHash('sha256').update(bytes).digest('hex'), ...moduleMemory(bytes) };
-          if (existing) catalog.modules[catalog.modules.indexOf(existing)] = row;
-          else {
-            const last = catalog.modules.map(m => m.category).lastIndexOf('Other');
-            catalog.modules.splice(last < 0 ? catalog.modules.length : last + 1, 0, row);
-          }
-          writeFileSync(path, JSON.stringify(catalog, null, 2) + '\n');
-          JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/tonmaschine.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish updated TNMSCHN ALPHA to Other'
-            git push origin HEAD:main
-          fi

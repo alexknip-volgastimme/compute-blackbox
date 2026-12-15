@@ -94,10 +94,10 @@ class EventPedal:
         return len(wire)+(6 if bluetooth else 0)
 
 
-def connect(browser, bluetooth, pedal):
+def connect(browser, bluetooth, pedal, scale=1):
     errors = []
     viewport = {"width": 390, "height": 844} if bluetooth else {"width": 1280, "height": 900}
-    page = browser.new_page(viewport=viewport, is_mobile=bluetooth, has_touch=bluetooth)
+    page = browser.new_page(viewport=viewport, is_mobile=bluetooth, has_touch=bluetooth, device_scale_factor=scale)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(ORIGIN+"/**", serve)
     catalog = (WEB/"modules/catalog.json").read_bytes()

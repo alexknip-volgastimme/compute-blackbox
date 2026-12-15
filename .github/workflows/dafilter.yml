@@ -1,15 +1,8 @@
 name: Build and verify DAFILTER LLFX
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/dafilter.yml'
-      - 'modules/pedal-effects/dafilter.c'
-      - 'modules/pedal-effects/dafilter.json'
-      - 'tests/dafilter.py'
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -28,30 +21,3 @@ jobs:
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
         run: python3 tests/dafilter.py build/modules/pedal-effects/dafilter.llfx
-      - name: Publish DAFILTER to the library
-        # DAFILTER is temporarily withdrawn pending musical review.
-        if: ${{ false }}
-        run: |
-          cp build/modules/pedal-effects/dafilter.llfx web/modules/pedal-effects-v1/dafilter.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, categoryName, panelButton } from './web/module-library.js';
-          const path='web/modules/catalog.json',file='pedal-effects-v1/dafilter.llfx';
-          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          const spec=JSON.parse(readFileSync('modules/pedal-effects/dafilter.json','utf8'));
-          if(id!==0x44414649||version!==spec.version)throw Error('Unexpected package identity');
-          const catalog=JSON.parse(readFileSync(path,'utf8'));
-          const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!=='DAFILTER'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'DAFILTER',category:categoryName(spec.category),origin:'COMPUTE',panelButton:panelButton(spec.category),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
-          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf(row.category);catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
-          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
-          JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/dafilter.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified DAFILTER LLFX'
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi

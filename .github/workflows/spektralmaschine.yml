@@ -10,7 +10,7 @@ on:
       - 'tests/spektralmaschine.py'
       - 'tests/pi32_model.py'
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -29,29 +29,3 @@ jobs:
           name: SPEKTRALMASCHINE-LLFX
           path: build/modules/pedal-effects/spektralmaschine.llfx
           if-no-files-found: error
-      - name: Publish experimental LLFX
-        if: github.ref == 'refs/heads/main'
-        run: |
-          cp build/modules/pedal-effects/spektralmaschine.llfx web/modules/pedal-effects-v1/spektralmaschine.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, categoryName, panelButton } from './web/module-library.js';
-          const path='web/modules/catalog.json',file='pedal-effects-v1/spektralmaschine.llfx';
-          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          const spec=JSON.parse(readFileSync('modules/pedal-effects/spektralmaschine.json','utf8'));
-          if(id!==0x5350454b||version!==spec.version)throw Error('Unexpected package identity');
-          const catalog=JSON.parse(readFileSync(path,'utf8'));
-          const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!==spec.name||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:spec.name,category:categoryName(spec.category),origin:'COMPUTE',panelButton:panelButton(spec.category),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
-          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf(row.category);catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
-          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
-          JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/spektralmaschine.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish SPEKTRALMASCHINE additive alpha LLFX'
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi

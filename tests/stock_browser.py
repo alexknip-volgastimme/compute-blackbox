@@ -208,7 +208,7 @@ def run(browser, fw=None, zipfile=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(go).to_have_text("Verify Stock")
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + page.locator("#firmware-version").input_value())
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + Path("firmware/core/version.h").read_text().split('#define COMPUTE_VERSION "')[1].split('"')[0])
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()

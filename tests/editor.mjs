@@ -285,7 +285,8 @@ const store={
   send(frame) {
     const d=unpack7(frame.slice(1,-1)), op=d[6], offset=d[11]+256*d[12];
     let data=[], code=0;
-    if (op===5) {
+    if (op===9 && offset===2) data=[1,7];
+    else if (op===5) {
       data=new Uint8Array(33*Math.min(4,directory.length-offset));
       const view=new DataView(data.buffer);
       directory.slice(offset,offset+4).forEach((row,i)=>{
@@ -309,7 +310,7 @@ const store={
   async read() {return response;}
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
-  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true,metadata:true,rawInput:true,nativeClock:true,classicPitch:true,audioHeadroom:true},()=>{});
+  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true,metadata:true,rawInput:true,nativeClock:true,classicPitch:true,audioHeadroom:true,moduleUI:true},()=>{});
 const item=row=>`• ${row.name} v${row.version}`;
 await assert.rejects(batch(),error=>{
   const [message,...completed]=error.message.split("\n");

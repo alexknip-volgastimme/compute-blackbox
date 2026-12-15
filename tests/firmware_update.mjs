@@ -4,7 +4,7 @@ import {expandLibrary} from "../web/unified.js";
 import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import assert from "node:assert/strict";
-import {loadBuild,defaultVersion,installerChoices} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
 import {ufwEntries} from "../web/pxpkg.js";
 import {pack7,HS_QUERY} from "../web/pxota.js";
 import {main} from "../tools/flash.mjs";
@@ -34,7 +34,7 @@ async function dryRun(pkg) {
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate=read("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-const base=candidate===defaultVersion ? installerChoices()[1].version : defaultVersion;
+const base="0.4.0-alpha.2";
 for (const modern of [false,true]) {
   const current=await loadBuild(candidate,modern);
   const previous=await loadBuild(base,modern);

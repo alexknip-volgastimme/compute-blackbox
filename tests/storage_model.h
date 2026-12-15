@@ -20,6 +20,10 @@ static int storage_model(void)
 {
     memset(nor,0xff,sizeof nor);
     store_supported=require_drained=1;
+#if COMPUTE_UNIFIED
+    StoreDirectory dir={.revision=1};
+    assert(!store_commit(&dir));
+#endif
     assert(!llp_boot() && !store_mount());
     LlpPreset preset=llp_edit;
     preset.slot[3].id=0xdeadbeef; // missing module with a preserved scene assignment

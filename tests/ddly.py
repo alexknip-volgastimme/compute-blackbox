@@ -48,7 +48,9 @@ def verify(proc,State,full):
         fields={p["name"]:p for p in SPEC["parameters"]}
         assert fields["MOD RATE"]["max"]==160 and fields["MOD RATE"]["default"]==74
         assert len(set(fields["MOD RATE"]["choices"]))==161
-        assert [p for p in SPEC["metadata"]["order"] if p not in SPEC["metadata"]["hidden"]][-1]=="SPREAD"
+        ui=json.loads(SRC.with_suffix(".ui.json").read_text())
+        assert ui["primary"][4]["fields"][-1]=="SPREAD" and ui["setup"]["sync"]=="SYNC"
+        assert SPEC["host_tails"]["default"] and "TAILS" not in fields
         for depth in (0,1,60):
             for old in range(81):
                 p=params(depth=depth,rate=2*old)

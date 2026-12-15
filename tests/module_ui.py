@@ -48,3 +48,19 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder/"module.json").write_text(json.dumps(generic))
     (folder/"module.ui.json").write_text(json.dumps(layout))
     build(folder/"module.json",folder/"probe.c",Path(sys.argv[1]).with_name("sequence32.llfx"),[],None)
+
+# UI 2 reuses the LMD1 ranks and predicates even for nested groups.
+tree = {"version":2, "primary":["Motion", {"title":"PATCH","editor":"PERFORMANCE",
+        "visible":["Motion",1],"fields":["Bank",{"title":"ADVANCED","fields":["Trigger"]}]},
+        {"view":"sequence"}], "sequence":ui["sequence"]}
+compiled = module_metadata(spec, tree)
+assert b"PERFORMANCE" in compiled
+for bad in [dict(tree,primary=tree["primary"][:-1]+steps),
+            dict(tree,primary=tree["primary"]+["Motion"]),
+            dict(tree,setup={"sync":steps[0]}), dict(tree,version=3)]:
+    try: module_metadata(spec,bad)
+    except ValueError: pass
+    else: raise AssertionError("invalid UI 2 accepted")
+try: module_metadata(dict(spec,metadata={"sequence_controls":True,"visible":{steps[0]:[["Motion",1]]}}),tree)
+except ValueError: pass
+else: raise AssertionError("inconsistent step visibility")

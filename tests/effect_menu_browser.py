@@ -1,0 +1,81 @@
+"""Use the register model's ED_SLOT and ED_CHOICES with the real web clients."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from playwright.sync_api import sync_playwright, expect
+from editor_events_browser import connect, EventPedal
+
+
+class MenuPedal(EventPedal):
+    def __init__(self, path):
+        super().__init__()
+        self.process = subprocess.Popen([os.environ.get("MENU_MODEL", "build/host/spl2"), "--effect-menu", path],
+                                        env=dict(os.environ, LLFX_WIRE="1"),
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def request(self, body):
+        if body[0] == 9:
+            return [*body[:7], 0, 16, 255, 1, 255, 255, 95, 3]
+        if body[0] not in (36, 39, 38):
+            return super().request(body)
+        self.process.stdin.write(bytes([len(body), *body]))
+        self.process.stdin.flush()
+        length, = self.process.stdout.read(1)
+        data = self.process.stdout.read(length)
+        if body[0] == 38:
+            self.rev += 1
+        return [*body[:7], 0, *data]
+
+
+def test(browser, path, mobile):
+    pedal = MenuPedal(path)
+    try:
+        page, errors = connect(browser, mobile, pedal, scale=2)
+        page.set_default_timeout(20000)
+        block = page.locator("#block")
+        expect(block.locator(".instance-setup")).to_be_visible(timeout=20000)
+        assert block.locator(".params > :last-child legend").inner_text() == "SETUP"
+        assert not block.locator("details [data-control-index]").count()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert block.evaluate("(el)=>el.scrollWidth <= el.clientWidth")
+        if "chorus-ensemble" in path.lower():
+            assert block.locator("legend").all_text_contents() == ["PRIMARY", "ADVANCED", "SETUP"]
+            mode = block.locator('[data-control-index="9"] select')
+            width = block.get_by_role("slider", name="WIDTH", exact=True)
+            expect(width).to_be_visible()
+            if not mobile:
+                mode.evaluate("el=>window.modeNode=el")
+                mode.select_option("1")
+                expect(width).not_to_be_visible()
+                assert mode.evaluate("el=>window.modeNode===el")
+                mode.select_option("0")
+                expect(width).to_be_visible()
+        if "pitschmaschine" in path.lower():
+            expect(block.locator(".pitch-step:visible").first).to_be_visible()
+        filename = "build/host/"+Path(path).stem
+        if not mobile:
+            page.set_viewport_size({"width":1280, "height":max(1200, block.evaluate("b=>b.scrollHeight")+500)})
+            block.evaluate("b=>window.scrollTo(0,window.scrollY+b.getBoundingClientRect().top-80)")
+        block.screenshot(path=filename+("-mobile" if mobile else "-desktop")+".png",animations="disabled")
+        if mobile:
+            block.evaluate("b=>b.scrollTop=b.scrollHeight")
+            block.screenshot(path=filename+"-setup.png", animations="disabled")
+            height = block.evaluate("b=>{b.scrollTop=0;return b.scrollHeight}")
+            page.set_viewport_size({"width":390, "height":height})
+            block.screenshot(path=filename+"-scroll.png", animations="disabled")
+        assert not errors, errors
+        print("PASS",path,"BLE" if mobile else "USB",flush=True)
+        page.close()
+    finally:
+        pedal.process.stdin.close()
+        pedal.process.wait(timeout=3)
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        for path in sys.argv[1:]:
+            for mobile in (False, True):
+                test(browser,path,mobile)

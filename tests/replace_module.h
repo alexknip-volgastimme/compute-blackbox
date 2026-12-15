@@ -30,18 +30,14 @@ static int test_replace_module(const char *drive,const char *delay)
     n+=45000;
     ota_wr32(fx_transfer+8,n);
     fx_transfer[28]=padded; fx_transfer[29]=padded>>8;
-    // ABI 1.2 encodes the high state-size word and 16-bit control ranges.
-    for (unsigned field=0;field<fx_transfer[32];++field) {
-        uint8_t *d=fx_transfer+64+16*field;
-        FxControl c=fx_control(fx_transfer,field);
-        memset(d+8,0,8);
-        d[8]=c.min; d[10]=c.max; d[12]=c.initial; d[14]=c.step;
-    }
-    fx_transfer[6]=2;
-    fx_transfer[62]=200; // synchronous tail window in milliseconds
-    uint8_t *tails=fx_transfer+64+16*(fx_transfer[32]-1);
-    memset(tails,0,16); memcpy(tails,"TAILS",5);
-    tails[10]=tails[12]=tails[14]=1; tails[15]=LLFX_UNIT_TAILS;
+    // Reuse the last field as a host option in the packed drive fixture.
+    assert(fx_transfer[6]==4);
+    fx_transfer[62]=200;
+    uint8_t *tails=(uint8_t *)fx_param(fx_transfer,fx_transfer[32]-1);
+    memset(tails,0,20); memcpy(tails,"TAILS",5);
+    tails[14]=tails[16]=tails[18]=1; tails[19]=LLFX_UNIT_TAILS;
+    uint8_t *ui=(uint8_t *)fx_ui(fx_transfer);
+    ui[ui_header(ui)+2*(fx_transfer[32]-1)]=UI_SETUP;
     unsigned heavy=FX_STATE-((fx_state_bytes(fx_transfer)+15u)&~15u);
     fx_transfer[26]=heavy; fx_transfer[27]=heavy>>8;
     fx_transfer[38]=heavy>>16;

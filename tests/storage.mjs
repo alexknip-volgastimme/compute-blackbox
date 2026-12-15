@@ -13,9 +13,10 @@ const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
 globalThis.fetch=async path=>new Response(await bytes(path));
 const kit=await basicFiles();
-assert.equal(kit.length,18);
-for (const name of ["DIGITAL DELAY","MUFF PRO","Tommy Overdrive"]) assert(kit.some(e=>e.name===name));
-const model=spawn("build/host/wet",["--storage"],{stdio:["pipe","pipe","inherit"]});
+assert.equal(kit.length,30);
+assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
+for (const name of ["DDLY","MUFF PRO","Tommy Overdrive"]) assert(kit.some(e=>e.name===name));
+const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
 const operations=[];
@@ -235,7 +236,7 @@ try {
   let streck=await slot();
   assert.equal(streck.name,"STRECKWERK");
   assert.deepEqual(streck.layout.sections.map(group=>group.title),
-    ["Main","Amplitude","Playback","Trigger","Tweaks"]);
+    ["TEXTURE","ENVELOPE","TRIGGER"]);
   const field=name=>streck.params.findIndex(param=>param.name===name);
   assert.equal(streck.params[field("ENGINE")].value,0);
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
@@ -357,7 +358,7 @@ try {
   console.log("PASS STIMMASCHINE SLEW slider, visibility, snapshot round trip and absent-field default");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
-  console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
+  console.log("PASS storage NOR round trip, 30-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {
   model.stdin.end();
 }

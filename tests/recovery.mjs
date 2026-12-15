@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 
 import {main} from "../tools/flash.mjs";
-import {defaultVersion} from "../web/catalog.js";
 import {logicalImage, ufwEntries} from "../web/pxpkg.js";
 
 // An optional archived reference checkout retains the historical LL 964 comparison.
@@ -155,9 +154,9 @@ try {
             await sim.ready;
             const dry = [];
             if (!reinstall) {
-                assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
-                const latest = JSON.parse(readFileSync(resolve("web/firmware",defaultVersion,"manifest.json")));
-                assert(dry.some(line => line.includes("package " + latest.packages[0].file)));
+                // These archived identities only accept their original layout.
+                assert.equal(await main(["--dry-run",...args.slice(1)], {access:sim.access, timing, say:line => dry.push(line)}), 0);
+                assert(dry.some(line => line.includes(file)));
             }
             const rc = await main(args, {access:sim.access, timing, say:console.log});
             assert.equal(rc, 0);

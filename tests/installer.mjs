@@ -15,17 +15,9 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-const prerelease=candidate.split("+")[0].includes("-");
-const defaultBuild=defaultVersion;
-if (candidate==="0.4.0-alpha.2") {
-  assert.equal(defaultVersion,candidate);
-  assert.equal(installerChoices()[1].version,"0.3.0");
-} else if (prerelease) assert(installerChoices().some(build=>build.version===candidate));
-else assert.equal(defaultVersion,candidate);
-const previousBuild = installerChoices()[1].version;
-assert.notEqual(previousBuild,defaultBuild);
-assert.equal(defaultVersion, installerChoices()[0].version);
-assert.deepEqual(installerChoices().map(build => build.version), [defaultBuild, previousBuild]);
+const defaultBuild=defaultVersion, previousBuild="0.4.0-alpha.2";
+assert.equal(defaultBuild,candidate);
+assert.deepEqual(installerChoices().map(build=>build.version),[candidate]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -67,10 +59,7 @@ globalThis.document = { getElementById: el, addEventListener() {} };
 globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
 el("basic-modules").checked = /\bchecked\b/.test(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0]);
-const picker = el("firmware-version");
-picker.options = [];
-for (const id of ["firmware-m12", "firmware-earlier"])
-  el(id).append = option => {option.group=id;picker.options.push(option);};
+assert(!elements.has("firmware-version") && !elements.has("version-options"));
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
 let requested, identified, installs = 0;
 const input = { state:"connected",id: "in", name: "USB-Midi", open() {} };
@@ -79,7 +68,7 @@ const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.
 const frames = [];
 let capabilities = 143, identity=null;
 let rejectCommit = false, installed = false;
-const recorded = [0x24,1,0,0, 2,0,0,0, 1,0,0,0, 0, ...new TextEncoder().encode("KENTAUR"), ...Array(13).fill(0)];
+const recorded = [0x4e,0x4f,0x4c,0x4b, 6,0,0,0, 1,0,0,0, 0, ...new TextEncoder().encode("KENTAUR"), ...Array(13).fill(0)];
 output.send = frame => {
   let reply;
   if (frame.length === 10 && frame[7] === 0x40) {
@@ -111,11 +100,9 @@ const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
-assert.equal(picker.value, defaultBuild);
 assert.equal(elements.has("select-latest"), false);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
-assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, previousBuild]);
 assert.equal(el("basic-modules").disabled,false);
 assert.equal(el("basic-modules").checked,true);
 assert.match(html, /id="install-progress" hidden/);
@@ -133,22 +120,9 @@ assert.equal(el("install-mode").value,"keep");
 assert.equal(el("install").textContent,"Install firmware");
 
 el("basic-modules").checked=true;
-await el("firmware-version").onchange();
 assert.equal(el("basic-modules").checked,true);
 el("basic-modules").checked=false;
-await el("firmware-version").onchange();
 assert.equal(el("basic-modules").checked,false);
-assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
-assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").map(option=>option.value),
-  [defaultBuild, previousBuild]);
-assert.equal(el("firmware-earlier").hidden, true);
-picker.value="m9-budget-01";
-await picker.onchange();
-assert.equal(el("pkgver").textContent, "Package verification failed");
-assert.match(el("msg").textContent, /not available/);
-assert.equal(el("install").disabled, true);
-picker.value=defaultBuild;
-await picker.onchange();
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
@@ -170,11 +144,6 @@ identity="COMPUTE|0.4.0-rc.1|Legacy|LIB4|1.4|feed1234beef";
 await el("connect").onclick();
 assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
 assert.match(el("firmware-details").textContent,/Build: feed1234beef\nProtocol ID: BlackBox_974/);
-picker.value=previousBuild;
-await picker.onchange();
-assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
-picker.value=defaultBuild;
-await picker.onchange();
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 identity=null;
 assert(frames.every(frame=>frame[6]===9));
@@ -282,6 +251,7 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   await el("connect").onclick();
   assert.equal(el("install").disabled,false);
   assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+  assert.equal(el("release-label").textContent,"Offered update · "+([22,23,975].includes(version)?"Modern":"Legacy"));
   assert.equal(el("bbwarn").hidden,![22,23,975].includes(version));
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
@@ -292,26 +262,22 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, previousBuild],
+  ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
   ["?version=unknown", defaultBuild]
 ]) {
-  picker.options = [];
   window.location.search = query;
   const url = new URL(entry, root);
   url.searchParams.set("scenario", expected + query);
   await (await import(url)).ready;
-  assert.equal(picker.value, expected);
-  assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, previousBuild]);
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
 // An explicit recovery link cannot start a fresh install.
-picker.options=[];
 window.location.search="?restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
-assert.deepEqual(picker.options.map(o=>o.value),["m12-dma-live-04"]);
+assert.equal(el("pkgver").textContent, (await loadBuild("m12-dma-live-04")).displayLabel);
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};
 await el("connect").onclick();
 assert.equal(el("install").disabled,true);
@@ -350,8 +316,14 @@ el("effect-file").files=[new File([bytes],"My build.llfx")];
 el("effect-file").onchange();
 assert.equal(el("persist-effect").disabled,false);
 await el("persist-effect").onclick();
+assert.match(el("effect-status").textContent,/0.4.5 or later/);
+assert(!installed);
+const oldBytes=await readFile(new URL("firmware/m12-universal-01/quick-loader/KENTAUR.llfx",root));
+el("effect-file").files=[new File([oldBytes],"My build.llfx")];
+el("effect-file").onchange();
+await el("persist-effect").onclick();
 assert.match(el("effect-status").textContent,/My build.llfx installed/);
-assert.equal(list.options[0].text,"KENTAUR · v2");
+assert.equal(list.options[0].text,"KENTAUR · v6");
 await el("remove-effect").onclick();
 assert.equal(list.options[0].text,"No installed effects");
 identified.id={text:"BlackBox_972",model:"BlackBox",version:972};

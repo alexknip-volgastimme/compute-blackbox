@@ -24,3 +24,9 @@ flags=3;
 assert.ok((await executionCapabilities(link)).minimumDma);
 assert.deepEqual(await dmaMinimumStats(link),{frames:32,minimum:16,moduleId:0x444d4131});
 console.log("PASS browser LLFX minimum DMA validation, capability and diagnostics");
+
+const current=await readFile("web/modules/pedal-effects-v1/KENTAUR.llfx");
+await assert.rejects(upload(link,current),/0.4.5 or later/);
+flags=7;
+assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true});
+console.log("PASS UI 2 requires host capability before transfer");

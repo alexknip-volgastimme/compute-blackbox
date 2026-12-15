@@ -41,3 +41,7 @@ The editor reads a snapshot on opening Memory and when the existing editor synch
 Build the experimental Black Box package with `sh tools/build.sh m9-editor-events` using the pinned JieLi compiler. The GitHub Actions workflow builds the same M9 BLE profile and packages it after the layout check.
 
 Run `python tests/editor_events_browser.py` with Playwright and Chromium. It exercises the real browser USB and Bluetooth clients through mocked peers, including motion between reads, a lost notification, an old event and a different token, scene and preset changes, bypass, continued editing, stale writes and reconnect. It prints event frequency, UI delay and notification/reply bytes. The browser suite and firmware build do not establish radio performance, DMA deadlines, CPU1 stability or audible latency on a physical Black Box.
+
+## LLFX UI 2
+
+Read op 9, page 2 before uploading a module that uses UI 2. Require revision 1 and bit 2 in the flags byte. Keep the existing ED_SLOT mode 5 layout cache keyed to the installed definition. Mode changes update the visibility and editability of already mounted controls from the device values. Skip empty groups. SCENE uses the existing enable command and active mask. All menu references are local to the presentation and have no edit command or MIDI coordinate. See the [binary layout and example](../sdk/llfx/CONTROLS.md#ui-2-in-compute-045).

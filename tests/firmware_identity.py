@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Read the running firmware over fake USB and fragmented BLE in Chromium."""
+from pathlib import Path
 import shutil
 from playwright.sync_api import expect, sync_playwright
 from copilot_browser import ORIGIN, PORTS, packed, serve
@@ -61,7 +62,7 @@ def check(browser, editor, wireless=False):
         page.locator("#tab-settings").click()
     else:
         page.locator("#devinfo summary").click()
-        expect(page.locator("#pkgver")).to_have_text("COMPUTE " + page.locator("#firmware-version").input_value())
+        expect(page.locator("#pkgver")).to_have_text("COMPUTE " + Path("firmware/core/version.h").read_text().split('#define COMPUTE_VERSION "')[1].split('"')[0])
     expect(page.locator("#firmware-details")).to_contain_text("Profile: Modern")
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_975")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

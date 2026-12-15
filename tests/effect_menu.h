@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Real descriptors and LCD code. The host model never executes PI32 code.
+static unsigned menu_time;
+static void menu_frame(const char *capture)
+{
+    menu_time+=300;
+    panel_dirty=1;
+    status_bar(78,DMA48_8,0,50,menu_time);
+    frame(menu_time,50);
+    if (page!=SEQUENCE_VIEW) check_frame(menu_time+100,50);
+    if (capture) {
+        char file[128];
+        snprintf(file,sizeof file,"build/host/%s.rgb565",capture);
+        FILE *out=fopen(file,"wb");
+        assert(out && fwrite(framebuffer,sizeof framebuffer,1,out)==1);
+        fclose(out);
+    }
+}
+
+static int test_effect_menu(int count,char **files)
+{
+    for (int j=0;j<count;++j) {
+        unsigned n=read_file(files[j],fx_transfer,sizeof fx_transfer);
+        if (fx_validate(fx_transfer,n)) {fprintf(stderr,"Rejected %s\n",files[j]);return 1;}
+        FxInstance *inst=fx_instances;
+        memset(inst,0,sizeof *inst);
+        inst->image=fx_transfer;
+        inst->state=fx_state_pool;
+        inst->category=llfx_category(fx_transfer+40);
+        fx_live.slot[0]=inst;
+        fx_live.enabled=1;
+        unsigned total=fx_transfer[32];
+        for (unsigned k=0;k<total;++k) {
+            FxControl c=fx_control(fx_transfer,k);
+            fx_put(fx_transfer,inst->value,k,c.initial);
+            if (c.unit==LLFX_UNIT_SYNC) inst->sync_field=k+1;
+        }
+        inst->crc=fx_u32(fx_transfer+n-4);
+        if (getenv("LLFX_WIRE")) {
+            uint8_t cmd[128], reply[STORE_REPLY_BYTES];
+            if (fx_u32(fx_transfer+12)==0x5054534d) fx_put(fx_transfer,inst->value,0,2);
+            int length;
+            while ((length=getchar())>0) {
+                unsigned size=0;
+                assert(length<=128 && fread(cmd,1,length,stdin)==(size_t)length);
+                ota_wr32(cmd+7,editor_revision());
+                if (cmd[0]==ED_SLOT && cmd[12]==3)
+                    assert(!editor_slot_values(0,cmd[11],NULL,reply,&size));
+                else {
+                    assert(cmd[0]==ED_SLOT || cmd[0]==ED_CHOICES || cmd[0]==ED_EDIT);
+                    assert(!editor_exchange(cmd,length,reply,&size));
+                }
+                putchar(size);
+                fwrite(reply,1,size,stdout);
+                fflush(stdout);
+            }
+            return 0;
+        }
+        panel_effect_open(0);
+        FxMenu view;
+        fx_menu_build(&view,inst);
+        const uint8_t *u=fx_ui(fx_transfer);
+        int tree=u && (u[0]&UI_TREE);
+        if (tree) assert(view.items[view.setup]==total && view.count-view.setup<=3);
+        else assert(view.count && view.items[view.count-1]==total);
+        unsigned initial=fx_field;
+        char filename[32];
+        snprintf(filename,sizeof filename,"menu-%08x",(unsigned)fx_u32(fx_transfer+12));
+        menu_frame(getenv("LLFX_CAPTURE") ? filename : NULL);
+        assert(row_y[2]==80 && row_y[6]==240);
+        if (fx_field<total && fx_step_index(inst,fx_field)<0 && fx_writable(inst,fx_field)) {
+            FxControl c=fx_view_control(inst,fx_field);
+            if (c.min<c.max) {
+                unsigned v=fx_get(inst,fx_field);
+                panel_adjust(v==c.max ? -1 : 1,ENC_PARA);
+                assert(fx_get(inst,fx_field)!=v);
+                fx_put(inst->image,inst->value,fx_field,v);
+            }
+        }
+        for (unsigned k=0;k<view.count;++k) {
+            assert(fx_field==view.items[k]);
+            if (k%4==0 || k==view.setup) menu_frame(NULL);
+            if (fx_field>FX_BACK) {
+                unsigned item=fx_field;
+                panel_push();
+                assert(fx_field==FX_BACK && fx_menu);
+                menu_frame(NULL);
+                assert(!strcmp(glass[2][0].text,"< BACK"));
+                panel_effect_turn(-1,0);
+                menu_frame(NULL);
+                panel_effect_turn(1,0);
+                panel_push();
+                assert(fx_field==item && !fx_menu);
+            }
+            panel_effect_turn(1,0);
+        }
+        assert(fx_field==initial);
+        if (tree && fx_u32(fx_transfer+12)==0x4348454e) {
+            menu_frame("chorus");
+            assert(view.setup==4 && !strcmp(glass[5][0].text,"MORE"));
+            assert(!strcmp(glass[0][1].text,"1/2"));
+            panel_effect_turn(3,0);
+            panel_push();
+            menu_frame("more");
+            panel_push();
+            panel_effect_turn(1,0);
+            menu_frame("setup");
+            assert(!strcmp(glass[1][0].text,"SETUP") && !strcmp(glass[0][1].text,"2/2"));
+            assert(!strcmp(glass[3][0].text,"SYNC") && !*glass[4][0].text);
+        }
+        if (tree && fx_u32(fx_transfer+12)==0x5054534d) {
+            fx_put(fx_transfer,inst->value,0,2);
+            fx_menu_build(&view,inst);
+            fx_field=fx_seq_ref(inst,4)-1;
+            panel_push();
+            assert(page==SEQUENCE_VIEW);
+            menu_frame("sequence");
+            fx_put(fx_transfer,inst->value,0,0);
+            assert(!seq_current() && page==FX_VIEW);
+            menu_frame(NULL);
+            assert(fx_field_visible(inst,fx_field));
+        }
+        if (tree && fx_u32(fx_transfer+12)==0x5354524b) menu_frame("streckwerk");
+        for (unsigned k=0;k<total;++k) if (tree && fx_control(fx_transfer,k).unit==LLFX_UNIT_TAILS) {
+            assert(u[ui_header(u)+2*k]==UI_SETUP);
+            fx_put(fx_transfer,inst->value,k,0);
+            assert(!fx_tails_on(inst));
+            LlpPreset saved=llp_edit;
+            llp_capture(&saved);
+            fx_put(fx_transfer,inst->value,k,1);
+            assert(fx_tails_on(inst));
+            llp_restore_controls(inst,&saved,0);
+            assert(!fx_tails_on(inst));
+        }
+    }
+    printf("PASS %d LLFX through loader, panel, controls and cold redraw\n",count);
+    return 0;
+}
+
+// Presentation-only LMD1 entries all have zero coordinates. Replacing an
+// installed package must still preserve distinct values in the active slot.
+static int test_menu_update(const char *file)
+{
+    unsigned n=read_file(file,fx_transfer,sizeof fx_transfer);
+    assert(fx_transfer[32]==4 && !fx_metadata_control(fx_transfer,0)[1]);
+    --fx_transfer[16];
+    ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+    assert(!fx_install(fx_transfer,n,0,0));
+    FxInstance *old=fx_live.slot[0];
+    for (unsigned i=0;i<4;i++) fx_put(old->image,old->value,i,10+i);
+    assert(read_file(file,fx_transfer,sizeof fx_transfer)==n);
+    assert(!fx_install(fx_transfer,n,0,0));
+    for (unsigned i=0;i<4;i++) assert(fx_get(fx_live.slot[0],i)==10+i);
+    puts("PASS active KENTAUR upgrade with distinct presentation-only controls");
+    return 0;
+}

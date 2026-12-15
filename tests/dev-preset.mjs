@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {compileDevPreset,llpCRC} from "../web/dev-preset.js";
-const spec={"format":1,"name":"E MINOR 7","chain":[{"id":1129337427,"version":4},{"id":1364541764,"version":11,"values":{"1":1,"2":4,"3":1,"6":51,"8":16,"14":51,"16":18,"22":51,"24":20}}]};
+const spec={"format":1,"name":"E MINOR 7","chain":[{"id":1129337427,"version":5},{"id":1364541764,"version":12,"values":{"1":1,"2":4,"3":1,"6":51,"8":16,"14":51,"16":18,"22":51,"24":20}}]};
 const images=new Map();
 for(const [i,name] of ["computressor","quadramaschine"].entries())
   images.set(spec.chain[i].id,new Uint8Array(await readFile(new URL("../web/modules/pedal-effects-v1/"+name+".llfx",import.meta.url))));

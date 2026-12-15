@@ -5,17 +5,17 @@ import { decodeModuleUI } from "../web/module-ui.js";
 import { checkModule } from "../web/module-library.js";
 
 const bytes=await readFile(new URL("../web/modules/pedal-effects-v1/quadramaschine.llfx",import.meta.url));
-assert.equal(checkModule(bytes).version,11);
+assert.equal(checkModule(bytes).version,12);
 const count=bytes[32], labels=68+24*count, end=labels+bytes.readUInt32LE(64);
 const meta=end-bytes.readUInt16LE(end-2);
 const uiSize=bytes.readUInt16LE(end-4);
 const ui=decodeModuleUI(bytes.subarray(end-2-uiSize,end-4),count);
-assert.equal(ui.sections[0].title,"Global");
+assert.deepEqual(ui.sections.map(s=>s.title),["VOICE A","VOICE B","VOICE C","VOICE D","OUTPUT"]);
 const name=i=>bytes.toString("ascii",68+24*i,80+24*i).split("\0")[0];
 const rank=i=>bytes[meta+10+14*i+2];
-const globals=ui.fields.map(({group},i)=>group===1 ? i : -1)
+const globals=ui.fields.map(({group},i)=>group===5 ? i : -1)
   .filter(i=>i>=0).sort((a,b)=>rank(a)-rank(b)).map(name);
-assert.deepEqual(globals.slice(-3),["DRIVE","WET","DRY"]);
+assert.deepEqual(globals.slice(-3),["DRIVE","DRY","WET"]);
 
 assert.throws(()=>checkModule(bytes,...Array(23).fill(true),false),/shared LLFX tables/i);
 const offset=i=>68+24*i+22;

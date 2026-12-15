@@ -8,7 +8,7 @@ on:
       - 'modules/pedal-effects/ddly.*'
       - 'tests/ddly.py'
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: ddly-library
   cancel-in-progress: false
@@ -30,31 +30,3 @@ jobs:
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
         run: python3 tests/ddly.py build/modules/pedal-effects/ddly.llfx
-      - name: Publish DDLY to library
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
-          git diff --exit-code "$GITHUB_SHA" HEAD -- modules/pedal-effects/ddly.c modules/pedal-effects/ddly.json modules/pedal-effects/ddly.ui.json tests/ddly.py
-          cp build/modules/pedal-effects/ddly.llfx web/modules/pedal-effects-v1/ddly.llfx
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
-          const path='web/modules/catalog.json',file='pedal-effects-v1/ddly.llfx';
-          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x44444c32||version!==JSON.parse(readFileSync('modules/pedal-effects/ddly.json','utf8')).version)throw Error('Unexpected package identity');
-          const catalog=JSON.parse(readFileSync(path,'utf8'));
-          const existing=catalog.modules.find(m=>m.id===id);
-          if(existing&&(existing.name!=='DDLY'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'DDLY',category:'Delay',origin:'COMPUTE',panelButton:panelButton('DLY'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
-          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Delay');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
-          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
-          JS
-          git add web/modules/catalog.json web/modules/pedal-effects-v1/ddly.llfx
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified DDLY LLFX'
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi

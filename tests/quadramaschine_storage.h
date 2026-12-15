@@ -28,8 +28,8 @@ static int test_quadramaschine_storage(const char *file)
     FxInstance *inst=fx_live.slot[0];
     assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,6)==54 && fx_get(inst,7)==31);
     assert(fx_get(inst,4)==61 && fx_get(inst,39)==61);
-    assert(fx_meta_order(inst,4)==5 && fx_meta_order(inst,5)==38 &&
-        fx_meta_order(inst,6)==39 && fx_meta_order(inst,7)==4);
+    assert(fx_meta_order(inst,4)==6 && fx_meta_order(inst,36)==38 &&
+        fx_meta_order(inst,37)==4 && fx_meta_order(inst,38)==39 && fx_meta_order(inst,39)==5);
     uint8_t old_snapshot[32];
     memset(old_snapshot,0xff,sizeof old_snapshot);
     assert(fx_metadata_control(bytes,38)[0]==12);

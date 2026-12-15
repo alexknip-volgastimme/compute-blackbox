@@ -49,6 +49,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "m8_display.h"
 #include "storage_model.h"
 #include "library_transfer.h"
+#include "effect_menu.h"
 #include "replace_module.h"
 #include "llfx_metadata.h"
 #include "raw_input.h"
@@ -199,6 +200,10 @@ static int test_retained_bypass_state(const char *path)
 
 int main(int argc, char **argv)
 {
+#if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
+    if (argc>=3 && !strcmp(argv[1],"--effect-menu")) return test_effect_menu(argc-2,argv+2);
+#endif
 #ifdef COMPUTE_SPL2_TEST
     if (argc==4 && !strcmp(argv[1],"--minimum-dma")) return test_minimum_dma(argv[2],argv[3]);
     if (argc>=3 && !strcmp(argv[1],"--spl2")) {

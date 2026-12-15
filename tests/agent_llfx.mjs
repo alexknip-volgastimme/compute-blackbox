@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
-import {categoryName, checkModule, moduleMemory, panelButton} from "../web/module-library.js";
+import {categoryName, checkModule, moduleMemory, requiresMenuUI, panelButton} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
 const {format, modules} = JSON.parse(await readFile(new URL("catalog.json", root)));
@@ -27,6 +27,11 @@ for (const row of modules) {
   const bytes = await readFile(new URL(row.file, root));
   assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
   assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
+  assert.equal(requiresMenuUI(bytes), row.origin==="COMPUTE", row.file);
+  if (requiresMenuUI(bytes)) {
+    assert.equal(row.uiVersion,2,row.file);
+    assert.equal(row.minFirmware,"0.4.5",row.file);
+  }
   assert.deepEqual(moduleMemory(bytes), {
     packageBytes: row.packageBytes, stateBytes: row.stateBytes, splitStateBytes: row.splitStateBytes,
   }, row.file);

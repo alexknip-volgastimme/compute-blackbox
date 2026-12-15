@@ -13,20 +13,23 @@ def run(browser):
     page.route("**/*", lambda route: (unexpected.append(route.request.url), route.abort()))
     page.route(ORIGIN + "/**", serve)
     page.route(ORIGIN + "/mock.bin", lambda route: route.fulfill(body=nor))
-    page.add_init_script('Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({})})')
+    page.add_init_script('Object.defineProperty(navigator,"requestMIDIAccess",{writable:true,value:async()=>({})})')
     page.goto(ORIGIN + "/index.html?recovery=advanced")
     page.evaluate("""async () => {
-      const {Updater,pack7,unpack7}=await import("./pxota.js?v=recovery-01");
+      const {Updater,pack7,unpack7}=await import("./pxota.js?v=identity-1");
       const raw=new Uint8Array(await (await fetch("./mock.bin")).arrayBuffer());
       const id={text:"BlackBox_972",model:"BlackBox",version:972};
-      const pedal={inputId:"in",outputId:"out",name:"Model",id};
-      let reply;
       window.pages=window.entered=0;
-      Updater.prototype.identify=async()=>pedal;
-      Updater.prototype.find=async()=>({id,link:{
-        input:{id:"in"},output:{id:window.wrong?"other":"out"},close(){},
+      const input={id:"in",state:"connected",name:"BlackBox",connection:"open",open(){}};
+      const output={id:"out",state:"connected",name:"BlackBox",connection:"open",open(){},
         send(frame) {
-          if(frame.join()==="240,34,36,53,125,247"){window.entered++;return true;}
+          if(frame.join()==="240,34,36,53,125,247"){window.entered++;return;}
+          if(frame[7]===64 && frame.length===10) {
+            const data=Array.from(new TextEncoder().encode(id.text.padEnd(27," ")),x=>x===32?0:x);
+            const checksum=~data.reduce((a,b)=>a+b,0)&255;
+            input.onmidimessage({data:[240,...pack7([0,89,17,27,0,0,...data,checksum]),247]});
+            return;
+          }
           const h=unpack7(frame.slice(1,-1)).slice(6,13), i=h[5]+256*h[6];
           let body=[...h,0];
           if(h[0]===9) body.push(16,0,0,0,0,0,window.supported?64:0);
@@ -37,16 +40,17 @@ def run(browser):
             const offset=(128*i)%raw.length;
             body.push(...raw.subarray(offset,offset+128));
           }
-          reply=[240,...pack7([0,89,73,body.length,0,0,...body,~body.reduce((a,b)=>a+b,0)&255]),247];
-          return true;
-        }, async read(){return reply;}
-      }});
+          input.onmidimessage({data:[240,...pack7([0,89,73,body.length,0,0,...body,~body.reduce((a,b)=>a+b,0)&255]),247]});
+        }};
+      navigator.requestMIDIAccess=async()=>({inputs:new Map([["in",input]]),outputs:new Map([["out",output]])});
+      Updater.prototype.find=async()=>({id,link:{input,output:window.wrong?{id:"other"}:output,
+        send(frame){output.send(frame);return true;},close(){}}});
     }""")
     page.locator("#connect").click()
     page.locator("summary", has_text="Recovery").click()
     result = page.locator("#device-result")
     page.locator("#device-backup").click()
-    expect(result).to_contain_text("ROM backup")
+    expect(result).to_contain_text("NOR read access unavailable")
     page.evaluate("window.supported=true")
     with page.expect_download() as event:
         page.locator("#device-backup").click()
