@@ -9,7 +9,7 @@
 #define LAYOUT_STAGE 0xba000u
 #define BACKUP_RECORD 0xbcf00u
 #define LAYOUT_PIN 0xbcd00u
-static uint8_t boot[0x6000], journal[ST_BLOCK];
+static uint8_t boot[0x6000], journal[ST_BLOCK], key_mac[ST_BLOCK];
 static uint32_t source[256];
 
 static int layout_check_head(uint32_t start, uint32_t addr, uint32_t crc)
@@ -36,7 +36,9 @@ static int layout_preflight(void)
         receive(ST_META+sizeof meta+sizeof source,stage,32) ||
         stock_crc(0,stage,32)!=ota_rd32(meta+16)) return -2;
     for (unsigned i=0;i<32;i++) stage[i+32]=~stage[i];
-    if (ldr_fread(ST_SAVED,journal,ST_BLOCK) || ota_rd32(journal)!=0x55aaaa55 ||
+    // An erased key_mac is also a protected identity sector. Never take
+    // its contents (or the journal) from the transport.
+    if (ldr_fread(0xff000,key_mac,ST_BLOCK) || ldr_fread(ST_SAVED,journal,ST_BLOCK) ||
         ldr_fread(LAYOUT_PIN,actual,64)) return -4;
     int retry=ota_memeq(stage,actual,64);
     for (unsigned i=0;i<64;i++) if ((actual[i]&stage[i])!=stage[i]) return -4;
@@ -46,6 +48,19 @@ static int layout_preflight(void)
         retry=0;
     }
 #if !FROM_V20
+#if !COMPUTE_MODERN
+    // Legacy COMPUTE can retain the sole RF page in A3 or A5. The
+    // forward pass verifies 9F before retiring either source. On retry
+    // the pinned target may therefore be the only remaining copy.
+    if (!backup && erased(journal,ST_BLOCK)) {
+        uint32_t src=0xa3000;
+        if (source[src/ST_BLOCK]!=ota_rd32(meta+32+vm/1024)) src=0xa5000;
+        if (source[src/ST_BLOCK]!=ota_rd32(meta+32+vm/1024) ||
+            ldr_fread(src,journal,ST_BLOCK)) return -4;
+        if (!expected(vm,journal) &&
+            (!retry || ldr_fread(vm,journal,ST_BLOCK) || !expected(vm,journal))) return -4;
+    }
+#endif
     // Reconstruct a torn alternate only from the still live primary.
     uint8_t *copy=stage+ST_BLOCK;
     if (!retry) {
@@ -58,6 +73,7 @@ static int layout_preflight(void)
         ota_wr16(copy+0x2f00,ota_crc16(copy+0x2f02,78,0));
     }
 #endif
+    if (ota_rd32(journal)!=0x55aaaa55) return -4;
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (ldr_fread(a,actual,ST_BLOCK)) return -3;
         if (a>=LAYOUT_STAGE && a<ST_SAVED) {
@@ -156,6 +172,7 @@ static int stock_session(void)
         if (ldr_fread(a,actual,ST_BLOCK) || !expected(a,actual)) return -10;
         ldr_progress(a,ST_META);
     }
+    if (!matches(0xff000,key_mac)) return -10;
     // Critical section. Sector zero contains JLFS and is published last.
     // A torn SPL requires independent recovery, never assume MIDI Resume.
     for (unsigned end=sizeof boot;end;end-=ST_BLOCK) {
@@ -168,6 +185,7 @@ static int stock_session(void)
         end-=ST_BLOCK;
         if (ldr_erase(end) || ldr_fread(end,actual,ST_BLOCK) || !expected(end,actual)) return -11;
     }
+    if (!matches(0xff000,key_mac)) return -10;
     ldr_record_clear();
     (void)ota_read(0xf0000000u,target,8);
     return 0;

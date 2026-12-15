@@ -11,13 +11,18 @@ export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_00
 export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-Backup_005",
   modernStock="ota-COMPUTE-V23_005";
 export const factoryServices=[factoryID,familyID,nativeFactory], migrationServices=[unifiedID,writerID,modernWriter,...factoryServices];
-export const layoutLegacy="ota-COMPUTE-Legacy_006", layoutModern="ota-COMPUTE-Modern_006",
-  layoutFactory="ota-COMPUTE-Factory_006";
-export const layoutServices=[layoutLegacy,layoutModern,layoutFactory];
+export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUTE-Modern_006",
+  previousFactory="ota-COMPUTE-Factory_006";
+export const layoutLegacy="ota-COMPUTE-Legacy_007", layoutModern="ota-COMPUTE-Modern_007",
+  layoutFactory="ota-COMPUTE-Factory_007";
+export const layoutServices=[layoutLegacy,layoutModern,layoutFactory,previousLegacy,previousModern,previousFactory];
 const serviceHashes={
-  [layoutLegacy]:"c1a0cb2318e5839665da094eceb7278315b8573d1ed69bee87db00f513a470ad",
-  [layoutModern]:"2ddc8e716b8ff24d10ecaacff24e523437054f8207fafd9473c76fafbcb9b25e",
-  [layoutFactory]:"93910f701e15f9d540c907eb571669c3de16267ca010fa7720052e3aa57ae0ac",
+  [layoutLegacy]:"0bbbbb051d50a53f572be80aca091ed14fe89380279902c44f78f24bb9a21521",
+  [layoutModern]:"cfca3b74e5e675b911ec8d98172f829cd9254a1db63f6e146189b92cfc9d7d0f",
+  [layoutFactory]:"e5dfc18531a55657bffa48687afc928e4dc6176a51ff8646393f82ceb0f9f4d3",
+  [previousLegacy]:"c1a0cb2318e5839665da094eceb7278315b8573d1ed69bee87db00f513a470ad",
+  [previousModern]:"2ddc8e716b8ff24d10ecaacff24e523437054f8207fafd9473c76fafbcb9b25e",
+  [previousFactory]:"93910f701e15f9d540c907eb571669c3de16267ca010fa7720052e3aa57ae0ac",
   [nativeFactory]:"0a1ce14d9ec36ca2ca9ec160e7fd6d02137a8775330dec92a5bcb106f4b4dff4",
   [modernWriter]:"f990fe4ccbbb1550b37ce323bc703bec19f712c8b751f3f6c9b5d468a2208a31",
   [modernStock]:"f4fa19593ea973d14b45448da02920581a35e3988dc3eb4193bbb16f0f2a50a1",
@@ -159,6 +164,12 @@ function checkRadio(raw,factoryVM) {
     else reference=records;
   }
   require(reference,"Missing radio calibration.");
+}
+
+function checkBTIF(raw) {
+  const mac=raw.subarray(0xbe004,0xbe00a);
+  require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
+    new Set(mac).size>1,"Invalid BTIF identity.");
 }
 
 function settings(raw) {
@@ -353,14 +364,14 @@ function backupHead(raw,factoryVM) {
     crc16(hdr.subarray(0,14))===u16(hdr,14) && crc16(payload)===u16(hdr,12) &&
     crc16(payload,crc16(hdr))===crc && crc16(config)===check &&
     crc16(config.subarray(0,32))===u16(config,32),"Invalid SPL or configuration CRC.");
+  require(blank(raw.subarray(0xbd000,0xbe000)) || u32(raw,0xbd000)===0x55aaaa55,
+    "Unrecognized saved RF journal at 0xBD000.");
   const vm=blank(raw.subarray(0xbd000,0xbe000)) ?
     factoryVM || [0xa3000,0xa4000,0xa5000].find(a=>u32(raw,a)===0x55aaaa55) : 0xbd000;
   require(vm,"No saved radio calibration found.");
   checkRadio(raw,factoryVM);
   require(u32(raw,vm)===0x55aaaa55,"Invalid saved radio data.");
-  const mac=raw.subarray(0xbe004,0xbe00a);
-  require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
-    new Set(mac).size>1,"Invalid BTIF identity.");
+  checkBTIF(raw);
   for (const a of [0xe7000,0xe8000])
     require(u32(raw,a)!==0x55aaaa55,"Alternate RF layout.");
   require(decoder.decode(raw.subarray(0xbc000,0xbc004))!=="P4JR","Pending factory upload.");
@@ -654,12 +665,55 @@ async function knownHead(raw) {
   return start;
 }
 
-async function knownJournal(raw,a) {
+async function knownJournal(raw,a,vm=0xbd000) {
   const page=raw.subarray(a,a+4096);
-  if (blank(page) || equal(page,raw.subarray(0xbd000,0xbe000))) return true;
+  if (blank(page) || equal(page,raw.subarray(vm,vm+4096))) return true;
   // The Legacy Unified installer leaves the last V20 app sector at A3.
   return a===0xa3000 && nativeStart(raw)===0x4000 &&
     await sha256hex(page)==="95639c2b4f1185e0a068ed1d69f184662a2988d6e36dfa1a39badb95a2fac81c";
+}
+
+async function checkLayoutJournal(raw,vm,allowMove) {
+  require(vm===0xbd000 || (allowMove && [0xa3000,0xa5000].includes(vm)),
+    "RF journal at 0x"+vm.toString(16).toUpperCase()+" cannot be moved on this route. Expected 0xBD000.");
+  require(blank(raw.subarray(0xba000,0xbd000)),"The migration service needs an empty restart area.");
+  for (const a of [0xa3000,0xa5000])
+    require(await knownJournal(raw,a,vm),"Unrecognized journal at 0x"+a.toString(16).toUpperCase()+". Keep the original layout.");
+}
+
+// Local summary only. Never return record values, identifiers or raw sectors.
+export async function layoutDiagnostics(bytes,version,offline=false) {
+  const raw=await verifiedArchive(bytes);
+  const label=v=>v===23 ? "Modern (V23)" : "Legacy (V20)";
+  let from, factoryVM, reason="";
+  try {
+    from=await knownHead(raw)===0x6000 ? 23 : 20;
+    const profile=targetFor(from);
+    if (await sha256hex(raw.subarray(0,profile.vm))===profile.imageSHA &&
+        u32(raw,profile.vm)===0x55aaaa55) factoryVM=profile.vm;
+  } catch (e) { reason=e.message; }
+  const to=version || (from && 43-from);
+  const locations=[...new Set([0xbd000,0xa3000,0xa4000,0xa5000,factoryVM])]
+    .filter(a=>a && u32(raw,a)===0x55aaaa55).map(a=>"0x"+a.toString(16).toUpperCase());
+  const status=fn=>{
+    try { fn(); return "valid"; }
+    catch (e) { reason ||= e.message; return "failed ("+e.message+")"; }
+  };
+  const rf=status(()=>checkRadio(raw,factoryVM)), bt=status(()=>checkBTIF(raw));
+  if (offline && !reason) {
+    try {
+      const {vm}=await directOriginal(bytes);
+      if (!factoryVM && from!==to) {
+        await inspectSource(raw,null,false,from===23,targetFor(from).start);
+        await checkLayoutJournal(raw,vm,from===20 && to===23);
+        settings(raw);
+      }
+    } catch (e) { reason=e.message; }
+  }
+  return ["Source: "+(from ? label(from) : "unknown"),"Target: "+(to ? label(to) : "unknown"),
+    "RF journal: "+(locations.join(", ") || "not found"),"RF checksums: "+rf,"BTIF: "+bt,
+    "key_mac: "+(blank(raw.subarray(0xff000)) ? "empty" : "present"),
+    reason && "Stopped: "+reason].filter(Boolean).join("\n");
 }
 
 // A stock OTA has already moved the VM and occupied BA–BC when its
@@ -667,8 +721,8 @@ async function knownJournal(raw,a) {
 export async function directOriginal(bytes) {
   const raw=await verifiedArchive(bytes), chip=u32(bytes,8);
   const profile=targetFor(await knownHead(raw)===0x6000 ? 23 : 20);
-  require(geometry(chip) && blank(raw.subarray(0xba000,0xbd000)) &&
-    !blank(raw.subarray(0xff000)),"Choose a direct Full Backup before staging.");
+  require(geometry(chip),"Unsupported NOR in Full Backup.");
+  require(blank(raw.subarray(0xba000,0xbd000)),"Choose a direct Full Backup before staging.");
   noRequests(raw);
   let vm;
   if (await sha256hex(raw.subarray(0,profile.vm))===profile.imageSHA) {
@@ -677,17 +731,19 @@ export async function directOriginal(bytes) {
   } else {
     ({vm}=await readSnapshot(bytes,"",[]));
   }
-  return {raw,chip,rf:calibration(raw,vm)};
+  return {raw,chip,vm,rf:calibration(raw,vm)};
 }
 
 const sameRadio=(a,b)=>[106,107,108,187].every(key=>equal(a.get(key),b.get(key)));
 
 export async function matchOriginal(original,archive) {
   const raw=await verifiedArchive(archive);
-  require(original.chip===u32(archive,8) && sameRadio(original.rf,calibration(raw,0xbd000)) &&
-    equal(original.raw.subarray(0xbe000,0xbf000),raw.subarray(0xbe000,0xbf000)) &&
-    equal(original.raw.subarray(0xff000),raw.subarray(0xff000)),
-    "Full Backup does not match this pedal.");
+  require(original.chip===u32(archive,8),"Full Backup does not match the NOR chip.");
+  require(sameRadio(original.rf,calibration(raw,backupHead(raw))),"Full Backup does not match RF calibration.");
+  require(equal(original.raw.subarray(0xbe000,0xbf000),raw.subarray(0xbe000,0xbf000)),
+    "Full Backup does not match BTIF.");
+  require(equal(original.raw.subarray(0xff000),raw.subarray(0xff000)),
+    "Full Backup does not match key_mac.");
 }
 
 // Reconstruct the same transaction from the original CNOR0001 on Resume.
@@ -697,18 +753,15 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
   const raw=await verifiedArchive(archive), chip=u32(archive,8);
   const from=await knownHead(raw), modern=from===0x6000;
   const hash=await sha256hex(ufw.subarray(1024));
-  const factory=hash===serviceHashes[layoutFactory];
-  require(geometry(chip) && (factory || hash===serviceHashes[modern ? layoutModern : layoutLegacy]),
+  const factory=[layoutFactory,previousFactory].some(id=>hash===serviceHashes[id]);
+  const services=modern ? [layoutModern,previousModern] : [layoutLegacy,previousLegacy];
+  require(geometry(chip) && (factory || services.some(id=>hash===serviceHashes[id])),
     "Wrong migration service or NOR geometry.");
   const {vm}=await inspectSource(raw,ufw,factory,modern,from);
   const before=raw.slice(), target=raw.slice();
-  const saved=raw.subarray(0xbd000,0xbe000);
-  require(vm===0xbd000 && !blank(raw.subarray(0xff000)),"Missing saved calibration or device key sector.");
+  const saved=raw.subarray(vm,vm+4096);
   if (!factory) {
-    require(blank(raw.subarray(0xba000,0xbd000)),"The migration service needs an empty restart area.");
-    for (const a of [0xa3000,0xa5000]) {
-      require(await knownJournal(raw,a),"Unrecognized journal. Keep the original layout.");
-    }
+    await checkLayoutJournal(raw,vm,!snapshot && hash===serviceHashes[layoutLegacy]);
     before.set(relocated(ufw,OTA,END-OTA),OTA);
   }
   target.fill(255,0xba000,0xbd000);
@@ -719,14 +772,15 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
       blank(own.subarray(0xba000,0xbd000)),"Choose the original direct COMPUTE LIB4 archive.");
     // Factory boot can append version-specific VM records. Preserve the
     // current journal locally and compare only authenticated RF records.
-    const originalRF=calibration(own,0xbd000), currentRF=calibration(raw,0xbd000);
+    const ownVM=backupHead(own);
+    await checkLayoutJournal(own,ownVM,nativeStart(own)===0x4000);
+    const originalRF=calibration(own,ownVM), currentRF=calibration(raw,0xbd000);
     require(sameRadio(originalRF,currentRF),
       "Radio calibration differs from this backup.");
     for (const [a,b] of [[0xbe000,0xbf000],[0xff000,0x100000]])
       require(equal(raw.subarray(a,b),own.subarray(a,b)),"Device identity differs from this backup.");
     target.set(own.subarray(0,0xba000));
     for (const a of [0xa3000,0xa5000]) {
-      require(await knownJournal(own,a),"Unsupported backup journal arrangement.");
       target.fill(255,a,a+4096);
     }
     target.set(own.subarray(0xbf000,0xfd000),0xbf000);

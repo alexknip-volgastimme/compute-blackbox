@@ -6,10 +6,10 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
-import {directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
+import {layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
-import {sha256hex,ufwEntries} from "../web/pxpkg.js";
+import {crc16,sha256hex,ufwEntries} from "../web/pxpkg.js";
 import {expandLibrary} from "../web/unified.js";
 import {originals} from "../web/stock.js";
 
@@ -54,9 +54,9 @@ const compile=(variant,flags)=>{
   const bin=dir+"layout"+variant;
   run("cc",["-O2","-std=c11","-DCOMPUTE_LAYOUT=1","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1",
     "-DCOMPUTE_SERVICE_V3=1","-DCOMPUTE_SERVICE_V4=1",...flags,"tests/stock.c","-o",bin]);
-  return (source,ufw,transfer)=>{
+  return (source,ufw,transfer,stageFile)=>{
     write("in",source); write("ufw",ufw); write("plan",transfer);
-    run(bin,["in","ufw","plan","result"].map(name=>dir+name),{stdio:"inherit"});
+    run(bin,["in","ufw","plan","result",...(stageFile?[stageFile]:[])].map(name=>dir+name),{stdio:"inherit"});
     return read(dir+"result");
   };
 };
@@ -100,8 +100,59 @@ for (const from of [20,23]) {
   want.copyWithin(vm,0xbd000,0xbe000);
   want.set(options.bank,0xbf000);
   assert.deepEqual(result,want);
+  assert.match(await layoutDiagnostics(copy,to,true),/key_mac: present/);
+  const empty=raw.slice();
+  empty.fill(255,0xff000);
+  const emptyCopy=await archive(empty);
+  const report=await layoutDiagnostics(emptyCopy,to,true);
+  assert.match(report,/RF journal: 0xBD000\nRF checksums: valid\nBTIF: valid\nkey_mac: empty$/);
+  await matchOriginal(await directOriginal(emptyCopy),emptyCopy);
+  await assert.rejects(matchOriginal(initial,emptyCopy),/does not match/);
+  const emptyPlan=await layoutPlan(emptyCopy,ufw,options);
+  const emptyWant=want.slice(); emptyWant.fill(255,0xff000);
+  assert.deepEqual(execute(empty,ufw,emptyPlan,"direct"+from+"stage"),emptyWant);
+  write("direct"+from+"plan",emptyPlan);
+  write("direct"+from+"service",ufw);
+  write("direct"+from,empty);
+  write("empty"+to,emptyWant);
+  write("empty"+from+".compute-device",emptyCopy);
+  const missing=empty.slice(); missing.fill(255,0xbd000,0xbe000);
+  await assert.rejects(layoutPlan(await archive(missing),ufw,options),/radio calibration/);
+  const badBT=empty.slice(); badBT[0xbe004]^=1;
+  await assert.rejects(layoutPlan(await archive(badBT),ufw,options),/BTIF/);
+  if (from===20) {
+    const conflicting=empty.slice();
+    conflicting.copyWithin(0xa3000,0xbd000,0xbe000);
+    conflicting[0xa3008]^=1;
+    conflicting[0xa3004]=crc16(conflicting.subarray(0xa3008,0xa300a))&255;
+    await assert.rejects(layoutPlan(await archive(conflicting),ufw,options),/Conflicting radio/);
+    for (const a of [0xa3000,0xa5000]) {
+      const moved=missing.slice(); moved.set(raw.subarray(0xbd000,0xbe000),a);
+      const movedCopy=await archive(moved);
+      await matchOriginal(await directOriginal(emptyCopy),movedCopy);
+      const movedPlan=await layoutPlan(movedCopy,ufw,options);
+      const expected=emptyWant.slice(); expected.fill(255,0xbd000,0xbe000);
+      assert.deepEqual(execute(moved,ufw,movedPlan),expected);
+      write("moved"+a.toString(16),moved);
+      write("moved"+a.toString(16)+".tr",movedPlan);
+    }
+  }
+  console.log("PASS direct",from,"→",to,"empty/present key_mac, protected sectors and RF checks");
+  if (from===23) {
+    for (const a of ["a3000","a5000"]) {
+      const own=await readSnapshot(await archive(read(dir+"moved"+a)),"",[]);
+      const restored=execute(empty,ufw,await layoutPlan(emptyCopy,ufw,{snapshot:own}));
+      const expected=own.raw.slice();
+      expected.fill(255,0xa3000,0xa4000);
+      expected.fill(255,0xa5000,0xa6000);
+      expected.set(empty.subarray(0xbd000,0xbe000),0xbd000);
+      assert.deepEqual(restored,expected);
+    }
+  }
   const damaged=raw.slice(); damaged[0xbd013]^=1;
-  await assert.rejects(layoutPlan(await archive(damaged),ufw,options));
+  const damagedCopy=await archive(damaged);
+  await assert.rejects(layoutPlan(damagedCopy,ufw,options),/RF/);
+  assert.match(await layoutDiagnostics(damagedCopy,to,true),/RF checksums: failed/);
   await assert.rejects(layoutPlan(copy,ufw,assets[from]),/unchanged/);
   const snapshot=snapshots[to];
   const other=snapshot.raw.slice(); other[0xff040]^=1;
@@ -117,13 +168,14 @@ for (const from of [20,23]) {
   const {stage,handoff}=guest(emu[from],firmware,dir);
   const source=seed.slice();
   source.set(assets[from].image);
+  source.fill(255,0xff000);
   source.fill(255,targetFor(from).vm,0xbd000);
   source.copyWithin(targetFor(from).vm,0xbd000,0xbe000);
   write(path+"-input",source);
   await stage("BlackBox_0"+from,{firmware,flash_in:dir+path+"-input",stock_probe:dir+path},factory,0xe0000000);
   const staged=read(dir+path);
   await assert.rejects(directOriginal(await archive(staged)));
-  await matchOriginal(initial,await archive(staged));
+  await matchOriginal(await directOriginal(emptyCopy),await archive(staged));
   await matchOriginal(await directOriginal(await archive(source)),await archive(staged));
   const transfer=await layoutPlan(await archive(staged),factory,options);
   write(path+".tr",transfer);

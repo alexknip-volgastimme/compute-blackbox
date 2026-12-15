@@ -24,10 +24,14 @@ static void interrupted(unsigned op,int resumable) {
 }
 
 int main(int argc,char **argv) {
-    assert(argc==5 && load(argv[1],nor,sizeof nor)==sizeof nor);
+    assert((argc==5 || argc==6) && load(argv[1],nor,sizeof nor)==sizeof nor);
     if (!FROM_V20) {
         limit=load(argv[2],host,sizeof host);
         assert(!ota_session());
+    }
+    if (argc==6) {
+        FILE *staged=fopen(argv[5],"wb");
+        assert(staged && fwrite(nor,1,sizeof nor,staged)==sizeof nor && !fclose(staged));
     }
     memcpy(seed,nor,sizeof nor);
     limit=load(argv[3],host,sizeof host);
@@ -45,11 +49,14 @@ int main(int argc,char **argv) {
         interrupted(first_erase[0xbb]+1,1);
         interrupted(first_erase[0xe0],1);
     }
+    if (first_erase[0xa3]) interrupted(first_erase[0xa3],1);
+    if (first_erase[0xa5]) interrupted(first_erase[0xa5],1);
     interrupted(first_erase[5],0);
     interrupted(first_erase[0]+1,0);
     memcpy(nor,seed,sizeof nor);
     calls=0;
     host[150]^=1; assert(session()<0 && !calls); host[150]^=1;
+    nor[0xff040]^=1; assert(session()<0 && !calls); nor[0xff040]^=1;
     nor[0xbe007]^=1; assert(session()<0 && !calls);
     FILE *out=fopen(argv[4],"wb");
     assert(out && fwrite(result,1,sizeof result,out)==sizeof result && !fclose(out));
