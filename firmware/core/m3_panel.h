@@ -910,6 +910,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     }
     for (unsigned i=0;i<6;++i) {
         unsigned bit=key_bits[i];
+        if (!((keys|up) & bit)) continue;
         if (down & bit) {
             key_since[i]=ticks;
             held &= ~bit;
@@ -919,7 +920,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         int replace=!!(replace_keys & bit);
         uint32_t duration=ticks-key_since[i];
         uint32_t threshold=replace ? REPLACE_HOLD_TICKS : PANEL_HOLD_TICKS;
-        int replace_current=held_fx[i]==fx_selected && shortcut_current(i) && duration>=REPLACE_HOLD_TICKS;
+        int replace_current=duration>=REPLACE_HOLD_TICKS && held_fx[i]==fx_selected && shortcut_current(i);
         if ((keys & bit) && duration>=threshold) {
             if (!(held & bit)) {
                 held |= bit;
