@@ -6,7 +6,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=rec
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-5";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-6";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -354,8 +354,8 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=restore-5");
-  const midi=await import("./stock-midi.js?v=restore-5");
+  const {stockUI}=await import("./stock.js?v=restore-6");
+  const midi=await import("./stock-midi.js?v=restore-6");
   identifyStock=midi.identifyStock;
   function reconnect(pair) {
     $("stock-message").textContent="";

@@ -4,7 +4,7 @@
 // the pinned pair and the full, checksummed identity via selectedLink.
 import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest,presetBank} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-5";
+import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-6";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
