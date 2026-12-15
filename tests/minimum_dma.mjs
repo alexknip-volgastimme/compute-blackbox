@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {checkModule,minimumDmaDeclared} from "../web/module-library.js";
+import {checkModule,minimumDmaDeclared,realFft2048Declared,asyncDuckDeclared} from "../web/module-library.js";
 import {executionCapabilities,dmaMinimumStats,upload} from "../web/llfx.js";
 import {crc32} from "../web/stock-assets.js";
 
@@ -33,3 +33,20 @@ await assert.rejects(upload(link,await readFile("web/modules/pedal-effects-v1/mi
 flags=15;
 assert.deepEqual(await executionCapabilities(link),{spl2:true,minimumDma:true,menuUI:true,panelUI:true,realFft2048:false,asyncDuck:false});
 console.log("PASS UI 2 requires host capability before transfer");
+
+const spectral=await readFile("web/modules/pedal-effects-v1/spektralmaschine.llfx");
+assert.ok(realFft2048Declared(spectral) && asyncDuckDeclared(spectral));
+let writes=0;
+const spectralLink={exchange:async header=>{
+  if (header[0]===9 && header[5]===2) return Uint8Array.of(0,1,flags);
+  ++writes;
+  return Uint8Array.of(0);
+}};
+await assert.rejects(upload(spectralLink,spectral),/hardware real FFT2048/);
+flags|=16;
+await assert.rejects(upload(spectralLink,spectral),/async DUCK/);
+assert.equal(writes,0);
+flags|=32;
+await upload(spectralLink,spectral);
+assert.ok(writes>0);
+console.log("PASS hardware FFT and async DUCK capability checks before transfer");

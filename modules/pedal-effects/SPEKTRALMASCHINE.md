@@ -4,7 +4,9 @@
 
 The module uses an in-place hardware real FFT2048 at the original 24 kHz analysis rate. The Hann window, onset detector, peak interpolation, 32-voice additive synthesis, spectral motion and HOLD/RETRIG/FOLLOW controls retain their original roles. The async CPU1 worker continues synthesis and polls completion on later jobs. The DUCK fader sits with DRY and WET and defaults to 0%. It follows the common amplitude envelope after attack shaping, aligned with the audible wet return. When WET is muted or the slot is bypassed, DRY returns to its normal level.
 
-State occupies 13,292 bytes per instance. ABI 1.4 and existing stable parameters and MIDI coordinates are preserved. Installation and activation require the hardware FFT and async DUCK capabilities introduced in COMPUTE 0.5.0-alpha-fft. [SDK contract](../../sdk/llfx/README.md#hardware-real-fft2048-and-duck)
+State occupies 13,292 bytes per instance. ABI 1.4 and existing stable parameters and MIDI coordinates are preserved. Installation and activation require the hardware FFT and async DUCK capabilities introduced in COMPUTE 0.5.0-alpha-fft. [SDK contract](../../sdk/llfx/README.md#hardware-real-fft2048-and-duck) · [COMPUMULATOR measurements](../../docs/evidence/SPEKTRALMASCHINE-FFT.md)
+
+## Initial additive alpha
 
 Experimental module for hardware audition. 32 independent sine oscillators at 24 kHz, stereo amplitude/pan motion at 375 Hz, no global pitch modulation or IFFT. Software FFT2048 on mono input at 24 kHz is sliced into 256 butterflies per 128-frame worker job. Acquisition includes 150 ms trigger wait and 85.3 ms capture, followed by FFT/peak matching and envelope attack. HOLD/RETRIG/FOLLOW; fast motion uses the same work as slow motion. CPU1 async wet, 20,880 bytes state; dry mix is host-owned. No firmware changes. Native model smoke tests do not establish actual CPU1 timing, DMA8 admission or coexistence with other wet effects. Physical audition and strict timing qualification outstanding; alpha only.
 

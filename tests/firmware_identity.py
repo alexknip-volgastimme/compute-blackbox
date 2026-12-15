@@ -61,7 +61,7 @@ def check(browser, editor, wireless=False):
     if editor:
         page.locator("#tab-settings").click()
     else:
-        page.locator("#devinfo summary").click()
+        page.locator("#advanced-options > summary").click()
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + Path("firmware/core/version.h").read_text().split('#define COMPUTE_VERSION "')[1].split('"')[0])
     expect(page.locator("#firmware-details")).to_contain_text("Profile: Modern")
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_975")
