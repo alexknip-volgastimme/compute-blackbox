@@ -22,7 +22,7 @@ static unsigned fx_aux_routes(void);
 static struct {
     volatile unsigned mode, pending;
     uint32_t start_frame;
-    volatile uint32_t onset_ms;
+    volatile uint32_t onset_frame;
     unsigned attenuation;
 } auto_tap __attribute__((section(".noinit")));
 

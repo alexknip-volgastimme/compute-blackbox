@@ -61,7 +61,7 @@ static volatile uint32_t usb_ms;
 static void auto_tap_begin(void);
 static void auto_tap_service(void);
 static void tap_reset(void);
-static void tap_press(uint32_t ms);
+static int tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
 enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW };
@@ -653,20 +653,21 @@ static __attribute__((noinline,minsize)) void panel_push(void)
 
 #if COMPUTE_M7
 // Foreground only. LCD initialization finishes in INVON (normal colors).
-static void panel_hold_display(unsigned active)
+static uint8_t lcd_inverted;
+static void panel_lcd_invert(unsigned active)
 {
-    static uint8_t inverted;
-    if (active==inverted) return;
+    if (active==lcd_inverted) return;
     // Finish pixel DMA before lcd_cmd changes CS and D/C.
     lspi_wait();
     lcd_cmd(active ? 0x20 : 0x21, NULL, 0);
-    inverted=active;
+    lcd_inverted=active;
 }
+enum { PANEL_RECOVERY=1, FOOT_UP_INVERT, PANEL_EDITOR_PROMPT };
 #endif
 
 // Single foot actions occur on release, so a chord cannot edit a parameter.
 // Consume chord releases before rearming. HOME + FX retains ROM recovery.
-static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
+static __attribute__((noinline,minsize)) int panel_gestures(unsigned keys, uint32_t ticks)
 {
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
@@ -678,7 +679,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static unsigned drain_keys;
     drain_keys &= keys;
     keys &= ~drain_keys;
-    enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US };
+    enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US, AUTO_TAP_HOLD_TICKS=1200000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static unsigned pending_tap, second_tap;
     if (page!=SEQUENCE_VIEW && pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
@@ -705,14 +706,11 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     // Release and overlays can return early. A cancelled gesture stays
     // disarmed until the next press, even if a chord loses one contact.
-    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) {
-        hold_mode=0;
-        panel_hold_display(0);
-    }
+    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) hold_mode=0;
 #if COMPUTE_BLE
     if (editor_prompt_buttons(keys,up)) {
         pending_tap=second_tap=push_pending=0;
-        return 0;
+        return PANEL_EDITOR_PROMPT;
     }
 #endif
     unsigned para_consumed=para_used, mod_consumed=mod_used;
@@ -765,7 +763,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
     }
     if (tap_mode) {
-        int long_hold=single_foot==FOOT_DOWN && ticks-foot_at>=PANEL_HOLD_TICKS;
+        int long_hold=single_foot==FOOT_DOWN && ticks-foot_at>=AUTO_TAP_HOLD_TICKS;
         if (long_hold && !(auto_tap.mode & AUTO_LISTEN) && (keys & FOOT_DOWN)) auto_tap_begin();
         if ((auto_tap.mode & AUTO_LISTEN)) auto_tap_service();
         if ((down & FOOT_DOWN) || ((long_hold || (auto_tap.mode & AUTO_LISTEN)) && !(keys & FOOT_DOWN))) {
@@ -810,8 +808,6 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         if (keys==FOOT_UP) hold_mode=1+live_mode;
         foot_claimed=single_foot==FOOT_UP && page!=TUNER && fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     }
-    if (hold_mode && single_foot==FOOT_UP && foot_long && raw==FOOT_UP)
-        panel_hold_display(1);
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }
@@ -933,7 +929,32 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         else panel_turn(up & FOOT_UP ? 1 : -1);
 #endif
     }
+#if COMPUTE_M7
+    if (hold_mode && single_foot==FOOT_UP && foot_long && (raw==FOOT_UP || lcd_inverted))
+        return FOOT_UP_INVERT;
+#endif
     return 0;
+}
+
+static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys,uint32_t ticks)
+{
+    int action=panel_gestures(keys,ticks);
+#if COMPUTE_M7
+    static uint32_t previous_phase=CLOCK_BEAT;
+    unsigned invert=action==FOOT_UP_INVERT;
+    if (tap_mode && !action) {
+        uint32_t phase=clock_phase;
+        // A wrap is a quarter-note boundary. Small backwards MIDI phase
+        // corrections within the same beat must not generate extra flashes.
+        if (previous_phase<CLOCK_BEAT)
+            invert=lcd_inverted ^ (phase+CLOCK_BEAT/2<previous_phase);
+        previous_phase=phase;
+    } else previous_phase=CLOCK_BEAT;
+    panel_lcd_invert(invert);
+    return action==PANEL_RECOVERY;
+#else
+    return action;
+#endif
 }
 
 static int panel_poll(void)

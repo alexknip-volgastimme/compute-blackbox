@@ -982,8 +982,27 @@ static void test_foot_holds(void)
         keys_at(FOOT_DOWN,start);
         keys_at(FOOT_DOWN,start+299); assert(!tap_mode);
         keys_at(FOOT_DOWN,start+300); assert(tap_mode && !(auto_tap.mode & AUTO_LISTEN));
-        keys_at(FOOT_DOWN,start+699); assert(!(auto_tap.mode & AUTO_LISTEN));
-        keys_at(FOOT_DOWN,start+700); assert((auto_tap.mode & AUTO_LISTEN) && !!(auto_tap.mode & AUTO_RAMP)==mute);
+        assert(!lcd_inverted);
+        unsigned commands=lcd_commands;
+        clock_phase=CLOCK_BEAT-10;
+        keys_at(FOOT_DOWN,start+500);
+        clock_phase=10;
+        keys_at(FOOT_DOWN,start+510);
+        assert(lcd_inverted && lcd_commands==commands+1);
+        keys_at(FOOT_DOWN,start+1199);
+        assert(!(auto_tap.mode & AUTO_LISTEN) && lcd_commands==commands+1);
+        keys_at(FOOT_DOWN,start+1200);
+        assert((auto_tap.mode & AUTO_LISTEN) && !!(auto_tap.mode & AUTO_RAMP)==mute);
+        clock_phase=CLOCK_BEAT-10;
+        keys_at(FOOT_DOWN,start+1210);
+        clock_phase=10;
+        keys_at(FOOT_DOWN,start+1220);
+        assert(!lcd_inverted && lcd_commands==commands+2);
+        clock_phase=CLOCK_BEAT-10;
+        keys_at(FOOT_DOWN,start+1230);
+        clock_phase=10;
+        keys_at(FOOT_DOWN,start+1240);
+        assert(lcd_inverted && lcd_commands==commands+3);
         int32_t src[2]={8388607,-8388608}, dst[2];
         for (int n=1;n<=AUTO_FADE;++n) {
             if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
@@ -992,25 +1011,49 @@ static void test_foot_holds(void)
         unsigned previous=master_bpm;
         for (unsigned beat=0;beat<3;++beat) {
             clock_frame=auto_tap.start_frame+4800+beat*28800;
-            fx_input_attack(src,1,0);
+            // Start the synthetic attack with the detector armed. In the
+            // model the clock advances independently of the test calls.
+            input_onset=0;
+            int32_t onset[8]={0,0,0,0,0,0,8388607,-8388608};
+            fx_input_attack(onset,4,0);
+            assert(auto_tap.onset_frame==clock_frame+3);
+            clock_frame+=417;
+            unsigned retrig=listener.value[LLFX_RETRIG_SEQ];
             auto_tap_service();
             assert(master_bpm==(beat ? 100u : previous));
+            assert(clock_phase==414*master_bpm && listener.value[LLFX_RETRIG_SEQ]==retrig);
             int32_t quiet[2]={0};
             for (unsigned n=0;n<28800;++n) fx_input_attack(quiet,1,0);
+        }
+        unsigned established_phase=clock_phase;
+        uint32_t previous_onset=auto_tap.onset_frame;
+        static const unsigned gaps[]={4800,57600};
+        for (unsigned i=0;i<sizeof gaps/sizeof *gaps;++i) {
+            // A too-early attack is rejected. A missed beat may stay in
+            // the interval history but is excluded from the current fit.
+            auto_tap.onset_frame=previous_onset+gaps[i];
+            clock_frame=auto_tap.onset_frame+417;
+            auto_tap.pending=1;
+            auto_tap_service();
+            assert(clock_phase==established_phase && master_bpm==100);
         }
         llp_set_midi_bpm(1);
         for (unsigned i=0;i<=24;++i) {
             unsigned ms=start+2100+i*500/24;
             tempo_clock_tick(ms,ms);
         }
+        uint32_t external_phase=clock_phase;
         clock_frame+=14400;
         fx_input_attack(src,1,0);
         auto_tap_service();
-        assert(master_bpm==120 && preset_bpm==100);
+        assert(master_bpm==120 && preset_bpm==100 && clock_phase==external_phase);
         tempo_clock_idle(start+2900);
         llp_set_midi_bpm(saved_midi);
+        uint32_t phase_before_exit=clock_phase;
         keys_at(0,start+3000);
+        assert(clock_phase==phase_before_exit);
         assert(!(auto_tap.mode & AUTO_LISTEN) && !tap_mode && page==SETTINGS_HUB && master_bpm==100);
+        assert(!lcd_inverted && lcd_commands==commands+4);
         for (int n=1;n<=AUTO_FADE;++n) {
             if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
             assert(dst[1]==-16384*(mute?n:AUTO_FADE));

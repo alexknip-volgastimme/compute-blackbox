@@ -64,10 +64,21 @@ static void auto_tap_service(void)
 {
     if (!auto_tap.pending) return;
     fm1_irq_off();
-    uint32_t ms=auto_tap.onset_ms;
+    uint32_t frame=auto_tap.onset_frame;
     auto_tap.pending=0;
     fm1_irq_on();
-    if (midi_bpm_on && tempo_clock.active) tap_reset(); else tap_press(ms);
+    if (midi_bpm_on && tempo_clock.active) {
+        tap_reset();
+        return;
+    }
+    if (tap_press((frame-auto_tap.start_frame)/48u)) {
+        // Phase units are frames times BPM. Anchor to the actual onset,
+        // including the frames that arrived while computing the new BPM.
+        fm1_irq_off();
+        uint32_t late=(clock_frame-frame)%CLOCK_BEAT;
+        clock_phase=(late*master_bpm)%CLOCK_BEAT;
+        fm1_irq_on();
+    }
 }
 
 static void tempo_tap(uint32_t ms)
@@ -436,14 +447,15 @@ static void tempo_adjust(int step)
     if (llp_set_bpm((int)preset_bpm+step)==FX_OK) tap_reset();
 }
 
-static void tap_press(uint32_t ms)
+static int tap_press(uint32_t ms)
 {
+    int accepted=1;
     unsigned elapsed=ms-tap.last;
     if (!tap.started || elapsed>60000u/LLFX_MIN_BPM) {
         tap_reset();
         tap.started=1;
     } else {
-        if (elapsed<60000u/LLFX_MAX_BPM) return;
+        if (elapsed<60000u/LLFX_MAX_BPM) return 0;
         tap.interval[tap.next]=elapsed;
         tap.next=(tap.next+1)%5;
         if (tap.count<5) ++tap.count;
@@ -459,10 +471,12 @@ static void tap_press(uint32_t ms)
             sum+=sorted[i];
             ++used;
         }
+        accepted=elapsed*4>=median*3 && elapsed*4<=median*5;
         llp_set_bpm((60000u*used+sum/2)/sum);
     }
     tap.last=ms;
     panel_dirty=1;
+    return accepted;
 }
 
 static unsigned llp_set_midi_bpm(unsigned on)

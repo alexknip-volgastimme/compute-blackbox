@@ -319,7 +319,7 @@ static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigne
         if (llfx_attack(pcm,&attack_detector.fast,&attack_detector.slow,&attack_detector.cooldown,&attack_detector.armed)) {
             if (listen) input_onset=i+1;
             if ((auto_tap.mode & AUTO_LISTEN)) {
-                auto_tap.onset_ms=(clock_frame+i-auto_tap.start_frame)/48u;
+                auto_tap.onset_frame=clock_frame+i;
                 auto_tap.pending=1;
             }
             attack_detector.armed=0;
