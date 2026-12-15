@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Only the experimental stock flow uses unfiltered MIDI pairs. The ordinary
+// updater retains its own discovery, source restrictions and loader matching.
+import {HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
+import {storageRequest} from "./llfx.js?v=nor-dump-01";
+import {stockID,usbID,loaderID} from "./stock-plan.js?v=universal-1";
+
+const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
+const ascii=bytes=>String.fromCharCode(...bytes);
+const check=(ok,message)=>{ if (!ok) throw Error(message); };
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+export function stockIdentity(pkt) {
+  if (pkt[0]!==240 || pkt.at(-1)!==247 || pkt.length!==41) return;
+  const d=unpack7(pkt.slice(1,-1));
+  if (d.length!==34 || d[0] || d[1]!==89 || d[2]!==17 || d[3]!==27 || d[4] || d[5] ||
+      (d.slice(6).reduce((a,b)=>a+b,0)&255)!==255) return;
+  const text=ascii(d.slice(6,33)).split("\0")[0];
+  if (!/^[ -~]+$/.test(text)) return;
+  return identityFromText(text) || {text,model:"",version:null};
+}
+
+async function probe(input,output) {
+  if (input?.state!=="connected" || output?.state!=="connected") return null;
+  await input.open();
+  await output.open();
+  const link=new Link(input,output);
+  try {
+    for (let i=0;i<2;i++) {
+      if (!link.send(HS_QUERY)) break;
+      const end=Date.now()+900;
+      while (Date.now()<end) {
+        const pkt=await link.read(end-Date.now());
+        if (!pkt) break;
+        const id=stockIdentity(pkt);
+        if (id && !link.lost) return {link,id};
+      }
+    }
+  } catch (e) { link.close(); throw e; }
+  link.close();
+  return null;
+}
+
+// Manual and automatic selection share this exact path. Never try a different
+// pair when the pinned one disappears, even if it reports an identical ID.
+export async function selectedLink({input,output,id}) {
+  const dev=await probe(input,output);
+  if (dev?.id.text===id.text) return dev.link;
+  dev?.link.close();
+  throw Error("The selected pedal changed. Reconnect its MIDI ports.");
+}
+
+async function opRead(link,cmd,...args) {
+  const h=[240,125,79,80,cmd];
+  link.drain();
+  check(link.send([...h,...args,247]),"Disconnected MIDI output.");
+  const end=Date.now()+1000;
+  while (Date.now()<end) {
+    const packet=await link.read(end-Date.now());
+    if (!packet) break;
+    if (packet.at(-1)===247 && h.every((b,i)=>packet[i]===b)) return packet.slice(5,-1);
+  }
+  throw Error("No compatible editor or NOR read protocol. Flash was not changed.");
+}
+
+// OP INFO and SLOT_GET follow steponme82/ettorebox-site pxedit.js.
+// Protocol 9 adds a two-byte tempo, 12 adds the catalogue checksum.
+async function opInfo(link,id) {
+  const b=await opRead(link,1);
+  const a=b.indexOf(0,1), end=b.indexOf(0,a+1);
+  // Pocket X speaks the same editor protocol. The device's own board
+  // family, independent of the USB label and numeric release, must agree.
+  check(b[0]>=1 && b[0]<=15 && a>1 && a<=16 && end===b.length-(b[0]>=12 ? 8 : 5) && ascii(b.slice(a+1,end))===id.text &&
+    id.model==="BlackBox" && b.slice(end+1,end+5).join()==="12,5,52,13","Unconfirmed Black Box editor layout.");
+  return b;
+}
+
+export async function opBackup(link,id,progress) {
+  const info=await opInfo(link,id);
+  const slots=[];
+  for (let i=0;i<104;i++) {
+    const slot=i%52, b=await opRead(link,13,slot);
+    check(b.length===(info[0]>=9 ? 114 : 112) && b[0]===slot && b[1]<=1 &&
+      b.slice(16,28).every(n=>n<=1) && b.slice(100,112).sort((a,b)=>a-b).every((n,j)=>n===j),"Invalid editor preset.");
+    if (i<52) slots.push(b);
+    else check(slots[slot].join()===b.join(),"Pedal presets changed during backup.");
+    progress((i+1)/104);
+  }
+  return new TextEncoder().encode(JSON.stringify({protocol:"OP",info,slots}));
+}
+
+export async function capabilities(link,id) {
+  if (id.text===loaderID) return "resume";
+  if (id.text===usbID) {
+    check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
+    return "usb";
+  }
+  if (id.text===stockID) return "verify";
+  if (NEW_LAYOUT(id)) return "layout";
+  let caps;
+  try { caps=await storageRequest(link,9); }
+  catch {
+    await opInfo(link,id);
+    return "editor";
+  }
+  check(caps[0]>=3 && caps[0]<=16 && caps.length<=7,"Invalid capabilities.");
+  if (caps[6]&64) return "nor";
+  check(id.model==="BlackBox","Device family unconfirmed. Full NOR read required.");
+  check(caps.length>=3 && caps[2]===1,"Full NOR or compatible storage access required.");
+  const info=await storageRequest(link,43);
+  check(info.length>=11 && info[8]===78,"Unrecognized storage capabilities.");
+  return "store";
+}
+
+function describe(input,output,id) {
+  return {input,output,id,inputId:input.id,outputId:output.id,name:input.name || "Unnamed MIDI input"};
+}
+
+export async function identifyStock($,access,manual) {
+  const ins=connected(access.inputs), outs=connected(access.outputs);
+  const picker=$("stock-ports");
+  picker.hidden=false;
+  for (const [select,ports] of [[$("stock-in"),ins],[$("stock-out"),outs]]) {
+    const previous=select.value;
+    select.replaceChildren(...ports.map((p,i)=>new Option((i+1)+" · "+(p.name||"Unnamed MIDI port"),p.id)));
+    if (ports.some(p=>p.id===previous)) select.value=previous;
+  }
+  picker.open=true;
+  if (!manual && (ins.length!==1 || outs.length!==1)) return null;
+  const input=manual ? access.inputs.get(manual.inputId) : ins[0];
+  const output=manual ? access.outputs.get(manual.outputId) : outs[0];
+  const dev=await probe(input,output);
+  if (!dev) return null;
+  try {
+    const selected=describe(input,output,dev.id);
+    try { selected.route=await capabilities(dev.link,dev.id); }
+    catch (e) { selected.problem=e.message; }
+    picker.hidden=!!selected.route && ins.length===1 && outs.length===1;
+    picker.open=!selected.route;
+    return selected;
+  } finally { dev.link.close(); }
+}
+
+// A reboot can give the same physical pedal new Web MIDI handles. Exclude
+// every other device present before the reset. Ambiguity requires reconnect.
+export function handoff(updater,selected) {
+  const access=updater.access;
+  const exclude=(ports,chosen)=>new Set(connected(ports).filter(p=>p!==chosen).map(p=>p.id));
+  const otherIn=exclude(access.inputs,selected.input), otherOut=exclude(access.outputs,selected.output);
+  return async (expected,timeout)=>{
+    const end=Date.now()+timeout;
+    do {
+      const ins=connected(access.inputs).filter(p=>!otherIn.has(p.id));
+      const outs=connected(access.outputs).filter(p=>!otherOut.has(p.id));
+      if (ins.length>1 || outs.length>1) break;
+      const dev=await probe(ins[0],outs[0]);
+      if (dev) {
+        dev.link.close();
+        if (dev.id.text===expected) return describe(ins[0],outs[0],dev.id);
+      }
+      await wait(updater.t.poll);
+    } while (Date.now()<end);
+    throw Error("Cannot confirm "+expected+". Keep power connected. Reconnect USB and choose the pedal manually.");
+  };
+}

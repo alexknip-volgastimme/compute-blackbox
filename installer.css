@@ -85,3 +85,19 @@ label.chk { font-size:1rem; margin-block:1rem; }
   border:1px solid var(--line); padding:8px 10px; cursor:pointer;
 }
 #stock-message { margin:0; overflow-wrap:anywhere; }
+#stock-ports > * + * { margin-top:10px; }
+#stock-ports select, #stock-card select { min-width:0; width:100%; }
+#stock-ports .version-select, #stock-card .version-select { grid-template-columns:minmax(0,1fr); }
+#stock-heading .tag { margin:0 0 8px; }
+#stock-intro { margin:0; color:var(--dim); }
+#stock-card .version-select { max-width:none; }
+#stock-local > * + *, #stock-resume input { display:block; margin-top:12px; }
+#stock-local input { display:block; width:100%; margin-top:6px; }
+#stock-local a { display:inline-block; }
+#stock-blocked { font-size:.875rem; }
+#stock-compatibility { color:var(--ink); }
+#stock-heading + p, #stock-card, #stock-ports, #state { overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  #stock-card button, #stock-ports button { width:100%; }
+  #stock-heading { padding-top:14px; }
+}

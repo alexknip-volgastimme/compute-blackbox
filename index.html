@@ -8,30 +8,43 @@
 <title>COMPUTE — Modular Firmware for Black Box</title>
 <meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
 <link rel="stylesheet" href="compute.css?v=terminal">
-<link rel="stylesheet" href="installer.css?v=stock-20-1">
+<link rel="stylesheet" href="installer.css?v=universal-1">
 </head>
 <body><main class="wrap">
-  <header>
+  <header data-install>
     <div>
       <h1>COMPUTE</h1>
       <p class="tag"><strong>LL Modular Engine</strong><br>48 kHz · Modular DSP · LLFX</p>
     </div>
     <nav><a href="editor.html">Editor &amp; LLFX library</a></nav>
   </header>
-  <p>Independent low-latency modular firmware for the M-VAVE Black Box. Build a signal chain from installable LLFX effects, save sounds with four performance scenes and control the pedal from the browser.</p>
-  <p class="note"><a href="editor.html#library">Effect library</a> · <a href="editor.html#copilot">Copilot</a> · <a href="https://github.com/alexknip-volgastimme/compute-blackbox">Documentation &amp; SDK</a></p>
-  <aside class="release-warning"><strong>Development preview · pre-alpha.</strong> Packages are experimental, including diagnostic builds. Hardware compatibility and real-time limits are still being validated. Back up your pedal before experimenting.</aside>
+  <p data-install>Independent low-latency modular firmware for the M-VAVE Black Box. Build a signal chain from installable LLFX effects, save sounds with four performance scenes and control the pedal from the browser.</p>
+  <p data-install class="note"><a href="editor.html#library">Effect library</a> · <a href="editor.html#copilot">Copilot</a> · <a href="https://github.com/alexknip-volgastimme/compute-blackbox">Documentation &amp; SDK</a></p>
+  <aside data-install class="release-warning"><strong>Development preview · pre-alpha.</strong> Packages are experimental, including diagnostic builds. Hardware compatibility and real-time limits are still being validated. Back up your pedal before experimenting.</aside>
+  <header id="stock-heading" hidden>
+    <div><p class="tag">COMPUTE / M-VAVE Black Box</p>
+      <h1>Restore Stock</h1></div>
+    <span class="pill warn">Experimental</span>
+  </header>
+  <p id="stock-intro" hidden>Restore the original firmware, 20 amps, 20 cabinets and 80 presets. The installer saves a backup before replacing your sounds.</p>
   <section class="card" id="nomidi" hidden>
     <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
 
   <section class="card">
     <h2><b>1</b><span>Connect your pedal</span></h2>
-    <p class="note">Connect one Black Box via USB and allow MIDI and SysEx access. The Connect button reads the pedal ID.</p>
+    <p class="note" id="connect-note">Connect one Black Box via USB and allow MIDI and SysEx access. The Connect button reads the pedal ID.</p>
     <div class="row">
       <button class="go" id="connect">Connect</button>
       <span class="pill" id="state" role="status">Waiting for USB</span>
     </div>
+    <details id="stock-ports" hidden>
+      <summary>Choose MIDI ports manually</summary>
+      <p class="note">Select the input and output of the same pedal. Use Connect to refresh the list.</p>
+      <label class="version-select">MIDI input<select id="stock-in"></select></label>
+      <label class="version-select">MIDI output<select id="stock-out"></select></label>
+      <button class="alt" id="stock-pair">Connect selected ports</button>
+    </details>
     <dl class="dev" id="devinfo" hidden>
       <dt>Pedal</dt><dd id="d-model"></dd>
       <dt>Firmware ID</dt><dd id="d-fw"></dd>
@@ -40,25 +53,36 @@
   </section>
 
   <section class="card" id="stock-card" hidden>
-    <h2>Restore Stock <span class="pill warn">Experimental</span></h2>
-    <p class="note warnbox">Black Box V20 only. Close USB audio and the editor. Keep the pedal powered.</p>
+    <h2><b>2</b><span id="stock-step">Choose firmware</span></h2>
+    <label class="version-select" id="stock-target">Target version
+      <select id="stock-version">
+        <option value="20">V20 · Original firmware</option>
+        <option value="23" disabled>V23 · Unavailable</option>
+      </select>
+    </label>
+    <p class="note warnbox" id="stock-blocked"></p>
     <p id="stock-compatibility" class="note" hidden></p>
     <div id="stock-files">
-      <p class="note" id="stock-start">Choose a private backup folder when prompted. If needed, the installer saves your user data and offers a COMPUTE update for full NOR backup. You can cancel before each update.</p>
-      <p class="note">Select the original files below if automatic downloads are blocked. The current V23 download is incompatible.</p>
-      <p class="note"><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">V20 FWSC · archived M-VAVE download</a></p>
-      <input type="file" id="stock-fw" accept=".fwsc" aria-label="Original V20 FWSC">
-      <p class="note"><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">M-EFCS · Windows ZIP</a> or both Black Box AM4 files</p>
-      <input type="file" id="stock-am4" accept=".zip,.bin" multiple aria-label="M-EFCS ZIP or both AM4 files">
-      <p id="stock-resume" hidden><label>Backup from this restore <input type="file" id="stock-backup" accept=".compute-device"></label></p>
+      <label id="stock-resume" hidden>Original backup from this restore
+        <input type="file" id="stock-backup" accept=".compute-device">
+      </label>
+      <details id="stock-local">
+        <summary>Use downloaded files</summary>
+        <p class="note">If automatic download fails, select both files and try again. No installation needed.</p>
+        <label><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">Download V20 firmware</a>
+          <input type="file" id="stock-fw" accept=".fwsc" aria-label="Original V20 FWSC"></label>
+        <label><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">Download M-EFCS ZIP</a>
+          <input type="file" id="stock-am4" accept=".zip,.bin" multiple aria-label="M-EFCS ZIP or both AM4 files"></label>
+        <p class="note">You can also select both Black Box AM4 files in place of the ZIP.</p>
+      </details>
     </div>
     <div class="row"><button class="go" id="stock-go" disabled>Restore Stock</button>
-      <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Compatibility &amp; recovery</a>
+      <button class="alt" id="stock-leave" hidden>Return to current firmware</button>
     </div>
-    <div class="bar" id="stock-progress" role="progressbar" aria-label="Restore Stock" aria-valuenow="0"><i id="stock-bar"></i></div>
-    <p class="msg" role="status" id="stock-message">Connect one pedal. No firmware changes until you confirm.</p>
+    <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Restore Stock" aria-valuenow="0"><i id="stock-bar"></i></div>
+    <p class="msg" role="status" id="stock-message"></p>
   </section>
-  <section class="card" id="installCard">
+  <section data-install class="card" id="installCard">
     <h2><b>2</b><span>Firmware Installation</span></h2>
     <label class="version-select">COMPUTE version
       <select id="firmware-version">
@@ -80,27 +104,27 @@
     <div class="steps" id="steps"></div>
     <p class="msg" id="msg" role="status"></p>
   </section>
-  <section class="card" aria-labelledby="storage-title">
+  <section data-install class="card" aria-labelledby="storage-title">
     <h2 id="storage-title"><b>3</b><span>Storage Management</span></h2>
-    <p class="note">Factory reset clears COMPUTE storage only. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
+    <p class="note">Reset clears user data and keeps COMPUTE installed. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
     <div class="row">
       <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
-      <button class="alt" id="restore" disabled>Restore backup</button>
-      <button class="alt danger" id="clear" disabled>Factory reset</button>
+      <button class="alt" id="restore" disabled>Restore user data</button>
+      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
     </div>
     <input id="backup-file" type="file" accept=".compute-backup" hidden>
     <p class="msg" id="storage-status" role="status"></p>
     <a id="download-backup" hidden>Download backup again</a>
   </section>
-  <section class="card" aria-label="Device recovery">
+  <section data-install class="card" id="advanced" aria-label="Device recovery" hidden>
     <details>
       <summary>Advanced Recovery</summary>
       <p class="note">Full 1 MiB backups include private device data. Keep them local. Recovery pauses audio.</p>
       <div class="row">
-        <button class="alt" id="device-backup">Backup Device</button>
-        <button class="alt" id="device-restore">Restore Backup</button>
+        <button class="alt" id="device-backup">Save device backup</button>
+        <button class="alt" id="device-restore">Check device backup</button>
         <button class="alt" id="device-factory">Inspect V21 FWSC</button>
-        <button class="alt" id="device-legacy">Restore Legacy Layout</button>
+        <button class="alt" id="device-legacy">Check legacy backup</button>
       </div>
       <input type="file" id="device-file" hidden>
       <progress id="device-progress" max="2097152" value="0" hidden></progress>
@@ -121,8 +145,9 @@
         <button class="alt danger" value="apply" id="confirm-apply"></button></div>
     </form>
   </dialog>
-  <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
-  <p class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>
-  <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
+  <section data-install class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
+  <p data-install class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>
+  <footer><a id="stock-help" hidden href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
+    <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=stock-20-1"></script></body></html>
+</main><script type="module" src="installer.js?v=universal-1"></script></body></html>
