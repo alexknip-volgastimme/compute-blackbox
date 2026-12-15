@@ -118,7 +118,7 @@ for (const version of [22, 21, 970]) {
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent, identified.id.text);
-  assert.equal(el("install").disabled, NEW_LAYOUT(identified.id) || version === 21);
+  assert.equal(el("install").disabled, NEW_LAYOUT(identified.id));
   assert.equal(frames.length,0);
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
@@ -180,13 +180,37 @@ await new Promise(resolve=>setTimeout(resolve,10));
 assert.equal(telemetry.length,2);
 assert.notEqual(telemetry[0].id,telemetry[1].id);
 assert.equal(telemetry[1].version,rollbackBuild);
+// V20 is prepared with the verified M5 package before the selected M12.
+const writes=[];
+Updater.prototype.installOn=async(dev,image,product)=>{
+  writes.push(product);
+  identified={...rebooted,id:{text:product,model:"BlackBox",version:Number(product.split("_")[1])}};
+};
+identified={...rebooted,id:{text:"BlackBox_020",model:"BlackBox",version:20}};
+await el("connect").onclick();
+assert.equal(el("install").disabled,false);
+await el("install").onclick();
+assert.deepEqual(writes,["BlackBox_970","BlackBox_972"]);
+assert.match(el("msg").textContent,/Installed/);
+// An interrupted preparation resumes its own package, then writes M12.
+writes.length=0;
+identified={...rebooted,id:{text:"ota-OpenPocket_900",model:"ota-OpenPocket",version:900}};
+await el("connect").onclick();
+Updater.prototype.resume=async(image,product)=>{
+  writes.push("resume "+product);
+  identified={...rebooted,id:{text:product,model:"BlackBox",version:970}};
+  return true;
+};
+assert.equal(el("resume").disabled,false);
+await el("resume").onclick();
+assert.deepEqual(writes,["resume BlackBox_970","BlackBox_972"]);
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
 for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_902", "ota-foreign_999"]) {
   identified = {id: {text: name, model: name.split("_")[0]}, name: "Update"};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
+  assert.equal(el("resume").disabled, !(matchingLoader(identified.id, "BlackBox_972") || name === "ota-OpenPocket_900"));
 
 }
 for (const [query, expected] of [
