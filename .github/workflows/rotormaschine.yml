@@ -1,6 +1,13 @@
 name: Build and verify ROTORMASCHINE LLFX
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/rotormaschine.yml'
+      - 'modules/pedal-effects/rotormaschine.c'
+      - 'modules/pedal-effects/rotormaschine.json'
+      - 'tests/rotormaschine.py'
   push:
     branches: [main]
     paths:
@@ -20,11 +27,11 @@ jobs:
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/rotormaschine.llfx
+      - name: PI32 model regression and instruction counts
+        run: python3 tests/rotormaschine.py build/modules/pedal-effects/rotormaschine.llfx
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 1
           name: ROTORMASCHINE-LLFX
           path: build/modules/pedal-effects/rotormaschine.llfx
           if-no-files-found: error
-      - name: PI32 model regression and instruction counts
-        run: python3 tests/rotormaschine.py build/modules/pedal-effects/rotormaschine.llfx
