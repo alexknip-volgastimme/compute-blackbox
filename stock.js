@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
 import {loadBuild,defaultVersion} from "./catalog.js?v=dist-0e4424a51953";
-import {directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=layout-7";
+import {layoutDiagnostics,previousFactory,previousModern,previousLegacy,directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=preflight-7";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
 import {sha256hex} from "./pxpkg.js?v=native-5";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=layout-6";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=preflight-7";
 import {LibraryError} from "./unified.js?v=native-5";
 import {validPrefs} from "./storage.js?v=dist-0e4424a51953";
 
@@ -118,7 +118,8 @@ async function fetchService(service) {
   return serviceCache.get(service);
 }
 
-const servicePaths={[layoutFactory]:"layout-factory.bin",[layoutModern]:"layout-modern.bin",[layoutLegacy]:"layout.bin",
+const servicePaths={[layoutFactory]:"layout-factory-v7.bin",[layoutModern]:"layout-modern-v7.bin",[layoutLegacy]:"layout-v7.bin",
+    [previousFactory]:"layout-factory.bin",[previousModern]:"layout-modern.bin",[previousLegacy]:"layout.bin",
     [nativeFactory]:"factory-v5.bin",[modernWriter]:"unified-v5.bin",[modernStock]:"rollback-v5.bin",
     [writerID]:"unified-v4.bin",[familyID]:"factory-v4.bin",[readerID]:"usb-v4.bin",
     [stockWriterID]:"rollback-v4.bin",[unifiedID]:"unified-v3.bin",[factoryID]:"factory-v3.bin",[rollbackID]:"rollback-v3.bin",[backupID]:"backup-usb-v2.bin",[previousBackup]:"backup-usb.bin",
@@ -234,13 +235,18 @@ async function restore({selected,updater,file,original,backup,progress,version,s
   const loadOriginal=async()=>{
     const source=state.initial || await directHandle?.getFile();
     check(source?.size===0x10002c,"Select this pedal’s direct Full Backup in Advanced.");
-    return directOriginal(new Uint8Array(await source.arrayBuffer()));
+    const bytes=new Uint8Array(await source.arrayBuffer());
+    if (!resume) await state.report(bytes,version,"Saved backup");
+    return directOriginal(bytes);
   };
   let initial;
   if (switching && !direct && !resume) initial=await loadOriginal();
   let service=selected, archive,transfer;
-  const plan=staged=>switching ? layoutPlan(archive,ufw,{image,bank,version,snapshot}) :
-    stockPlan(archive,image,bank,ufw,version,staged);
+  const plan=async staged=>{
+    if (!switching) return stockPlan(archive,image,bank,ufw,version,staged);
+    await state.report(archive,version);
+    return layoutPlan(archive,ufw,{image,bank,version,snapshot});
+  };
   const confirmStock=async()=>{
     const name=snapshot ? snapshot.product+" from your backup" : "Black Box V"+version;
     const message=switching ?
@@ -285,7 +291,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     transfer=await plan(!continuing);
     if (switching) {
       // Only a direct COMPUTE transaction uses its pre-OTA archive for Resume.
-      const staged=serviceID===layoutFactory ||
+      const staged=[layoutFactory,previousFactory].includes(serviceID) ||
         !(await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255);
       if (staged) await matchOriginal(initial || await loadOriginal(),archive);
       else await directOriginal(archive);
@@ -494,7 +500,28 @@ export function stockUI($,run) {
     }
   };
   const target=$("stock-version");
+  const diagnostics=$("layout-diagnostics") || {};
+  let sequence=0;
+  const report=async(bytes,version,label="Operation source")=>{
+    const run=++sequence;
+    const message=await layoutDiagnostics(bytes,version);
+    if (run===sequence) diagnostics.textContent=label+"\n"+message;
+  };
+  initial.onchange=async()=>{
+    const run=++sequence, file=initial.files?.[0];
+    diagnostics.textContent="";
+    if (!file) return;
+    try {
+      check(file.size===0x10002c,"Select a direct .compute-device archive.");
+      const message=await layoutDiagnostics(new Uint8Array(await file.arrayBuffer()),
+        target.disabled ? null : Number(target.value),true);
+      if (run===sequence) diagnostics.textContent="Saved backup · local check only\n"+message;
+    } catch (e) {
+      if (run===sequence) diagnostics.textContent="Stopped: "+e.message;
+    }
+  };
   target.onchange=()=>{
+    initial.onchange();
     $("device-action").value="stock";
     chosen=true;
     $("device-action").onchange();
@@ -509,7 +536,7 @@ export function stockUI($,run) {
     const {access,log,t}=context.updater;
     const updater=new Updater(access,log,{...t,perRequest:0});
     const connected=route==="usb" || route==="writer";
-    const state={service:connected ? selected : null,writing:route==="resume",approval,initial:initial.files?.[0],stockService:stockServiceFile};
+    const state={service:connected ? selected : null,writing:route==="resume",approval,report,initial:initial.files?.[0],stockService:stockServiceFile};
     let percent=0,stage="Preparing";
     const progress=(value,message)=>{
       if (value!==null) {
@@ -549,6 +576,10 @@ export function stockUI($,run) {
       const version=layoutEnabled() ? Number(target.value) : native;
       const layoutResume=layoutServices.includes(selected.id.text);
       state.switching=layoutResume || (stock && native!==version);
+      if (layoutEnabled() && action!=="full") {
+        ++sequence;
+        diagnostics.textContent="";
+      }
       if (stock) targetFor(version);
       progress(1,"Checking the selected pedal…");
       if (route==="app") {
@@ -608,6 +639,11 @@ export function stockUI($,run) {
       if (ok===false) progress(null,"Cancelled before continuing. "+outcome());
     } catch (error) {
       const reason=error.name==="AbortError" ? "Selection cancelled." : error.message;
+      if (state.switching && layoutEnabled()) {
+        ++sequence;
+        if (!diagnostics.textContent?.includes(reason))
+          diagnostics.textContent=(diagnostics.textContent || "")+"\nStopped: "+reason;
+      }
       progress(null,stage.replace(/[….]$/,"")+" — "+reason+" "+outcome());
     }
   });
