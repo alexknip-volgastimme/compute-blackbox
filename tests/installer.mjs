@@ -47,6 +47,7 @@ const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el, addEventListener() {} };
 globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
+el("basic-modules").checked = /\bchecked\b/.test(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0]);
 const picker = el("firmware-version");
 picker.options = [];
 for (const id of ["firmware-m12", "firmware-earlier"])
@@ -93,6 +94,7 @@ const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
 assert.deepEqual(picker.options.map(option => option.value), [defaultBuild, previousBuild]);
 assert.equal(el("basic-modules").disabled,false);
+assert.equal(el("basic-modules").checked,true);
 assert.match(html, /id="install-progress" hidden/);
 assert.equal(el("action-full").disabled,true);
 assert.equal(el("action-backup").disabled,true);
@@ -111,6 +113,8 @@ el("basic-modules").checked=true;
 await el("firmware-version").onchange();
 assert.equal(el("basic-modules").checked,true);
 el("basic-modules").checked=false;
+await el("firmware-version").onchange();
+assert.equal(el("basic-modules").checked,false);
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").map(option=>option.value),
   [defaultBuild, previousBuild]);
@@ -135,7 +139,7 @@ for (const version of [22, 21, 970]) {
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
 assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
-assert.doesNotMatch(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0],/checked/);
+assert.match(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0],/\bchecked\b/);
 identified={id:{text:"BlackBox_974",model:"BlackBox",version:974},name:input.name,inputId:input.id,outputId:output.id};
 await el("connect").onclick();
 assert.equal(el("action-full").disabled,false);
