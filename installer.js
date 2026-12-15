@@ -332,7 +332,7 @@ const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01"].includes
 const restoreOnly=experimentalStock && !legacyLink;
 $("advanced").hidden=restoreOnly || query.get("recovery")!=="advanced";
 if (restoreOnly) {
-  document.title="Restore Stock · COMPUTE";
+  document.title="Backup & Restore · COMPUTE";
   for (const el of document.querySelectorAll("[data-install]")) el.hidden=true;
   for (const id of ["stock-heading","stock-intro","stock-help"]) $(id).hidden=false;
   $("connect-note").textContent="Close the editor and USB audio apps. Connect one Black Box by USB and allow MIDI access. Keep the pedal powered.";
@@ -354,14 +354,19 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=universal-1");
-  ({identifyStock}=await import("./stock-midi.js?v=universal-1"));
+  const {stockUI}=await import("./stock.js?v=backup-1");
+  ({identifyStock}=await import("./stock-midi.js?v=backup-1"));
   function reconnect(pair) {
     $("stock-message").textContent="";
     $("stock-progress").hidden=true;
     $("stock-backup").value="";
     return connect(pair);
   }
+  $("device-action").onchange=()=>{
+    $("stock-message").textContent="";
+    $("stock-progress").hidden=true;
+    render();
+  };
   $("connect").onclick=()=>reconnect();
   $("stock-pair").onclick=()=>reconnect({inputId:$("stock-in").value,outputId:$("stock-out").value});
   $("stock-in").onchange=$("stock-out").onchange=()=>{
