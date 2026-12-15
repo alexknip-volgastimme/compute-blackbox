@@ -8,7 +8,7 @@
 <title>COMPUTE — Modular Firmware for Black Box</title>
 <meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
 <link rel="stylesheet" href="compute.css?v=terminal">
-<link rel="stylesheet" href="installer.css?v=universal-1">
+<link rel="stylesheet" href="installer.css?v=backup-1">
 </head>
 <body><main class="wrap">
   <header data-install>
@@ -23,10 +23,10 @@
   <aside data-install class="release-warning"><strong>Development preview · pre-alpha.</strong> Packages are experimental, including diagnostic builds. Hardware compatibility and real-time limits are still being validated. Back up your pedal before experimenting.</aside>
   <header id="stock-heading" hidden>
     <div><p class="tag">COMPUTE / M-VAVE Black Box</p>
-      <h1>Restore Stock</h1></div>
+      <h1>Backup &amp; Restore</h1></div>
     <span class="pill warn">Experimental</span>
   </header>
-  <p id="stock-intro" hidden>Restore the original firmware, 20 amps, 20 cabinets and 80 presets. The installer saves a backup before replacing your sounds.</p>
+  <p id="stock-intro" hidden>Connect one Black Box by USB. Save a full backup, restore your own backup or reinstall the original firmware. Files stay on this computer.</p>
   <section class="card" id="nomidi" hidden>
     <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
@@ -53,7 +53,22 @@
   </section>
 
   <section class="card" id="stock-card" hidden>
-    <h2><b>2</b><span id="stock-step">Choose firmware</span></h2>
+    <h2><b>2</b><span id="stock-step">Choose operation</span></h2>
+    <label class="version-select">Operation
+      <select id="device-action">
+        <option value="full">Full Backup</option>
+        <option value="backup">Restore Backup</option>
+        <option value="stock" selected>Restore Stock</option>
+      </select>
+    </label>
+    <div id="image-files" hidden>
+      <label>Backup from this pedal
+        <input type="file" id="image-file" accept=".compute-device,.bin">
+      </label>
+      <label id="raw-check" hidden>Matching .sha256 file for raw BIN
+        <input type="file" id="raw-sha" accept=".sha256,.txt">
+      </label>
+    </div>
     <label class="version-select" id="stock-target">Target version
       <select id="stock-version">
         <option value="20">V20 · Original firmware</option>
@@ -79,7 +94,7 @@
     <div class="row"><button class="go" id="stock-go" disabled>Restore Stock</button>
       <button class="alt" id="stock-leave" hidden>Return to current firmware</button>
     </div>
-    <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Restore Stock" aria-valuenow="0"><i id="stock-bar"></i></div>
+    <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Operation progress" aria-valuenow="0"><i id="stock-bar"></i></div>
     <p class="msg" role="status" id="stock-message"></p>
   </section>
   <section data-install class="card" id="installCard">
@@ -150,4 +165,4 @@
   <footer><a id="stock-help" hidden href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=universal-1"></script></body></html>
+</main><script type="module" src="installer.js?v=backup-1"></script></body></html>

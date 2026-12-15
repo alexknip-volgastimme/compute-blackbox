@@ -3,7 +3,7 @@
 // updater retains its own discovery, source restrictions and loader matching.
 import {HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,loaderID} from "./stock-plan.js?v=universal-1";
+import {stockID,usbID,backupID,loaderID} from "./stock-plan.js?v=backup-1";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -91,20 +91,24 @@ export async function opBackup(link,id,progress) {
 
 export async function capabilities(link,id) {
   if (id.text===loaderID) return "resume";
-  if (id.text===usbID) {
+  if (id.text===usbID || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
-    return "usb";
+    return id.text===usbID ? "usb" : "writer";
   }
-  if (id.text===stockID) return "verify";
-  if (NEW_LAYOUT(id)) return "layout";
+  // A third-party app can report a factory-like version. Direct read
+  // lets us check the physical layout before even staging a service.
   let caps;
   try { caps=await storageRequest(link,9); }
-  catch {
+  catch { /* Older applications may speak only OP or factory MIDI. */ }
+  const valid=caps && caps[0]>=3 && caps[0]<=16 && caps.length<=7;
+  if (valid && (caps[6]&64)) return "nor";
+  if (id.text===stockID) return "verify";
+  if (NEW_LAYOUT(id)) return "layout";
+  if (!caps) {
     await opInfo(link,id);
     return "editor";
   }
-  check(caps[0]>=3 && caps[0]<=16 && caps.length<=7,"Invalid capabilities.");
-  if (caps[6]&64) return "nor";
+  check(valid,"Invalid capabilities.");
   check(id.model==="BlackBox","Device family unconfirmed. Full NOR read required.");
   check(caps.length>=3 && caps[2]===1,"Full NOR or compatible storage access required.");
   const info=await storageRequest(link,43);

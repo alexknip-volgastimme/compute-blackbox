@@ -7,14 +7,16 @@ from playwright.sync_api import sync_playwright, expect
 from copilot_browser import ORIGIN, serve
 
 
-def run(browser, fw, zipfile):
+def run(browser, fw=None, zipfile=None):
     work = Path("build/stock-test")
     page = browser.new_page(viewport={"width": 390, "height": 850})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/*", lambda route: route.abort())
     page.route(ORIGIN + "/**", serve)
-    for name in ("input", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
+    if not fw:
+        work = Path("build/usb-test")
+    for name in ("input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
         page.route(ORIGIN + "/test-" + name,
                    lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
@@ -30,15 +32,18 @@ def run(browser, fw, zipfile):
     assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.endsWith('.fwsc'))")
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.evaluate("""async () => {
+    page.evaluate("""async isBackup => {
       const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=universal-1");
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
-      const [source,raw,service,transfer,backup,original]=await Promise.all(["input","usb-test-stage","usb","usb-tr","usb-backup","backup"].map(load));
+      const [source,raw,service,transfer,backup,original]=await Promise.all((isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
       const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
+      const writer="ota-COMPUTE-Backup_001", reader="ota-COMPUTE-USB_020";
+      const inService=()=>m.id===writer || m.id===reader;
+      const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
       const input=port("in","A very strange instrument"),output=port("out","No label");
       midi.inputs.set("wrong",port("wrong",""));
@@ -54,7 +59,7 @@ def run(browser, fw, zipfile):
             const b=new Uint8Array(27); b.set(text(m.id)); reply(17,[...b]); return;
           }
           if(frame.join()==="240,34,36,53,127,247"){
-            if(m.id==="ota-COMPUTE-USB_020" || m.direct) check(m.saved && m.captures>=2,"write before verified NOR");
+            if(inService() || m.direct) check(m.saved && m.captures>=2,"write before verified NOR");
             else check(m.user || m.opSaved,"missing user backup");
             m.upgrades++; return;
           }
@@ -75,8 +80,8 @@ def run(browser, fw, zipfile):
             const offset=h[0]===5 ? addr-0x70000000+0xbf000 : addr+0xfb000;
             body.push(...transfer.slice(offset,offset+i)); m.reads++;
             if(m.badSound) body[8]^=1;
-          } else if(m.id!=="ota-COMPUTE-USB_020" && (m.op || m.unconfirmed)) body[7]=1;
-          else if(h[0]===9) body.push(16,0,m.id==="ota-COMPUTE-USB_020"?0:1,0,0,0,(m.direct || m.id==="ota-COMPUTE-USB_020")?64:0);
+          } else if(!inService() && (m.id==="BlackBox_020" || m.op || m.unconfirmed)) body[7]=1;
+          else if(h[0]===9) body.push(16,0,inService()?0:1,0,0,0,(m.direct || inService())?64:0);
           else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
           else if(h[0]===61){
@@ -84,30 +89,34 @@ def run(browser, fw, zipfile):
             else if(i!==65534) {
               check(i===m.page++,"page order");
               const offset=(128*i)%raw.length;
-              body.push(...(m.direct?source:raw).subarray(offset,offset+128));
+              body.push(...(isBackup && inService() ? (m.id===writer?raw:backup) : m.direct?source:raw).subarray(offset,offset+128));
             }
-          } else check([5,12].includes(h[0]),"unexpected USB operation "+h[0]);
+          } else if(h[0]===62 && isBackup) m.id="BlackBox_972";
+          else check([5,12].includes(h[0]),"unexpected USB operation "+h[0]);
           reply(cmd,body);
       };
-      window.showDirectoryPicker=async()=>({getFileHandle:async name=>({
+      window.showDirectoryPicker=async()=>({getFileHandle:async name=>({name,
         createWritable:async()=>({write:async data=>{
           m.file=new Blob([data]);
-          if(name.endsWith("compute-device")) m.saved=same(m.direct?original:backup,data);
+          if (isBackup && name.endsWith(".bin")) m.bin=same(m.direct?source:backup,data);
+          if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
+          if(name.endsWith("compute-device")) m.saved=isBackup && m.id===writer ? same(raw,data.slice(12,-32)) : same(m.direct?original:backup,data);
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
-          else m.user=name.endsWith("compute-backup");
+          else if(name.endsWith("compute-backup")) m.user=true;
         },close:async()=>{}}),getFile:async()=>m.file
       })});
       Updater.prototype.serve=async(_,bytes,finish)=>{
         if(finish===0xe0000000) {
-          check(same(bytes,service),"unexpected first stage"); m.id="ota-COMPUTE-USB_020";
+          if(isBackup && same(bytes,readService)) m.id=reader;
+          else {check(same(bytes,service),"unexpected first stage"); m.id=isBackup?writer:reader;}
         } else {
           check(same(bytes,transfer),"unexpected second stage");
           if(m.interrupt) return {finished:false};
-          m.id="BlackBox_020";
+          m.id=isBackup?"BlackBox_970":"BlackBox_020";
         }
         return {finished:true};
       };
-    }""")
+    }""", not fw)
     go = page.locator("#stock-go")
     message = page.locator("#stock-message")
     page.locator("#connect").click()
@@ -139,6 +148,11 @@ def run(browser, fw, zipfile):
     expect(page.locator("#stock-ports")).to_be_hidden()
     assert page.evaluate("!model.foreign && !model.upgrades")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if not fw:
+        check_backup(page, work, go, message)
+        assert not errors, errors
+        page.close()
+        return
     page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc", mimeType="application/octet-stream", buffer=b"bad"))
     go.click()
     expect(message).to_contain_text("too short")
@@ -191,7 +205,43 @@ def run(browser, fw, zipfile):
     page.close()
 
 
+def check_backup(page, work, go, message):
+    page.on("dialog", lambda d: d.accept())
+    page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign')""")
+    action = page.locator("#device-action")
+    action.select_option("full")
+    expect(page.locator("#stock-files")).to_be_hidden()
+    go.click()
+    expect(message).to_contain_text("Staged backup verified", timeout=60000)
+    assert page.evaluate("model.user && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
+    page.evaluate("Object.assign(model,{direct:true,id:'BlackBox_555'})")
+    page.locator("#connect").click()
+    expect(go).to_be_enabled()
+    page.evaluate("Object.assign(model,{id:'Unlabelled synth',bin:false,hash:''})")
+    page.locator("#connect").click()
+    expect(page.locator("#stock-ports")).to_be_hidden()
+    expect(go).to_be_enabled()
+    go.click()
+    expect(message).to_contain_text("Flash was unchanged", timeout=60000)
+    assert page.evaluate("model.saved && model.bin && model.hash.length>64 && model.upgrades===1")
+    action.select_option("backup")
+    image = page.locator("#image-file")
+    image.set_input_files(work/"target")
+    go.click()
+    expect(message).to_contain_text(".sha256")
+    assert page.evaluate("model.upgrades===1")
+    image.set_input_files(work/"target.compute-device")
+    go.click()
+    expect(message).to_contain_text("Restore interrupted", timeout=60000)
+    expect(action).to_be_disabled()
+    page.evaluate("model.interrupt=false")
+    go.click()
+    expect(message).to_contain_text("BlackBox_970 answered", timeout=60000)
+    assert page.evaluate("model.upgrades===4 && model.saved && !model.foreign"), page.evaluate("model.upgrades")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        run(pw.chromium.launch(executable_path=shutil.which("chromium")), *sys.argv[1:])
-    print("PASS Chromium automatic/manual MIDI, capabilities, editor, unknown firmware, verified backups, OTA interruption, resume and MIDI bank checks")
+        run(pw.chromium.launch(executable_path=shutil.which("chromium") or shutil.which("google-chrome")), *sys.argv[1:])
+    print("PASS Chromium automatic/manual MIDI, capabilities, verified backups, interruption and resume",
+          "with stock sounds" if sys.argv[1:] else "with an own-device backup")

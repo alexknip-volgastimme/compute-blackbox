@@ -79,8 +79,8 @@ label.chk { font-size:1rem; margin-block:1rem; }
 #stock-card h2 { flex-wrap:wrap; }
 #stock-card a { color:var(--ink); }
 #stock-files { display:grid; gap:10px; min-width:0; }
-#stock-files input { min-width:0; }
-#stock-files input::file-selector-button {
+:is(#image-files, #stock-files) input { min-width:0; }
+:is(#image-files, #stock-files) input::file-selector-button {
   background:var(--panel); color:var(--ink); font:inherit;
   border:1px solid var(--line); padding:8px 10px; cursor:pointer;
 }
@@ -101,3 +101,6 @@ label.chk { font-size:1rem; margin-block:1rem; }
   #stock-card button, #stock-ports button { width:100%; }
   #stock-heading { padding-top:14px; }
 }
+
+#image-files label, #image-files input { display:block; margin-top:8px; max-width:100%; }
+#image-files { min-width:0; }

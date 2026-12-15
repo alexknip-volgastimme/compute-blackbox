@@ -17,7 +17,9 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_STOCK == 2
+#if COMPUTE_BACKUP
+#define FELUCCA_ID "ota-COMPUTE-Backup_001"
+#elif COMPUTE_STOCK == 2
 #define FELUCCA_ID "ota-COMPUTE-USB_020"
 #elif COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-Stock_020"
@@ -31,7 +33,9 @@
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records (above the app area); never the head [0, 0x4000)
  * nor the key_mac sector 0xFF000 */
-#if COMPUTE_STOCK
+#if COMPUTE_BACKUP
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xbf000u,0xe0000u) || FL_IN(o,n,0xe5000u,0xfd000u) || FL_IN(o,n,0xe3d00u,0xe3d40u) || FL_IN(o,n,0xe4f00u,0xe4f02u))
+#elif COMPUTE_STOCK
 // Only the separate stock service uses this window. The temporary copy
 // requires four erased sectors and is retired before leaving the service.
 #define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xb5000u,0xb9000u) || FL_IN(o,n,0xbf000u,0xfd000u))
@@ -102,6 +106,9 @@ static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)tota
 #if COMPUTE_STOCK
 #include "stock.c"
 #if COMPUTE_STOCK == 2
+#if COMPUTE_BACKUP
+#include "backup.h"
+#endif
 #include "stock_usb.h"
 #endif
 #endif
@@ -136,7 +143,11 @@ void ldr_main(void)
             int rc;
             usb.ota_req = 0;
 #if COMPUTE_STOCK
+#if COMPUTE_BACKUP
+            rc = backup_session();
+#else
             rc = stock_session();
+#endif
             if (rc) {
                 uint8_t reason[8];
                 (void)ota_read(0xF1000000u + (uint32_t)-rc, reason, 8);

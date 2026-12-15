@@ -46,7 +46,11 @@ static int stock_usb(unsigned decoded)
         reply[14]=64;
         count=15;
     } else if (op==62 && page==0x5354) {
-        leave=stock_leave();
+#if COMPUTE_BACKUP
+        // Once a restore is bound, the only way out is verified completion.
+        if (!ldr_fread(BACKUP_TAG,actual,64) && erased(actual,64))
+#endif
+            leave=stock_leave();
         reply[7]=leave ? 0 : 5;
     } else if (op!=61) return 0;
     else if (page==65535) {

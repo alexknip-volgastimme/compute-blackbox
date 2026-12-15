@@ -6,13 +6,15 @@ import {crc32} from "./stock-assets.js";
 export const stockID="BlackBox_020", loaderID="ota-COMPUTE-Stock_020";
 export const firmwareURL="https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc";
 const firmwareSHA="c0fef191b860d3b20f77fc492a24986eef2d12df44bb5e38355684820e26cb08";
+export const backupID="ota-COMPUTE-Backup_001";
+const backupSHA="52bd1809efeee50f96ee94c7db8045aa1f14a7b8b8106b8c22c4684d5463f3c3";
 export const usbID="ota-COMPUTE-USB_020";
 export const targets=Object.freeze({
   20:Object.freeze({product:stockID,start:0x4000,vm:0xa5000,url:firmwareURL,sha:firmwareSHA}),
   23:Object.freeze({product:"BlackBox_023",start:0x6000,vm:0x9f000,
     url:"https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
     sha:"67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c",
-    blocked:"V23 is locked. A power cut during its bootloader update could leave the pedal unable to start."})
+    blocked:"V23 needs a different bootloader and sound bank layout. Safe recovery after an interrupted bootloader update has not been verified."})
 });
 export function targetFor(version) {
   const target=targets[version];
@@ -125,18 +127,7 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   require(equal(raw.subarray(0,start),image.subarray(0,start)),"SPL or configuration differs from V20.");
   require(equal(raw.subarray(0xa3000,profile.vm),image.subarray(0xa3000)),
     "V20 needs two sectors in the protected area. They do not match the original V20 image.");
-  const app=application(raw,0xa3000,0xa3000);
-  const instructions=app.subarray(0x120,0x120+u32(app,40));
-  // PI32V2 staging code loads the absolute address E4F00 to inspect,
-  // publish and read back the record. Check aligned instructions in app.bin
-  // only. A compatible directory and an arbitrary product tag are insufficient.
-  let recordLoads=0;
-  for (let i=0;i+6<=instructions.length;i+=2)
-    if (instructions[i]===0xc0 && instructions[i+1]===0xff && u32(instructions,i+2)===0xe4f00) ++recordLoads;
-  require(recordLoads===3,"Cannot confirm the E4F00 OTA record location.");
-  const code=decoder.decode(instructions);
-  require(["ota-FM-1_015","FELUCCA-LOADER-1","LOADER.BIN"].every(s=>code.includes(s)),
-    "Cannot confirm the temporary OTA staging protocol.");
+  compatibleApp(raw);
   // A capture from the USB service includes its own entire 20 KiB window.
   // Exempt only a byte-exact match, never a generic pending request.
   let clean=raw;
@@ -164,7 +155,7 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
 // The regular COMPUTE OTA entry accepts a single type-100 file. No flash.bin,
 // no vendor updater, and no new entry in the ordinary Install/Resume catalog.
 export async function serviceImage(bytes,service=loaderID) {
-  require(bytes.length<=0x3000 && await sha256hex(bytes)===(service===usbID ? usbSHA : serviceSHA) &&
+  require(bytes.length<=0x3000 && await sha256hex(bytes)===(service===backupID ? backupSHA : service===usbID ? usbSHA : serviceSHA) &&
     u32(bytes,8)+32===bytes.length && u32(bytes,40)===0x1c0a800 &&
     crc16(bytes.subarray(2,32))===u16(bytes,0) && crc16(bytes.subarray(32))===u16(bytes,2),
     "Recovery service checksum failed.");
@@ -218,4 +209,120 @@ export async function stockPlan(archive,image,bank,ufw,version=20,stagedCapture=
   put32(meta,12,crc32(meta.subarray(32))); put32(meta,16,crc32(stage));
   transfer.set(stage,0x100000+1056);
   return transfer;
+}
+
+function compatibleApp(raw) {
+  const app=application(raw,0xa3000,0xa3000);
+  const instructions=app.subarray(0x120,0x120+u32(app,40));
+  // PI32V2 staging code loads the absolute address E4F00 to inspect,
+  // publish and read back the record. Check aligned instructions in app.bin
+  // only. A compatible directory and an arbitrary product tag are insufficient.
+  let recordLoads=0;
+  for (let i=0;i+6<=instructions.length;i+=2)
+    if (instructions[i]===0xc0 && instructions[i+1]===0xff && u32(instructions,i+2)===0xe4f00) ++recordLoads;
+  require(recordLoads===3,"Cannot confirm the E4F00 OTA record location.");
+  const code=decoder.decode(instructions);
+  require(["ota-FM-1_015","FELUCCA-LOADER-1","LOADER.BIN"].every(s=>code.includes(s)),
+    "Cannot confirm the temporary OTA staging protocol.");
+  return code;
+}
+
+// Full-device restore has a separate writer. It cannot change the SPL,
+// VM, BTIF, key_mac, stock settings or the running OTA service.
+function backupHead(raw) {
+  const head=enc(raw.slice(0,32));
+  const top=(i,name)=>descriptor(enc(raw.slice(i,i+32)),0,name);
+  const [a,n,crc]=top(32,"uboot.boot"), [cfg,len,check]=top(64,"isd_config.ini");
+  const [start]=top(96,"app_dir_head"), [key,span]=top(128,"key_mac");
+  require(crc16(head.subarray(2))===u16(head,0) && start===0x4000 && a===160 &&
+    n>=96 && a+n<=cfg && len>=34 && cfg+len<=start && key===0xff000 && span===4096,
+    "Unsupported boot layout. No SPL changes are allowed.");
+  const hdr=enc(raw.slice(a,a+16)), payload=enc(raw.slice(a+16,a+n));
+  const config=raw.subarray(cfg,cfg+len);
+  require(u16(hdr,0)===1 && u16(hdr,2)===n-16 && u32(hdr,4)===0x1c02000 && u32(hdr,8)===16 &&
+    crc16(hdr.subarray(0,14))===u16(hdr,14) && crc16(payload)===u16(hdr,12) &&
+    crc16(payload,crc16(hdr))===crc && crc16(config)===check &&
+    crc16(config.subarray(0,32))===u16(config,32),"Invalid SPL or configuration CRC.");
+  calibration(raw,0xbd000);
+  const mac=raw.subarray(0xbe004,0xbe00a);
+  require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
+    new Set(mac).size>1,"Invalid BTIF identity.");
+  for (const a of [0xe7000,0xe8000])
+    require(u32(raw,a)!==0x55aaaa55,"Alternate RF layout.");
+  require(decoder.decode(raw.subarray(0xbc000,0xbc004))!=="P4JR","Pending factory upload.");
+}
+
+const OTA=0xe0000, END=0xe5000, TAG=0xe3d00;
+export function checkStage(raw,ufw,allowTag=false) {
+  const area=raw.slice(OTA,END);
+  if (allowTag) area.fill(255,TAG-OTA,TAG-OTA+64);
+  require(equal(area,relocated(ufw,OTA,END-OTA)),"Unexpected or damaged temporary service.");
+}
+
+export async function readSnapshot(bytes,hash,services) {
+  let raw,jedec;
+  if (bytes.length===0x100000) {
+    require(/^[0-9a-f]{64}$/i.test(hash) && await sha256hex(bytes)===hash.toLowerCase(),
+      "Raw BIN requires its original SHA-256.");
+    raw=bytes;
+  } else {
+    raw=await verifiedArchive(bytes);
+    jedec=u32(bytes,8);
+  }
+  backupHead(raw);
+  require(![0,65535].includes(u16(raw,0x4000)),"Unsupported app publication checksum.");
+  const code=compatibleApp(raw);
+  const product=code.match(/OP-PRODUCT:([ -~]{1,27})\0/)?.[1];
+  require(product && !/^ota-/i.test(product),"Cannot verify this application's restart identity.");
+  const staged=!blank(raw.subarray(OTA,END));
+  if (staged) {
+    require(services.some(ufw=>equal(raw.subarray(OTA,END),relocated(ufw,OTA,END-OTA))),
+      "The backup contains unrecognized OTA data. Refusing to install it.");
+    raw=raw.slice();
+    raw.fill(255,OTA,END);
+  }
+  noRequests(raw);
+  return {raw,jedec,product,staged};
+}
+
+export async function backupPlan(snapshot,current,ufw,active=false) {
+  const {raw,jedec}=snapshot;
+  const live=await verifiedArchive(current);
+  const chip=u32(current,8);
+  require(!jedec || chip===jedec,"NOR chip differs from this backup.");
+  for (const [a,b] of [[0,0x4000],[0xa3000,0xbf000],[0xfd000,0x100000]])
+    require(equal(raw.subarray(a,b),live.subarray(a,b)),"Device identity or protected data differs. Choose a backup from this pedal.");
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",raw));
+  const tag=live.subarray(TAG,TAG+64);
+  if (active) checkStage(live,ufw,true);
+  for (const a of [0xe7000,0xe8000])
+    require(u32(live,a)!==0x55aaaa55,"Alternate RF layout.");
+  for (let a=0x1f00;a<0xff000;a+=4096)
+    require((active && a===0xe4f00) || !pendingAt(live,a),"Unexpected pending update on this pedal.");
+  const resume=active && !blank(tag);
+  if (resume) {
+    require(digest.every((v,i)=>(tag[i]&v)===v && (tag[i+32]|v)===255),
+      "Resume requires the same target backup.");
+  } else {
+    backupHead(live);
+    compatibleApp(live);
+    const fresh=live.slice();
+    if (active) fresh.fill(255,OTA,END);
+    require(blank(fresh.subarray(OTA,END)),"OTA scratch is occupied.");
+    noRequests(fresh);
+  }
+  const transfer=new Uint8Array(0x100000+1056+32);
+  for (const [a,b] of [[0x4000,0xa3000],[0xbf000,OTA],[END,0xfd000]])
+    transfer.set(raw.subarray(a,b),a);
+  const meta=transfer.subarray(0x100000);
+  meta.set(ascii("CBKP0001")); put32(meta,8,chip);
+  const stage=relocated(ufw,OTA,END-OTA);
+  for (let a=0;a<0x100000;a+=4096) {
+    const sector=a>=OTA && a<END ? stage.subarray(a-OTA,a-OTA+4096) : raw.subarray(a,a+4096);
+    put32(meta,32+a/1024,crc32(sector));
+  }
+  put32(meta,12,crc32(meta.subarray(32,1056)));
+  put32(meta,16,crc32(digest));
+  meta.set(digest,1056);
+  return {transfer,resume};
 }
