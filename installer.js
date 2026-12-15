@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=native-5";
 import {migrationServices} from "./stock-plan.js?v=native-5";
-import {stockUI,installUnified,modernHint} from "./stock.js?v=native-5";
+import {stockUI,installUnified,modernHint} from "./stock.js?v=compact-1";
 import * as midi from "./stock-midi.js?v=native-5";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=native-5";
 import { loadBuild, installerChoices, defaultVersion, modernVersion } from "./catalog.js?v=native-5";
@@ -25,7 +25,9 @@ function progress(kind, n) {
   const base = { start: 0, verify: 2, loader: 8, write: 12, reboot: 96, done: 100 }[kind] ?? 0;
   const span = kind === "verify" ? 6 : kind === "write" ? 84 : 0;
   const pct = base + (est && typeof n === "number" ? Math.min(1, n / est) * span : 0);
+  $("install-progress").hidden=false;
   $("bar").style.width = pct.toFixed(1) + "%";
+  $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
 }
 
 const picker = $("firmware-version");
@@ -49,6 +51,10 @@ function render() {
   const loader = id && IS_OTA(id);
   const unconfirmed=!!device?.problem;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
+  $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
+  $("connect-note").hidden=!!id || !$("stock-ports").hidden;
+  $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
+  $("version-options").hidden=!!modernHint(id);
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
@@ -60,6 +66,9 @@ function render() {
   $("install").hidden = !!loader;
   $("mode-label").hidden=!!loader || legacyLink;
   $("install-mode").disabled=writing || probing;
+  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build;
+  $("clean-install").checked=$("install-mode").value==="clean";
+  $("install").textContent=$("clean-install").checked ? "Clean install" : "Install firmware";
   $("backup-note").hidden=!migration(id,build);
   $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || !(migration(id,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader;
@@ -74,6 +83,7 @@ async function loadManifest() {
   const token = ++selection;
   build = null;
   $("pkgver").textContent = "Checking SHA-256…";
+  $("release-label").textContent=modernHint(device?.id) || choices.find(entry=>entry.version===picker.value)?.title.startsWith("Experimental") ? "Experimental firmware" : "Selected package";
   $("msg").textContent = "";
   render();
   try {
@@ -101,7 +111,7 @@ async function connect(manual) {
     device=await usePedal(()=>midi.identifyStock($,updater,manual));
     if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
     $("connect").textContent=device ? "Reconnect" : "Connect";
-    $("state").textContent=device ? "Connected · "+device.id.text : "Choose MIDI ports";
+    $("state").textContent=device ? "Connected" : "Choose MIDI ports";
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
     $("state").textContent = "MIDI error";
@@ -140,6 +150,7 @@ async function install(resume) {
           if (pct===null) return;
           progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
           $("bar").style.width=pct+"%";
+          $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
         },reset,log);
         build=returned.build;
         $("pkgver").textContent=build.displayLabel;
@@ -175,6 +186,7 @@ async function install(resume) {
     $("msg").textContent = error.name==="AbortError" ? "Folder selection cancelled. Nothing written." : (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {
     log($("msg").textContent);
+    $("install-progress").hidden=true;
     writing = false;
     await connect();
   }
@@ -347,7 +359,12 @@ const query=new URLSearchParams(window.location.search);
 const experimentalStock=query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 $("advanced").hidden=query.get("recovery")!=="advanced";
+if (!$("advanced").hidden) $("advanced-options").open=true;
 $("install-mode").onchange=render;
+$("clean-install").onchange=()=>{
+  $("install-mode").value=$("clean-install").checked ? "clean" : "keep";
+  render();
+};
 bindTelemetryPreference($("installation-statistics"));
 if (legacyLink) {
   // Explicit recovery links may only finish the named interrupted update.
@@ -358,7 +375,10 @@ $("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
 for (const { version, title, series } of choices)
   $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
 picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
-picker.onchange = loadManifest;
+picker.onchange = async ()=>{
+  await loadManifest();
+  if (build) $("version-options").open=false;
+};
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();

@@ -366,6 +366,24 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
 export function stockUI($,run) {
   $("stock-am4-link").href=editorURL;
   $("stock-card").hidden=false;
+  // The hidden selector remains the existing operation state machine.
+  // Normal actions are direct buttons; only a file-based restore or an
+  // interrupted transaction needs a second, context-specific control.
+  let chosen=false, currentRoute;
+  const actionButtons={
+    full:$("action-full"), backup:$("action-backup"), stock:$("action-stock")
+  };
+  for (const [action,button] of Object.entries(actionButtons)) {
+    button.onclick=()=>{
+      if (button.disabled) return;
+      chosen=true;
+      const choices=$("device-action");
+      choices.value=action;
+      choices.onchange();
+      if (action==="backup" || (action==="stock" && currentRoute==="usb")) return;
+      if (!$("stock-go").disabled) return $("stock-go").onclick();
+    };
+  }
   $("stock-leave").onclick=()=>run(async ({selected,lock})=>{
     try {
       check(["usb","writer"].includes(selected.route),"Connect the temporary USB service.");
@@ -479,6 +497,7 @@ export function stockUI($,run) {
   });
   return (device,busy)=>{
     const route=device?.route, writer=route==="writer";
+    currentRoute=route;
     const choices=$("device-action");
     const verify=route==="verify" && choices.value!=="full";
     if (writer) choices.value="backup";
@@ -488,6 +507,14 @@ export function stockUI($,run) {
     const stock=choices.value==="stock", full=choices.value==="full";
     const resume=stock && (route==="usb" || route==="resume");
     const available=!!route;
+    const recovery=writer || route==="resume";
+    const contextual=available && (chosen || recovery || route==="usb");
+    $("operation-actions").hidden=recovery;
+    for (const [action,button] of Object.entries(actionButtons)) {
+      button.disabled=busy || !available || recovery ||
+        (action==="backup" && (route==="usb" || route==="verify"));
+      if (action==="backup") button.setAttribute?.("aria-pressed",String(contextual && choices.value===action));
+    }
     const version=modernHint(device?.id)?23:20;
     const link=$("stock-fw-link");
     link.href=targetFor(version).url;
@@ -500,31 +527,36 @@ export function stockUI($,run) {
       writer:"Select the same target backup to continue. Return to firmware is possible only before writing starts.",
       resume:"Select the original backup to resume."
     })[route];
-    $("stock-compatibility").hidden=!hint;
+    actionButtons.stock.textContent=route==="verify" ? "Verify Stock" :
+      route==="usb" ? "Resume Stock" : available ? "Restore Stock · V"+version : "Restore Stock";
+    $("stock-compatibility").hidden=!hint || (route==="app" || (route==="verify" && !chosen));
     $("stock-compatibility").textContent=hint || "";
-    $("stock-step").textContent=verify ? "Check factory sounds" : resume || writer ? "Continue restore" : "Choose operation";
-    $("stock-target").hidden=!stock || verify || !available;
-    $("stock-target").textContent="Native restore target · V"+version;
+    $("stock-step").hidden=!(resume || writer);
+    $("stock-step").textContent=resume || writer ? "Continue restore" : "";
+    $("stock-target").hidden=!contextual || !stock || verify || resume;
+    $("stock-target").textContent="Restores V"+version+" and all 120 factory sounds.";
     $("stock-go").disabled=busy || !available;
-    $("stock-go").textContent=full ? "Full Backup" : !stock ? "Restore Backup" :
+    $("stock-go").hidden=!(recovery || (contextual && (!stock && !full || resume)));
+    $("stock-go").textContent=full ? "Full Backup" : !stock ? (writer ? "Resume restore" : "Restore selected backup") :
       verify ? "Verify Stock" : resume ? "Resume restore" : "Restore Stock";
     const needsSafety=writer && [unifiedID,writerID,modernWriter].includes(device.id.text);
     const factoryMigration=writer && factoryServices.includes(device.id.text);
-    $("stock-files").hidden=(!stock && !needsSafety) || !available || verify;
-    $("stock-local").hidden=!stock;
+    $("stock-files").hidden=(!stock && !needsSafety) || !contextual || verify;
+    $("stock-local").hidden=!stock || !contextual;
     if (factoryMigration) {
       $("stock-go").disabled=true;
+      $("stock-compatibility").hidden=false;
       $("stock-compatibility").textContent="Open Install firmware, select Unified and resume with the original folder. Return is possible only before writing starts.";
     }
-    $("image-files").hidden=stock || full || !available;
+    $("image-files").hidden=stock || full || !contextual;
     const showHash=()=>{ $("raw-check").hidden=$("image-file").files[0]?.size!==0x100000; };
     $("image-file").onchange=()=>{ $("raw-sha").value=""; showHash(); };
     showHash();
     $("stock-resume").hidden=!resume && !needsSafety;
     $("stock-leave").hidden=!writer && route!=="usb";
-    $("stock-next").hidden=!available || verify || resume || writer;
-    $("stock-next").textContent=(stock ? "V"+version+" restores 20 amps, 20 cabinets and 80 presets. " : "")+
-      "Select a folder to save your device backup when prompted.";
+    $("stock-next").hidden=!contextual || verify || resume || writer || stock || full;
+    $("stock-next").textContent="Select a folder to save your device backup when prompted.";
+    if (!busy) $("stock-progress").hidden=true;
     for (const name of ["image-file","raw-sha","stock-fw","stock-am4","stock-backup","stock-in","stock-out","stock-pair","stock-leave"]) $(name).disabled=busy;
   };
 }
