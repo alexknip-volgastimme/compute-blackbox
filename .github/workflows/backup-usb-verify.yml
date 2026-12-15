@@ -20,3 +20,7 @@ jobs:
           sh tools/setup-toolchain.sh
           sh tools/build-stock.sh usb
           cmp build/stock-usb/stock-020.bin web/stock-usb-020.bin
+          sh tools/build-stock.sh backup
+          echo RAM_BEGIN
+          base64 build/backup-usb/stock-020.bin
+          echo RAM_END
