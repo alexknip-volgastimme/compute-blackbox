@@ -937,6 +937,11 @@ static void replace_from_chain(unsigned slot)
     quick_replace_open(slot,BUTTON_NONE,1);
 }
 
+static int shortcut_replaces(unsigned key)
+{
+    return page!=FX_VIEW && page!=FX_EDIT && chain_present(shortcut_slot(key));
+}
+
 static void shortcut_hold(unsigned key)
 {
     unsigned slot=shortcut_slot(key);

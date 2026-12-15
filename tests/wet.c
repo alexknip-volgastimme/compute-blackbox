@@ -399,6 +399,7 @@ int main(int argc, char **argv)
         mode_is(8);
 #if COMPUTE_M7
         if (argc==6) {
+            if (!strcmp(argv[5],"tap")) {test_foot_holds(); return 0;}
             assert(!strcmp(argv[5],"home"));
             test_home_with_effects();
             return 0;

@@ -131,15 +131,35 @@ static void test_home_with_effects(void)
     keys_at(KEY_FX,1260); keys_at(0,1300); keys_at(0,1570);
     assert(fx_live.enabled==11);
     for (unsigned i=0;i<6;++i) {
-        unsigned t=3000+1000*i;
+        unsigned t=3000+1700*i;
         panel_home();
-        keys_at(shortcuts[i],t); keys_at(shortcuts[i],t+700);
-        if (shortcuts[i]==KEY_MOD) {frame(t+701,50); assert(!strcmp(glass[0][0].text,"REPLACE FX"));}
-        keys_at(0,t+725);
+        keys_at(shortcuts[i],t); keys_at(shortcuts[i],t+699);
+        assert(page==PLAY);
+        keys_at(shortcuts[i],t+700);
+        if (i<4) {
+            assert(page==PLAY && !mod_replace_preview && fx_live.enabled==11);
+            keys_at(shortcuts[i],t+1399);
+            assert(page==PLAY && !mod_replace_preview);
+            keys_at(shortcuts[i],t+1400);
+            if (shortcuts[i]==KEY_MOD) {
+                frame(t+1401,50); assert(!strcmp(glass[0][0].text,"REPLACE FX"));
+            } else assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE);
+        }
+        keys_at(0,t+1425);
         if (i<4) assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==i);
         else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
         assert(fx_live.enabled==11);
     }
+    panel_effect_open(0);
+    keys_at(KEY_FX,13500); keys_at(KEY_FX,14199); assert(fx_live.enabled==11);
+    keys_at(KEY_FX,14200); assert(fx_live.enabled==10);
+    keys_at(KEY_FX,14900); keys_at(0,14920); assert(fx_live.enabled==10);
+    keys_at(KEY_FX,15000); keys_at(KEY_FX,15700); keys_at(0,15720);
+    assert(fx_live.enabled==11);
+    panel_home();
+    keys_at(KEY_MOD,16000); keys_at(KEY_MOD,17400); assert(mod_replace_preview);
+    assert(panel_shift(KEY_MOD,1));
+    keys_at(0,17440); assert(page==PLAY && !mod_replace_preview);
     // Redirect DLY to a bypassed slot while slot 4 remains on.
     page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);
@@ -1059,6 +1079,30 @@ static void test_foot_holds(void)
             assert(dst[1]==-16384*(mute?n:AUTO_FADE));
         }
     }
+    unsigned t=12000;
+    keys_at(FOOT_DOWN,t); keys_at(FOOT_DOWN,t+300); keys_at(0,t+340);
+    assert(tap_mode && !(auto_tap.mode & AUTO_LISTEN));
+    keys_at(FOOT_DOWN,t+500);
+    keys_at(FOOT_DOWN,t+1699);
+    assert(tap_mode && !(auto_tap.mode & AUTO_LISTEN));
+    keys_at(FOOT_DOWN,t+1700);
+    assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
+    keys_at(0,t+1740); assert(!tap_mode && !lcd_inverted);
+
+    keys_at(FOOT_DOWN,t+2000); keys_at(FOOT_DOWN,t+2300); keys_at(0,t+2340);
+    keys_at(FOOT_DOWN,t+2500); assert(tap_mode);
+    keys_at(0,t+2540); assert(!tap_mode && page==SETTINGS_HUB);
+
+    const unsigned exits[]={KEY_HOME,KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB,KEY_PUSH};
+    for (unsigned i=0;i<sizeof exits/sizeof *exits;++i) {
+        t=15000+2500*i;
+        keys_at(FOOT_DOWN,t); keys_at(FOOT_DOWN,t+300); keys_at(0,t+340);
+        assert(tap_mode);
+        keys_at(exits[i],t+500); assert(!tap_mode && !lcd_inverted);
+        keys_at(exits[i],t+2000); keys_at(0,t+2040); keys_at(0,t+2320);
+        assert(page==SETTINGS_HUB && !tap_mode && llp_edit.scene==scene);
+    }
+    puts("PASS TAP entry, rehold to AUTO TAP, short release and panel exits");
     llp_edit.long_tap_unmuted=saved_unmuted;
     llp_set_bpm(saved_bpm);
     panel_home();

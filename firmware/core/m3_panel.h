@@ -56,7 +56,8 @@ static int panel_shift(unsigned keys,int use)
     return (keys & KEY_MOD) || ((keys & KEY_PUSH) && (para_shift || para_used));
 }
 static unsigned mod_replace_preview;
-enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
+enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US,
+       REPLACE_HOLD_TICKS=1400000u*FM1_TICKS_PER_US };
 static volatile uint32_t usb_ms;
 static void auto_tap_begin(void);
 static void auto_tap_service(void);
@@ -144,6 +145,7 @@ static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
 static void panel_shortcut(unsigned key);
+static int shortcut_replaces(unsigned key);
 static void shortcut_hold(unsigned key);
 static void shortcut_tap(unsigned key);
 static void direct_manage(void);
@@ -675,6 +677,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static uint32_t home_release, key_since[6], push_since;
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
+    static unsigned replace_keys, tap_entry;
     static uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode
     static unsigned drain_keys;
     drain_keys &= keys;
@@ -763,21 +766,32 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     if (!tap_mode && single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
         tempo_mode_toggle();
+        tap_entry=1;
         pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
     }
     if (tap_mode) {
-        int long_hold=single_foot==FOOT_DOWN && ticks-foot_at>=AUTO_TAP_HOLD_TICKS;
-        if (long_hold && !(auto_tap.mode & AUTO_LISTEN) && (keys & FOOT_DOWN)) auto_tap_begin();
-        if ((auto_tap.mode & AUTO_LISTEN)) auto_tap_service();
-        if ((down & FOOT_DOWN) || ((long_hold || (auto_tap.mode & AUTO_LISTEN)) && !(keys & FOOT_DOWN))) {
-            single_foot=0;
+        if (down & FOOT_DOWN) {
+            single_foot=FOOT_DOWN;
+            foot_at=ticks;
+            tap_entry=0;
+        }
+        if (single_foot==FOOT_DOWN && (keys & FOOT_DOWN) &&
+            ticks-foot_at>=AUTO_TAP_HOLD_TICKS && !(auto_tap.mode & AUTO_LISTEN))
+            auto_tap_begin();
+        if (auto_tap.mode & AUTO_LISTEN) auto_tap_service();
+        unsigned panel_exit=down & (KEY_HOME|KEY_PUSH|KEY_FX|KEY_AMP|KEY_MOD|KEY_DLY|KEY_REV|KEY_CAB);
+        unsigned foot_exit=((down & FOOT_DOWN) && (keys & FOOT_UP)) ||
+            ((up & FOOT_DOWN) && single_foot==FOOT_DOWN &&
+             (!tap_entry || (auto_tap.mode & AUTO_LISTEN)));
+        if (panel_exit || foot_exit) {
+            single_foot=foot_long=tap_entry=0;
             tempo_mode_toggle();
-            // Contacts already down belong to the overlay until released.
-            drain_keys=keys;
+            // The overlay owns these contacts through release.
+            drain_keys=keys|raw;
             previous=stable=0;
             return 0;
         }
-        if (!(keys & FOOT_DOWN)) single_foot=0;
+        if (up & FOOT_DOWN) single_foot=foot_long=tap_entry=0;
         if (!(auto_tap.mode & AUTO_LISTEN) && (down & FOOT_UP)) tempo_tap(usb_ms);
         return 0;
     }
@@ -885,18 +899,24 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     }
     for (unsigned i=0;i<6;++i) {
         unsigned bit=key_bits[i];
-        if (down & bit) {key_since[i]=ticks; held &= ~bit;}
-        if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=PANEL_HOLD_TICKS) {
+        if (down & bit) {
+            key_since[i]=ticks;
+            held &= ~bit;
+            replace_keys=(replace_keys & ~bit) | (shortcut_replaces(i) ? bit : 0);
+        }
+        int replace=!!(replace_keys & bit);
+        uint32_t threshold=replace ? REPLACE_HOLD_TICKS : PANEL_HOLD_TICKS;
+        if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=threshold) {
             held |= bit;
-            // Keep the original controls live under the MOD prompt until release:
-            // a late shifted detent or PARA push still belongs to that screen.
-            if (bit==KEY_MOD) mod_replace_preview=!mod_used && page!=FX_VIEW && page!=FX_EDIT;
-            else shortcut_hold(i);
+            // Keep the original controls live under the MOD prompt until release.
+            if (bit==KEY_MOD) mod_replace_preview=replace && !mod_used && shortcut_replaces(i);
+            else if (replace==shortcut_replaces(i)) shortcut_hold(i);
         }
         if (up & bit) {
             if (bit==KEY_MOD && mod_consumed) continue;
-            if ((held & bit) || ticks-key_since[i]>=PANEL_HOLD_TICKS) {
-                if (!(held & bit) || bit==KEY_MOD) shortcut_hold(i);
+            if ((held & bit) || ticks-key_since[i]>=threshold) {
+                if ((!(held & bit) || bit==KEY_MOD) && replace==shortcut_replaces(i))
+                    shortcut_hold(i);
             } else shortcut_tap(i);
         }
     }
