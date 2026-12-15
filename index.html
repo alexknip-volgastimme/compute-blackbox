@@ -122,6 +122,15 @@
   <section data-install class="advanced-panel" aria-label="Advanced settings">
     <details id="advanced-options">
       <summary>Advanced</summary>
+      <section class="advanced-section">
+        <h3>Experimental SPL migration</h3>
+        <p class="note">Changing Legacy ↔ Modern replaces the bootloader. Power loss may prevent startup. Independent ROM recovery is unproven. <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md#rom-probe" target="_blank" rel="noopener">Check ROM recovery</a></p>
+        <label class="chk"><input id="experimental-layout" type="checkbox" autocomplete="off"> Enable V20 ↔ V23 in Restore Stock and compatible Restore Backup</label>
+        <div id="layout-options" hidden>
+          <p class="note">Choose Target firmware above. Direct COMPUTE reads save a verified Full Backup automatically. On stock firmware, select this pedal’s earlier direct Full Backup unless saved in this tab. A staged copy is for Resume only.</p>
+          <label>Direct Full Backup <input type="file" id="layout-original" accept=".compute-device"></label>
+        </div>
+      </section>
       <section class="advanced-section" aria-labelledby="storage-title">
       <h3 id="storage-title">COMPUTE user data</h3>
       <p class="note">Back up or restore modules, presets and settings without replacing the firmware.</p>

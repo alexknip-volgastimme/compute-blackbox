@@ -106,7 +106,7 @@ label.chk small { font-size: 12px; color: var(--dim); }
 #stock-files:has(> [hidden]):not(:has(> :not([hidden]))) { display: none; }
 #stock-ports > * + *, #stock-local > * + * { margin-top: 10px; }
 #stock-files label, #image-files label { display: block; color: var(--dim); font-size: 13px; }
-#stock-files input, #image-files input { display: block; width: 100%; max-width: 100%; min-width: 0; margin-top: 4px; }
+#stock-files input, #image-files input, #layout-original { display: block; width: 100%; max-width: 100%; min-width: 0; margin-top: 4px; }
 input[type=file] { color: var(--dim); }
 input[type=file]::file-selector-button { color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 3px; padding: 7px 10px; cursor: pointer; }
 .advanced-panel { padding: 10px 3px; }

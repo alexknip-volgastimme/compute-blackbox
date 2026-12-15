@@ -149,8 +149,8 @@ function calibration(raw,base) {
   return records;
 }
 
-function checkRadio(raw) {
-  let reference;
+function checkRadio(raw,factoryVM) {
+  let reference=factoryVM && calibration(raw,factoryVM);
   for (const a of [0xbd000,0xa3000,0xa4000,0xa5000]) {
     if (u32(raw,a)!==0x55aaaa55) continue;
     const records=calibration(raw,a);
@@ -339,7 +339,7 @@ function compatibleApp(raw,app=application(raw,0xa3000,0xa3000)) {
 
 // Full-device restore has a separate writer. It cannot change the SPL,
 // VM, BTIF, key_mac, stock settings or the running OTA service.
-function backupHead(raw) {
+function backupHead(raw,factoryVM) {
   const head=enc(raw.slice(0,32));
   const top=(i,name)=>descriptor(enc(raw.slice(i,i+32)),0,name);
   const [a,n,crc]=top(32,"uboot.boot"), [cfg,len,check]=top(64,"isd_config.ini");
@@ -354,9 +354,9 @@ function backupHead(raw) {
     crc16(payload,crc16(hdr))===crc && crc16(config)===check &&
     crc16(config.subarray(0,32))===u16(config,32),"Invalid SPL or configuration CRC.");
   const vm=blank(raw.subarray(0xbd000,0xbe000)) ?
-    [0xa3000,0xa4000,0xa5000].find(a=>u32(raw,a)===0x55aaaa55) : 0xbd000;
+    factoryVM || [0xa3000,0xa4000,0xa5000].find(a=>u32(raw,a)===0x55aaaa55) : 0xbd000;
   require(vm,"No saved radio calibration found.");
-  checkRadio(raw);
+  checkRadio(raw,factoryVM);
   require(u32(raw,vm)===0x55aaaa55,"Invalid saved radio data.");
   const mac=raw.subarray(0xbe004,0xbe00a);
   require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
@@ -662,6 +662,34 @@ async function knownJournal(raw,a) {
     await sha256hex(page)==="95639c2b4f1185e0a068ed1d69f184662a2988d6e36dfa1a39badb95a2fac81c";
 }
 
+// A stock OTA has already moved the VM and occupied BA–BC when its
+// reader first responds. Keep the pre-OTA archive separate from Resume.
+export async function directOriginal(bytes) {
+  const raw=await verifiedArchive(bytes), chip=u32(bytes,8);
+  const profile=targetFor(await knownHead(raw)===0x6000 ? 23 : 20);
+  require(geometry(chip) && blank(raw.subarray(0xba000,0xbd000)) &&
+    !blank(raw.subarray(0xff000)),"Choose a direct Full Backup before staging.");
+  noRequests(raw);
+  let vm;
+  if (await sha256hex(raw.subarray(0,profile.vm))===profile.imageSHA) {
+    // Modern stock can keep its only VM below the COMPUTE journal slots.
+    vm=backupHead(raw,profile.vm);
+  } else {
+    ({vm}=await readSnapshot(bytes,"",[]));
+  }
+  return {raw,chip,rf:calibration(raw,vm)};
+}
+
+const sameRadio=(a,b)=>[106,107,108,187].every(key=>equal(a.get(key),b.get(key)));
+
+export async function matchOriginal(original,archive) {
+  const raw=await verifiedArchive(archive);
+  require(original.chip===u32(archive,8) && sameRadio(original.rf,calibration(raw,0xbd000)) &&
+    equal(original.raw.subarray(0xbe000,0xbf000),raw.subarray(0xbe000,0xbf000)) &&
+    equal(original.raw.subarray(0xff000),raw.subarray(0xff000)),
+    "Full Backup does not match this pedal.");
+}
+
 // Reconstruct the same transaction from the original CNOR0001 on Resume.
 // The service compares source CRCs before binding the transaction, then
 // checks the pin and every protected sector on each retry.
@@ -692,7 +720,7 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
     // Factory boot can append version-specific VM records. Preserve the
     // current journal locally and compare only authenticated RF records.
     const originalRF=calibration(own,0xbd000), currentRF=calibration(raw,0xbd000);
-    require([106,107,108,187].every(key=>equal(originalRF.get(key),currentRF.get(key))),
+    require(sameRadio(originalRF,currentRF),
       "Radio calibration differs from this backup.");
     for (const [a,b] of [[0xbe000,0xbf000],[0xff000,0x100000]])
       require(equal(raw.subarray(a,b),own.subarray(a,b)),"Device identity differs from this backup.");
