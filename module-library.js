@@ -34,14 +34,20 @@ export function orderedModules(entries,catalog=[]) {
       b.version-a.version || a.id-b.id);
 }
 
+function exchangeBytes(b,d,state) {
+  const stride=16*(b[d+12]&127)+(b[d+12]&128 ? 0 : 8*b[60]);
+  return Math.ceil(state/16)*16+2*stride+16*b[d+15]*(b[61]+1);
+}
+
 export function moduleMemory(bytes) {
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const stateBytes=view.getUint16(26,true)+65536*view.getUint16(38,true);
   let splitStateBytes=0;
-  if (bytes[35]===2) {
+  if (bytes[35]===2 || bytes[35]===3) {
     const labels=bytes[6]===4 ? 68+24*bytes[32]+view.getUint32(64,true) : 64+16*bytes[32];
     const payload=bytes[6]===4 ? Math.ceil(labels/16)*16 : labels;
     splitStateBytes=view.getUint32(payload+4,true);
+    if (bytes[35]===3) splitStateBytes=exchangeBytes(bytes,payload,splitStateBytes);
   }
   return {packageBytes:bytes.length,stateBytes,splitStateBytes};
 }
@@ -84,6 +90,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   }
   if ((~crc>>>0)!==v.getUint32(b.length-4,true)) throw new Error("LLFX CRC mismatch");
   if (b[34]===129 && !audioHeadroom) throw new Error("Update firmware for LLFX audio headroom.");
+  const exchange=b[35]===3 && b[6]===4;
   const sequencePort=b[33]===4 || b[33]===6;
   if (b[33]===6 && !classicPitch) throw new Error("Update firmware to m8-classic-01 or later for PITSCHMASCHINE.");
   if (sequencePort && !sequence)
@@ -93,7 +100,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     throw new Error("Module requires firmware with 32-byte LLFX snapshots.");
   if (hasMetadata && (!metadata || b[6]!==4)) throw new Error("Module requires firmware with LLFX metadata support.");
   if ((container!==1 && !(microPresets && container===2)) || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
-      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || (b[34]!==1 && b[34]!==129) || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
+      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || (b[34]!==1 && b[34]!==129) || ((exchange || b[6]===3 || (b[6]===4 && b[35]===2)) ? ((!exchange && (!split || b[35]!==2)) || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
   if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
   const code=v.getUint16(28,true), entry=v.getUint16(30,true);
@@ -107,16 +114,21 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   const payload=packed ? Math.ceil(end/16)*16 : end;
   if (b.subarray(end,payload).some(value=>value!==0)) throw new Error("Invalid LLFX alignment padding");
   let extra=sequencePort ? 64 : 0;
-  if (b[35]===2) {
+  if (b[35]===2 || exchange) {
     const d=payload;
-    if (d+20>b.length || v.getUint32(d)!==0x53504c31) throw new Error("Invalid SPL1 descriptor");
+    if (d+20>b.length || v.getUint32(d)!==(exchange ? 0x53504c32 : 0x53504c31)) throw new Error("Invalid split descriptor");
     const tailState=v.getUint32(d+4,true), constants=v.getUint16(d+8,true), tail=v.getUint16(d+10,true);
     const selector=b[d+12], enable=b[d+13];
     if (!tailState || tailState>0x3e000 || ((constants|code)&3) || (tail&1) || tail>=code || tail===entry ||
-        selector>=b[32] || enable>=b[32] || selector===enable || !b[d+14] || b[d+14]>8 || b[d+15]!==1)
+        enable>=b[32] || !b[d+14] || b[d+14]>8 || !b[d+15] ||
+        (!exchange && (selector>=b[32] || selector===enable || b[d+15]!==1)))
       throw new Error("Invalid SPL1 bounds");
     const control=start+stride*enable+(packed ? 12 : 8);
-    if (v.getUint16(control,true)!==0 || v.getUint16(control+2,true)!==1 ||
+    if (exchange) {
+      const max=v.getUint16(control+2,true);
+      if (v.getUint16(control,true) || !max || max>255 || b[control+6]!==1 ||
+          exchangeBytes(b,d,tailState)>0x3e000) throw Error("Invalid SPL2 mode or allocation");
+    } else if (v.getUint16(control,true)!==0 || v.getUint16(control+2,true)!==1 ||
         v.getUint16(control+4,true)!==0 || b[control+6]!==1 || v.getUint16(start+stride*selector+(packed ? 14 : 10),true)>31)
       throw new Error("Invalid SPL1 controls");
     extra=16+constants;
@@ -235,7 +247,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       const at=start+base+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0);
       for (const i of [at+1,at+4]) {
         const field=b[i], mask=v.getUint16(i+1,true);
-        if (field>b[32] || (field ? !mask : mask>1) || (mask && (b[35] || b[33]===5 || v.getUint16(62,true))))
+        if (field>b[32] || (field ? !mask : mask>1) || (mask && !exchange && (b[35] || b[33]===5 || v.getUint16(62,true))))
           throw Error("Invalid AUX audio request");
       }
     }
@@ -264,7 +276,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     if (b[start+9]&2) {
       if (!rawInput) throw new Error("Module requires firmware with LLFX RAW INPUT support.");
       if (b[35]===2 && !rawSplit) throw new Error("Module requires firmware with RAW INPUT for SPL1.");
-      if ((b[35] && b[35]!==2) || b[33]===5) throw new Error("LLFX RAW INPUT requires a CPU0 process or SPL1 head.");
+      if ((b[35] && b[35]!==2 && !exchange) || b[33]===5) throw new Error("LLFX RAW INPUT requires a CPU0 process or SPL1 head.");
     }
   } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};

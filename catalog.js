@@ -6,6 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
+  release("0.4.0-alpha.1", "9118d04f99b54410509646115aebd88bf9f89bc2ebfada745fd4412eef1f3cdf"),
   release("0.3.0", "a9fecf314b391573326211bfc579dd03e651c2ffbec1dc48a4df9b8161cd3cdd"),
   { version: "m12-unified-04", modern: archivedModern, series: "M12", title: "Experimental M12 · Unified 04 · IRQ & DMA recovery", digest: "d0816308c50055f7ce534f9b88cd39f4a8c2cdee12f92aa0eb21fe8e2b74433d" },
   { version: archivedModern, series: "M12", title: "Experimental M12 · Unified v2.1 · Modern", linkOnly:true, digest:"e3fa18a1143172cff429caf7380dcf34ab960e4c776262a6f0a2a4d6cf7afb43" },
@@ -174,10 +175,12 @@ const builds = [
   { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
 ];
 
-// Offer the current and previous public builds. Modern stays device-selected.
-export const defaultVersion = builds[0].version;
+// Keep the newest stable release selected even when staging a paired
+// prerelease. Direct links can opt into the other visible build.
+const stable=builds.find(b=>b.paired && !b.linkOnly && !b.version.split("+")[0].includes("-"));
+export const defaultVersion = stable.version;
 export function installerChoices() {
-  return builds.filter(build => !build.linkOnly).slice(0, 2).map(build =>
+  return [stable, ...builds.filter(b=>b!==stable && !b.linkOnly)].slice(0, 2).map(build =>
     build.modern ? {...build,title:"Previous experimental build"} : build);
 }
 
