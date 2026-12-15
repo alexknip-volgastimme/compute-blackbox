@@ -2,6 +2,96 @@
   "format": 1,
   "modules": [
     {
+      "id": 1129337427,
+      "version": 4,
+      "name": "COMPUTRESSOR",
+      "category": "Comp",
+      "panelButton": "FX",
+      "file": "computressor.llfx",
+      "sha256": "413f6e424a4f19e76f4be8fdc809a13978dfc286790c2369ef590e2cf2a60312",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1330860378,
+      "version": 1,
+      "name": "ORANGE SQUEEZER",
+      "category": "Comp",
+      "panelButton": "FX",
+      "file": "orange-squeezer.llfx",
+      "sha256": "98aa0901518a73f34c698eac79205440aaa3c114b13b798f75bd1a57fa092459",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1178948675,
+      "version": 1,
+      "name": "FET COMP",
+      "category": "Comp",
+      "panelButton": "FX",
+      "file": "fet-comp.llfx",
+      "sha256": "5cda0e8466d8d624c167c67e71e77cf0933f1e5eaa6b8fec5848f5c54e393340",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1330664515,
+      "version": 1,
+      "name": "OPTO COMP",
+      "category": "Comp",
+      "panelButton": "FX",
+      "file": "opto-comp.llfx",
+      "sha256": "9215a11170937db725b82d2c14b2294043f7a851fd2d13b6caeedc269b4861cd",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1095585844,
+      "version": 2,
+      "name": "Ampere Distiortion",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ampere.llfx",
+      "sha256": "7e1ad629370352194cfbea1764ad99e08213b7099758953383c78b621147e289",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1263292238,
+      "version": 6,
+      "name": "KENTAUR",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "KENTAUR.llfx",
+      "sha256": "2df251413469c35c198a1f1c5412857f15e23268f9add1e901b81615c21246bc",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1297434192,
+      "version": 3,
+      "name": "MUFF PRO",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "muff-pro.llfx",
+      "sha256": "fb40f7eeb4d2e3800dabe6c172cd24c89404b31e67fefd8101ed34e219b41c36",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1414352217,
+      "version": 1,
+      "name": "Tommy Overdrive",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "tommy.llfx",
+      "sha256": "56fcba4c7410f1722b9c038498e9c25e9cdb9d33e2a3eb5f8573f8660796ee59",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1414679878,
+      "version": 2,
+      "name": "TRIANGLE MUFF",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "triangle-muff.llfx",
+      "sha256": "042f3b2c826253c911c3b453fd6afd70eb2af24c1697a3fcb5d5f8c9155930de",
+      "origin": "COMPUTE"
+    },
+    {
       "id": 1381253453,
       "version": 4,
       "name": "RITMIK AMP",
@@ -22,43 +112,13 @@
       "origin": "LEGACY"
     },
     {
-      "id": 1330860378,
-      "version": 1,
-      "name": "ORANGE SQUEEZER",
-      "category": "Comp",
+      "id": 1347703629,
+      "version": 10,
+      "name": "PITSCHMASCHINE",
+      "category": "Pitch",
       "panelButton": "FX",
-      "file": "orange-squeezer.llfx",
-      "sha256": "98aa0901518a73f34c698eac79205440aaa3c114b13b798f75bd1a57fa092459",
-      "origin": "COMPUTE"
-    },
-    {
-      "id": 1263292238,
-      "version": 6,
-      "name": "KENTAUR",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "KENTAUR.llfx",
-      "sha256": "2df251413469c35c198a1f1c5412857f15e23268f9add1e901b81615c21246bc",
-      "origin": "COMPUTE"
-    },
-    {
-      "id": 1095585844,
-      "version": 2,
-      "name": "Ampere Distiortion",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "ampere.llfx",
-      "sha256": "7e1ad629370352194cfbea1764ad99e08213b7099758953383c78b621147e289",
-      "origin": "COMPUTE"
-    },
-    {
-      "id": 1346720323,
-      "version": 1,
-      "name": "PERCOLATOR",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "percolator.llfx",
-      "sha256": "8265ea0ce0c3286e3d68fb2694ac14d12977f818f21f8f4c7dc0d825355058d0",
+      "file": "pitschmaschine.llfx",
+      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231",
       "origin": "COMPUTE"
     },
     {
@@ -72,33 +132,93 @@
       "origin": "COMPUTE"
     },
     {
-      "id": 1128612680,
+      "id": 1161955337,
       "version": 2,
-      "name": "CE CHORUS",
+      "name": "ROTARY",
       "category": "Modulation",
       "panelButton": "MOD",
-      "file": "ce-chorus.llfx",
-      "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9",
+      "file": "rotary.llfx",
+      "sha256": "77f97a13531140247c8d3166774259dbad1247cbcbe074eeace4604cda1f2a51",
       "origin": "LEGACY"
     },
     {
-      "id": 1347703629,
-      "version": 10,
-      "name": "PITSCHMASCHINE",
-      "category": "Pitch",
-      "panelButton": "FX",
-      "file": "pitschmaschine.llfx",
-      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231",
+      "id": 1398035796,
+      "version": 4,
+      "name": "STUTTER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "stutter.llfx",
+      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf",
       "origin": "COMPUTE"
     },
     {
-      "id": 1196181844,
-      "version": 7,
-      "name": "GLITSCHMASCHINE",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "glitschmaschine.llfx",
-      "sha256": "975a4045af7bee0092ba79d2a2c586fb1c7e83d8654c2926f788d7bf813b4a96",
+      "id": 1346917202,
+      "version": 5,
+      "name": "PHASER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "phaser.llfx",
+      "sha256": "261b4c574b65597110c9c94e60c298c52591ffbc5cf028cd397ce1349b7d8e32",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1179405895,
+      "version": 2,
+      "name": "FLANGER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "flanger.llfx",
+      "sha256": "6cf61b2376ad6b4634b7bb3b05984ae1919a080b746cc2793095ac45d3dff71c",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1380930637,
+      "version": 4,
+      "name": "ROTORMASCHINE",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "rotormaschine.llfx",
+      "sha256": "1e71e7d32bc6e3e190eeca1751db4991cd7c3f0c131e5f05c67db6e9da871091",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1380535879,
+      "version": 2,
+      "name": "RING MOD",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ring-mod.llfx",
+      "sha256": "ee4e909f85864090d4cd532d526e547fde4851948d9592a7acf2829a57605b73",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1146048582,
+      "version": 5,
+      "name": "DOPPELFILTER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "doppelfilter.llfx",
+      "sha256": "213a45ef81490d83039783070f0422253c7ee37dda82f539229193c485c633f0",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1128809806,
+      "version": 5,
+      "name": "CHORUS ENSEMBLE",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "chorus-ensemble.llfx",
+      "sha256": "13e5ca7799b421fded86503bbe17a95f6c978efe65db2e258e5db88e6a2a430b",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1145326642,
+      "version": 3,
+      "name": "DDLY",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ddly.llfx",
+      "sha256": "6b8431fe384db27bd16bebb519cece1cdf932951efc29771688c61806a6f888e",
       "origin": "COMPUTE"
     },
     {
@@ -123,64 +243,63 @@
       "variant": "CPU1 wet"
     },
     {
-      "id": 1398035796,
+      "id": 1330792271,
       "version": 4,
-      "name": "STUTTER",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "stutter.llfx",
-      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf",
-      "origin": "COMPUTE"
-    },
-    {
-      "id": 1447641669,
-      "version": 2,
-      "name": "UNI-VIBE",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "uni-vibe.llfx",
-      "sha256": "f43b8253a9682c5c08786bceb017e78759cd93af30080716e818951f6504186d",
-      "origin": "COMPUTE"
-    },
-    {
-      "id": 1129271879,
-      "version": 2,
-      "name": "CHURCH ORGAN",
+      "name": "ORGANOID",
       "category": "Synth",
       "panelButton": "FX",
-      "file": "church-organ.llfx",
-      "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2",
-      "origin": "LEGACY"
-    },
-    {
-      "id": 1145326681,
-      "version": 7,
-      "name": "DIGITAL DELAY",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "DIGITAL-DELAY-TEMPO.llfx",
-      "sha256": "80e2526a324d7377a074a47198e05d3c152976ce2a4fd02bf9928b6191b33ea6",
-      "origin": "LEGACY",
-      "variant": "CPU1 wet · tempo sync"
-    },
-    {
-      "id": 1297434192,
-      "version": 3,
-      "name": "MUFF PRO",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "muff-pro.llfx",
-      "sha256": "fb40f7eeb4d2e3800dabe6c172cd24c89404b31e67fefd8101ed34e219b41c36",
+      "file": "organoid.llfx",
+      "sha256": "5d2795a87e5bba8d8f4c9bd1ed4a28df0671dc89692de55a3e7aa2f78b8ec6fe",
       "origin": "COMPUTE"
     },
     {
-      "id": 1414352217,
-      "version": 1,
-      "name": "Tommy Overdrive",
-      "category": "Drive",
+      "id": 1396912178,
+      "version": 2,
+      "name": "STIMMASCHINE",
+      "category": "Synth",
       "panelButton": "FX",
-      "file": "tommy.llfx",
-      "sha256": "56fcba4c7410f1722b9c038498e9c25e9cdb9d33e2a3eb5f8573f8660796ee59",
+      "file": "sc-02maschine.llfx",
+      "sha256": "f4f6101698cb5be788f6432f9c25b63143593d864a359a56745e813cac471b86",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1345467441,
+      "version": 13,
+      "name": "POLY24",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "poly24.llfx",
+      "sha256": "824be622d52a5b2f859d6fcac495fe204614357d81fe9143e4bfc6bbac1a8964",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1397769547,
+      "version": 9,
+      "name": "SPEKTRALMASCHINE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "spektralmaschine.llfx",
+      "sha256": "c8e026967f14928feb65a2851bdee48450858f7a37b331692119d64a6897ad07",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1196181844,
+      "version": 7,
+      "name": "GLITSCHMASCHINE",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "glitschmaschine.llfx",
+      "sha256": "975a4045af7bee0092ba79d2a2c586fb1c7e83d8654c2926f788d7bf813b4a96",
+      "origin": "COMPUTE"
+    },
+    {
+      "id": 1398035019,
+      "version": 10,
+      "name": "STRECKWERK",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "STRECKWERK.llfx",
+      "sha256": "7b60cda9fe8ad40013126539af47d86ae09ec5051da08d4f7e044092ffd859b4",
       "origin": "COMPUTE"
     }
   ]
