@@ -66,7 +66,7 @@ Edit the signal chain, preset and scene assignments, and LLFX parameters from th
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module brings its own DSP implementation, controls and parameter descriptors. The firmware loads compatible code into executable memory and allocates state for each instance. Modules can be installed, updated or removed independently of the firmware.
 
-The [current catalog](web/modules/catalog.json) contains original COMPUTE designs, circuit-inspired algorithms and adaptations from EttoreBox and OpenPocket. The optional [basic kit](web/basic/manifest.json) contains 30 modules selected by [stable LLFX IDs](tools/basic-pack.json). These counts describe the current catalog, not the number of effects that fit on a single pedal at once.
+The [current catalog](web/modules/catalog.json) contains original COMPUTE designs, circuit-inspired algorithms and adaptations from EttoreBox and OpenPocket. The optional [basic kit](web/basic/manifest.json) contains 29 modules selected by [stable LLFX IDs](tools/basic-pack.json). These counts describe the current catalog, not the number of effects that fit on a single pedal at once.
 
 ### Selected instruments and effects
 
