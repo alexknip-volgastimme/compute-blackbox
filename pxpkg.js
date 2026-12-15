@@ -71,7 +71,8 @@ export async function verifyPackage(bytes, entry) {
   if (sha !== entry.sha256) throw new Error(`SHA-256 mismatch: the package is ${sha}, the manifest says ${entry.sha256}`);
   const product = productOf(bytes);
   const m = /^(BlackBox)_9\d\d$/.exec(product);
-  if (!m || product !== entry.product) throw new Error(`the package identity is "${product}", the manifest says ${entry.product}`);
+  const expected = entry.protocolId ?? entry.product;
+  if (!m || product !== expected) throw new Error(`the package identity is "${product}", the manifest says ${expected}`);
   const image = logicalImage(bytes);
   const ents = ufwEntries(image);
   const fl = ents && ents.find((e) => e.type === 0), ota = ents && ents.find((e) => e.type === 100);

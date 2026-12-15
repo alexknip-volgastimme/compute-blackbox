@@ -53,7 +53,7 @@ h3 { font-size: 14px; font-weight: 650; }
 .dev { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; margin: 0; font-size: 13px; }
 .dev dt { color: var(--dim); }
 .dev dd { margin: 0 14px 0 0; min-width: 0; overflow-wrap: anywhere; }
-.dev dt:first-child, .dev dd:nth-child(2) { display: none; }
+.dev pre { font: 13px/1.5 monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .row:has(> button):not(:has(> button:not([hidden]))) { display: none; }
 button, select, input { font: inherit; }

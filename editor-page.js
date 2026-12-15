@@ -1,15 +1,16 @@
+import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=reinstall-01";
-import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=unified-3";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
+import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=identity-1";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
 import {startCopilot} from "./copilot.js?v=letters-1";
 import { startEditor } from "./editor.js?v=unified-3";
 
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js?v=native-5";
+import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=native-5";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=identity-1";
 let readingReport=false;
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
@@ -69,10 +70,12 @@ function render(){
     $("bt-message").textContent=readingReport ? "Disconnected. Read the report again." : "";
   }
   $("devinfo").hidden=!id;
+  $("pedal-version").textContent=id ? installedLabel(device) : "";
+  $("firmware-details").textContent=id ? firmwareDetails(device) : "";
   if (id) {
-    $("d-model").textContent=id.model;
+    $("d-model").textContent=hasStore(id) || id.text==="BlackBox_970" ? "COMPUTE" : "Unknown";
     $("d-port").textContent=device.name;
-    $("d-fw").textContent=id.text;
+    $("d-fw").textContent=device.firmwareInfo?.version ?? "Unknown";
   }
   $("legacy-manager").hidden=!device || !!device.editor;
   const persistent=hasStore(id), slots=device?.slots || 2;
@@ -151,6 +154,7 @@ async function connect() {
         const link = await selectedLink(device);
         try {
           if (["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(device.id.text)) Object.assign(device, await effectCapabilities(link));
+          if (device.firmwareInfoAvailable) device.firmwareInfo=await readFirmwareInfo(link,true);
           if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, ["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(device.id.text)));
         }
         catch (error) { if (bluetooth) throw new Error("Synchronizing — "+error.name+" · "+error.message); $("effect-status").textContent = error.message; }

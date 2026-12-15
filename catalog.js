@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { sha256hex, verifyPackage } from "./pxpkg.js?v=native-5";
-
-export const latestM12Version = "m12-unified-04";
+import { sha256hex, verifyPackage } from "./pxpkg.js?v=identity-1";
 
 // Publish the newest build first.
-export const modernVersion = "m12-modern-01";
+const archivedModern = "m12-modern-01";
+// tools/stage_firmware.py inserts immutable release entries from the firmware header.
+const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Unified 04 · IRQ & DMA recovery", digest: "d0816308c50055f7ce534f9b88cd39f4a8c2cdee12f92aa0eb21fe8e2b74433d" },
-  { version: modernVersion, series: "M12", title: "Experimental M12 · Unified v2.1 · Modern", linkOnly:true, digest:"e3fa18a1143172cff429caf7380dcf34ab960e4c776262a6f0a2a4d6cf7afb43" },
+  release("0.3.0", "a9fecf314b391573326211bfc579dd03e651c2ffbec1dc48a4df9b8161cd3cdd"),
+  { version: "m12-unified-04", modern: archivedModern, series: "M12", title: "Experimental M12 · Unified 04 · IRQ & DMA recovery", digest: "d0816308c50055f7ce534f9b88cd39f4a8c2cdee12f92aa0eb21fe8e2b74433d" },
+  { version: archivedModern, series: "M12", title: "Experimental M12 · Unified v2.1 · Modern", linkOnly:true, digest:"e3fa18a1143172cff429caf7380dcf34ab960e4c776262a6f0a2a4d6cf7afb43" },
   { version: "m12-unified-03", series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
   { version: "m12-nor-dump-02", series: "M12", title: "Experimental M12 · Restore Stock preparation", digest: "77c48bca2ebacb1fb8a058ed56df418a9a93f00de661ea648afd0da25c3ebe03", linkOnly: true },
   { version: "m12-dma-live-04", series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
@@ -174,9 +175,10 @@ const builds = [
 ];
 
 // Offer the current and previous public builds. Modern stays device-selected.
-export const defaultVersion = latestM12Version;
+export const defaultVersion = builds[0].version;
 export function installerChoices() {
-  return builds.filter(build => !build.linkOnly).slice(0, 2);
+  return builds.filter(build => !build.linkOnly).slice(0, 2).map(build =>
+    build.modern ? {...build,title:"Previous experimental build"} : build);
 }
 
 async function getBytes(url) {
@@ -185,13 +187,21 @@ async function getBytes(url) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function loadBuild(version) {
+export async function loadBuild(version, modern=false) {
   const build = builds.find(entry => entry.version === version);
   if (!build) throw new Error("Unknown COMPUTE build");
+  if (modern && build.modern) return {...await loadBuild(build.modern), selection:version};
   const dir = "./firmware/" + version + "/";
   const manifest = await getBytes(dir + "manifest.json");
   if (await sha256hex(manifest) !== build.digest) throw new Error("Manifest SHA-256 mismatch");
-  const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
+  const meta = JSON.parse(new TextDecoder().decode(manifest));
+  const { packages, label } = meta;
+  const profile = modern ? "Modern" : "Legacy";
+  const entry = build.paired ? packages.find(p => p.profile === profile) : packages[0];
+  if (build.paired && (meta.product !== "COMPUTE" || meta.version !== version ||
+      packages.length !== 2 || entry?.protocolId !== (modern ? "BlackBox_975" : "BlackBox_974")))
+    throw Error("Inconsistent firmware profile");
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
-  return { ...pkg, label, displayLabel: build.displayLabel ?? label, sha256: entry.sha256 };
+  return { ...pkg, label, displayLabel: build.modern || version===archivedModern ? "COMPUTE · Previous experimental build" : build.displayLabel ?? label, sha256: entry.sha256,
+    version, selection:version, file:entry.file, profile:entry.profile, build:meta.build };
 }

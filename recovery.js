@@ -39,10 +39,10 @@ function layout(raw) {
     return {kind:"unknown", info:"Unknown or interrupted firmware. Use a known good backup for recovery."};
   const contents = text.decode(app.subarray(0,end));
   if (!contents.includes("OP-PRODUCT:")) return {kind:"stock", info:"Possible stock firmware. Verify with official FWSC."};
-  const build = contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
+  const build = contents.match(/COMPUTE\|([^|\0]+)\|(?:Legacy|Modern)\|LIB4\|[0-9.]+\|[a-f0-9]{12,40}\0/)?.[1] ?? contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
   const slot = dir.getUint32(40,true);
   if (slot===(start===0x6000?0x41740:0x43740) && contents.includes(start===0x6000?"UFS4":"UFS3"))
-    return {kind:"unified",info:"COMPUTE LIB4 · "+(start===0x6000?"Modern":"Legacy")+" · "+build};
+    return {kind:"unified",info:"COMPUTE LIB4 · "+(start===0x6000?"Modern":"Legacy")+" · "+(build || "unknown build")};
   const legacy = /OP-PRODUCT:BlackBox_97[012]\0/.test(contents) && contents.includes("COMPUTE ") &&
     [0x3a740,0x3b740,0x9d740].includes(slot);
   if (legacy) {

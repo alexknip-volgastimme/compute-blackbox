@@ -27,10 +27,8 @@ export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900
 // Factory V22+ must enter through native migration. The regular OTA path
 // cannot capture and validate the relocated factory VM.
 export const NEW_LAYOUT = (id) => id.model === "BlackBox" && IS_OFFICIAL(id) && id.version >= 22;
-// the MIDI ports the page may probe: OpenPocket and its loader, and the names the official firmware's USB device gets
-// (its descriptors say "USB Composite Device" / "USB-Midi" / "Jieli Technology"; the system may add its own words)
-export const PORT_RE = /compute|pitschmaschine|openpocket|ettorebox|pocket|blackbox|black.?box|ota|usb.?midi|composite|jieli|sinco|m-?vave|donner/i;   // (ettorebox: its USB
-// and Bluetooth name since beta 52)
+// Common USB labels help order probes. Only the identity reply selects a pedal.
+export const PORT_RE = /compute|pitschmaschine|openpocket|ettorebox|pocket|blackbox|black.?box|ota|usb.?midi|composite|jieli|sinco|m-?vave|donner/i;
 
 function portKey(name) {
   const label = (name || "").trim().toLowerCase();
@@ -45,12 +43,12 @@ export function portPairs(access) {
   const pairs = [];
   for (const input of inputs) {
     const key = portKey(input.name);
-    const soloOutput = outputs.length === 1 && (inputs.length === 1 || PORT_RE.test(input.name || ""));
+    // A name match only changes probe order. The handshake identifies the pair.
     for (const output of outputs) {
-      if (!soloOutput && (!key || key !== portKey(output.name))) continue;
+      const sameName = key && key === portKey(output.name);
       const known = PORT_RE.test(`${input.name} ${output.name} ${input.manufacturer} ${output.manufacturer}`);
       const sameMaker = input.manufacturer && input.manufacturer === output.manufacturer;
-      const score = (known ? 4 : 0) + (input.name === output.name ? 2 : 0) + (sameMaker ? 1 : 0);
+      const score = (sameName ? 8 : 0) + (known ? 4 : 0) + (input.name === output.name ? 2 : 0) + (sameMaker ? 1 : 0);
       pairs.push({ input, output, known, score });
     }
   }
@@ -261,12 +259,12 @@ export class Updater {
   }
 
   // rescue (issue #1): a pedal that restarts every few seconds. The first pedal that answers gets the package of
-  // its model at once (pick(model) -> { image, product }, already fetched): the upgrade command stops its DSP.
+  // its model at once (pick(model, protocolId) -> { image, product }, already fetched): the upgrade command stops its DSP.
   async rescue(pick, onStep) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => MODELS.includes(id.model));
     if (!dev) return null;
-    const pkg = pick(dev.id.model);
+    const pkg = pick(dev.id.model, dev.id.text);
     if (!pkg) { dev.link.close(); throw fail("pkg", dev.id.model, dev.id.model); }
     return this.installOn(dev, pkg.image, pkg.product, step);
   }
@@ -283,7 +281,7 @@ export class Updater {
     let pkg = null;
     for (;;) {
       try {
-        const done = await this.rescue((model) => (pkg = pick(model)), onStep);
+        const done = await this.rescue((model, protocolId) => (pkg = pick(model, protocolId)), onStep);
         if (done) return done;
         const half = pkg || loader;
         if (half && await this.resume(half.image, half.product, onStep)) return half.product;

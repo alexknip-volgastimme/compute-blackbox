@@ -32,7 +32,7 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null) 
     stage("Selecting pedal");
     try {
       pedal=await navigator.bluetooth.requestDevice({
-        filters:[{namePrefix:"COMPUTE-"}],optionalServices:[service]
+        filters:[{namePrefix:"COMPUTE-"},{name:"COMPUTE"}],optionalServices:[service]
       });
     } catch (error) {throw describe("Selecting pedal",error);}
   }

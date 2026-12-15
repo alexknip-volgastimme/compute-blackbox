@@ -1,15 +1,16 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=native-5";
+import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=identity-1";
 import {migrationServices} from "./stock-plan.js?v=native-5";
-import {stockUI,installUnified,modernHint} from "./stock.js?v=compact-1";
-import * as midi from "./stock-midi.js?v=native-5";
-import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=native-5";
-import { loadBuild, installerChoices, defaultVersion, modernVersion } from "./catalog.js?v=native-5";
+import {stockUI,installUnified,modernHint} from "./stock.js?v=identity-1";
+import * as midi from "./stock-midi.js?v=identity-1";
+import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
+import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=identity-1";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=native-5";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=native-5";
+import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=identity-1";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -54,8 +55,8 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
-  $("version-options").hidden=!!modernHint(id);
-  picker.disabled = writing;
+  $("version-options").hidden=legacyLink;
+  picker.disabled = writing || probing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
@@ -74,8 +75,8 @@ function render() {
   $("resume").hidden = !loader;
   $("resume").disabled = writing || probing || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product));
   if (device) {
-    $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
-    $("d-fw").textContent = id.text;
+    $("d-fw").textContent = installedLabel(device);
+    $("firmware-details").textContent=firmwareDetails(device);
     $("d-port").textContent = device.name;
   }
 }
@@ -83,12 +84,11 @@ async function loadManifest() {
   const token = ++selection;
   build = null;
   $("pkgver").textContent = "Checking SHA-256…";
-  $("release-label").textContent=modernHint(device?.id) || choices.find(entry=>entry.version===picker.value)?.title.startsWith("Experimental") ? "Experimental firmware" : "Selected package";
   $("msg").textContent = "";
   render();
   try {
     if (!choices.some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
-    const verified = await loadBuild(!legacyLink && modernHint(device?.id) ? modernVersion : picker.value);
+    const verified = await loadBuild(picker.value, !legacyLink && modernHint(device?.id));
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = verified.displayLabel;
@@ -108,11 +108,19 @@ async function connect(manual) {
   $("state").textContent = "Searching…";
   try {
     updater=await session.open();
-    device=await usePedal(()=>midi.identifyStock($,updater,manual));
+    device=await usePedal(async()=>{
+      const selected=await midi.identifyStock($,updater,manual);
+      if (["BlackBox_974","BlackBox_975"].includes(selected?.id.text)) {
+        const link=await midi.selectedLink(selected);
+        try { selected.firmwareInfo=await readFirmwareInfo(link); }
+        finally { link.close(); }
+      }
+      return selected;
+    });
     if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
     $("connect").textContent=device ? "Reconnect" : "Connect";
     $("state").textContent=device ? "Connected" : "Choose MIDI ports";
-    log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
+    log(device ? "Protocol ID: " + device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
     $("state").textContent = "MIDI error";
     $("msg").textContent = error.message;
@@ -140,7 +148,7 @@ async function install(resume) {
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);
-      if (other) throw Error("Another MIDI route answered as "+other.id.text+". Select the pedal's MIDI ports.");
+      if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
       let returned;
       if (migrate) {
@@ -162,7 +170,7 @@ async function install(resume) {
         } else await pinned.installOn(await pinned.find(),build.image,build.product,progress);
       }
       flashed=true;
-      firmwareInstalled(build.product==="BlackBox_975"?modernVersion:picker.value);
+      firmwareInstalled(build.version);
       if (modules) {
         const back=returned || await pinned.identify();
         if (back?.id.text!==build.product ||
@@ -174,14 +182,14 @@ async function install(resume) {
             "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
           if (choice) {
             if (choice.save) await saveBackup(link);
-            await replaceBasic(link,modules,storageStatus,picker.value);
+            await replaceBasic(link,modules,storageStatus,build.build ? build : build.version);
             storageStatus("Installed all "+modules.length+" basic modules.");
           } else storageStatus("Module replacement cancelled.");
         } finally { link.close(); }
       }
     });
     $("install-mode").value="keep";
-    $("msg").textContent = "Completed · Installed " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
+    $("msg").textContent = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
   } catch (error) {
     $("msg").textContent = error.name==="AbortError" ? "Folder selection cancelled. Nothing written." : (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {

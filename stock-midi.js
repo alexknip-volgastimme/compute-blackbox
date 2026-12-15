@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Probe responding input/output pairs regardless of labels. Writes recheck
 // the pinned pair and the full, checksummed identity via selectedLink.
-import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=native-5";
-import {storageRequest,presetBank} from "./llfx.js?v=native-5";
+import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=identity-1";
+import {storageRequest,presetBank} from "./llfx.js?v=identity-1";
 import {migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=native-5";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");

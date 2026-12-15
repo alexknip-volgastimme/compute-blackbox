@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {UPGRADE,Updater} from "./pxota.js?v=native-5";
-import {loadBuild,modernVersion,defaultVersion} from "./catalog.js?v=native-5";
+import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
+import {loadBuild,defaultVersion} from "./catalog.js?v=identity-1";
 import {nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=native-5";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
 import {sha256hex} from "./pxpkg.js?v=native-5";
-import {verifiedArchive,backupDevice} from "./recovery.js?v=native-5";
-import {storageRequest} from "./llfx.js?v=native-5";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=native-5";
+import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
+import {storageRequest} from "./llfx.js?v=identity-1";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=identity-1";
 import {LibraryError} from "./unified.js?v=native-5";
-import {validPrefs} from "./storage.js?v=native-5";
+import {validPrefs} from "./storage.js?v=identity-1";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -360,7 +360,7 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
   progress(96,"Sectors verified. Waiting for the restored application…");
   await wait(updater.t.afterWrite);
   await next(snapshot.product,updater.t.backWait);
-  progress(100,"Restore verified. "+snapshot.product+" answered after restart. Check your presets and audio.");
+  progress(100,"Restore verified. The pedal answered after restart. Check your presets and audio.");
 }
 
 export function stockUI($,run) {
@@ -619,7 +619,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     started=migrationStarted(raw,factory);
     // Product IDs guide prefetch only. JLFS selects the actual package.
     const modern=nativeStart(raw)===0x6000;
-    if (modern!==(build.product==="BlackBox_975")) build=await loadBuild(modern?modernVersion:defaultVersion);
+    if (modern!==(build.product==="BlackBox_975")) build=await loadBuild(build.selection ?? defaultVersion, modern);
     log("Native app at "+(modern?"0x6000":"0x4000")+" · "+build.displayLabel);
     let plan;
     if (started) {

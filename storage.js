@@ -234,7 +234,7 @@ export async function basicFiles() {
 }
 export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);
-  if (!d.build.endsWith(" "+build)) throw Error("Unexpected firmware build after restart.");
+  if (typeof build==="string" ? !d.build.endsWith(" "+build) : d.build!==build.version+" "+build.build) throw Error("Unexpected firmware build after restart.");
   let available=d.capacity-(d.microGeneration ? 1 : 0);
   for (const e of entries.filter(e=>e.kind==="ir" || userNam(e))) {
     const b=await resourceReader(link,e)(0); available-=sectors(b[0]+256*b[1]);

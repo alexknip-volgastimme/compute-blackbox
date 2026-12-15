@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {firmwareDetails} from "./firmware-info.js?v=identity-1";
 const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mismatch", "RF clock gate",
   "BBP timeout", "RF SPI timeout", "RF opcode", "DMA memory or guards", "PLL pointer", "BB BASE",
   "BB END", "BB enable", "Reset during BLE session or transition", "Audio transition", "Radio stalled", "Calibration timer"];
@@ -29,7 +30,7 @@ const resetLines=c=>"Reset source P33 "+hex(c.p33)+(c.p33&4 ? " (watchdog)" : ""
 export function formatBluetoothReport(d, device,scope="full") {
   const mode=["OFF","Device","Host"][d.mode] ?? "Unknown";
   const lines=[
-    "COMPUTE Bluetooth diagnostic", device.id.text+" · "+device.name,
+    "COMPUTE Bluetooth diagnostic", firmwareDetails(device)+"\nPort: "+device.name,
     "Mode "+d.mode+" ("+mode+")",
     "Error E"+String(d.error).padStart(2,"0")+" · "+(errors[d.error] ?? "Unknown"),
     "Stage "+d.stage+" · RF group "+d.rfGroup+" · operation "+d.operation,
@@ -123,7 +124,7 @@ export function formatBluetoothReport(d, device,scope="full") {
     } else lines.push("No complete entry sample.");
   }
   if (scope==="bluetooth") return lines.join("\n");
-  if (scope==="cpu") lines.splice(0,lines.length,"COMPUTE · "+device.id.text);
+  if (scope==="cpu") lines.splice(0,lines.length,firmwareDetails(device));
   if (scope==="cpu" && d.buildId) lines.push("Build ID "+d.buildId);
   lines.push("","CPU1 Diagnostics · live",...cpuLines(d.cpu),resetLines(d.cpu));
   const c=d.crash;
