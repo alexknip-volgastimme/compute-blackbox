@@ -6,7 +6,7 @@ Open-source, low-latency modular firmware for the M-VAVE Black Box. Build a guit
 
 **48 kHz · LL Modular Engine · LLFX · Legacy & Modern**
 
-[**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Restore guide**](docs/RESTORE-STOCK.md)
+[**COMPUTE website**](https://alexknip-volgastimme.github.io/compute.html) · [**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Restore guide**](docs/RESTORE-STOCK.md)
 
 <p align="center">
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
@@ -100,20 +100,23 @@ The [active catalog](web/modules/catalog.json) has over 110 entries, spanning or
 | Module | Instrument or effect |
 | --- | --- |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
-| POLY24 / ORGANOID | Polyphonic resynthesis and organ-like instrumental synthesis. |
+| [POLY24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |
+| [SPEKTRALMASCHINE](modules/pedal-effects/SPEKTRALMASCHINE.md) | Experimental additive spectrum resynthesis with up to 32 partials, spectral glide, stereo motion, ATOMS and hold. |
 | [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | Up to 48 overlapping grains, stereo processing, freeze and regenerative feedback. |
 | [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
-| [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / STUTTER / REPEAT | Glitch, repetition and live rhythmic audio processing. |
+| [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / [STUTTER](modules/pedal-effects/stutter/) | Glitch, freeze and stutter for live rhythmic audio processing. |
+| [REPEAT](modules/pedal-effects/repeat.md) | Foot-controlled stereo repetition, grid variation, pitch, decay and automatic or momentary triggering. |
+| [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four pitch-delay voices with individual intervals, feedback, timing and pan. |
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on the CPU1 wet worker. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
-| CHORUS ENSEMBLE / ROTORMASCHINE | Multi-voice chorus and rotary modulation. |
+| [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
 | [KENTAUR](modules/kentaur/) / [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental dual-core A2-Lite capture playback. |
 
 Compressors, EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
 
-[Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
+[LLFX highlights and catalog](https://alexknip-volgastimme.github.io/llfx.html) · [Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
 
 ## LL Modular Engine
 
