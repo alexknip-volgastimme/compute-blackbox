@@ -6,7 +6,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=uni
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=unified-default-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=unified-3";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=unified-panel-1";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -138,7 +138,7 @@ async function install(resume) {
       if (migrate) {
         const pair={...selected,input:dev.link.input,output:dev.link.output,auto:true};
         dev.link.close();
-        const {installUnified}=await import("./stock.js?v=unified-ports-1");
+        const {installUnified}=await import("./stock.js?v=unified-panel-1");
         const {conflictingTarget}=await import("./stock-midi.js?v=unified-ports-1");
         const other=await conflictingTarget(updater.access,pair);
         if (other) throw Error("Another MIDI route answered as "+other.id.text+" ("+
@@ -389,7 +389,7 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=unified-ports-1");
+  const {stockUI}=await import("./stock.js?v=unified-panel-1");
   const midi=await import("./stock-midi.js?v=unified-ports-1");
   identifyStock=midi.identifyStock;
   function reconnect(pair) {

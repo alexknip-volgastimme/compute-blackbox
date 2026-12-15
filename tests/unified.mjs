@@ -69,6 +69,8 @@ from fixture import prepare
 p="web/modules/pedal-effects-v1/"
 sys.stdout.buffer.write(prepare([p+"KENTAUR.llfx"],16,scenes=[1,0,1,1],
   ir=p+"ir/Atlanta.llir",library_modules=[p+"NAM-DUAL.llfx"]))`]),0x40000);
+  // Unknown raw preferences must survive migration even when the panel uses defaults.
+  before.set([0x78,0x56,0x34,0x12],0x9a000);
   save("972",before);
   const job=await enter(legacy,"972","972-stage",old.product,writer);
   const staged=data("972-stage"), safety=await archive(staged);

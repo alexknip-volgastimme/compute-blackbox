@@ -97,7 +97,7 @@ def run(browser, fw=None, zipfile=None):
           else if(m.budget && h[0]===43) body[7]=6;
           else if(m.budget && h[0]===35) body.push(...text("Estimated DSP budget"));
           else if(m.budget && h[0]===5) body.push(0,0,0,0,78,78,0);
-          else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
+          else if(h[0]===43) body.push(120,86,52,18,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
           else if(h[0]===61 && !inService() && m.norBusy && i===65535) {body[7]=6; m.parkFailed=true;}
           else if(h[0]===61){
@@ -122,7 +122,10 @@ def run(browser, fw=None, zipfile=None):
           if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
           if(name.endsWith("compute-device")) m.saved=isBackup && m.id===writer ? same(raw,data.slice(12,-32)) : same(m.direct?original:backup,data);
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
-          else if(name.endsWith("compute-backup")) m.user=true;
+          else if(name.endsWith("compute-backup")) {
+            const {content}=JSON.parse(await m.file.text());
+            m.user=content.prefs===0xffffffff && content.sourcePrefs===0x12345678;
+          }
         },close:async()=>{}}),getFile:async()=>m.file
       })}};
       Updater.prototype.serve=async(_,bytes,finish)=>{
