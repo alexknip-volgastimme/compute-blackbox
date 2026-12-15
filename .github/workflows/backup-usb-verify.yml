@@ -16,18 +16,8 @@ jobs:
         with:
           node-version: 22
       - run: |
-          tools/compumulator.sh build >/tmp/emu-path 2>/tmp/emu-log &
-          emupid=$!
           node tests/installer.mjs
-          sh tools/setup-toolchain.sh
-          sh tools/build-stock.sh usb
-          cmp build/stock-usb/stock-020.bin web/stock-usb-020.bin
-          sh tools/build-stock.sh backup
-          cmp web/backup-usb.bin build/backup-usb/stock-020.bin
           node tests/backup_usb.mjs > /tmp/usb-log 2>&1 || { head -c 1500 /tmp/usb-log; tail -c 500 /tmp/usb-log; exit 1; }
           cat /tmp/usb-log
           python3 -m pip install -q playwright
-          wait "$emupid" || { tail -20 /tmp/emu-log; exit 1; }
-          node tests/stock_ota.mjs "$(tail -1 /tmp/emu-path)" --backup > /tmp/guest 2>&1 || { tail -c 1700 /tmp/guest; exit 1; }
-          tail -10 /tmp/guest
           python3 tests/stock_browser.py

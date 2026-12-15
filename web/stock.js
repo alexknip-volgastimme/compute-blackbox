@@ -131,8 +131,7 @@ async function verify(device,progress) {
   progress(100,"Black Box V20 answered. All 120 factory sounds match M-EFCS. Check the audio on the pedal.");
 }
 
-async function restore({selected,updater:base,file,fw,assets,backup,progress,version}) {
-  const updater=base;
+async function restore({selected,updater,file,fw,assets,backup,progress,version}) {
   const profile=targetFor(version);
   const {route}=selected;
   if (route==="verify") return verify(selected,progress);
@@ -331,7 +330,8 @@ export function stockUI($,run) {
         const base="BlackBox-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
         file=extension=>folder.getFileHandle(base+"."+extension,{create:true});
       }
-      const options={...context,file,progress,updater:new Updater(context.updater.access,context.updater.log,context.updater.t)};
+      const {access,log,t}=context.updater;
+      const options={...context,file,progress,updater:new Updater(access,log,t)};
       const ok=await context.lock(()=>{
         if (action==="full") return fullBackup(options);
         if (action==="backup") return restoreBackup({...options,image:$("image-file").files[0],checksum:$("raw-sha").files[0]});

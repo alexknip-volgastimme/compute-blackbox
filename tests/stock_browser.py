@@ -102,7 +102,7 @@ def run(browser, fw=None, zipfile=None):
           if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
           if(name.endsWith("compute-device")) m.saved=same(m.direct?original:backup,data);
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
-          else m.user=name.endsWith("compute-backup");
+          else if(name.endsWith("compute-backup")) m.user=true;
         },close:async()=>{}}),getFile:async()=>m.file
       })});
       Updater.prototype.serve=async(_,bytes,finish)=>{
