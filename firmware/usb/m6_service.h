@@ -63,7 +63,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
         reply[7]=FX_OK;
         reply[n++]=1;
-        reply[n++]=7; // SPL2, Minimum DMA, declarative UI 2
+        reply[n++]=15; // SPL2, Minimum DMA, UI 2, inline and extended SETUP
         return n;
     }
 #endif

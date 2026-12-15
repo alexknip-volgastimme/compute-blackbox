@@ -17,8 +17,7 @@
       "title": "ENVELOPE",
       "fields": [
         "ATTACK",
-        "RELEASE",
-        "PEDAL HOLD"
+        "RELEASE"
       ]
     },
     {
@@ -28,5 +27,10 @@
         "WET"
       ]
     }
-  ]
+  ],
+  "setup": {
+    "fields": [
+      "PEDAL HOLD"
+    ]
+  }
 }

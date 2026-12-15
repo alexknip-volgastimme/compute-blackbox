@@ -28,9 +28,7 @@
         "POSITION",
         "SPRAY",
         "SCAN",
-        "FREEZE",
-        "HOLD",
-        "FOOT MODE"
+        "FREEZE"
       ]
     },
     {
@@ -81,5 +79,11 @@
     "RHYTHM": {
       "widget": "slider"
     }
+  },
+  "setup": {
+    "fields": [
+      "HOLD",
+      "FOOT MODE"
+    ]
   }
 }

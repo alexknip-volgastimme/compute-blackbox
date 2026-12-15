@@ -62,7 +62,7 @@ unique parameter names before applying LCD abbreviations. The installed LLFX
 contains everything needed by the panel and editor. With no UI file the host
 uses the descriptors and existing LMD1 visibility, order and promotion rules.
 
-### UI 2 in COMPUTE 0.4.5
+### UI 2 in COMPUTE 0.4.6
 
 Use the same sidecar for the pedal and Sound Editor. The following example
 assumes a native SYNC field. SYNC goes to SETUP automatically.
@@ -112,8 +112,15 @@ assumes a native SYNC field. SYNC goes to SETUP automatically.
 The binary stays inside LMD1 flag 0x10. UI 2 sets bit 6 of the trailer's
 first byte. Bits 0–5 hold the group count (0–32). Bit 7 independently
 selects the variable sequence header. Group 0 means root, 1–32 identify
-groups and 63 means SETUP. A group's first byte holds its earlier parent
-index in bits 0–5, column in bit 6 and an optional editor alias in bit 7.
+groups, 63 identifies TAILS/SYNC and 62 identifies other SETUP controls.
+List existing pedal behavior controls in `"setup": {"fields": ["MOMENTARY", "MOM RETRIG"]}`
+alongside optional `sync`. The host inserts SCENE first. SETUP starts a fresh
+page and continues across as many pages as necessary. Visibility rules apply.
+Set `"panel": "inline"` on a top-level leaf group to keep its fields in
+the root list. The default `"menu"` opens a submenu. Both remain open
+sections in the editor. Inline and setup.fields require op 9 page 2 flag
+0x08 (0.4.6) in addition to UI 2. A group's first byte holds its earlier parent
+index in bits 0–4, inline in bit 5, column in bit 6 and an optional editor alias in bit 7.
 Aliases occupy 16 bytes each in group order after all rules, before the
 length footer. The parent constraint prevents cycles. A group is emitted
 at the first visible descendant. Empty groups disappear. BACK and group
@@ -207,7 +214,8 @@ as fixed 16-step bindings. No DSP port or preset fields are added.
 
 On the pedal, open EDIT with PARA. Turn to select, press to toggle value
 editing. The cursor moves across pages as you turn PARA. For a variable-length
-sequence, hold PARA to edit STEPS, then press PARA to return to step selection.
+sequence, hold and turn PARA to resize directly on the graph. Release
+to continue in the previous mode. HOME returns to the effect.
 Any other panel button or footswitch closes the sequence on its first press.
 Edits apply immediately to the working preset. Use the usual LLP save command
 to store the preset in flash. Factory material is copied to CUSTOM on the first value adjustment.

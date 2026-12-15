@@ -54,7 +54,7 @@ def presentation(spec, ui, names, meta):
                 fields = ui["sequence"]["steps"]
                 views.append(fields)
             else:
-                if not isinstance(item, dict) or set(item) - {"title", "editor", "fields", "visible", "kind"}:
+                if not isinstance(item, dict) or set(item) - {"title", "editor", "fields", "visible", "kind", "panel"}:
                     raise ValueError(f"unknown menu: {item}")
                 if not item.get("title") or not item.get("fields") or len(sections) >= 32:
                     raise ValueError("expected up to 32 named, non-empty menus")
@@ -77,13 +77,14 @@ def presentation(spec, ui, names, meta):
         if len(views) != 1 or not views[0] or any(visible[name] != visible[views[0][0]] for name in views[0]):
             raise ValueError("use one sequence view with shared visibility")
     setup = ui.get("setup", {})
-    if set(setup) - {"sync"}:
-        raise ValueError("only algorithm sync belongs in setup")
+    if set(setup) - {"sync", "fields"}:
+        raise ValueError("unknown setup option")
     settings = [p["name"] for p in spec["parameters"] if p.get("unit") == "tails"]
     native = [p["name"] for p in spec["parameters"] if p.get("unit") == "sync"]
     if native and "sync" in setup:
         raise ValueError("native sync is already bound")
     settings += native or ([setup["sync"]] if "sync" in setup else [])
+    settings += setup.get("fields", [])
     order.extend(settings)
     hidden = meta.get("hidden", [])
     if set(hidden).intersection(settings) or "sections" in ui:
@@ -91,7 +92,7 @@ def presentation(spec, ui, names, meta):
     order.extend(hidden)
     if sorted(order) != sorted(names):
         raise ValueError("UI must cover each active field exactly once: " + str(set(names)^set(order)))
-    return dict(meta, order=order, visible=visible), dict(ui, sections=sections, setup=settings)
+    return dict(meta, order=order, visible=visible), dict(ui, sections=sections, setup=settings, primary_setup=setup.get("fields", []))
 
 
 def ui_metadata(spec, ui, names, condition):
@@ -100,18 +101,24 @@ def ui_metadata(spec, ui, names, condition):
         if not isinstance(obj, dict) or set(obj) - set(allowed):
             raise ValueError(f"unknown UI keys in {obj!r}")
     tree = ui.get("version") == 2
-    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup") if tree else ()))
+    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup", "primary_setup") if tree else ()))
     controls = ui.get("controls", {})
     if set(controls) - set(names):
         raise ValueError("unknown UI control")
     groups, membership, rules = [], {}, bytearray()
     aliases = bytearray()
     for name in ui.get("setup", []):
-        membership[name] = 63
+        membership[name] = 62 if name in ui["primary_setup"] else 63
     for section in ui.get("sections", []):
         if tree:
             title = section["title"]
             flags = section["parent"] | (64 * ("section", "column").index(section.get("kind", "section")))
+            if section.get("panel", "menu") == "inline":
+                if section["parent"] or any(child["parent"] == len(groups)+1 for child in ui["sections"]):
+                    raise ValueError("inline groups must be top-level leaves")
+                flags |= 32
+            elif section.get("panel", "menu") != "menu":
+                raise ValueError("unknown panel presentation")
             if "editor" in section:
                 aliases.extend(label(section["editor"], 16))
                 flags |= 128

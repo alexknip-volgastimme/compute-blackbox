@@ -67,7 +67,8 @@
         "DRIVE",
         "DRY",
         "WET"
-      ]
+      ],
+      "panel": "inline"
     }
   ],
   "setup": {

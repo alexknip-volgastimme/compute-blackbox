@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5254414D",
-  "version": 5,
+  "version": 6,
   "name": "RITMIK AMP",
   "category": "AMP",
   "sample_rate": 48000,

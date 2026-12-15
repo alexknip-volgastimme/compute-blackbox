@@ -3,7 +3,7 @@
   "id": "0x5054534d",
   "name": "PITSCHMASCHINE",
   "category": "PIT",
-  "version": 11,
+  "version": 12,
   "sequence_profile": 6,
   "abi_minor": 4,
   "state_bytes": 33520,

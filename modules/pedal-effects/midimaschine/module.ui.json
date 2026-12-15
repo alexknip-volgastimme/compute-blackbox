@@ -9,8 +9,7 @@
       "fields": [
         "VELOCITY",
         "PITCH BEND",
-        "TRANSPOSE",
-        "HOLD LATCH"
+        "TRANSPOSE"
       ]
     },
     {
@@ -26,5 +25,10 @@
     "TRANSPOSE": {
       "widget": "slider"
     }
+  },
+  "setup": {
+    "fields": [
+      "HOLD LATCH"
+    ]
   }
 }

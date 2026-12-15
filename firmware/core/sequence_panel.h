@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // One foreground transaction belongs to one live instance and preset generation.
-enum { SEQ_SELECT, SEQ_VALUE, SEQ_LENGTH };
+enum { SEQ_SELECT, SEQ_VALUE };
 static unsigned preset_epoch;
 static struct {
     FxInstance *inst;
     uint32_t epoch, crc;
-    unsigned cursor, mode, capacity, length, length_ref;
+    unsigned cursor, mode, resizing, capacity, length, length_ref;
     uint8_t steps[32];
 } seq;
 
@@ -54,12 +54,14 @@ static void seq_click(void)
     panel_dirty=1;
 }
 
-static void seq_turn(int delta)
+static void seq_adjust(int delta,int held)
 {
     if (!seq_current()) return;
     panel_dirty=1;
-    if (seq.mode==SEQ_SELECT) {seq.cursor=wrapped(seq.cursor,delta,seq.length); return;}
-    unsigned field=seq.mode==SEQ_LENGTH ? seq.length_ref-1 : seq.steps[seq.cursor];
+    if (held && !seq.length_ref) return;
+    seq.resizing=held;
+    if (!held && seq.mode==SEQ_SELECT) {seq.cursor=wrapped(seq.cursor,delta,seq.length); return;}
+    unsigned field=held ? seq.length_ref-1 : seq.steps[seq.cursor];
     const uint8_t *rule=fx_ui_rule(seq.inst,field,0);
     if (rule && (!rule[2] || !fx_meta_condition(seq.inst,rule[2],rule[3],fx_u16(rule+4)))) return;
     FxControl c=fx_view_control(seq.inst,field);
@@ -68,5 +70,6 @@ static void seq_turn(int delta)
     if (next<(int)c.min) next=c.min;
     if (next>(int)c.max) next=c.max;
     if (next==current) return;
-    fx_edit_control(seq.inst,field,next,seq.mode==SEQ_VALUE);
+    fx_edit_control(seq.inst,field,next,!held && seq.mode==SEQ_VALUE);
+    if (held) seq_current();
 }

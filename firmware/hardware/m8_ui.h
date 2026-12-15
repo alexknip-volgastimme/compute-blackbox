@@ -550,10 +550,12 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     FxMenu view;
     fx_menu_build(&view,inst);
     unsigned setup=view.cursor>=view.setup;
-    unsigned first=setup ? view.setup : view.cursor/FX_ROWS*FX_ROWS;
+    unsigned base=setup ? view.setup : 0;
+    unsigned first=base+(view.cursor-base)/FX_ROWS*FX_ROWS;
     unsigned end=setup || view.count<view.setup ? view.count : view.setup;
     unsigned pages=(end+FX_ROWS-1)/FX_ROWS;
-    if (view.setup<view.count) pages=(view.setup+FX_ROWS-1)/FX_ROWS+1;
+    unsigned main_pages=(view.setup+FX_ROWS-1)/FX_ROWS;
+    if (view.setup<view.count) pages=main_pages+(view.count-view.setup+FX_ROWS-1)/FX_ROWS;
     char val[18],scene[]="SCENE A";
     scene[6]+=llp_edit.scene;
     uint16_t color=llfx_categories[inst->category].color;
@@ -561,7 +563,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     uint16_t title_fg,title_bg;
     path_colors(fx_selected,color,&title_fg,&title_bg);
     const char *name=slot_title(fx_selected);
-    char *tail=number(val,setup ? pages : 1+first/FX_ROWS);
+    char *tail=number(val,1+(setup ? main_pages : 0)+(first-base)/FX_ROWS);
     *tail++='/'; number(tail,pages);
     unsigned width=12+ft_width(&FT_SM,val);
     if (ft_width(&FT_SM,name)+12+width>240) width=0;

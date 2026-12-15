@@ -31,10 +31,7 @@
       "fields": [
         "SENS",
         "RETRIG RATE",
-        "POLY",
-        "HOLD MODE",
-        "PEDAL HOLD",
-        "FOOT MODE"
+        "POLY"
       ]
     }
   ],
@@ -101,5 +98,12 @@
         1
       ]
     }
+  },
+  "setup": {
+    "fields": [
+      "PEDAL HOLD",
+      "FOOT MODE",
+      "HOLD MODE"
+    ]
   }
 }

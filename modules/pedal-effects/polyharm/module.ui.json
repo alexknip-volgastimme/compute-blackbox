@@ -18,7 +18,8 @@
       "fields": [
         "TRACKING",
         "GLIDE"
-      ]
+      ],
+      "panel": "inline"
     }
   ]
 }

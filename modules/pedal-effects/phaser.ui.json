@@ -25,7 +25,8 @@
       "title": "OUTPUT",
       "fields": [
         "LEVEL"
-      ]
+      ],
+      "panel": "inline"
     }
   ],
   "controls": {

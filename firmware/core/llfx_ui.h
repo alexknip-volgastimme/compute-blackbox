@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LMD1 foreground presentation trailer, following all migration rows.
-enum { UI_TREE=64, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8 };
+enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8 };
 static __attribute__((noinline)) const uint8_t *fx_ui(const uint8_t *p)
 {
     const uint8_t *m=fx_metadata(p);
@@ -59,6 +59,8 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
         unsigned unit=fx_param(p,i)[19];
         if (tree && d[0]==UI_SETUP) {
             if (unit!=LLFX_UNIT_TAILS && sync++) return FX_FORMAT;
+        } else if (tree && d[0]==UI_BEHAVIOR) {
+            if (unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_SYNC) return FX_FORMAT;
         } else if (d[0]>ui_groups(u) ||
                    (tree && (unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_SYNC))) return FX_FORMAT;
         const uint8_t *c=fx_param(p,i);
@@ -66,7 +68,7 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
             (d[1]==3 && !ui_range(c,48))) return FX_FORMAT;
     }
     for (unsigned i=0;i<ui_groups(u);++i,d+=UI_SECTION) {
-        if ((tree ? (d[0]&63)>i : d[0]>2) || !fx_label(d+1,16)) return FX_FORMAT;
+        if ((tree ? ((d[0]&31)>i || ((d[0]&32) && (d[0]&31))) : d[0]>2) || !fx_label(d+1,16)) return FX_FORMAT;
         if (d[0]&128) {
             if (size<required+16 || !fx_label(u+required-2,16)) return FX_FORMAT;
             required+=16;

@@ -444,7 +444,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     if (editor_prompt_turn()) return;
 #endif
 #if COMPUTE_M7
-    if (page==SEQUENCE_VIEW) { seq_turn(step); return; }
+    if (page==SEQUENCE_VIEW) { seq_adjust(step,!!(modifiers & ENC_PARA)); return; }
     if (tap_mode) { if (!(auto_tap.mode & AUTO_LISTEN)) tempo_adjust(step); return; }
 #endif
     if (page == TUNER) {
@@ -701,16 +701,11 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         single_foot=foot_chord=foot_long=rom_chord=0;
         if (down & ~KEY_PUSH) seq_exit();
         else {
-            if (down & KEY_PUSH) {push_pending=1; push_since=ticks;}
-            if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=PANEL_HOLD_TICKS) {
-                if (seq_current() && seq.length_ref) {
-                    seq.mode=SEQ_LENGTH;
-                    panel_dirty=1;
-                }
-                push_pending=0;
-            }
+            if (down & KEY_PUSH) push_pending=1;
             if (up & KEY_PUSH) {
-                if (push_pending) seq_click();
+                if (push_pending && !para_consumed && !seq.resizing) seq_click();
+                seq.resizing=0;
+                panel_dirty=1;
                 push_pending=0;
             }
         }

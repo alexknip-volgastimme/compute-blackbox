@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4841524d",
-  "version": 5,
+  "version": 6,
   "name": "POLYHARM",
   "category": "PIT",
   "abi_minor": 4,

@@ -18,7 +18,8 @@
       "fields": [
         "DRY",
         "WET"
-      ]
+      ],
+      "panel": "inline"
     }
   ],
   "controls": {

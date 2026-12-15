@@ -22,18 +22,11 @@
       ]
     },
     {
-      "title": "FOOT CONTROL",
-      "fields": [
-        "HOLD",
-        "MODE",
-        "LATCH MUTE"
-      ]
-    },
-    {
       "title": "OUTPUT",
       "fields": [
         "VOLUME"
-      ]
+      ],
+      "panel": "inline"
     }
   ],
   "controls": {
@@ -46,5 +39,12 @@
     "VOLUME": {
       "widget": "slider"
     }
+  },
+  "setup": {
+    "fields": [
+      "HOLD",
+      "MODE",
+      "LATCH MUTE"
+    ]
   }
 }

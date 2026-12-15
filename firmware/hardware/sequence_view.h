@@ -9,7 +9,7 @@ static char *seq_digits(char *p,unsigned n)
 static void sequence_draw(uint32_t now)
 {
     static uint32_t updated;
-    static unsigned old_mode,old_cursor,old_length,old_page;
+    static unsigned old_resize,old_mode,old_cursor,old_length,old_page;
     static unsigned old_value[8],old_style[8];
     static int old_head;
     int fresh=ui_screen!=SEQ_SCREEN;
@@ -20,16 +20,14 @@ static void sequence_draw(uint32_t now)
     panel_dirty=0;
     unsigned first=seq.cursor/8*8;
     unsigned end=first+8<seq.length ? first+8 : seq.length;
-    int clear=fresh || (old_mode==SEQ_LENGTH)!=(seq.mode==SEQ_LENGTH);
+    int clear=fresh;
     uint16_t color=llfx_categories[seq.inst->category].color;
-    if (clear) lcd_rect(0,0,240,240,BLK);
-    if (seq.mode==SEQ_LENGTH) {
-        if (clear || old_length!=seq.length) {
-            char text[16]="STEPS ";
-            number(text+6,seq.length);
-            ft_box(0,90,240,text,&FT_NM,BLK,SEQ_ORANGE,1);
-        }
-    } else {
+    if (clear) {
+        lcd_rect(0,0,240,240,BLK);
+        if (seq.length_ref) ft_box(0,33,240,"HOLD+TURN: STEPS",&FT_SM,UI_DIM,BLK,1);
+        ft_box(125,215,115,"HOME: BACK",&FT_SM,WHT,BLK,1);
+    }
+    {
         unsigned field=seq.steps[seq.cursor];
         unsigned v=fx_display_value(seq.inst,field);
         if (clear || old_cursor!=seq.cursor || old_value[seq.cursor%8]!=v || old_mode!=seq.mode) {
@@ -46,7 +44,7 @@ static void sequence_draw(uint32_t now)
             uint16_t ink=seq.mode==SEQ_VALUE ? SEQ_ORANGE : color;
             ft_box(0,4,70,num,&FT_NM,ink,BLK,1);
             const op_font *face=ft_width(&FT_NM,s)<=166 ? &FT_NM : &FT_MD;
-            lcd_rect(70,0,170,54,BLK);
+            lcd_rect(70,0,170,32,BLK);
             ft_box(70,4,170,s,face,WHT,BLK,1);
         }
         int head=(fx_live.enabled & (1u<<fx_selected)) ? fx_seq_playhead(seq.inst) : -1;
@@ -70,17 +68,20 @@ static void sequence_draw(uint32_t now)
                     lcd_rect(x+4,y<base ? y : base,22,1+(y<base ? base-y : y-base),ink);
                 }
             }
-            if (clear || first!=old_page || ((int)k==head)!=((int)k==old_head))
+            if (clear || old_length!=seq.length || first!=old_page || ((int)k==head)!=((int)k==old_head))
                 lcd_rect(x+3,203,24,5,style && (int)k==head ? WHT : BLK);
             old_style[j]=style;
             old_value[j]=value;
         }
         old_head=head;
-        if (clear || first!=old_page || old_length!=seq.length) {
+        if (clear || first!=old_page || old_length!=seq.length || old_resize!=seq.resizing) {
             char text[20];
             char *p=seq_digits(text,first+1); *p++='-';
-            p=seq_digits(p,end); memcpy(p," / ",3); seq_digits(p+3,seq.length);
-            ft_box(0,211,240,text,&FT_MD,WHT,BLK,1);
+            p=seq_digits(p,end); memcpy(p," /",3);
+            ft_box(0,215,80,text,&FT_SM,WHT,BLK,1);
+            seq_digits(text,seq.length);
+            ft_box(80,215,39,text,&FT_SM,seq.resizing ? BLK : WHT,seq.resizing ? SEQ_ORANGE : BLK,1);
+            old_resize=seq.resizing;
         }
     }
     old_mode=seq.mode; old_cursor=seq.cursor; old_page=first;

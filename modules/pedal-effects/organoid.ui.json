@@ -18,7 +18,8 @@
       "title": "OUTPUT",
       "fields": [
         "DRY"
-      ]
+      ],
+      "panel": "inline"
     }
   ],
   "controls": {

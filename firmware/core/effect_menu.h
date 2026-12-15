@@ -30,18 +30,19 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
     v->groups=tree ? fields+2*total : NULL;
     for (;;) {
         uint32_t seen=0;
-        unsigned n=0, settings[2], options=0;
+        unsigned n=0, options=0;
         if (fx_menu) v->items[n++]=FX_BACK;
         for (unsigned j=0;j<total;++j) {
             unsigned k=fx_field_order(inst,j);
             if (!seq_panel_visible(inst,k)) continue;
             unsigned g=tree ? fields[2*k] : 0;
-            if (g==UI_SETUP) {
-                if (options<2) settings[options++]=k;
+            if (g>=UI_BEHAVIOR) {
+                v->items[287-options++]=k;
                 continue;
             }
+            if (g && (fx_parent(v,g)&32)) g=0;
             if (g!=fx_menu) {
-                while (g && fx_parent(v,g)!=fx_menu) g=fx_parent(v,g);
+                while (g && fx_parent(v,g)!=fx_menu) g=fx_parent(v,g)&31;
                 if (!g || (seen & (1u<<(g-1)))) continue;
                 seen|=1u<<(g-1);
                 k=FX_BACK+g;
@@ -56,7 +57,7 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
         v->setup=tree && !fx_menu ? n : 256+32;
         if (!fx_menu) {
             v->items[n++]=total;
-            for (unsigned j=0;j<options;++j) v->items[n++]=settings[j];
+            for (unsigned j=0;j<options;++j) v->items[n++]=v->items[287-j];
         }
         v->count=n;
         v->cursor=0;

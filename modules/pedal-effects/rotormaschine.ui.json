@@ -10,8 +10,7 @@
       "fields": [
         "RATE",
         "DOPPLER",
-        "INERTIA",
-        "LATCH"
+        "INERTIA"
       ]
     },
     {
@@ -28,5 +27,10 @@
     "LEVEL": {
       "widget": "slider"
     }
+  },
+  "setup": {
+    "fields": [
+      "LATCH"
+    ]
   }
 }
