@@ -20,7 +20,7 @@
   </header>
   <p data-install>Independent low-latency modular firmware for the M-VAVE Black Box. Build a signal chain from installable LLFX effects, save sounds with four performance scenes and control the pedal from the browser.</p>
   <p data-install class="note"><a href="editor.html#library">Effect library</a> · <a href="editor.html#copilot">Copilot</a> · <a href="https://github.com/alexknip-volgastimme/compute-blackbox">Documentation &amp; SDK</a></p>
-  <p class="note"><strong>Installer · native-5</strong> · Experimental Unified v2.1</p>
+  <p class="note"><strong>Installer · native-6</strong> · Experimental Unified v2.1</p>
   <section class="card" id="nomidi" hidden>
     <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
@@ -72,26 +72,14 @@
     <div class="steps" id="steps"></div>
     <p class="msg" id="msg" role="status"></p>
   </section>
-  <section data-install class="card" aria-labelledby="storage-title">
-    <h2 id="storage-title"><b>3</b><span>Storage Management</span></h2>
-    <p class="note">Reset clears user data and keeps COMPUTE installed. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
-    <div class="row">
-      <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
-      <button class="alt" id="restore" disabled>Restore user data</button>
-      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
-    </div>
-    <input id="backup-file" type="file" accept=".compute-backup" hidden>
-    <p class="msg" id="storage-status" role="status"></p>
-    <a id="download-backup" hidden>Download backup again</a>
-  </section>
   <section class="card" id="stock-card" hidden>
-    <h2><b>4</b>Backup &amp; Restore</h2>
+    <h2><b>3</b>Backup &amp; Restore</h2>
     <p class="note" id="stock-step">Choose operation</p>
     <label class="version-select">Operation
       <select id="device-action">
         <option value="full">Full Backup</option>
         <option value="backup">Restore Backup</option>
-        <option value="stock">Restore Stock</option>
+        <option value="stock" selected>Restore Stock</option>
       </select>
     </label>
     <div id="image-files" hidden>
@@ -124,6 +112,18 @@
     </div>
     <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Operation progress" aria-valuenow="0"><i id="stock-bar"></i></div>
     <p class="msg" role="status" id="stock-message"></p>
+  </section>
+  <section data-install class="card" aria-labelledby="storage-title">
+    <h2 id="storage-title"><b>4</b><span>Storage Management</span></h2>
+    <p class="note">Reset clears user data and keeps COMPUTE installed. Requires m8-storage-01 or compatible later firmware. Back up installed modules and user data before restoring or clearing storage.</p>
+    <div class="row">
+      <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
+      <button class="alt" id="restore" disabled>Restore user data</button>
+      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
+    </div>
+    <input id="backup-file" type="file" accept=".compute-backup" hidden>
+    <p class="msg" id="storage-status" role="status"></p>
+    <a id="download-backup" hidden>Download backup again</a>
   </section>
   <section data-install class="card" id="advanced" aria-label="Device recovery" hidden>
     <details>
@@ -159,4 +159,4 @@
   <footer><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=native-5"></script></body></html>
+</main><script type="module" src="installer.js?v=native-6"></script></body></html>
