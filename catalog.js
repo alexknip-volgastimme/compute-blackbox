@@ -6,7 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.5.0-alpha", "31ddaa514369ce32e3be70a345b3e96bf5ae1aadcfea95038fe204bd77a6b55f"),
+  release("0.5.0-alpha", "8c99fe083c26488e465d84b14bf640b079f06270a90141d56a00085bf55bff92"),
 ];
 export const defaultVersion = builds[0].version;
 export function installerChoices() { return builds.slice(); }
