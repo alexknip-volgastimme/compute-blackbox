@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
 import {loadBuild,defaultVersion} from "./catalog.js?v=dist-407fc822bc69";
-import {layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=layout-6";
+import {directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=layout-7";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
 import {sha256hex} from "./pxpkg.js?v=native-5";
@@ -96,11 +96,8 @@ export function originals($) {
   return {prepare,show};
 }
 
-// Enable the bench URL only after independent recovery has been demonstrated.
-// The unaccepted binaries are built locally and excluded from Pages.
-const layoutAcceptance="pending-rom";
-const layoutEnabled=()=>layoutAcceptance==="accepted" ||
-  (layoutAcceptance==="bench" && new URLSearchParams(window.location.search).get("restore")==="layout");
+const layoutEnabled=()=>globalThis.document?.getElementById("experimental-layout")?.checked===true;
+let directHandle;
 
 let backupFolder;
 export async function chooseBackupFolder() {
@@ -128,7 +125,7 @@ const servicePaths={[layoutFactory]:"layout-factory.bin",[layoutModern]:"layout-
     [usbID]:"stock-usb-v2.bin",[previousUSB]:"stock-usb-020.bin",[loaderID]:"stock-020.bin"};
 async function downloadService(service) {
   check(servicePaths[service],"Unknown USB service.");
-  if (layoutServices.includes(service)) check(layoutEnabled(),"Layout migration is awaiting hardware acceptance.");
+  if (layoutServices.includes(service)) check(layoutEnabled(),"Enable experimental SPL migration in Advanced.");
   const response=await fetch("./"+servicePaths[service],{cache:"no-store",signal:AbortSignal.timeout(20000)});
   check(response.ok,"Could not load "+servicePaths[service]+". Reconnect to the network and retry.");
   return serviceImage(new Uint8Array(await response.arrayBuffer()),service);
@@ -226,7 +223,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
   const direct=route==="nor", factory=["verify","factory"].includes(route);
   const switching=resume ? layoutServices.includes(selected.id.text) : version!==(modernHint(selected.id)?23:20);
   if (!switching && route==="verify") return verify(selected,progress);
-  check(!switching || layoutEnabled(),"Layout change awaiting hardware acceptance.");
+  check(!switching || layoutEnabled(),"Enable experimental SPL migration in Advanced.");
   check(resume || direct || (switching && factory) || ["editor","store","legacy"].includes(route),"Unsupported device or layout.");
   const {image,bank}=original || {};
   progress(1,"Preparing device…");
@@ -234,15 +231,30 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     factory ? layoutFactory : modernHint(selected.id) ? layoutModern : layoutLegacy;
   state.switching=switching;
   const ufw=await state.stockService(serviceID);
+  const loadOriginal=async()=>{
+    const source=state.initial || await directHandle?.getFile();
+    check(source?.size===0x10002c,"Select this pedal’s direct Full Backup in Advanced.");
+    return directOriginal(new Uint8Array(await source.arrayBuffer()));
+  };
+  let initial;
+  if (switching && !direct && !resume) initial=await loadOriginal();
   let service=selected, archive,transfer;
   const plan=staged=>switching ? layoutPlan(archive,ufw,{image,bank,version,snapshot}) :
     stockPlan(archive,image,bank,ufw,version,staged);
+  const confirmStock=async()=>{
+    const name=snapshot ? snapshot.product+" from your backup" : "Black Box V"+version;
+    const message=switching ?
+      "Experimental SPL migration to "+name+" ("+(version===23?"Legacy → Modern":"Modern → Legacy")+"). "+
+      "Full Backup checksum verified. "+(initial ? "The temporary service will change NOR to check pedal identity before flashing. " : "")+
+      "This replaces the bootloader, firmware, effects, presets and user data. "+
+      "Keep power connected. Interruption can prevent startup. Independent ROM recovery is unproven. Proceed?" :
+      "Restore "+name+"? This erases firmware, effects, presets and user data.";
+    return approve(progress,message);
+  };
   const approveStock=async()=>{
     const digest=await sha256hex(transfer);
     if (resume && state.approval.digest===digest) return true;
-    const name=snapshot ? snapshot.product+" from your backup" : "Black Box V"+version;
-    if (!await approve(progress,"Restore "+name+"? This erases firmware, effects, presets and user data."+
-      (switching ? " This changes the boot layout. Keep power connected. An interruption can prevent startup." : ""))) return false;
+    if (!initial && !await confirmStock()) return false;
     state.approval.digest=digest;
     return true;
   };
@@ -250,8 +262,8 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     check(backup?.size===0x10002c,"Select the .compute-device file saved at the start of this restore.");
     archive=new Uint8Array(await backup.arrayBuffer());
   } else if (direct) {
-    archive=await save(await file("compute-device"),await capture(selected,
-      p=>progress(2+11*p,"Creating backup…")));
+    const captured=await capture(selected,p=>progress(2+11*p,"Creating backup…"));
+    archive=switching ? await saveFull(file,captured,true) : await save(await file("compute-device"),captured);
     progress(13,"Checking the bootloader, application and radio calibration…");
     transfer=await plan(false);
     check((await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255),
@@ -261,6 +273,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     await revalidate(service,archive,ufw,p=>progress(27+16*p,"Comparing sector checksums…"));
   } else {
     if (!resume) {
+      if (initial && !await confirmStock()) return false;
       service=await startService(updater,selected,ufw,progress,state,serviceID);
     }
     archive=await save(await file("staged.compute-device"),await capture(service,
@@ -270,6 +283,13 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     const continuing=resume && !!backup;
     progress(37,"Checking the bootloader, application and radio calibration…");
     transfer=await plan(!continuing);
+    if (switching) {
+      // Only a direct COMPUTE transaction uses its pre-OTA archive for Resume.
+      const staged=serviceID===layoutFactory ||
+        !(await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255);
+      if (staged) await matchOriginal(initial || await loadOriginal(),archive);
+      else await directOriginal(archive);
+    }
     if (!await approveStock()) return false;
     if (!continuing && serviceID===readerID)
       await revalidateStaged(service,archive,progress);
@@ -306,6 +326,19 @@ async function returnToApp(updater,service,original) {
   if (original) await next(original.id.text,updater.t.backWait);
 }
 
+async function saveFull(file,archive,direct) {
+  const prefix=direct ? "" : "staged.";
+  const handle=await file(prefix+"compute-device");
+  const saved=await save(handle,archive);
+  const raw=await verifiedArchive(saved);
+  const bin=await file(prefix+"bin");
+  await save(bin,raw);
+  const sum=await sha256hex(raw);
+  await save(await file(prefix+"bin.sha256"),new TextEncoder().encode(sum+"  "+bin.name+"\n"));
+  if (direct) directHandle=handle;
+  return saved;
+}
+
 async function fullBackup({selected,updater,file,progress,state}) {
   const direct=selected.route==="nor", connected=selected.route==="usb";
   const factory=["verify","factory"].includes(selected.route);
@@ -327,12 +360,7 @@ async function fullBackup({selected,updater,file,progress,state}) {
     if (connected) await readSnapshot(archive,"",[reader]);
   }
   progress(92,"Saving and reading back the archive, BIN and SHA-256…");
-  const prefix=direct ? "" : "staged.";
-  await save(await file(prefix+"compute-device"),archive);
-  const bin=await file(prefix+"bin");
-  await save(bin,raw);
-  const sum=await sha256hex(raw);
-  await save(await file(prefix+"bin.sha256"),new TextEncoder().encode(sum+"  "+bin.name+"\n"));
+  await saveFull(file,archive,direct);
   if (!direct) {
     progress(97,"Returning to the installed firmware…");
     await returnToApp(updater,service,connected ? null : selected);
@@ -435,9 +463,16 @@ export function stockUI($,run) {
   });
   const {prepare,show}=originals($), approval={};
   let previousID, previousVersion, failedService;
+  const toggle=$("experimental-layout") || {}, initial=$("layout-original") || {};
+  const layoutOptions=$("layout-options") || {};
+  toggle.checked=false;
+  toggle.onchange=()=>{
+    previousID=null;
+    $("device-action").onchange();
+  };
   const serviceFile=$("stock-service"), serviceField=$("stock-service-field");
   const stockServiceFile=async id=>{
-    if (layoutServices.includes(id)) check(layoutEnabled(),"Layout migration is awaiting hardware acceptance.");
+    if (layoutServices.includes(id)) check(layoutEnabled(),"Enable experimental SPL migration in Advanced.");
     try {
       if (failedService===id && serviceFile.files[0]) {
         const file=serviceFile.files[0];
@@ -474,7 +509,7 @@ export function stockUI($,run) {
     const {access,log,t}=context.updater;
     const updater=new Updater(access,log,{...t,perRequest:0});
     const connected=route==="usb" || route==="writer";
-    const state={service:connected ? selected : null,writing:route==="resume",approval,stockService:stockServiceFile};
+    const state={service:connected ? selected : null,writing:route==="resume",approval,initial:initial.files?.[0],stockService:stockServiceFile};
     let percent=0,stage="Preparing";
     const progress=(value,message)=>{
       if (value!==null) {
@@ -579,6 +614,8 @@ export function stockUI($,run) {
   return (device,busy)=>{
     const route=device?.route, writer=route==="writer";
     currentRoute=route;
+    toggle.disabled=initial.disabled=busy;
+    layoutOptions.hidden=!layoutEnabled();
     const choices=$("device-action");
     const layoutResume=layoutServices.includes(device?.id.text);
     const selectable=layoutEnabled() && (layoutResume || ["app","verify"].includes(route));

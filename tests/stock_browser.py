@@ -10,7 +10,8 @@ from copilot_browser import ORIGIN, serve
 
 
 def run(browser, fw=None, zipfile=None, mode=None):
-    bench = mode == "--layout"
+    bench = mode in ("--layout","--reverse")
+    src,dst = (23,20) if mode == "--reverse" else (20,23)
     work = Path("build/stock-test")
     page = browser.new_page(viewport={"width": 390, "height": 850})
     errors = []
@@ -20,11 +21,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     if not fw:
         work = Path("build/usb-test")
     if bench:
-        # Keep the real stock assets and service. Only the network, USB and
-        # directory picker are simulated. No live page can enable the trial.
-        script = Path("web/stock.js").read_text().replace('layoutAcceptance="pending-rom"', 'layoutAcceptance="bench"')
-        page.route(ORIGIN + "/stock.js?*", lambda r: r.fulfill(body=script, content_type="text/javascript"))
-        page.route(ORIGIN + "/layout-factory.bin", lambda r: r.fulfill(path="build/layout-factory/stock-020.bin"))
+        page.route("https://web.archive.org/**/BlackBox.fwsc", lambda r: r.fulfill(path=fw, headers=headers))
         with archives.ZipFile(zipfile) as archive, io.BytesIO() as data:
             with archives.ZipFile(data, "w", archives.ZIP_DEFLATED) as small:
                 for name in archive.namelist():
@@ -34,12 +31,12 @@ def run(browser, fw=None, zipfile=None, mode=None):
         headers = {"Access-Control-Allow-Origin": ORIGIN}
         page.route("https://*.aliyuncs.com/**/BlackBox.fwsc", lambda r: r.fulfill(path=fw, headers=headers))
         page.route("https://*.aliyuncs.com/**/M-EFCS.zip", lambda r: r.fulfill(body=sounds, headers=headers))
-    for name in ("lay20","lay20.tr","layout-ufw","input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
+    for name in ("lay23","lay23.tr","lay20","lay20.tr","layout-ufw","input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
         page.route(ORIGIN + "/test-" + name,
                    lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
-    page.goto(ORIGIN + "/index.html" + ("?restore=layout" if bench else ""))
+    page.goto(ORIGIN + "/index.html")
     for element in ("#stock-card","#action-stock","#installCard","#install"):
         expect(page.locator(element)).to_be_visible()
     expect(page.locator("#advanced")).to_be_hidden()
@@ -47,18 +44,18 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(page.locator("#stock-local")).to_be_hidden()
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.evaluate("""async ([isBackup,bench]) => {
+    page.evaluate("""async ([isBackup,bench,src,dst]) => {
       const standard=await import("./pxota.js?v=identity-1");
       const {crc32}=await import("./stock-assets.js?v=native-5");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
-      const [source,raw,service,transfer,backup,original]=await Promise.all((bench?["input","lay20","layout-ufw","lay20.tr"]:isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
+      const [source,raw,service,transfer,backup,original]=await Promise.all((bench?["input","lay"+src,"layout-ufw","lay"+src+".tr"]:isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
       const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
-      if (bench) Object.assign(m,{id:"BlackBox_020",interrupt:false});
+      if (bench) Object.assign(m,{id:"BlackBox_0"+src,interrupt:false});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
       const writer="ota-COMPUTE-Backup_004", reader=bench?"ota-COMPUTE-Factory_006":"ota-COMPUTE-USB_004";
       const inService=()=>m.id===writer || m.id===reader;
@@ -151,25 +148,42 @@ def run(browser, fw=None, zipfile=None, mode=None):
         } else {
           check(same(bytes,transfer),"unexpected second stage");
           if(m.interrupt) return {finished:false};
-          m.id=bench?"BlackBox_023":isBackup?"BlackBox_970":"BlackBox_020";
+          m.id=bench?"BlackBox_0"+dst:isBackup?"BlackBox_970":"BlackBox_020";
         }
         return {finished:true};
       };
-    }""", [not fw,bench])
+    }""", [not fw,bench,src,dst])
     go = page.locator("#stock-go")
     message = page.locator("#stock-message")
     ports = page.locator("#stock-ports")
     expect(ports).to_be_hidden()
     if bench:
-        page.on("dialog", lambda d: d.accept())
+        import hashlib
+        dialogs = []
+        page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss() if len(dialogs)==1 else d.accept()))
         page.locator("#connect").click()
         target = page.locator("#stock-version")
+        expect(target).to_be_hidden()
+        page.locator("#advanced-options > summary").click()
+        page.locator("#experimental-layout").check()
         expect(target).to_be_visible()
-        expect(target).to_have_value("20")
-        target.select_option("23")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(target).to_have_value(str(src))
+        target.select_option(str(dst))
+        page.locator("#action-stock").click()
+        expect(message).to_contain_text("direct Full Backup")
+        assert not dialogs and not page.evaluate("model.upgrades")
+        raw = (work/f"lay{src}-input").read_bytes()
+        data = b"CNOR0001" + (0x856014).to_bytes(4,"little") + raw
+        page.locator("#layout-original").set_input_files(dict(name="full.compute-device",
+            mimeType="application/octet-stream",buffer=data+hashlib.sha256(data).digest()))
+        page.locator("#action-stock").click()
+        expect(message).to_contain_text("Cancelled")
+        assert len(dialogs)==1 and not page.evaluate("model.upgrades")
         page.locator("#action-stock").click()
         expect(message).to_contain_text("Completed.",timeout=30000)
-        expect(message).to_contain_text("V23")
+        expect(message).to_contain_text("V"+str(dst))
+        assert len(dialogs)==2 and dialogs[0]==dialogs[1] and "Experimental SPL migration" in dialogs[0], dialogs
         expect(page.locator("#stock-local")).to_be_hidden()
         assert page.evaluate("model.saved && model.upgrades===2 && model.captures===1 && model.reads===560")
         assert not errors, errors
@@ -349,8 +363,8 @@ def check_backup(page, work, go, message):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         run(pw.chromium.launch(executable_path=shutil.which("chromium") or shutil.which("google-chrome")), *sys.argv[1:])
-    if "--layout" in sys.argv:
-        print("PASS Chromium bench V20 → V23, automatic assets, one staged snapshot, 120 sounds")
+    if sys.argv[-1] in ("--layout","--reverse"):
+        print("PASS Chromium Advanced SPL migration, automatic assets, one staged snapshot, 120 sounds")
         sys.exit(0)
     print("PASS Chromium automatic/manual MIDI, capabilities, verified backups, interruption and resume",
           "with stock sounds" if sys.argv[1:] else "with an own-device backup")

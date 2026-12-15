@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
-import {layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
+import {directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
 import {sha256hex,ufwEntries} from "../web/pxpkg.js";
@@ -80,6 +80,17 @@ for (const from of [20,23]) {
   const ufw=from===20 ? await service("",layoutLegacy) : await service("-modern",layoutModern);
   const execute=compile(String(from),["-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+Number(from===23)]);
   const copy=await archive(raw);
+  const initial=await directOriginal(copy);
+  await matchOriginal(initial,copy);
+  const stagedCopy=raw.slice();
+  stagedCopy[0xe0000]=0;
+  await assert.rejects(directOriginal(await archive(stagedCopy)),/OTA/);
+  const unrelated=raw.slice();
+  unrelated[0xff040]^=1;
+  await assert.rejects(matchOriginal(initial,await archive(unrelated)),/does not match/);
+  const badHash=copy.slice();
+  badHash[100]^=1;
+  await assert.rejects(directOriginal(badHash));
   const plan=await layoutPlan(copy,ufw,options);
   assert(plan.subarray(0xbd000,0xbf000).every(x=>!x) && plan.subarray(0xfd000,0x100000).every(x=>!x));
   const result=execute(raw,ufw,plan);
@@ -111,6 +122,9 @@ for (const from of [20,23]) {
   write(path+"-input",source);
   await stage("BlackBox_0"+from,{firmware,flash_in:dir+path+"-input",stock_probe:dir+path},factory,0xe0000000);
   const staged=read(dir+path);
+  await assert.rejects(directOriginal(await archive(staged)));
+  await matchOriginal(initial,await archive(staged));
+  await matchOriginal(await directOriginal(await archive(source)),await archive(staged));
   const transfer=await layoutPlan(await archive(staged),factory,options);
   write(path+".tr",transfer);
   const expected=factoryRun(staged,factory,transfer);
