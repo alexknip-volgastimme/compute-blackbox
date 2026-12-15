@@ -164,8 +164,12 @@ class Recovery(unittest.TestCase):
             with patch.object(usb, "LOADER_SHA256", r.digest(loader.read_bytes()).hex()):
                 run("backup")
                 original, = folder.glob("*.compute-device")
+                run("probe-layout", str(original))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertRaises(SystemExit, run, "probe-layout", str(original), "--write")
                 run("preflight", str(original))
                 bus.data[0x40000] ^= 1
+                self.assertRaisesRegex(ValueError, "40000", run, "probe-layout", str(original))
                 self.assertRaises(ValueError, run, "preflight", str(original))
                 run("legacy", str(original))
                 self.assertFalse(bus.erased)

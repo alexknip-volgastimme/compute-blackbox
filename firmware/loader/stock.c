@@ -19,7 +19,7 @@ static int stock_geometry(void)
 #endif
 #define ST_COPY 0xb5000u
 #define ST_RECORD 0xb8f00u
-#if COMPUTE_MODERN && !COMPUTE_BACKUP
+#if COMPUTE_MODERN && !COMPUTE_BACKUP && !COMPUTE_LAYOUT
 #define ST_VM 0x9f000u
 #else
 #define ST_VM 0xa5000u
@@ -140,16 +140,25 @@ static int program(uint32_t a, const uint8_t *p)
     if (ldr_erase(a)) return -1;
     // The SPL can mount on the first 32 bytes alone. Commit the header
     // checksum only after every other byte has been read back.
-    for (unsigned off=a==LDR_APP_LO ? 2 : 0;off<ST_BLOCK;) {
+#if COMPUTE_LAYOUT
+#define ST_PUBLISH 0u
+#else
+#define ST_PUBLISH LDR_APP_LO
+#endif
+    for (unsigned off=a==ST_PUBLISH ? 2 : 0;off<ST_BLOCK;) {
         unsigned n=256-(off&255);
         if (!erased(p+off,n) && ldr_prog(a+off,p+off,n)) return -1;
         off+=n;
     }
-    if (a==LDR_APP_LO && (ldr_fread(a,actual,ST_BLOCK) || !erased(actual,2) ||
+    if (a==ST_PUBLISH && (ldr_fread(a,actual,ST_BLOCK) || !erased(actual,2) ||
         !ota_memeq(p+2,actual+2,ST_BLOCK-2) || ldr_prog(a,p,2))) return -1;
     return matches(a,p) ? 0 : -1;
+#undef ST_PUBLISH
 }
 
+#if COMPUTE_LAYOUT
+#include "stock_layout.h"
+#else
 // V20 moves its VM into the final sector before BTIF during its own
 // OTA entry. Copy it locally, never accepting VM bytes from the host.
 // A torn copy can be completed only while our verified alternate is live.
@@ -401,3 +410,4 @@ static int stock_session(void)
     (void)ota_read(0xf0000000u,target,8);
     return 0;
 }
+#endif

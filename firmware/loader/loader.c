@@ -17,7 +17,13 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_MODERN && FROM_V20
+#if COMPUTE_LAYOUT && FROM_V20
+#define FELUCCA_ID "ota-COMPUTE-Factory_006"
+#elif COMPUTE_LAYOUT && COMPUTE_MODERN
+#define FELUCCA_ID "ota-COMPUTE-Modern_006"
+#elif COMPUTE_LAYOUT
+#define FELUCCA_ID "ota-COMPUTE-Legacy_006"
+#elif COMPUTE_MODERN && FROM_V20
 #define FELUCCA_ID "ota-COMPUTE-Factory_005"
 #elif COMPUTE_MODERN && COMPUTE_BACKUP
 #define FELUCCA_ID "ota-COMPUTE-Backup_005"
@@ -98,6 +104,12 @@ static uint32_t factory_base;
 #undef FL_RANGE_OK
 #define FL_RANGE_OK(o,n) ((factory_base==0x4000u || factory_base==0x6000u) && (FL_IN(o,n,factory_base,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u)))
 #endif
+#if COMPUTE_LAYOUT
+// Only the separately built migration service can publish a verified head.
+// No write, including a partial page, may touch BD/BE or FD through FF.
+#undef FL_RANGE_OK
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#endif
 #include "fm1_flash.h"
 #include "libc.c"
 #include "usb.c"
@@ -139,7 +151,7 @@ static void ota_commit(const uint8_t *parm) { (void)parm; }
 static int ldr_fread(uint32_t off, void *p, uint32_t n) { return fl_read_ram(off, p, n); }
 static int ldr_erase(uint32_t off)
 {
-#if COMPUTE_STOCK
+#if COMPUTE_STOCK && !COMPUTE_LAYOUT
 #if FROM_V20 && COMPUTE_SERVICE_V4
     if (off==0xa3000u) return -1;
 #endif

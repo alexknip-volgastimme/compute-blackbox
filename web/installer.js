@@ -2,9 +2,9 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=identity-1";
-import {migrationServices} from "./stock-plan.js?v=native-5";
-import {stockUI,installUnified,modernHint} from "./stock.js?v=dist-f91d1f263b67";
-import * as midi from "./stock-midi.js?v=identity-1";
+import {migrationServices} from "./stock-plan.js?v=layout-6";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=dist-f91d1f263b67";
+import * as midi from "./stock-midi.js?v=layout-6";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
 import { loadBuild, defaultVersion } from "./catalog.js?v=dist-f91d1f263b67";
@@ -142,7 +142,8 @@ async function install(resume) {
   progress("start");
   try {
     if (migrate && !window.showDirectoryPicker) throw Error("Use desktop Chrome or Edge to save the backup.");
-    const folder=migrate ? await window.showDirectoryPicker({mode:"readwrite",id:"compute-backups"}) : null;
+    if (migrate) $("msg").textContent="Select a folder for your device backup.";
+    const folder=migrate ? await chooseBackupFolder() : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);

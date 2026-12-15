@@ -2,7 +2,7 @@
 // Only the two verified M-EFCS assets enter the plan. No archive paths are extracted.
 import {sha256hex} from "./pxpkg.js";
 
-export const editorURL = "https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/pc/M-EFCS.zip?x-oss-traffic-limit=5192000";
+export const editorURL = "https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/pc/M-EFCS.zip";
 const assets = [
   ["blackbox_am4_ampCab.bin", 0x3c000, "7e77ce724e53b8880415b5f3c40e60b5760a49ea110012931beeab6b93e7ec0d"],
   ["blackbox_am4_preset.bin", 7370, "a76c5a3b710b38ee0d3859977987ebb29d50dee3e10527ef73c09accc9194467"]
@@ -13,7 +13,7 @@ const u16 = (b,p) => dataView(b).getUint16(p,true);
 const u32 = (b,p) => dataView(b).getUint32(p,true);
 const nameAt = (b,p,n) => new TextDecoder().decode(b.subarray(p,p+n));
 function check(ok) {
-  if (!ok) throw Error("Damaged or unsupported M-EFCS ZIP. Choose the original archive or both AM4 files.");
+  if (!ok) throw Error("Damaged or unsupported M-EFCS ZIP. Choose the original archive.");
 }
 
 async function bounded(stream, limit, exact) {
@@ -34,7 +34,7 @@ async function bounded(stream, limit, exact) {
 
 export async function fetchEditor(signal) {
   const response = await fetch(editorURL,{credentials:"omit",referrerPolicy:"no-referrer",
-    signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000)});
+    signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000)});
   check(response.ok && Number(response.headers.get("content-length")) <= maxZip);
   return bounded(response.body,maxZip,false);
 }

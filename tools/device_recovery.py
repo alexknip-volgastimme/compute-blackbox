@@ -336,9 +336,24 @@ def apply(dev, chip, operation):
     print("Verified all 1 MiB, including protected areas")
 
 
+def probe_layout(current, backup, chip_id, saved_id):
+    """Read-only bench comparison. Never authorize a write or infer cold ROM entry."""
+    check(saved_id == chip_id and len(current) == len(backup) == SIZE, "Snapshot size or JEDEC mismatch")
+    _, start, _ = descriptor(decode(backup[96:128]), b"app_dir_head")
+    check(start in (0x4000, 0x6000), "Unknown application boundary")
+    check(not active_update(backup) and not active_update(current), "Pending update or staged snapshot")
+    check(current[:start] == backup[:start], "Boot region differs from the original backup")
+    check(current[0xbd000:0xbf000] == backup[0xbd000:0xbf000] and
+          current[0xff000:] == backup[0xff000:], "Radio, BTIF or key sector differs")
+    changed = [a for a in range(0, SIZE, BLOCK) if current[a:a+BLOCK] != backup[a:a+BLOCK]]
+    check(not changed, "NOR changed at " + ", ".join(f"{a:05x}" for a in changed))
+    print(f"ROM read verified · app {start:#x} · boot SHA-256 {digest(current[:start]).hex()}")
+    print("All 256 sectors match. Independent entry and boot-sector writes remain unverified.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["inspect", "backup", "preflight", "restore", "legacy", "factory", "check"])
+    parser.add_argument("action", choices=["probe-layout", "inspect", "backup", "preflight", "restore", "legacy", "factory", "check"])
     parser.add_argument("file", nargs="?", type=Path, help="Device backup, raw BIN or factory FWSC")
     parser.add_argument("--sha256", help="Original SHA-256 for raw BIN")
     parser.add_argument("--loader", type=Path, default=Path("wl82loader.bin"))
@@ -356,7 +371,10 @@ def main():
         parser.error("This action is read-only")
     if args.stock_proof and args.action not in ("inspect", "restore"):
         parser.error("Stock proof is for inspect or restore only")
-    if args.action in ("inspect", "restore", "legacy", "preflight"):
+    if args.action == "probe-layout":
+        check(args.file and args.file.stat().st_size == SIZE+44, "Select a direct .compute-device archive")
+        backup, saved_id = unpack(args.file.read_bytes())
+    elif args.action in ("inspect", "restore", "legacy", "preflight"):
         check(args.file and args.file.stat().st_size in (SIZE, SIZE+44), "Select a full device backup")
         backup, saved_id = unpack(args.file.read_bytes(), args.sha256)
         name, layout = describe(backup)
@@ -394,6 +412,10 @@ def main():
         chip = usb.attach(dev, loader, print)
         print("Reading NOR twice…", flush=True)
         current = capture(dev, chip)
+        if args.action == "probe-layout":
+            probe_layout(current, backup, chip.flash_id, saved_id)
+            dev.run_app()
+            return
         name, layout = describe(current)
         print("Current:", name, layout or "layout unverified")
         if args.action == "preflight":

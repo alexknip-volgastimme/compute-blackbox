@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Run after stock.mjs. Local originals, fake Web MIDI, no external traffic."""
 from pathlib import Path
+import io
+import zipfile as archives
 import shutil
 import sys
 from playwright.sync_api import sync_playwright, expect
 from copilot_browser import ORIGIN, serve
 
 
-def run(browser, fw=None, zipfile=None):
+def run(browser, fw=None, zipfile=None, mode=None):
+    bench = mode == "--layout"
     work = Path("build/stock-test")
     page = browser.new_page(viewport={"width": 390, "height": 850})
     errors = []
@@ -16,31 +19,48 @@ def run(browser, fw=None, zipfile=None):
     page.route(ORIGIN + "/**", serve)
     if not fw:
         work = Path("build/usb-test")
-    for name in ("input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
+    if bench:
+        # Keep the real stock assets and service. Only the network, USB and
+        # directory picker are simulated. No live page can enable the trial.
+        script = Path("web/stock.js").read_text().replace('layoutAcceptance="pending-rom"', 'layoutAcceptance="bench"')
+        page.route(ORIGIN + "/stock.js?*", lambda r: r.fulfill(body=script, content_type="text/javascript"))
+        page.route(ORIGIN + "/layout-factory.bin", lambda r: r.fulfill(path="build/layout-factory/stock-020.bin"))
+        with archives.ZipFile(zipfile) as archive, io.BytesIO() as data:
+            with archives.ZipFile(data, "w", archives.ZIP_DEFLATED) as small:
+                for name in archive.namelist():
+                    if name.endswith(("blackbox_am4_ampCab.bin","blackbox_am4_preset.bin")):
+                        small.writestr(name,archive.read(name))
+            sounds = data.getvalue()
+        headers = {"Access-Control-Allow-Origin": ORIGIN}
+        page.route("https://*.aliyuncs.com/**/BlackBox.fwsc", lambda r: r.fulfill(path=fw, headers=headers))
+        page.route("https://*.aliyuncs.com/**/M-EFCS.zip", lambda r: r.fulfill(body=sounds, headers=headers))
+    for name in ("lay20","lay20.tr","layout-ufw","input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
         page.route(ORIGIN + "/test-" + name,
                    lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
-    page.goto(ORIGIN + "/index.html")
-    for element in ("#stock-card","#stock-go","#installCard","#storage-title","#install-mode"):
+    page.goto(ORIGIN + "/index.html" + ("?restore=layout" if bench else ""))
+    for element in ("#stock-card","#action-stock","#installCard","#install"):
         expect(page.locator(element)).to_be_visible()
     expect(page.locator("#advanced")).to_be_hidden()
-    page.select_option("#device-action","stock")
+    expect(page.locator("#stock-go")).to_be_hidden()
+    expect(page.locator("#stock-local")).to_be_hidden()
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.evaluate("""async isBackup => {
+    page.evaluate("""async ([isBackup,bench]) => {
       const standard=await import("./pxota.js?v=identity-1");
       const {crc32}=await import("./stock-assets.js?v=native-5");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
-      const [source,raw,service,transfer,backup,original]=await Promise.all((isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
+      const [source,raw,service,transfer,backup,original]=await Promise.all((bench?["input","lay20","layout-ufw","lay20.tr"]:isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
       const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
+      if (bench) Object.assign(m,{id:"BlackBox_020",interrupt:false});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
-      const writer="ota-COMPUTE-Backup_004", reader="ota-COMPUTE-USB_004";
+      const writer="ota-COMPUTE-Backup_004", reader=bench?"ota-COMPUTE-Factory_006":"ota-COMPUTE-USB_004";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -109,6 +129,7 @@ def run(browser, fw=None, zipfile=None):
           reply(cmd,body);
       };
       window.showDirectoryPicker=async()=>{
+        check(!m.folderChosen,"duplicate folder request");m.folderChosen=true;
         check(document.querySelector("#stock-message").textContent.includes("Select a folder"),"missing folder instruction");
         return {getFileHandle:async name=>({name,
         createWritable:async()=>({write:async data=>{
@@ -130,15 +151,30 @@ def run(browser, fw=None, zipfile=None):
         } else {
           check(same(bytes,transfer),"unexpected second stage");
           if(m.interrupt) return {finished:false};
-          m.id=isBackup?"BlackBox_970":"BlackBox_020";
+          m.id=bench?"BlackBox_023":isBackup?"BlackBox_970":"BlackBox_020";
         }
         return {finished:true};
       };
-    }""", not fw)
+    }""", [not fw,bench])
     go = page.locator("#stock-go")
     message = page.locator("#stock-message")
     ports = page.locator("#stock-ports")
     expect(ports).to_be_hidden()
+    if bench:
+        page.on("dialog", lambda d: d.accept())
+        page.locator("#connect").click()
+        target = page.locator("#stock-version")
+        expect(target).to_be_visible()
+        expect(target).to_have_value("20")
+        target.select_option("23")
+        page.locator("#action-stock").click()
+        expect(message).to_contain_text("Completed.",timeout=30000)
+        expect(message).to_contain_text("V23")
+        expect(page.locator("#stock-local")).to_be_hidden()
+        assert page.evaluate("model.saved && model.upgrades===2 && model.captures===1 && model.reads===560")
+        assert not errors, errors
+        page.close()
+        return
     # Extra MIDI ports must not force a picker for one responding pair.
     page.evaluate("""midi.inputs.get('in').name='MIDIIN2 (Unknown pedal)';
         midi.outputs.get('out').name='MIDIOUT2 (Unknown pedal)';
@@ -151,24 +187,8 @@ def run(browser, fw=None, zipfile=None):
     assert page.evaluate("!model.storageRead && !model.foreign && !model.upgrades")
     expect(page.locator("#state")).to_have_text("Connected")
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
-    # A stalled automatic download must not lock local file selection.
-    page.evaluate("""() => { window.realFetch=window.fetch;
-      window.fetch=(url,options={})=>String(url).startsWith('http') ?
-        new Promise((resolve,reject)=>options.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')))) :
-        realFetch(url,options); }""")
-    page.locator("#stock-local summary").click()
-    expect(page.locator("#stock-fw")).to_be_enabled()
-    expect(page.locator("#stock-am4")).to_be_enabled()
-    go.click()
-    expect(message).to_contain_text("You can choose downloaded files")
-    expect(page.locator("#stock-fw")).to_be_enabled()
-    expect(page.locator("#stock-am4")).to_be_enabled()
-    page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc",mimeType="application/octet-stream",buffer=b"bad"))
-    expect(message).to_contain_text("original V20 FWSC",timeout=5000)
-    expect(go).to_be_enabled()
-    assert page.evaluate("!model.upgrades && !model.captures")
-    page.locator("#stock-fw").set_input_files([])
-    page.evaluate("() => { window.fetch=window.realFetch; model.storageRead=false; }")
+    expect(page.locator("#stock-local")).to_be_hidden()
+    expect(page.locator("#stock-version-field")).to_be_hidden()
     # A second MIDI controller can speak identity but lack backup support.
     page.evaluate("""midi.outputs.set('other',{...midi.outputs.get('out'),id:'other',send(frame) {
         const original=model.id;
@@ -187,7 +207,7 @@ def run(browser, fw=None, zipfile=None):
         midi.inputs.get('in').name='A very strange instrument';
         midi.outputs.get('out').name='No label'""")
     expect(go).to_be_disabled()
-    assert page.locator("#stock-version").count()==0
+    expect(page.locator("#stock-version")).to_be_hidden()
     page.select_option("#stock-in", "in")
     page.select_option("#stock-out", "out")
     pair = page.locator("#stock-pair")
@@ -202,7 +222,7 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_be_enabled()
     assert page.evaluate("!model.storageRead")
     expect(page.locator("#install")).to_be_enabled()
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("No compatible editor")
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
@@ -222,11 +242,11 @@ def run(browser, fw=None, zipfile=None):
         assert not errors, errors
         page.close()
         return
-    go.click()
-    expect(message).to_contain_text("Automatic download failed")
+    page.locator("#action-stock").click()
+    expect(message).to_contain_text("automatic download failed")
     expect(page.locator("#stock-fw")).to_be_visible()
     page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc", mimeType="application/octet-stream", buffer=b"bad"))
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("original V20 FWSC")
     assert page.evaluate("!model.upgrades && !model.captures")
     page.locator("#stock-fw").set_input_files(fw)
@@ -234,12 +254,12 @@ def run(browser, fw=None, zipfile=None):
     dialogs = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
     page.evaluate("model.budget=true;model.badIdentity=true")
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("original firmware restarted", timeout=60000)
     assert page.evaluate("model.returned && model.upgrades===1 && !model.user")
     page.evaluate("Object.assign(model,{budget:false,badIdentity:false,captures:0,upgrades:0})")
     dialogs.clear()
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("Transfer stopped", timeout=60000)
     expect(go).to_have_text("Resume restore")
     assert len(dialogs) == 1 and page.evaluate("model.saved && model.upgrades===2")
@@ -251,26 +271,26 @@ def run(browser, fw=None, zipfile=None):
     expect(go).to_have_text("Verify Stock")
     assert len(dialogs)==1 and page.evaluate("model.captures===2 && model.reads===560")
     page.evaluate("model.badSound=true")
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("differs")
     page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign');
        Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected")
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("All 120", timeout=60000)
     expect(go).to_have_text("Verify Stock")
     assert page.evaluate("model.saved && model.upgrades===5")
     page.evaluate("""Object.assign(model,{op:false,direct:true,id:'Unlabelled synth',saved:false,captures:0})""")
     page.locator("#connect").click()
-    expect(page.locator("#state")).to_have_text("Connected · Unlabelled synth")
+    expect(page.locator("#state")).to_have_text("Connected")
     expect(page.locator("#stock-ports")).to_be_hidden()
-    go.click()
+    page.locator("#action-stock").click()
     expect(message).to_contain_text("OTA scratch area is occupied", timeout=60000)
     assert page.evaluate("model.upgrades===5")
     page.evaluate("model.clearScratch()")
-    go.click()
+    page.locator("#action-stock").click()
     expect(go).to_have_text("Verify Stock", timeout=60000)
     expect(message).to_contain_text("All 120")
     assert page.evaluate("model.saved && model.upgrades===7 && !model.foreign")
@@ -295,9 +315,8 @@ def check_backup(page, work, go, message):
     page.evaluate("Object.assign(model,{direct:true,norBusy:true})")
     page.locator("#connect").click()
     expect(go).to_be_enabled()
-    action.select_option("full")
+    page.locator("#action-full").click()
     expect(page.locator("#stock-files")).to_be_hidden()
-    go.click()
     expect(message).to_contain_text("Staged backup verified", timeout=60000)
     assert page.evaluate("model.pages===2048")
     assert page.evaluate("model.parkFailed && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
@@ -308,10 +327,10 @@ def check_backup(page, work, go, message):
     page.locator("#connect").click()
     expect(page.locator("#stock-ports")).to_be_hidden()
     expect(go).to_be_enabled()
-    go.click()
+    page.locator("#action-full").click()
     expect(message).to_contain_text("Flash was unchanged", timeout=60000)
     assert page.evaluate("model.saved && model.bin && model.hash.length>64 && model.upgrades===1")
-    action.select_option("backup")
+    page.locator("#action-backup").click()
     image = page.locator("#image-file")
     image.set_input_files(work/"target")
     go.click()
@@ -330,5 +349,8 @@ def check_backup(page, work, go, message):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         run(pw.chromium.launch(executable_path=shutil.which("chromium") or shutil.which("google-chrome")), *sys.argv[1:])
+    if "--layout" in sys.argv:
+        print("PASS Chromium bench V20 → V23, automatic assets, one staged snapshot, 120 sounds")
+        sys.exit(0)
     print("PASS Chromium automatic/manual MIDI, capabilities, verified backups, interruption and resume",
           "with stock sounds" if sys.argv[1:] else "with an own-device backup")

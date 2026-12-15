@@ -16,6 +16,12 @@ elif [ "${1:-}" = usb ]; then
     b=build/stock-usb
 fi
 case "${1:-}" in
+    layout|layout-modern|layout-factory)
+        version=2
+        b=build/$1
+        flags="-DCOMPUTE_SERVICE_V3=1 -DCOMPUTE_SERVICE_V4=1 -DCOMPUTE_LAYOUT=1"
+        if [ "$1" != layout ]; then flags="$flags -DCOMPUTE_MODERN=1"; fi
+        if [ "$1" = layout-factory ]; then flags="$flags -DFROM_V20=1"; fi ;;
     unified|factory|rollback)
         version=2
         b=build/$1
@@ -40,9 +46,9 @@ PYTHONPATH=tools python3 -c 'import sys
 from pathlib import Path
 from mkloader import wrap
 b=Path(sys.argv[1])
-(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"FELUCCA-LOADER-1" if b.name in ("unified","factory","rollback") else b"COMPUTE-STOCK-20"))' "$b"
+(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"FELUCCA-LOADER-1" if b.name.startswith("layout") or b.name in ("unified","factory","rollback") else b"COMPUTE-STOCK-20"))' "$b"
 test "$(wc -c < "$b/stock-020.bin")" -le 12288
-if [ "${1:-}" = factory ]; then
+if [ "${1:-}" = factory ] || [ "${1:-}" = layout-factory ]; then
     # Leave room for the pin and restart record in factory OTA staging.
     size=$(wc -c < "$b/stock-020.bin")
     test "$size" -gt 8192 && test "$size" -le 11520

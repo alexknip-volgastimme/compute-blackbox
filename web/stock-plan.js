@@ -11,7 +11,13 @@ export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_00
 export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-Backup_005",
   modernStock="ota-COMPUTE-V23_005";
 export const factoryServices=[factoryID,familyID,nativeFactory], migrationServices=[unifiedID,writerID,modernWriter,...factoryServices];
+export const layoutLegacy="ota-COMPUTE-Legacy_006", layoutModern="ota-COMPUTE-Modern_006",
+  layoutFactory="ota-COMPUTE-Factory_006";
+export const layoutServices=[layoutLegacy,layoutModern,layoutFactory];
 const serviceHashes={
+  [layoutLegacy]:"c1a0cb2318e5839665da094eceb7278315b8573d1ed69bee87db00f513a470ad",
+  [layoutModern]:"2ddc8e716b8ff24d10ecaacff24e523437054f8207fafd9473c76fafbcb9b25e",
+  [layoutFactory]:"93910f701e15f9d540c907eb571669c3de16267ca010fa7720052e3aa57ae0ac",
   [nativeFactory]:"0a1ce14d9ec36ca2ca9ec160e7fd6d02137a8775330dec92a5bcb106f4b4dff4",
   [modernWriter]:"f990fe4ccbbb1550b37ce323bc703bec19f712c8b751f3f6c9b5d468a2208a31",
   [modernStock]:"f4fa19593ea973d14b45448da02920581a35e3988dc3eb4193bbb16f0f2a50a1",
@@ -34,6 +40,7 @@ export const targets=Object.freeze({
   20:Object.freeze({product:stockID,start:0x4000,vm:0xa5000,size:700436,imageSHA:"a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5",url:firmwareURL,sha:firmwareSHA}),
   23:Object.freeze({product:"BlackBox_023",start:0x6000,vm:0x9f000,
     url:"https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
+    archive:"https://web.archive.org/web/20261212023851id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
     sha:"67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c",
     size:676884,imageSHA:"74f299008af90d0dcbf8fc7ab0d9054120ea413e07bedc898e21cf0dcc4e0dfd"})
 });
@@ -494,6 +501,10 @@ export async function migrationSource(archive,ufw,factory) {
     ([writerID,familyID,nativeFactory,modernWriter].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
   const start=nativeStart(raw), modern=start===0x6000;
   require(factory ? !modern || service===nativeFactory : modern===(service===modernWriter),"Wrong native USB service.");
+  return inspectSource(raw,ufw,factory,modern,start);
+}
+
+async function inspectSource(raw,ufw,factory,modern,start) {
   const vm=backupHead(raw);
   require(vm!==0xa4000,"Calibration occupies a library sector.");
   const clean=raw.slice();
@@ -629,4 +640,108 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   put32(meta,16,crc32(digest));
   put32(meta,28,crc32(meta.subarray(0,28)));
   return {transfer,resume};
+}
+
+// A layout switch requires a known *physical* head on both sides. A valid
+// descriptor or a matching MIDI version alone cannot authorize replacement.
+const heads={
+  [0x4000]:"d540d2217091c3eb8948bcdcc7133375256cf2d764cf9d024870255e1554ddcf",
+  [0x6000]:"2e502d15b9b68668b6c64602c63a486ebf25a476510b42a2adf627057a5ea5b8"
+};
+async function knownHead(raw) {
+  const start=nativeStart(raw);
+  require(await sha256hex(raw.subarray(0,start))===heads[start],"Unknown boot configuration. Keep the original layout.");
+  return start;
+}
+
+async function knownJournal(raw,a) {
+  const page=raw.subarray(a,a+4096);
+  if (blank(page) || equal(page,raw.subarray(0xbd000,0xbe000))) return true;
+  // The Legacy Unified installer leaves the last V20 app sector at A3.
+  return a===0xa3000 && nativeStart(raw)===0x4000 &&
+    await sha256hex(page)==="95639c2b4f1185e0a068ed1d69f184662a2988d6e36dfa1a39badb95a2fac81c";
+}
+
+// Reconstruct the same transaction from the original CNOR0001 on Resume.
+// The service compares source CRCs before binding the transaction, then
+// checks the pin and every protected sector on each retry.
+export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
+  const raw=await verifiedArchive(archive), chip=u32(archive,8);
+  const from=await knownHead(raw), modern=from===0x6000;
+  const hash=await sha256hex(ufw.subarray(1024));
+  const factory=hash===serviceHashes[layoutFactory];
+  require(geometry(chip) && (factory || hash===serviceHashes[modern ? layoutModern : layoutLegacy]),
+    "Wrong migration service or NOR geometry.");
+  const {vm}=await inspectSource(raw,ufw,factory,modern,from);
+  const before=raw.slice(), target=raw.slice();
+  const saved=raw.subarray(0xbd000,0xbe000);
+  require(vm===0xbd000 && !blank(raw.subarray(0xff000)),"Missing saved calibration or device key sector.");
+  if (!factory) {
+    require(blank(raw.subarray(0xba000,0xbd000)),"The migration service needs an empty restart area.");
+    for (const a of [0xa3000,0xa5000]) {
+      require(await knownJournal(raw,a),"Unrecognized journal. Keep the original layout.");
+    }
+    before.set(relocated(ufw,OTA,END-OTA),OTA);
+  }
+  target.fill(255,0xba000,0xbd000);
+  if (snapshot) {
+    const own=snapshot.raw;
+    require(snapshot.expanded && !snapshot.staged && snapshot.jedec===chip &&
+      await lib4(own) && blank(own.subarray(OTA,END)) &&
+      blank(own.subarray(0xba000,0xbd000)),"Choose the original direct COMPUTE LIB4 archive.");
+    // Factory boot can append version-specific VM records. Preserve the
+    // current journal locally and compare only authenticated RF records.
+    const originalRF=calibration(own,0xbd000), currentRF=calibration(raw,0xbd000);
+    require([106,107,108,187].every(key=>equal(originalRF.get(key),currentRF.get(key))),
+      "Radio calibration differs from this backup.");
+    for (const [a,b] of [[0xbe000,0xbf000],[0xff000,0x100000]])
+      require(equal(raw.subarray(a,b),own.subarray(a,b)),"Device identity differs from this backup.");
+    target.set(own.subarray(0,0xba000));
+    for (const a of [0xa3000,0xa5000]) {
+      require(await knownJournal(own,a),"Unsupported backup journal arrangement.");
+      target.fill(255,a,a+4096);
+    }
+    target.set(own.subarray(0xbf000,0xfd000),0xbf000);
+  } else {
+    const profile=targetFor(version);
+    require(image.length===profile.vm && await sha256hex(image)===profile.imageSHA,"Invalid stock image.");
+    require(bank.length===253130 && crc32(bank)===0x178e91dc,"Incomplete factory sounds.");
+    settings(raw);
+    target.set(image);
+    target.fill(255,profile.vm,0xbd000);
+    target.set(saved,profile.vm);
+    target.set(bank,0xbf000);
+  }
+  const start=await knownHead(target);
+  require(start!==from,"Layout unchanged. Use the native restore service.");
+  noRequests(target);
+  const transfer=new Uint8Array(0x100000+1056+1024+32);
+  if (snapshot) {
+    transfer.set(target.subarray(0,0xa3000));
+    transfer.set(target.subarray(0xa4000,0xa5000),0xa4000);
+    transfer.set(target.subarray(0xa6000,0xba000),0xa6000);
+  } else transfer.set(image);
+  transfer.set(target.subarray(0xbf000,0xfd000),0xbf000);
+  const meta=transfer.subarray(0x100000);
+  meta.set(ascii("CLAY0001"));
+  put32(meta,8,chip);
+  meta[20]=snapshot ? 1 : 0;
+  meta[21]=Number(factory);
+  put16(meta,22,start);
+  sectorTable(meta.subarray(32),target);
+  sectorTable(meta.subarray(1056),before);
+  if (!factory) {
+    // These three source slots describe the verified alternate, without
+    // the transaction pin. The service builds it from the local E0 copy.
+    const alternate=relocated(ufw,0xba000,0x3000);
+    for (let i=0;i<3;i++)
+      put32(meta,1056+4*(0xba+i),crc32(alternate.subarray(i*4096,(i+1)*4096)));
+  }
+  const pin=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[20]]));
+  meta.set(pin,2080);
+  put32(meta,12,crc32(meta.subarray(32,1056)));
+  put32(meta,16,crc32(pin));
+  put32(meta,24,crc32(meta.subarray(1056,2080)));
+  put32(meta,28,crc32(meta.subarray(0,28)));
+  return transfer;
 }

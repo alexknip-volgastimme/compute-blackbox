@@ -71,14 +71,26 @@ static void ldr_progress(uint32_t a,uint32_t n) { (void)a; (void)n; }
 static int ldr_fread(uint32_t a,void *p,uint32_t n) {
     assert(a+n<=sizeof nor); memcpy(p,nor+a,n); return 0;
 }
+#if COMPUTE_LAYOUT
+static unsigned first_erase[256];
+#endif
 static int ldr_erase(uint32_t a) {
+#if COMPUTE_LAYOUT
+    assert(!(a%4096) && (a<0xbd000 || (a>=ST_BANK && a<ST_END)));
+    if (!first_erase[a/4096]) first_erase[a/4096]=calls+1;
+#else
     assert(!(a%4096) && (writable(a) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
+#endif
     if (a==0xa3000 && !cut) tail_cut=calls+1;
     if (++calls==cut) { memset(nor+a,255,2031); longjmp(loss,1); }
     memset(nor+a,255,4096); return 0;
 }
 static int ldr_prog(uint32_t a,const void *p,uint32_t n) {
+#if COMPUTE_LAYOUT
+    assert(n && (a&255)+n<=256 && (a+n<=0xbd000 || (a>=ST_BANK && a+n<=ST_END)));
+#else
     assert(n && (a&255)+n<=256 && (writable(a & ~(ST_BLOCK-1)) || (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
+#endif
     ++calls;
     for (unsigned i=0;i<n;i++) {
         nor[a+i]&=((const uint8_t*)p)[i];
@@ -126,6 +138,9 @@ static int session(void) {
     memset(stage,0,sizeof stage); memset(meta,0,sizeof meta);
     return stock_session();
 }
+#if COMPUTE_LAYOUT
+#include "stock_layout.h"
+#else
 static void restart(void) {
     cut=drop=0;
     uint8_t head[32];
@@ -237,3 +252,4 @@ int main(int argc,char **argv) {
     FILE *out=fopen(argv[4],"wb"); assert(out && fwrite(nor,1,sizeof nor,out)==sizeof nor);
     fclose(out); return 0;
 }
+#endif
