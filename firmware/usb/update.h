@@ -16,12 +16,18 @@
 #define FL_LLP_OK(off,n) 0
 #define FL_PREFS_OK(off,n) 0
 #endif
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI) || FL_LLP_OK(off,n) || FL_PREFS_OK(off,n))
+#if COMPUTE_UNIFIED
+#define FL_RANGE_OK(a,n) UNIFIED_WRITE_OK(a,n)
+#else
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || STORE_RANGE(off,n) || FL_LLP_OK(off,n) || FL_PREFS_OK(off,n))
+#endif
 #else
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
 #endif
 static const volatile char product[32] __attribute__((used, aligned(4))) =
-#if COMPUTE_M6
+#if COMPUTE_UNIFIED
+    "OP-PRODUCT:BlackBox_974";
+#elif COMPUTE_M6
     "OP-PRODUCT:BlackBox_972";
 #else
     "OP-PRODUCT:BlackBox_970";
@@ -265,17 +271,17 @@ static int llp_erase(unsigned addr)
 #endif
 static int store_read(uint32_t addr, void *p, unsigned n)
 {
-    if (!FL_IN(addr, n, M6_STORE_LO, M6_STORE_HI)) return -1;
+    if (!STORE_RANGE(addr,n)) return -1;
     return ota_fread(addr, p, n);
 }
 static int store_program(uint32_t addr, const void *p, unsigned n)
 {
-    if (!FL_IN(addr, n, M6_STORE_LO, M6_STORE_HI)) return -1;
+    if (!STORE_RANGE(addr,n)) return -1;
     return fl_write(addr, p, n);
 }
 static int store_erase(uint32_t addr)
 {
-    if (!FL_IN(addr, M6_SECTOR, M6_STORE_LO, M6_STORE_HI)) return -1;
+    if (!STORE_RANGE(addr,M6_SECTOR)) return -1;
     uint32_t ticks;
     fm1_wdt_feed();
     return fl_erase4k(addr, &ticks);

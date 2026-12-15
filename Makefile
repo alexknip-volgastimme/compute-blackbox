@@ -83,6 +83,15 @@ m6-dev:
 
 M6_MODEL = -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -DCOMPUTE_M6=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host
 M6_AUDIO = firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c
+.PHONY: unified-store-test
+unified-store-test:
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c tests/unified_store.c -lm -o build/host/unified-store
+	build/host/unified-store web/modules/pedal-effects-v1/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/Atlanta.llir
+
 m6-accept: m6-dev m5-accept
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation
 	build/host/m6-activation

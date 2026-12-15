@@ -134,10 +134,10 @@ def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
 
 
 def flash_image(app, sdk, key=KEY, m6=False, slot=None):
-    end = 0x40000 if m6 else AREA_END
+    end = (0x48000 if slot == 0x43740 else 0x40000) if m6 else AREA_END
     if slot is None:
         slot = APP_SLOT - (AREA_END - end)
-    if slot not in ((0x3A740, 0x3B740) if m6 else (APP_SLOT,)):
+    if slot not in ((0x3A740, 0x3B740, 0x43740) if m6 else (APP_SLOT,)):
         raise ValueError("unsupported application slot")
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"
@@ -223,6 +223,7 @@ def with_product(app, product):
 
 def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False, slot=None):
     outdir.mkdir(parents=True, exist_ok=True)
+    if (slot==0x43740) != (version in (73,74)): raise ValueError("layout/product mismatch")
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
     if label:

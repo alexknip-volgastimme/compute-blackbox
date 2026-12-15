@@ -11,6 +11,9 @@ _start:
     .ascii "COMPUTE-STOCK-20"
 #else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+#if COMPUTE_UNIFIED
+	.ascii "UFS3"
+#endif
 #endif
 	.balign 2
 1:	cli

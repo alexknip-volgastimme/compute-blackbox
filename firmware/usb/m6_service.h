@@ -100,7 +100,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
                 ota_wr32(reply+n+4, e->version);
                 ota_wr32(reply+n+8, e->generation);
                 reply[n+12] = store_damaged[i];
-                memcpy(reply+n+13, e->name, 20);
+                memcpy(reply+n+13, STORE_NAME(e), 20);
                 n += 33;
             }
         }
@@ -189,7 +189,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usa
         reply[n+14]=sectors;
         reply[n+15]=e->size;
         reply[n+16]=e->size>>8;
-        memcpy(reply+n+17,e->name,20);
+        memcpy(reply+n+17,STORE_NAME(e),20);
         n+=USAGE_ENTRY;
     }
     reply[14]=index<STORE_SLOTS ? index : 0;

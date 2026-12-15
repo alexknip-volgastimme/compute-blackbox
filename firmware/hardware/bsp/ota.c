@@ -110,7 +110,7 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
     return o;
 }
 
-#if (COMPUTE_M6 && !defined(FELUCCA_LOADER)) || COMPUTE_STOCK == 2
+#if (COMPUTE_M6 && (!defined(FELUCCA_LOADER) || RECOVERY_CAPTURE)) || COMPUTE_STOCK == 2
 #define OTA_REPLY_MAX 144u
 static uint8_t ota_msg[7 + OTA_REPLY_MAX], ota_wire[2 + ((7 + OTA_REPLY_MAX)*8+6)/7];
 #else
@@ -122,7 +122,7 @@ static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
 static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)
 {
     uint32_t i, s = 0, w;
-#if (COMPUTE_M6 && !defined(FELUCCA_LOADER)) || COMPUTE_STOCK == 2
+#if (COMPUTE_M6 && (!defined(FELUCCA_LOADER) || RECOVERY_CAPTURE)) || COMPUTE_STOCK == 2
     if (n > OTA_REPLY_MAX) return -1;
 #endif
     ota_msg[0] = 0;
@@ -351,6 +351,12 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         return -7;
     for (i = 0x48, own = 0; i + 16u <= 0x48u + 64u && !own; i++)    /* first LZ4 literals: crt0_ldr.S */
         own = ota_memeq(b + i, (const uint8_t *)"FELUCCA-LOADER-1", 16) && ota_rd32(b + 0x20 + 4) <= 0x14000u;
+#if COMPUTE_UNIFIED && !defined(FELUCCA_LOADER)
+    // Reject earlier writers before staging, including third-party hosts
+    // ignoring the product ID. The web service has an empty flash.bin.
+    if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS2",4) :
+        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS3",4)))) return -27;
+#endif
     /* 3. a flash image with it: Felucca's writer never writes its head (the app area only); any other may,
      *    so its boot area must be a bootable one for the FM-1 (no flash.bin: the writer brings its own) */
     if (fl_off && !own) {

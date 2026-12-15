@@ -23,6 +23,8 @@
 #define FELUCCA_ID "ota-COMPUTE-V20_002"
 #elif COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-Stock_020"
+#elif COMPUTE_UNIFIED
+#define FELUCCA_ID "ota-OpenPocket_904"
 #elif COMPUTE_M6
 #define FELUCCA_ID "ota-OpenPocket_902"
 #else

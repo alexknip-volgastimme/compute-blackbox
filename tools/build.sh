@@ -29,6 +29,8 @@ if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m9-editor-events-dir ]; then echo "build/$events_id"; exit 0; fi
 if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
+expanded=0
+if [ "${1:-}" = m12-unified ]; then expanded=1; set -- m12-dma-live; fi
 # Separate, immutable preparation package. Same M12 application, only
 # the existing read-only command 61 is enabled. Stock code stays in RAM.
 dump_id=m12-nor-dump-01
@@ -100,6 +102,9 @@ case "${1:-default}" in
         if [ "$1" = trace ]; then trace=1; fi ;;
     *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5, m6 or adaptive" >&2; exit 2 ;;
 esac
+if [ "$expanded" = 1 ]; then
+    id=m12-unified-integration-dev; b=build/$id; version=74; slot=0x43740
+fi
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
 mkdir -p "$b"
@@ -115,7 +120,7 @@ if [ "${1:-}" = m12-nor-dump ]; then dump=1; fi
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -159,9 +164,9 @@ for section in text ram_text data; do
 done
 cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 # Match the reference loader compilation independently of the app's CPU/FPU flags.
-"$cc" -target pi32v2 -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
+"$cc" -target pi32v2 -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
 "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
-    -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
+    -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
 "$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
 "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
 "$od" -h "$b/compute.elf" > "$b/app-sections.txt"

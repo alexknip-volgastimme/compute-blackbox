@@ -226,6 +226,23 @@ static int ldr_session(void)
     ldr_sfc(sec, 32, 0, key);
     if (ota_crc16(sec + 2, 30, 0) != ota_rd16(sec))
         return -6;                                       /* package for another chip key */
+#if COMPUTE_UNIFIED
+    // An ordinary update can only refresh an already provisioned V2.
+    // A legacy installer must never overwrite unmigrated library sectors.
+    if (ota_read(fl_off+LDR_APP_LO+32,sec,32)) return -5;
+    ldr_sfc(sec,32,32,key);
+    if (ota_rd32(sec+8)!=M6_APP_SLOT || ota_crc16(sec+2,30,0)!=ota_rd16(sec)) return -6;
+    for (i=0;i<2;++i) {
+        if (ldr_fread(0xbf000u+i*4096,sec,3044)) return -5;
+        if (ota_rd32(sec)==0x3442494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
+            ota_crc16(sec+4,3036,0)==ota_rd32(sec+3040)) break;
+    }
+    if (i==2) {
+        ldr_records_erase();
+        (void)ota_read(0xf1000006u,sec,8);
+        return LDR_REFUSED-6;
+    }
+#endif
     /* 2b. the whole package first: nothing is erased for a damaged one */
     if ((rc = ldr_check(fl_off, fl_size, want, sc, sec)) != 0)
         return rc;
