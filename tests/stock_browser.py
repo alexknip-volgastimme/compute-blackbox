@@ -80,7 +80,7 @@ def run(browser, fw=None, zipfile=None):
             const offset=h[0]===5 ? addr-0x70000000+0xbf000 : addr+0xfb000;
             body.push(...transfer.slice(offset,offset+i)); m.reads++;
             if(m.badSound) body[8]^=1;
-          } else if(!inService() && (m.op || m.unconfirmed)) body[7]=1;
+          } else if(!inService() && (m.id==="BlackBox_020" || m.op || m.unconfirmed)) body[7]=1;
           else if(h[0]===9) body.push(16,0,inService()?0:1,0,0,0,(m.direct || inService())?64:0);
           else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
@@ -214,7 +214,10 @@ def check_backup(page, work, go, message):
     go.click()
     expect(message).to_contain_text("Staged backup verified", timeout=60000)
     assert page.evaluate("model.user && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
-    page.evaluate("Object.assign(model,{direct:true,id:'Unlabelled synth',bin:false,hash:''})")
+    page.evaluate("Object.assign(model,{direct:true,id:'BlackBox_555'})")
+    page.locator("#connect").click()
+    expect(go).to_be_enabled()
+    page.evaluate("Object.assign(model,{id:'Unlabelled synth',bin:false,hash:''})")
     page.locator("#connect").click()
     expect(page.locator("#stock-ports")).to_be_hidden()
     expect(go).to_be_enabled()
