@@ -8,9 +8,9 @@ void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames)
 {
     unsigned n = t->count;
     if (n == TUNE_BASS_WINDOW) return;
-    for (unsigned i = 0; i + 4 <= frames && n < TUNE_BASS_WINDOW; i += 4) {
+    for (; frames >= 4 && n < TUNE_BASS_WINDOW; frames -= 4, rx += 8) {
         int32_t l = 0, r = 0;
-        for (unsigned j = i; j < i + 4; ++j) {
+        for (unsigned j = 0; j < 4; ++j) {
             l += pcm24(rx[2*j]);
             r += pcm24(rx[2*j+1]);
         }
@@ -26,25 +26,25 @@ static void set_pitch(Tuner *t, float hz)
     float ref = TUNE_A4_DEFAULT + t->reference_offset;
     int note = 69;
     const float step = 1.059463094f, half = 1.029302237f;
-    while (hz > ref * half) { ref *= step; ++note; }
-    while (hz * half < ref) { ref /= step; --note; }
+    float ratio = hz / ref;
+    while (ratio > half) { ratio *= 1.f/step; ++note; }
+    while (ratio * half < 1.f) { ratio *= step; --note; }
     // Second-order log expansion on +/- half a semitone.
-    float delta = hz / ref - 1.f;
+    float delta = ratio - 1.f;
     float cents = 1731.234f * delta * (1.f - .5f * delta);
     t->note = note;
     t->cents = (int)(cents + (cents < 0 ? -.5f : .5f));
 }
 
 // Fractional offset of a local minimum, bounded to half a sample.
-static float interpolate(float left, float mid, float right)
+static float interpolate(float left, float curve, float right)
 {
-    float curve = left + right - 2.f * mid;
     return curve > 0.f ? .5f * (left - right) / curve : 0.f;
 }
 
 int tuner_ready(const Tuner *t)
 {
-    return t->count >= (t->lag < TUNE_LAGS ? TUNE_WINDOW : TUNE_BASS_WINDOW);
+    return t->count > TUNE_COMPARE + t->lag;
 }
 
 // One YIN difference lag per foreground call keeps the panel and updater responsive.
@@ -55,43 +55,54 @@ int tuner_service(Tuner *t)
     __asm__ volatile("" ::: "memory");
     unsigned lag = ++t->lag;
     float difference = 0;
-    for (unsigned i = 0; i < TUNE_COMPARE; ++i) {
-        float d = t->window[i] - t->window[i + lag];
-        difference += d * d;
+    // Compare half the samples across the full span. Changing parity
+    // avoids sampling a strong partial at a fixed phase near 3 kHz.
+    // The lag resolution remains one sample at 12 kHz.
+    for (unsigned i=0; i<TUNE_COMPARE; i+=2) {
+        unsigned j=i + ((i>>6)&1);
+        float d = t->window[j] - t->window[j + lag];
+        difference += d*d;
     }
-    t->sum += difference;
-    float value = t->sum > 0.f ? difference * lag / t->sum : 1.f;
     unsigned minimum = t->before >= t->previous && difference >= t->previous;
     if (!t->multiple) {
-        if (lag > 8 && minimum && t->previous_score < .15f &&
-            t->sum > lag * TUNE_COMPARE * 16.f) {
-            float offset = interpolate(t->before, t->previous, difference);
+        // At a minimum, sum covers lags through lag-1. Compare CMND
+        // without dividing on every slice. Very short periods can have a
+        // shallow sampled minimum and still interpolate to a good match.
+        if (lag > 8 && minimum &&
+            t->previous * (lag-1) < (lag<12 ? .35f : .15f) * t->sum &&
+            t->sum > (lag-1) * (TUNE_COMPARE/2) * 16.f) {
+            float curve = t->before + difference - 2.f*t->previous;
+            float offset = interpolate(t->before, curve, difference);
             float position = lag - 1.f;
             float period = position + offset;
-            // Estimate the fractional minimum's normalized residual.
-            float score = (t->previous + .25f * offset * (difference - t->before)) *
-                          position / (t->sum - difference);
+            // A three-point parabola leaves a positive residual at short,
+            // fractional periods. Let the normalized curvature set the
+            // correction so an integer multiple doesn't win on that bias.
+            float fraction = offset*offset;
+            float norm = position / t->sum;
+            float score = (t->previous - fraction * curve * (.5f + .48f * curve * norm)) * norm;
             if (!t->period) {
                 t->period = period;
-                t->candidate_score = lag < 25 ? 0.f : score;
+                t->candidate_score = score;
             } else if (score < .45f * t->candidate_score) {
                 float ratio = period / t->period;
-                if (ratio > 1.94f && (ratio < 2.06f || ratio > 2.91f)) {
-                    // A much deeper minimum at a multiple resolves harmonic lock.
+                // Also consider 3:2 when the first minimum is already
+                // two cycles of the third harmonic above the lag floor.
+                if ((ratio > 1.94f && (ratio < 2.06f || ratio > 2.91f)) ||
+                    (ratio > 1.45f && ratio < 1.55f)) {
                     t->period = period;
                     goto refine;
                 }
             }
         }
-        if (t->period && (t->candidate_score < .003f ||
+        if (t->period && (t->candidate_score < (t->period < 16.f ? .006f : .003f) ||
                           lag > 3.09f*t->period ||
                           lag == TUNE_BASS_LAGS)) {
 refine:
-            t->multiple = (unsigned)(((lag <= TUNE_LAGS ? TUNE_LAGS : TUNE_BASS_LAGS)-2) / t->period);
-            // Measure across several cycles to reduce fractional-lag bias.
-            if (t->multiple >= 2) {
-                if (t->period < 20.f) t->multiple = 12;
-                else if (t->multiple > 4) t->multiple = 4;
+            // At 300 Hz and below a single interpolated cycle suffices.
+            // Short periods use more cycles for sub-sample accuracy.
+            if (t->period < 40.0f) {
+                t->multiple = t->period < 20.f ? 12 : 4;
                 t->center = (unsigned)(t->multiple * t->period + .5f);
                 t->lag = t->center - (t->multiple > 4 ? 5 : 2);
                 return 0;
@@ -100,7 +111,7 @@ refine:
     } else if (t->multiple > 4 ? (lag >= t->center-2 && minimum) || lag == t->center+4
                                 : lag == t->center+1) {
         if (minimum) {
-            float offset = interpolate(t->before, t->previous, difference);
+            float offset = interpolate(t->before, t->before + difference - 2.f*t->previous, difference);
             t->period = (lag - 1.f + offset) / t->multiple;
         }
     } else goto next;
@@ -119,6 +130,6 @@ refine:
 next:
     t->before = t->previous;
     t->previous = difference;
-    t->previous_score = value;
+    t->sum += difference;
     return 0;
 }

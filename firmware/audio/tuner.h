@@ -10,7 +10,7 @@ typedef struct {
     volatile unsigned count; // audio publishes an immutable prefix until foreground resets it
     unsigned lag, multiple, center;
     float period, candidate_score;
-    float sum, before, previous, previous_score;
+    float sum, before, previous;
     int note, cents, reference_offset; // Hz relative to concert A
 } Tuner;
 void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames);
