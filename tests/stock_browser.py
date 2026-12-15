@@ -100,7 +100,7 @@ def run(browser, fw=None, zipfile=None):
           m.file=new Blob([data]);
           if (isBackup && name.endsWith(".bin")) m.bin=same(m.direct?source:backup,data);
           if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
-          if(name.endsWith("compute-device")) m.saved=same(m.direct?original:backup,data);
+          if(name.endsWith("compute-device")) m.saved=isBackup && m.id===writer ? same(raw,data.slice(12,-32)) : same(m.direct?original:backup,data);
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
           else if(name.endsWith("compute-backup")) m.user=true;
         },close:async()=>{}}),getFile:async()=>m.file
@@ -234,7 +234,7 @@ def check_backup(page, work, go, message):
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("BlackBox_970 answered", timeout=60000)
-    assert page.evaluate("model.upgrades===4 && !model.foreign")
+    assert page.evaluate("model.upgrades===4 && model.saved && !model.foreign"), page.evaluate("model.upgrades")
 
 
 if __name__ == "__main__":
