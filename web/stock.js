@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
 import {loadBuild,defaultVersion} from "./catalog.js?v=dist-e38b8f86103a";
-import {layoutDiagnostics,previousFactory,previousModern,previousLegacy,directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=preflight-7";
+import {directScratch,legacy7,modern7,layoutDiagnostics,previousFactory,previousModern,previousLegacy,directOriginal,matchOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restart-8";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
 import {sha256hex} from "./pxpkg.js?v=native-5";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=preflight-7";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=restart-8";
 import {LibraryError} from "./unified.js?v=native-5";
 import {validPrefs} from "./storage.js?v=dist-e38b8f86103a";
 
@@ -118,7 +118,8 @@ async function fetchService(service) {
   return serviceCache.get(service);
 }
 
-const servicePaths={[layoutFactory]:"layout-factory-v7.bin",[layoutModern]:"layout-modern-v7.bin",[layoutLegacy]:"layout-v7.bin",
+const servicePaths={[layoutFactory]:"layout-factory-v7.bin",[layoutModern]:"layout-modern-v8.bin",[layoutLegacy]:"layout-v8.bin",
+    [modern7]:"layout-modern-v7.bin",[legacy7]:"layout-v7.bin",
     [previousFactory]:"layout-factory.bin",[previousModern]:"layout-modern.bin",[previousLegacy]:"layout.bin",
     [nativeFactory]:"factory-v5.bin",[modernWriter]:"unified-v5.bin",[modernStock]:"rollback-v5.bin",
     [writerID]:"unified-v4.bin",[familyID]:"factory-v4.bin",[readerID]:"usb-v4.bin",
@@ -160,8 +161,10 @@ async function revalidate(service,previous,ufw,progress) {
   const live=await capture(service,progress,previous);
   const now=(await verifiedArchive(live)).slice();
   checkStage(now,ufw);
-  now.fill(255,0xe0000,0xe5000);
-  check(same(now,await verifiedArchive(previous)),"Pedal data changed during staging. Reconnect and retry.");
+  const original=await verifiedArchive(previous);
+  check(await directScratch(original),"Unrecognized primary OTA data.");
+  now.set(original.subarray(0xe0000,0xe5000),0xe0000);
+  check(same(now,original),"Pedal data changed during staging. Reconnect and retry.");
   return live;
 }
 
@@ -244,7 +247,8 @@ async function restore({selected,updater,file,original,backup,progress,version,s
   let service=selected, archive,transfer;
   const plan=async staged=>{
     if (!switching) return stockPlan(archive,image,bank,ufw,version,staged);
-    await state.report(archive,version);
+    await state.report(archive,version,"Operation source",
+      [layoutFactory,previousFactory].includes(serviceID) ? ufw : null);
     return layoutPlan(archive,ufw,{image,bank,version,snapshot});
   };
   const confirmStock=async()=>{
@@ -272,7 +276,8 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     archive=switching ? await saveFull(file,captured,true) : await save(await file("compute-device"),captured);
     progress(13,"Checking the bootloader, application and radio calibration…");
     transfer=await plan(false);
-    check((await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255),
+    check(switching ? await directScratch(await verifiedArchive(archive)) :
+      (await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255),
       "OTA scratch area is occupied. Keep the backup and check for a pending update.");
     if (!await approveStock()) return false;
     service=await startService(updater,selected,ufw,progress,state,serviceID);
@@ -292,7 +297,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     if (switching) {
       // Only a direct COMPUTE transaction uses its pre-OTA archive for Resume.
       const staged=[layoutFactory,previousFactory].includes(serviceID) ||
-        !(await verifiedArchive(archive)).subarray(0xe0000,0xe5000).every(b=>b===255);
+        !await directScratch(await verifiedArchive(archive));
       if (staged) await matchOriginal(initial || await loadOriginal(),archive);
       else await directOriginal(archive);
     }
@@ -502,9 +507,9 @@ export function stockUI($,run) {
   const target=$("stock-version");
   const diagnostics=$("layout-diagnostics") || {};
   let sequence=0;
-  const report=async(bytes,version,label="Operation source")=>{
+  const report=async(bytes,version,label,factoryService)=>{
     const run=++sequence;
-    const message=await layoutDiagnostics(bytes,version);
+    const message=await layoutDiagnostics(bytes,version,false,factoryService);
     if (run===sequence) diagnostics.textContent=label+"\n"+message;
   };
   initial.onchange=async()=>{

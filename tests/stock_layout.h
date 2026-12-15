@@ -42,6 +42,15 @@ int main(int argc,char **argv) {
     assert(!rc);
     memcpy(result,nor,sizeof nor);
     assert(first_erase[0]>first_erase[1] && first_erase[1]>first_erase[5]);
+    if (!FROM_V20) {
+        assert(first_erase[0xba]>1 && first_erase[0xba]<first_erase[0xbb]);
+        assert(first_erase[0xbb]<first_erase[0xbc] && first_erase[0xbc]<first_erase[0xe4]);
+        interrupted(1,1); // torn primary pin
+        for (unsigned a=0xba;a<=0xbc;a++) interrupted(first_erase[a],1);
+        interrupted(first_erase[0xe4]-2,1); // last page of alternate
+        interrupted(first_erase[0xe4]-1,1); // torn publication CRC
+        interrupted(first_erase[0xe4],1);
+    }
     interrupted(first_erase[6]+1,1);
     if (first_erase[0x9f]) interrupted(first_erase[0x9f],1);
     if (!FROM_V20) {
@@ -57,6 +66,14 @@ int main(int argc,char **argv) {
     calls=0;
     host[150]^=1; assert(session()<0 && !calls); host[150]^=1;
     nor[0xff040]^=1; assert(session()<0 && !calls); nor[0xff040]^=1;
+#if !FROM_V20
+    {
+        nor[0xbb021]^=1; assert(session()<0 && !calls); nor[0xbb021]^=1;
+        nor[PRIMARY_PIN]=nor[PRIMARY_PIN+32]=0; assert(session()<0 && !calls);
+        memcpy(nor,seed,sizeof nor);
+        host[ST_META+2080]^=1; assert(session()<0 && !calls); host[ST_META+2080]^=1;
+    }
+#endif
     nor[0xbe007]^=1; assert(session()<0 && !calls);
     FILE *out=fopen(argv[4],"wb");
     assert(out && fwrite(result,1,sizeof result,out)==sizeof result && !fclose(out));

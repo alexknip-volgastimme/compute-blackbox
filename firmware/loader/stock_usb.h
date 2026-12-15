@@ -91,7 +91,10 @@ static int stock_usb(unsigned decoded)
         reply[14]=64;
         count=15;
     } else if (op==62 && page==0x5354) {
-#if COMPUTE_LAYOUT
+#if COMPUTE_LAYOUT && !FROM_V20
+        if (!ldr_fread(PRIMARY_PIN,actual,64) && erased(actual,64) &&
+            !ldr_fread(BACKUP_RECORD,actual,80) && !pending(actual))
+#elif COMPUTE_LAYOUT
         if (!ldr_fread(LAYOUT_PIN,actual,64) && erased(actual,64))
 #elif COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
         if (!ldr_fread(STOCK_PIN,actual,64) && erased(actual,64))

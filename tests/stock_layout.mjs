@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
-import {layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
+import {restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
 import {crc16,sha256hex,ufwEntries} from "../web/pxpkg.js";
@@ -61,6 +61,21 @@ const compile=(variant,flags)=>{
   };
 };
 const factoryRun=compile("factory",["-DFROM_V20=1","-DCOMPUTE_MODERN=1"]);
+// Stock rewrites the outer JLFS header. OpenPocket/early COMPUTE
+// erase just the last 4 KiB sector when retiring BCF00.
+function loaderAt(raw,base,bytes) {
+  const view=new DataView(raw.buffer,base);
+  raw.set(bytes,base);
+  view.setUint16(2,65535,true);
+  view.setUint32(4,base,true);
+  view.setUint32(8,bytes.length,true);
+  view.setUint32(12,0xffffff41,true);
+  raw.set(new TextEncoder().encode("LOADER.BIN\0"),base+16);
+  view.setUint16(0,crc16(raw.subarray(base+2,base+32)),true);
+}
+const pkg8=(await loadBuild(defaultVersion)).image;
+const entry8=ufwEntries(pkg8).find(e=>e.type===100);
+const oldLoader=pkg8.slice(entry8.off,entry8.off+entry8.len);
 const snapshots={};
 for (const version of [20,23]) {
   const {start}=targetFor(version);
@@ -116,6 +131,60 @@ for (const from of [20,23]) {
   write("direct"+from,empty);
   write("empty"+to,emptyWant);
   write("empty"+from+".compute-device",emptyCopy);
+  if (from===20) {
+    const retired=empty.slice();
+    loaderAt(retired,0xbb000,oldLoader);
+    retired.fill(255,0xbc000,0xbd000);
+    loaderAt(retired,0xe0000,oldLoader);
+    const original=await archive(retired);
+    await directOriginal(original);
+    assert.match(await layoutDiagnostics(original,to,true),/retired OTA loader at 0xBB000/);
+    const plan8=await layoutPlan(original,ufw,options);
+    assert.deepEqual(execute(retired,ufw,plan8,"direct20stage"),emptyWant);
+    write("direct20",retired);
+    write("direct20plan",plan8);
+    write("retired.compute-device",original);
+    for (const [at,data] of [[0xba000,[1]],[0xbb031,[retired[0xbb031]^1]],[0xbc000,[80,52,74,82]],
+        [0xbcd00,[1]],[0xe3d00,[1]],[0xbc000,[85,170,170,85]]]) {
+      const bad=retired.slice(); bad.set(data,at);
+      const file=await archive(bad);
+      await assert.rejects(directOriginal(file));
+      await assert.rejects(layoutPlan(file,ufw,options));
+    }
+    const canceled=empty.slice();
+    loaderAt(canceled,0xba000,read("web/factory-v5.bin"));
+    const request=canceled.subarray(0xbcf00,0xbcf70);
+    request.fill(0);
+    request.set([13,90,1,90,65,84],2);
+    request.set(new TextEncoder().encode("ota-BlackBox_020"),8);
+    request.set([0,208,11,0,173],40);
+    request.set([0,160,11],72);
+    request.set(new TextEncoder().encode("ota.bin"),88);
+    const header=new DataView(request.buffer,request.byteOffset);
+    header.setUint16(0,crc16(request.subarray(2,80)),true);
+    await assert.rejects(restartArea(canceled),/Active OTA/);
+    header.setUint16(0,0,true);
+    assert.match(await restartArea(canceled),/retired OTA/);
+    request[29]=0x55;
+    await assert.rejects(restartArea(canceled),/Unknown/);
+    request[29]=0;
+    const cancelPlan=await layoutPlan(await archive(canceled),ufw,options);
+    assert.deepEqual(execute(canceled,ufw,cancelPlan),emptyWant);
+    const mixed=retired.slice();
+    mixed.set(canceled.subarray(0xba000,0xbb000),0xba000);
+    assert.match(await restartArea(mixed),/0xBA000 and 0xBB000/);
+    mixed[0xba050]^=1;
+    await assert.rejects(restartArea(mixed),/Unknown/);
+    const oldUSB=empty.slice();
+    loaderAt(oldUSB,0xe0000,read("web/usb-v4.bin"));
+    await directOriginal(await archive(oldUSB));
+    oldUSB[0xe0420]^=1;
+    await assert.rejects(directOriginal(await archive(oldUSB)),/OTA/);
+    const duplicate=empty.slice();
+    duplicate.copyWithin(0xbc000,0xbd000,0xbe000);
+    assert.match(await restartArea(duplicate),/duplicate of RF/);
+    console.log("PASS occupied restart area, canceled loader, primary pin, interrupted preparation and Resume");
+  }
   const missing=empty.slice(); missing.fill(255,0xbd000,0xbe000);
   await assert.rejects(layoutPlan(await archive(missing),ufw,options),/radio calibration/);
   const badBT=empty.slice(); badBT[0xbe004]^=1;

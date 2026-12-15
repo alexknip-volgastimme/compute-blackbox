@@ -13,12 +13,15 @@ export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-
 export const factoryServices=[factoryID,familyID,nativeFactory], migrationServices=[unifiedID,writerID,modernWriter,...factoryServices];
 export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUTE-Modern_006",
   previousFactory="ota-COMPUTE-Factory_006";
-export const layoutLegacy="ota-COMPUTE-Legacy_007", layoutModern="ota-COMPUTE-Modern_007",
+export const legacy7="ota-COMPUTE-Legacy_007", modern7="ota-COMPUTE-Modern_007";
+export const layoutLegacy="ota-COMPUTE-Legacy_008", layoutModern="ota-COMPUTE-Modern_008",
   layoutFactory="ota-COMPUTE-Factory_007";
-export const layoutServices=[layoutLegacy,layoutModern,layoutFactory,previousLegacy,previousModern,previousFactory];
+export const layoutServices=[layoutLegacy,layoutModern,layoutFactory,legacy7,modern7,previousLegacy,previousModern,previousFactory];
 const serviceHashes={
-  [layoutLegacy]:"0bbbbb051d50a53f572be80aca091ed14fe89380279902c44f78f24bb9a21521",
-  [layoutModern]:"cfca3b74e5e675b911ec8d98172f829cd9254a1db63f6e146189b92cfc9d7d0f",
+  [layoutModern]:"995f47b60a1fa3e09f14dba1689e237d91d656a62c0e8ec0c7cba98558d6dd87",
+  [layoutLegacy]:"a48b746b606ecaea33824bcd4ae6acd2bd5042fc43da6a4b00e48cac21b723e1",
+  [legacy7]:"0bbbbb051d50a53f572be80aca091ed14fe89380279902c44f78f24bb9a21521",
+  [modern7]:"cfca3b74e5e675b911ec8d98172f829cd9254a1db63f6e146189b92cfc9d7d0f",
   [layoutFactory]:"e5dfc18531a55657bffa48687afc928e4dc6176a51ff8646393f82ceb0f9f4d3",
   [previousLegacy]:"c1a0cb2318e5839665da094eceb7278315b8573d1ed69bee87db00f513a470ad",
   [previousModern]:"2ddc8e716b8ff24d10ecaacff24e523437054f8207fafd9473c76fafbcb9b25e",
@@ -400,9 +403,10 @@ export async function readSnapshot(bytes,hash,services) {
   const code=compatibleApp(raw);
   const product=code.match(/OP-PRODUCT:([ -~]{1,27})\0/)?.[1];
   require(product && !/^ota-/i.test(product),"Cannot verify this application's restart identity.");
-  const staged=!blank(raw.subarray(OTA,END));
-  if (staged) {
-    require(services.some(ufw=>equal(raw.subarray(OTA,END),relocated(ufw,OTA,END-OTA))),
+  const occupied=!blank(raw.subarray(OTA,END));
+  const staged=occupied && !await retiredLoader(raw,OTA,END);
+  if (occupied) {
+    require(!staged || services.some(ufw=>equal(raw.subarray(OTA,END),relocated(ufw,OTA,END-OTA))),
       "The backup contains unrecognized OTA data. Refusing to install it.");
     raw=raw.slice();
     raw.fill(255,OTA,END);
@@ -479,7 +483,7 @@ async function lib4(raw) {
 async function legacyVM(raw) {
   // A4 may also be the intact tail of V20 left behind by a legacy install.
   const tail=raw.subarray(0xa4000,0xa5000);
-  require(blank(tail) || await sha256hex(tail)==="df642bd688c80181281c959552f742f4c993327b56690c5d9aa5cfb9809d4393",
+  require(blank(tail) || tail.every(b=>b===0) || await sha256hex(tail)==="df642bd688c80181281c959552f742f4c993327b56690c5d9aa5cfb9809d4393",
     "Unrecognized legacy VM at A4000.");
   require(blank(raw.subarray(0xa6000,0xba000)),"Unrecognized legacy VM records.");
 }
@@ -515,7 +519,7 @@ export async function migrationSource(archive,ufw,factory) {
   return inspectSource(raw,ufw,factory,modern,start);
 }
 
-async function inspectSource(raw,ufw,factory,modern,start) {
+async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
   const vm=backupHead(raw);
   require(vm!==0xa4000,"Calibration occupies a library sector.");
   const clean=raw.slice();
@@ -536,7 +540,7 @@ async function inspectSource(raw,ufw,factory,modern,start) {
     clean.fill(255,0xba000,0xbd000);
     layout="factory";
   } else {
-    if (!blank(raw.subarray(OTA,END))) checkStage(raw,ufw);
+    if (!blank(raw.subarray(OTA,END)) && !(allowRetired && await retiredLoader(raw,OTA,END))) checkStage(raw,ufw);
     const app=application(raw,0xa3000,0xa3000);
     const code=compatibleApp(raw,app), slot=u32(app,40);
     if (modern) {
@@ -670,19 +674,134 @@ async function knownJournal(raw,a,vm=0xbd000) {
   if (blank(page) || equal(page,raw.subarray(vm,vm+4096))) return true;
   // The Legacy Unified installer leaves the last V20 app sector at A3.
   return a===0xa3000 && nativeStart(raw)===0x4000 &&
-    await sha256hex(page)==="95639c2b4f1185e0a068ed1d69f184662a2988d6e36dfa1a39badb95a2fac81c";
+    (page.every(b=>b===0) || await sha256hex(page)==="95639c2b4f1185e0a068ed1d69f184662a2988d6e36dfa1a39badb95a2fac81c");
+}
+
+// SHA-256 of OTA bodies after the rewritten 32-byte JLFS header.
+// OpenPocket BlackBox 926–942 (gh-pages 4cac98f), COMPUTE FWSC and
+// Factory services. The last sector can disappear with the restart
+// record. Only accept that exact prefix when the whole sector is erased.
+const loaderBodies=[
+  [11020,"597b45fa7993cf641d99d7997a491adf2db8cb8b45787eee09a83b447c8f4071","49b73c8999da38cfc7d774c3b00b4dfc57d7e5f278fd662f7898c369cb21f09e"],
+  [11096,"4eb3a04b3100398e9a4ed14dc92175cbb43bda64b398e9c767dddc99908f29e9","dc4d3d5521c7d5c489366241929fe55b4fa13d3cad131ae2d037501c6be6977f"],
+  [11222,"a86be86e8758c4100b801abb09aa4cb5fe0c324f18f5a23bb95ca49fde276f35","53242ea19fc1620bb944c0d5839ea432e4f3031cba6161a854d3accb26239205"],
+  [11224,"62f6f98740c9e3b62087a628c4a93076f330f2329de6af40142ce1671bbb7e1d","de9740d3add9f528895deebd9146942688f8de7fec4b907bb7ce432cbee91686"],
+  [11478,"bf4a539bada9b37a922db00bb5a83bf55210843590a92ce646ede8d174b44ebf","abba17d55ede90b727781fb0b33e81a63592f83be11f4ca71d6107a10b706c44"],
+  [7193,"6d9b4364cc675a3a081cb9ab31c6a7f0922c19bc3120ef666c11d45120807cfe","86a90a4a764581b18da4a76ba9e5d5d53cbede9d1373f60fdbff8d79a7721863"],
+  [7220,"88df6be6fa9207899b7b972f154b5d824fe1fa7cfd60e33ea73666c15f68a959","f027f452c35bf868f5e08eb930308e784f27ddee0be7f4b58cd49906457f9b32"],
+  [7247,"62597623fa441526af6213d716ef55dc47186317b9ea955b7dc99bdccd02c08e","0da9ad8d5a56dafb954cb3546f7e0d2b8810b18b37156ec181bc20cc0c0391b8"],
+  [7276,"a4caa365e44e7314fe4a61079ad97b10cffbdb99123455a2a8d4948c26896836","a866a5078047fe3dd06429841641bd330e1a1280224b3bf2e6deeda512f147b8"],
+  [7391,"26888db194ee3c348e989a1219d7a10365b364d8467cd861f29f2a944228f53c","3b61ecb984e7eb6b5065f032cd1de19fb7f13473af3135c6c51d2d3075271aee"],
+  [7408,"61eeb564222ac58cb5767cbaa8457ce19ae8ee1122899b7e0de81dad5acfc746","999ae23f964471585e80248539e42df209b706f5e87aa90138abac799e817b44"],
+  [7408,"a261dd25404419e1f412e6248e33b5ce2159441cddbb70a738ad27f89cfab451","ea6cbe76fe4010ce87abaff9bb854851f1ae4a8f4b3ce3e0c238bac54745c691"],
+  [7408,"add14cc6e82b4f86c27db6b6c405d0df5025319554b20f01493bb0950f0d8ec2","c19c5f184a1a858491350697c20b17b15920c9462f3c9f2bf8699ccf54767ba9"],
+  [7757,"76b954055e610e403e2929890b19e3375cf6ba29e211b1b485da0e7427438bf8","e9a4a3e4cff1c720d9b2214c0e4c25388fa0c71aadb0f652836dca42880aa709"],
+  [7759,"85dd761368e18197f45879859e2dcd385374ed0531dfc634258a996702a3ffcd","7d77468f2eb1676253976a98ac35c133b51165ff5dad2fa62329f4120755ea77"],
+];
+
+const address=a=>"0x"+a.toString(16).toUpperCase();
+function loaderSize(raw,base) {
+  const size=u32(raw,base+8);
+  if (u32(raw,base+4)!==base || size<64 ||
+      u16(raw,base)!==crc16(raw.subarray(base+2,base+32)) ||
+      u32(raw,base+12)!==0xffffff41 ||
+      !equal(raw.subarray(base+16,base+27),ascii("LOADER.BIN\0"))) return false;
+  return size;
+}
+
+async function retiredLoader(raw,base,end) {
+  const size=loaderSize(raw,base), record=end-256;
+  if (!size || base+size>record) return false;
+  const cut=end-4096;
+  const prefix=base+size>cut && blank(raw.subarray(cut,end));
+  if (!prefix) {
+    if (!blank(raw.subarray(base+size,record))) return false;
+    if (!blank(raw.subarray(record,end))) {
+      // stock_leave invalidates only the CRC16 of the 112-byte record.
+      const expected=new Uint8Array(112);
+      expected.set([13,90,1,90,65,84],2);
+      put32(expected,72,base);
+      if (base===OTA) {
+        expected.set(ascii("ota-FM-1_015"),8);
+      } else {
+        const id=decoder.decode(raw.subarray(record+8,record+24));
+        if (!/^ota-BlackBox_02[0-3]$/.test(id)) return false;
+        expected.set(ascii(id),8);
+        put32(expected,40,0xbd000);
+        put32(expected,44,173);
+        expected.set(ascii("ota.bin"),88);
+      }
+      if (!equal(raw.subarray(record,record+112),expected) ||
+          !blank(raw.subarray(record+112,end))) return false;
+    }
+  }
+  const hash=await sha256hex(raw.subarray(base+32,prefix ? cut : base+size));
+  if (loaderBodies.some(([n,part,full])=>n===size && hash===(prefix ? part : full))) return true;
+  if (base!==OTA || prefix) return false;
+  // COMPUTE rewrites the outer header. Restore the canonical mkloader
+  // envelope in RAM to reuse the installer's existing service SHA pins.
+  const image=raw.slice(base,base+size);
+  image.fill(0,0,32);
+  put16(image,2,crc16(image.subarray(32)));
+  put32(image,4,32);
+  put32(image,8,size-32);
+  image[12]=65;
+  image.set(ascii("usb_hid_ota.bin"),16);
+  put16(image,0,crc16(image.subarray(2,32)));
+  return [...Object.values(serviceHashes),serviceSHA,usbSHA,previousSHA,backupSHA,previousBackupSHA]
+    .includes(await sha256hex(image));
+}
+
+export async function directScratch(raw) {
+  return blank(raw.subarray(OTA,END)) || await retiredLoader(raw,OTA,END);
+}
+
+// A later two-sector OTA can replace BB and erase BC, leaving only
+// the first page of a previously canceled three-sector Factory service.
+const factoryFirstPages={
+  11020:"1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
+  11222:"001914b5d135300e8407577304f9d2946cfcf877e1faa149f30104ef83d175ea",
+  11478:"8d5dc91be90231fed0a50ec493e8311041e760e8f4aef353974ffbf82fad9483",
+  11224:"10376d8b7d4da12acd5c4232c9897b30116d7f23ac1d923c1d5393860e9ac12b",
+  11096:"da912eb7e18359825d33d42884233e45800e72db05587400bd940f719fdfbfd5",
+};
+
+export async function restartArea(raw) {
+  const pages=[0xba000,0xbb000,0xbc000];
+  const occupied=pages.filter(a=>!blank(raw.subarray(a,a+4096)));
+  if (!occupied.length) return "empty";
+  for (const a of occupied) {
+    require(!pendingAt(raw,a+0xf00),"Active OTA request at "+address(a+0xf00)+". Resume the original operation.");
+    require(!equal(raw.subarray(a,a+4),ascii("P4JR")),"Pending factory sound upload at "+address(a)+".");
+  }
+  require(!migrationStarted(raw,true),"Transaction pin or unknown data at 0xBCD00. Keep the original backup.");
+  const saved=raw.subarray(0xbd000,0xbe000);
+  const remaining=occupied.filter(a=>u32(saved,0)!==0x55aaaa55 || !equal(raw.subarray(a,a+4096),saved));
+  if (!remaining.length) {
+    calibration(raw,0xbd000);
+    return "verified duplicate of RF journal at 0xBD000";
+  }
+  const base=remaining[0];
+  if (base!==0xbc000 && await retiredLoader(raw,base,0xbd000))
+    return "retired OTA loader at "+address(base);
+  if (base===0xba000 && await retiredLoader(raw,0xbb000,0xbd000) &&
+      factoryFirstPages[loaderSize(raw,base)]===await sha256hex(raw.subarray(base+32,0xbb000)))
+    return "retired OTA loaders at 0xBA000 and 0xBB000";
+  const rf=remaining.find(a=>u32(raw,a)===0x55aaaa55);
+  require(!rf,"Protected RF journal at "+address(rf || base)+" differs from 0xBD000.");
+  throw Error("Unknown restart data at "+occupied.map(address).join(", ")+". No automatic erase.");
 }
 
 async function checkLayoutJournal(raw,vm,allowMove) {
   require(vm===0xbd000 || (allowMove && [0xa3000,0xa5000].includes(vm)),
     "RF journal at 0x"+vm.toString(16).toUpperCase()+" cannot be moved on this route. Expected 0xBD000.");
-  require(blank(raw.subarray(0xba000,0xbd000)),"The migration service needs an empty restart area.");
+  await restartArea(raw);
   for (const a of [0xa3000,0xa5000])
     require(await knownJournal(raw,a,vm),"Unrecognized journal at 0x"+a.toString(16).toUpperCase()+". Keep the original layout.");
 }
 
 // Local summary only. Never return record values, identifiers or raw sectors.
-export async function layoutDiagnostics(bytes,version,offline=false) {
+export async function layoutDiagnostics(bytes,version,offline=false,factoryService=null) {
   const raw=await verifiedArchive(bytes);
   const label=v=>v===23 ? "Modern (V23)" : "Legacy (V20)";
   let from, factoryVM, reason="";
@@ -700,17 +819,42 @@ export async function layoutDiagnostics(bytes,version,offline=false) {
     catch (e) { reason ||= e.message; return "failed ("+e.message+")"; }
   };
   const rf=status(()=>checkRadio(raw,factoryVM)), bt=status(()=>checkBTIF(raw));
+  let restart;
+  try {
+    if (factoryService) {
+      factoryStage(raw,factoryService);
+      restart="verified factory service";
+    } else restart=await restartArea(raw);
+  } catch (e) { restart=e.message; if (offline) reason ||= e.message; }
+  const checks=[];
+  if (offline && from && !factoryVM) {
+    // Surface independent blockers together, even if BA..BC was rejected.
+    const scratch=await directScratch(raw);
+    checks.push("Primary OTA: "+(scratch ? (blank(raw.subarray(OTA,END)) ? "empty" : "retired loader") :
+      "occupied or unknown (0xE0000–0xE4FFF)"));
+    if (!scratch) reason ||= "Unrecognized primary OTA data.";
+    if (from!==to) {
+      checks.push("Settings: "+status(()=>settings(raw)));
+      for (const a of [0xa3000,0xa5000]) {
+        const vm=[0xbd000,0xa3000,0xa5000].find(i=>u32(raw,i)===0x55aaaa55);
+        if (!await knownJournal(raw,a,vm)) {
+          checks.push("Unrecognized journal at "+address(a));
+          reason ||= "Check reserved VM sectors.";
+        }
+      }
+    }
+  }
   if (offline && !reason) {
     try {
       const {vm}=await directOriginal(bytes);
       if (!factoryVM && from!==to) {
-        await inspectSource(raw,null,false,from===23,targetFor(from).start);
+        await inspectSource(raw,null,false,from===23,targetFor(from).start,true);
         await checkLayoutJournal(raw,vm,from===20 && to===23);
-        settings(raw);
       }
     } catch (e) { reason=e.message; }
   }
   return ["Source: "+(from ? label(from) : "unknown"),"Target: "+(to ? label(to) : "unknown"),
+    "Restart area: "+restart,...checks,
     "RF journal: "+(locations.join(", ") || "not found"),"RF checksums: "+rf,"BTIF: "+bt,
     "key_mac: "+(blank(raw.subarray(0xff000)) ? "empty" : "present"),
     reason && "Stopped: "+reason].filter(Boolean).join("\n");
@@ -722,7 +866,7 @@ export async function directOriginal(bytes) {
   const raw=await verifiedArchive(bytes), chip=u32(bytes,8);
   const profile=targetFor(await knownHead(raw)===0x6000 ? 23 : 20);
   require(geometry(chip),"Unsupported NOR in Full Backup.");
-  require(blank(raw.subarray(0xba000,0xbd000)),"Choose a direct Full Backup before staging.");
+  await restartArea(raw);
   noRequests(raw);
   let vm;
   if (await sha256hex(raw.subarray(0,profile.vm))===profile.imageSHA) {
@@ -754,22 +898,23 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
   const from=await knownHead(raw), modern=from===0x6000;
   const hash=await sha256hex(ufw.subarray(1024));
   const factory=[layoutFactory,previousFactory].some(id=>hash===serviceHashes[id]);
-  const services=modern ? [layoutModern,previousModern] : [layoutLegacy,previousLegacy];
+  const services=modern ? [layoutModern,modern7,previousModern] : [layoutLegacy,legacy7,previousLegacy];
+  const prepared=hash===serviceHashes[services[0]];
   require(geometry(chip) && (factory || services.some(id=>hash===serviceHashes[id])),
     "Wrong migration service or NOR geometry.");
-  const {vm}=await inspectSource(raw,ufw,factory,modern,from);
+  const {vm}=await inspectSource(raw,ufw,factory,modern,from,prepared);
   const before=raw.slice(), target=raw.slice();
   const saved=raw.subarray(vm,vm+4096);
   if (!factory) {
-    await checkLayoutJournal(raw,vm,!snapshot && hash===serviceHashes[layoutLegacy]);
+    require(prepared || blank(raw.subarray(0xba000,0xbd000)),"Older service requires its original empty restart area.");
+    await checkLayoutJournal(raw,vm,!snapshot && [layoutLegacy,legacy7].some(id=>hash===serviceHashes[id]));
     before.set(relocated(ufw,OTA,END-OTA),OTA);
   }
   target.fill(255,0xba000,0xbd000);
   if (snapshot) {
     const own=snapshot.raw;
     require(snapshot.expanded && !snapshot.staged && snapshot.jedec===chip &&
-      await lib4(own) && blank(own.subarray(OTA,END)) &&
-      blank(own.subarray(0xba000,0xbd000)),"Choose the original direct COMPUTE LIB4 archive.");
+      await lib4(own) && blank(own.subarray(OTA,END)),"Choose the original direct COMPUTE LIB4 archive.");
     // Factory boot can append version-specific VM records. Preserve the
     // current journal locally and compare only authenticated RF records.
     const ownVM=backupHead(own);
@@ -797,7 +942,8 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
   const start=await knownHead(target);
   require(start!==from,"Layout unchanged. Use the native restore service.");
   noRequests(target);
-  const transfer=new Uint8Array(0x100000+1056+1024+32);
+  const pinOffset=prepared ? 2092 : 2080;
+  const transfer=new Uint8Array(0x100000+pinOffset+32);
   if (snapshot) {
     transfer.set(target.subarray(0,0xa3000));
     transfer.set(target.subarray(0xa4000,0xa5000),0xa4000);
@@ -805,7 +951,7 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
   } else transfer.set(image);
   transfer.set(target.subarray(0xbf000,0xfd000),0xbf000);
   const meta=transfer.subarray(0x100000);
-  meta.set(ascii("CLAY0001"));
+  meta.set(ascii(prepared ? "CLAY0002" : "CLAY0001"));
   put32(meta,8,chip);
   meta[20]=snapshot ? 1 : 0;
   meta[21]=Number(factory);
@@ -813,17 +959,17 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
   sectorTable(meta.subarray(32),target);
   sectorTable(meta.subarray(1056),before);
   if (!factory) {
-    // These three source slots describe the verified alternate, without
-    // the transaction pin. The service builds it from the local E0 copy.
+    // 008 retains every source CRC and appends the three alternate
+    // CRCs. Resume on 006/007 still uses their original wire format.
     const alternate=relocated(ufw,0xba000,0x3000);
     for (let i=0;i<3;i++)
-      put32(meta,1056+4*(0xba+i),crc32(alternate.subarray(i*4096,(i+1)*4096)));
+      put32(meta,(prepared ? 2080 : 1056+4*0xba)+4*i,crc32(alternate.subarray(i*4096,(i+1)*4096)));
   }
   const pin=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[20]]));
-  meta.set(pin,2080);
+  meta.set(pin,pinOffset);
   put32(meta,12,crc32(meta.subarray(32,1056)));
   put32(meta,16,crc32(pin));
-  put32(meta,24,crc32(meta.subarray(1056,2080)));
+  put32(meta,24,crc32(meta.subarray(1056,pinOffset)));
   put32(meta,28,crc32(meta.subarray(0,28)));
   return transfer;
 }

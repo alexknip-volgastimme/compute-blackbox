@@ -59,7 +59,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
       if (bench) Object.assign(m,{id:"BlackBox_0"+src,interrupt:false});
       if (direct) Object.assign(m,{id:"BlackBox_974",direct:true});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
-      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_007":bench?"ota-COMPUTE-Factory_007":"ota-COMPUTE-USB_004";
+      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_007":"ota-COMPUTE-USB_004";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -167,8 +167,9 @@ def run(browser, fw=None, zipfile=None, mode=None):
             page.locator("#advanced-options > summary").click()
             page.locator("#experimental-layout").check()
             original = page.locator("#layout-original")
-            original.set_input_files(work/"empty20.compute-device")
+            original.set_input_files(work/"retired.compute-device")
             diag = page.locator("#layout-diagnostics")
+            expect(diag).to_contain_text("retired OTA loader at 0xBB000")
             expect(diag).to_contain_text("RF journal: 0xBD000")
             expect(diag).to_contain_text("key_mac: empty")
             expect(diag).to_contain_text("Target: Modern")

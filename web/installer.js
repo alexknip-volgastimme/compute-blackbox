@@ -2,9 +2,9 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=identity-1";
-import {migrationServices} from "./stock-plan.js?v=preflight-7";
+import {migrationServices} from "./stock-plan.js?v=restart-8";
 import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=dist-e38b8f86103a";
-import * as midi from "./stock-midi.js?v=preflight-7";
+import * as midi from "./stock-midi.js?v=restart-8";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
 import { loadBuild, defaultVersion } from "./catalog.js?v=dist-e38b8f86103a";

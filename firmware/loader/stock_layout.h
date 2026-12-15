@@ -10,7 +10,15 @@
 #define BACKUP_RECORD 0xbcf00u
 #define LAYOUT_PIN 0xbcd00u
 static uint8_t boot[0x6000], journal[ST_BLOCK], key_mac[ST_BLOCK];
+#if FROM_V20
+#define LAYOUT_MAGIC "CLAY0001"
 static uint32_t source[256];
+#else
+#define LAYOUT_MAGIC "CLAY0002"
+#define PRIMARY_PIN 0xe3d00u
+// Physical source CRCs, then three CRCs of the unpinned alternate.
+static uint32_t source[259];
+#endif
 
 static int layout_check_head(uint32_t start, uint32_t addr, uint32_t crc)
 {
@@ -23,7 +31,7 @@ static int layout_preflight(void)
 {
     uint32_t key, image=0, bank=0, sum=0, end=0, crc=0;
     if (receive(ST_META,meta,sizeof meta) ||
-        !ota_memeq(meta,(const uint8_t*)"CLAY0001",8) ||
+        !ota_memeq(meta,(const uint8_t*)LAYOUT_MAGIC,8) ||
         !stock_geometry() || ota_rd32(meta+8)!=fl_jedec_ram() ||
         ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
         ota_rd32(meta+28)!=stock_crc(0,meta,28) ||
@@ -41,11 +49,15 @@ static int layout_preflight(void)
     if (ldr_fread(0xff000,key_mac,ST_BLOCK) || ldr_fread(ST_SAVED,journal,ST_BLOCK) ||
         ldr_fread(LAYOUT_PIN,actual,64)) return -4;
     int retry=ota_memeq(stage,actual,64);
+#if FROM_V20
     for (unsigned i=0;i<64;i++) if ((actual[i]&stage[i])!=stage[i]) return -4;
+#endif
     if (ldr_fread(BACKUP_RECORD,actual,80)) return -3;
     if (!pending(actual) || !ota_rd16(actual) || ota_rd32(actual+72)!=LAYOUT_STAGE) {
         if (FROM_V20) return -4;
         retry=0;
+    } else if (!retry && !FROM_V20) {
+        return -4;
     }
 #if !FROM_V20
 #if !COMPUTE_MODERN
@@ -61,7 +73,15 @@ static int layout_preflight(void)
             (!retry || ldr_fread(vm,journal,ST_BLOCK) || !expected(vm,journal))) return -4;
     }
 #endif
-    // Reconstruct a torn alternate only from the still live primary.
+    // A verified primary pin authorizes reconstruction after a torn
+    // erase of the old restart area. Before binding, all 256 source
+    // sectors must still match the approved snapshot.
+    int bound=0;
+    if (!retry) {
+        if (ldr_fread(PRIMARY_PIN,actual,64)) return -3;
+        for (unsigned i=0;i<64;i++) if ((actual[i]&stage[i])!=stage[i]) return -4;
+        bound=ota_memeq(actual,stage,64);
+    }
     uint8_t *copy=stage+ST_BLOCK;
     if (!retry) {
         if (ldr_fread(OTA_AREA,copy,3*ST_BLOCK) || ota_rd32(copy+4)!=OTA_AREA ||
@@ -77,18 +97,24 @@ static int layout_preflight(void)
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (ldr_fread(a,actual,ST_BLOCK)) return -3;
         if (a>=LAYOUT_STAGE && a<ST_SAVED) {
+#if !FROM_V20
+            if (!retry && (pending(actual+0xf00) ||
+                (!bound && stock_crc(0,actual,ST_BLOCK)!=source[a/ST_BLOCK]))) return -4;
+#endif
             if (a==0xbc000) {
                 for (unsigned i=0xd00;i<0xd40;i++) actual[i]=255;
             }
             if (ota_rd32(meta+32+a/1024)!=0xf154670au) return -4;
 #if !FROM_V20
             const uint8_t *page=retry ? actual : copy+(a-LAYOUT_STAGE);
-            if (stock_crc(0,page,ST_BLOCK)!=source[a/ST_BLOCK]) return -4;
-            if (!retry) for (unsigned i=0;i<ST_BLOCK;i++)
-                if ((actual[i]&page[i])!=page[i]) return -4;
+            if (stock_crc(0,page,ST_BLOCK)!=source[256+(a-LAYOUT_STAGE)/ST_BLOCK]) return -4;
             continue;
 #endif
         }
+#if !FROM_V20
+        if (!retry && a==0xe3000)
+            for (unsigned i=0xd00;i<0xd40;i++) actual[i]=255;
+#endif
         uint32_t old=stock_crc(0,actual,ST_BLOCK);
         if ((!retry && old!=source[a/ST_BLOCK]) || !layout_check_head(LDR_APP_LO,a,old)) return -4;
         if (a>=LAYOUT_STAGE && a<ST_SAVED) {
@@ -136,10 +162,18 @@ static int layout_bind(void)
 #if FROM_V20
     if (ldr_prog(LAYOUT_PIN,stage,64)) return -7;
 #else
+    if (ldr_prog(PRIMARY_PIN,stage,64) || ldr_fread(PRIMARY_PIN,actual,64) ||
+        !ota_memeq(actual,stage,64)) return -7;
     uint8_t *copy=stage+ST_BLOCK;
     for (unsigned i=0;i<64;i++) copy[0x2d00+i]=stage[i];
+    // Publish the alternate only after verifying all three pages,
+    // including the pin and every byte after the restart record CRC.
+    uint16_t crc=ota_rd16(copy+0x2f00);
+    ota_wr16(copy+0x2f00,0xffff);
     for (unsigned off=0;off<3*ST_BLOCK;off+=ST_BLOCK)
         if (!matches(LAYOUT_STAGE+off,copy+off) && program(LAYOUT_STAGE+off,copy+off)) return -7;
+    ota_wr16(copy+0x2f00,crc);
+    if (ldr_prog(BACKUP_RECORD,copy+0x2f00,2) || !matches(0xbc000,copy+0x2000)) return -7;
 #endif
     return ldr_fread(LAYOUT_PIN,actual,64) || !ota_memeq(actual,stage,64) ? -7 : 0;
 }
