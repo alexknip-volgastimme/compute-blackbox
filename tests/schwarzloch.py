@@ -19,7 +19,11 @@ package = Path("build/modules/pedal-effects/schwarzloch.llfx")
 State = ct.c_uint8 * spec["state_bytes"]
 Params = ct.c_uint8 * 44
 modes = spec["parameters"][0]["choices"]
+# Nine byte-aligned controls, then one host tail bit followed by SYNC.
+tails = spec["host_tails"]
+assert tails["index"] == 9 and tails["bits"] == 1 and spec["parameters"][9]["unit"] == "sync"
 defaults = [v["default"] for v in spec["parameters"]]
+defaults[9] = (defaults[9] << 1) | int(tails["default"])
 zero = [0] * 64
 return_gain = 10 ** (8 / 20)
 return_ceiling = math.ceil(7460000 * return_gain) + 2
@@ -27,7 +31,11 @@ return_ceiling = math.ceil(7460000 * return_gain) + 2
 
 def packaged_entry(work):
     b = package.read_bytes()
-    assert b[6] == 4 and b[32] == len(defaults) and b[35] == 1 and b[60:62] == bytes((32, 2))
+    assert b[6] == 4 and b[32] == len(spec["parameters"]) + 1 and b[35] == 1 and b[60:62] == bytes((32, 2))
+    option = 68 + 24*tails["index"]
+    assert b[option:option+6] == b"TAILS\0" and b[option+19:option+22] == bytes((4,72,1))
+    assert b[option+16] == int(tails["default"])
+    assert b[option+43:option+46] == bytes((6,73,5))
     assert int.from_bytes(b[-4:], "little") == zlib.crc32(b[:-4])
     assert int.from_bytes(b[26:28], "little") + (int.from_bytes(b[38:40], "little") << 16) == ct.sizeof(State)
     payload = (68 + 24*b[32] + int.from_bytes(b[64:68], "little") + 15) & ~15
@@ -110,7 +118,7 @@ def automation(host):
     for i, param in enumerate(spec["parameters"]):
         probe = State.from_buffer_copy(state)
         changed = Params.from_buffer_copy(knobs)
-        changed[i] = param["max"]
+        changed[i] = param["max"] if i < 9 else (param["max"] << 1) | (knobs[9] & 1)
         y = call(host, probe, changed, signal)
         assert max(abs(a-b) for a,b in zip(y[:2], ref[:2])) < 4000, param["name"]
     # CPU0 owns the output faders. Automating them must leave the tank intact.

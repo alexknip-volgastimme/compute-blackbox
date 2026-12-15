@@ -36,3 +36,9 @@ The 880-byte increase is in text. The SRAM total includes RAM code, the 253952-b
 ![STRECKWERK](screens/streckwerk.png) ![POLY24](screens/poly24.png) ![Sequencer](screens/sequence.png)
 
 [Chorus desktop](screens/chorus-ensemble-desktop.png) · [Chorus mobile](screens/chorus-ensemble-scroll.png) · [PITSCHMASCHINE desktop](screens/pitschmaschine-desktop.png) · [PITSCHMASCHINE mobile](screens/pitschmaschine-scroll.png) · [STRECKWERK](screens/STRECKWERK-desktop.png)
+
+## Publication verification
+
+[Publish COMPUTE web distribution](https://github.com/alexknip-volgastimme/compute-blackbox/actions/runs/49558204343) deployed `da1e42741325` to `bfba2ad3bfad` on gh-pages. All 577 files under `main:web` matched the deployed Git tree. Live HTTPS verification checked the sole offer, both FWSC sizes and SHA-256 digests, the catalog and every listed package, all 30 Basic Pack copies in approved order, the pinned manifest, checksums, installer and editor assets. Pages-only recovery and preview files were preserved.
+
+The standalone SCHWARZLOCH regression originally counted DSP fields without the host descriptor. The corrected test checks the TAILS and SYNC bit positions and passed PI32 parity, acoustics and the damping reference. No distributed bytes changed in this correction.
