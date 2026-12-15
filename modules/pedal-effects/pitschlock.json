@@ -1,0 +1,24 @@
+{
+  "id": "0x5049544c",
+  "version": 1,
+  "name": "PITSCHLOCK",
+  "category": "PIT",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "state_bytes": 18036,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SNAP", "min": 0, "max": 100, "default": 100, "step": 1, "bits": 8},
+    {"name": "SPEED", "min": 0, "max": 150, "default": 2, "step": 1, "bits": 8, "unit": "ms"},
+    {"name": "GLIDE", "min": 0, "max": 250, "default": 6, "step": 1, "bits": 8, "unit": "ms"},
+    {"name": "FORMANT", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1, "bits": 8},
+    {"name": "ROOT", "min": 0, "max": 11, "default": 0, "step": 1, "bits": 8,
+     "choices": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]},
+    {"name": "SCALE", "min": 0, "max": 4, "default": 0, "step": 1, "bits": 8,
+     "choices": ["CHROMATIC", "MAJOR", "MINOR", "MAJ PENTA", "MIN PENTA"]},
+    {"name": "RANGE", "min": 0, "max": 2, "default": 0, "step": 1, "bits": 8,
+     "choices": ["GUITAR", "BASS", "VOCAL"]},
+    {"name": "TOLERANCE", "min": 0, "max": 100, "default": 20, "step": 1, "bits": 8}
+  ]
+}
