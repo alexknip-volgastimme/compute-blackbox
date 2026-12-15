@@ -15,7 +15,7 @@ void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames)
             r += pcm24(rx[2*j+1]);
         }
         int32_t v = (l < 0 ? -l : l) >= (r < 0 ? -r : r) ? l : r;
-        t->window[n++] = v / 1024;
+        t->window[n++] = (v + (v<0 ? 1023 : 0)) >> 10;
     }
     __asm__ volatile("" ::: "memory");
     t->count = n;
@@ -69,7 +69,7 @@ int tuner_service(Tuner *t)
         // without dividing on every slice. Very short periods can have a
         // shallow sampled minimum and still interpolate to a good match.
         if (lag > 8 && minimum &&
-            t->previous * (lag-1) < (lag<12 ? .35f : .15f) * t->sum &&
+            t->previous * (lag-1) < .18f * t->sum &&
             t->sum > (lag-1) * (TUNE_COMPARE/2) * 16.f) {
             float curve = t->before + difference - 2.f*t->previous;
             float offset = interpolate(t->before, curve, difference);
