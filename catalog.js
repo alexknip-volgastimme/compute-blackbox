@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js?v=native-5";
 
-export const latestM12Version = "m12-unified-03";
+export const latestM12Version = "m12-unified-04";
 
 // Publish the newest build first.
 export const modernVersion = "m12-modern-01";
 const builds = [
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Unified 04 · IRQ & DMA recovery", digest: "d0816308c50055f7ce534f9b88cd39f4a8c2cdee12f92aa0eb21fe8e2b74433d" },
   { version: modernVersion, series: "M12", title: "Experimental M12 · Unified v2.1 · Modern", linkOnly:true, digest:"e3fa18a1143172cff429caf7380dcf34ab960e4c776262a6f0a2a4d6cf7afb43" },
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
+  { version: "m12-unified-03", series: "M12", title: "Experimental M12 · Unified v2.1 · LIB4", digest: "77544c19d96da20762168173c79a798da3e6813210b5665495c01e3fa602a4bb" },
   { version: "m12-nor-dump-02", series: "M12", title: "Experimental M12 · Restore Stock preparation", digest: "77c48bca2ebacb1fb8a058ed56df418a9a93f00de661ea648afd0da25c3ebe03", linkOnly: true },
   { version: "m12-dma-live-04", series: "M12", title: "Experimental M12 · DMA pressure and warm preset save", digest: "4d96c7258f76d0b45dbb35c6ed7b1511bfc8b73ff8620e09170d3d7049b8dbfb" },
   { version: "m12-dma-live-03", series: "M12", title: "Experimental M12 · DMA recovery and soft mute", digest: "5ac48a8189dfdbb54293a02f6d68680a7546e30826d05dec092b75dbab7cf945" },
@@ -172,10 +173,10 @@ const builds = [
   { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
 ];
 
-// Keep old packages available for recovery without offering new installs.
+// Offer the current and previous public builds. Modern stays device-selected.
 export const defaultVersion = latestM12Version;
 export function installerChoices() {
-  return builds.filter(build => build.version === defaultVersion);
+  return builds.filter(build => !build.linkOnly).slice(0, 2);
 }
 
 async function getBytes(url) {
