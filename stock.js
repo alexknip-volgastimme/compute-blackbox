@@ -6,7 +6,7 @@ import {verifyFactorySounds} from "./stock-sounds.js";
 import {sha256hex} from "./pxpkg.js?v=recovery-01";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=backup-1";
+import {selectedLink,opBackup,capabilities,handoff} from "./stock-midi.js?v=ports-2";
 import {makeBackup,parseBackup} from "./storage.js?v=m12-adaptive-recovery-01";
 
 
