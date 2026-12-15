@@ -3,7 +3,6 @@
 
 #if COMPUTE_M7
 static void llp_removing(unsigned id);
-static void llp_bind_chain(void);
 static unsigned llp_module_update(uint8_t *file,unsigned size);
 #endif
 static int store_supported;
@@ -26,9 +25,6 @@ static unsigned store_boot_read(void)
 static void store_boot_play(unsigned n)
 {
     if (n && !fx_install(fx_transfer, n, 0, 0)) {
-#if COMPUTE_M7
-        llp_bind_chain();
-#endif
         panel_effect_open(0);
     }
 }
@@ -133,9 +129,6 @@ static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, 
         unsigned rc=store_read_module(i);
         if (!rc) rc=fx_install(fx_transfer,e->size,slot,parallel);
         if (!rc) {
-#if COMPUTE_M7
-            llp_bind_chain();
-#endif
             panel_effect_open(slot);
         }
         return rc;

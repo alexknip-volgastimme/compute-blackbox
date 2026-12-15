@@ -114,30 +114,6 @@ static void tempo_clock_tick(uint32_t ms,uint32_t now)
     tempo_clock.last=ms;
 }
 
-static unsigned llp_category_button(const FxInstance *inst)
-{
-    return llfx_categories[inst->category].button;
-}
-
-// Reserve saved assignments first, including references to missing modules.
-static __attribute__((noinline,minsize)) void llp_bind_defaults(LlpPreset *p)
-{
-    unsigned used=0;
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if (fx_live.slot[i] || (llp_missing & (1u<<i))) used|=slot_buttons(&p->slot[i]);
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        LlpInstance *s=&p->slot[i];
-        if (!fx_live.slot[i] || slot_has_binding(s)) continue;
-        unsigned bit=1u<<llp_category_button(fx_live.slot[i]);
-        if (!(used&bit)) {
-            slot_set_buttons(s,bit);
-            used|=bit;
-        }
-    }
-}
-
-static void llp_bind_chain(void) { llp_bind_defaults(&llp_edit); }
-
 static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image);
 
 static __attribute__((noinline,minsize)) void llp_stabilize_midi(LlpPreset *p,unsigned slot,const FxInstance *inst,const uint8_t *layout)
@@ -166,7 +142,6 @@ static __attribute__((noinline,minsize)) void llp_stabilize_midi(LlpPreset *p,un
 
 static void llp_capture(LlpPreset *p)
 {
-    llp_bind_defaults(p);
     p->parallel=fx_live.parallel;
     p->latency=latency_index();
     p->limit=dsp_limit;
@@ -177,11 +152,12 @@ static void llp_capture(LlpPreset *p)
     p->usb_flags=(p->usb_flags&0xf8) | send_gated | (reamp<<1) | (midi_bpm_on<<2);
     p->bpm=preset_bpm;
     unsigned mask=p->enabled[p->scene] & llp_missing;
+    unsigned overrides=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
+        overrides |= slot_buttons(&p->slot[i]);
         FxInstance *inst=fx_live.slot[i];
         if (!inst && (llp_missing & (1u<<i))) continue;
         LlpInstance *s=&p->slot[i];
-        int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
         unsigned tag=s->reserved[0];
         int stable=tag=='S' || tag=='Q' || tag=='Y';
@@ -221,6 +197,7 @@ static void llp_capture(LlpPreset *p)
         memset(p->extra[i],0,sizeof p->extra[i]);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
+            if (buttons) slot_set_buttons(s,buttons);
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
             continue;
         }
@@ -244,8 +221,12 @@ static void llp_capture(LlpPreset *p)
             memcpy(s->parameter,values,sizeof s->parameter);
             if (width>FX_CONTROL_BYTES) memcpy(p->extra[i],values+FX_CONTROL_BYTES,width-FX_CONTROL_BYTES);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
-        if (bound) slot_set_buttons(s,buttons);
+        if (buttons) slot_set_buttons(s,buttons);
     }
+    // A complete table distinguishes deliberate overrides from older sparse
+    // category masks. Keep the existing per-slot encoding for older readers.
+    if (overrides) for (unsigned i=0;i<FX_SLOTS;++i)
+        slot_set_buttons(&p->slot[i],slot_buttons(&p->slot[i]));
     p->enabled[p->scene]=mask;
 }
 
@@ -748,11 +729,20 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
     ++preset_epoch;
     llp_active=slot;
     llp_edit=p;
+    // Old releases saved inferred category bindings and manual choices
+    // identically. Discard incomplete tables only in the working copy.
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (slot_has_binding(&llp_edit.slot[i])) continue;
+        for (unsigned j=0;j<FX_SLOTS;++j) {
+            LlpInstance *s=&llp_edit.slot[j];
+            if (slot_has_binding(s)) s->reserved[1]=llp_packed(s) ? '4' : 0;
+        }
+        break;
+    }
     llp_missing=missing;
-    llp_bind_chain();
     panel_fx_notice=0;
     saved_sound=llp_edit;
-    llp_capture(&saved_sound); // normalize legacy controls and automatic bindings
+    llp_capture(&saved_sound); // normalize legacy controls
     llp_learning=0;
     if (page==DIRECT_VIEW) panel_home();
     if (page==FX_VIEW || page==FX_EDIT) {

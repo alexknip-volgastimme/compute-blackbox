@@ -843,24 +843,19 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
     } else panel_home();
 }
 
+// A saved override follows its instance. Otherwise the physical position
+// is the destination, including when that position is currently empty.
 static int assigned_slot(unsigned key)
 {
     for (unsigned i=0;i<FX_SLOTS;++i)
-        if (chain_present(i) && (slot_buttons(&llp_edit.slot[i]) & (1u<<key))) return i;
+        if (slot_buttons(&llp_edit.slot[i]) & (1u<<key)) return i;
     return -1;
 }
-static int shortcut_slot(unsigned key)
-{
-    unsigned focus=FX_SLOTS;
-    if (page==FX_VIEW || page==FX_EDIT) focus=fx_selected;
-    else if (page==CHAIN_VIEW) focus=chain_cursor;
-    else if (page==PLAY && !live_mode && service>=FX_SERVICE) focus=service-FX_SERVICE;
-    if (focus<FX_SLOTS && fx_live.slot[focus] && llp_category_button(fx_live.slot[focus])==key)
-        return focus;
 
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if (fx_live.slot[i] && llp_category_button(fx_live.slot[i])==key) return i;
-    return assigned_slot(key);
+static unsigned shortcut_slot(unsigned key)
+{
+    int saved=assigned_slot(key);
+    return saved<0 ? key : (unsigned)saved;
 }
 
 static void panel_slots_moved(unsigned from,unsigned to)
@@ -889,10 +884,10 @@ static void panel_shortcut(unsigned key)
     if (page==TUNER) panel_home();
     direct_key=key;
     fx_from_chain=in_setup=0;
-    int slot=shortcut_slot(key);
-    if (slot<0) {direct_page(DIRECT_EMPTY); return;}
+    unsigned slot=shortcut_slot(key);
+    direct_slot=slot;
+    if (!chain_present(slot)) {direct_page(DIRECT_EMPTY); return;}
     if (!fx_live.slot[slot]) {
-        direct_slot=slot;
         direct_id=slot_id(slot);
         direct_page(DIRECT_MISSING);
         return;
@@ -902,28 +897,10 @@ static void panel_shortcut(unsigned key)
     fx_from_chain=0;
 }
 
-static int shortcut_group_open(unsigned key)
-{
-    return (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
-        llp_category_button(fx_live.slot[fx_selected])==key;
-}
-
-static void shortcut_cycle(unsigned key)
-{
-    for (unsigned n=1;n<FX_SLOTS;++n) {
-        unsigned slot=(fx_selected+n)%FX_SLOTS;
-        if (fx_live.slot[slot] && llp_category_button(fx_live.slot[slot])==key) {
-            panel_effect_open(slot);
-            direct_key=key;
-            return;
-        }
-    }
-}
-
 static void shortcut_tap(unsigned key)
 {
-    if (shortcut_group_open(key)) shortcut_cycle(key);
-    else panel_shortcut(key);
+    if ((page==FX_VIEW || page==FX_EDIT) && fx_selected==shortcut_slot(key) && fx_live.slot[fx_selected]) return;
+    panel_shortcut(key);
 }
 
 static void direct_manage(void)
@@ -962,15 +939,15 @@ static void replace_from_chain(unsigned slot)
 
 static void shortcut_hold(unsigned key)
 {
+    unsigned slot=shortcut_slot(key);
     if (page==FX_VIEW || page==FX_EDIT) {
-        if (shortcut_group_open(key)) {
+        if (fx_selected==slot && fx_live.slot[slot]) {
             fx_toggle(fx_selected);
             panel_dirty=1;
         } else panel_shortcut(key);
         return;
     }
-    int slot=shortcut_slot(key);
-    if (slot<0) {panel_shortcut(key); return;}
+    if (!chain_present(slot)) {panel_shortcut(key); return;}
     if (page==TUNER) panel_home();
     int from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
     quick_replace_open(slot,key,from_chain);
@@ -1124,17 +1101,10 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
         if (!add_candidate(direct_choice)) return;
         if (picking_category) {add_select_category(&direct_choice); return;}
         if (direct_level==DIRECT_ADD) {
-            if (shortcut_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
-            unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
-            unsigned i=0;
-            while (i<end && chain_present(i)) ++i;
-            if (i==end) {direct_message="Chain full"; return;}
-            unsigned key=direct_key;
-            rc=chain_add(add_modules[direct_choice],i);
-            if (!rc) {
-                direct_key=key;
-                slot_set_buttons(&llp_edit.slot[i],1u<<key);
-            }
+            unsigned key=direct_key, slot=shortcut_slot(key);
+            if (slot!=direct_slot || chain_present(slot)) {panel_shortcut(key); return;}
+            rc=chain_add(add_modules[direct_choice],slot);
+            if (!rc) direct_key=key;
         } else {
             unsigned chain=fx_from_chain,key=direct_key;
             rc=chain_replace(add_modules[direct_choice],direct_slot);
@@ -1151,8 +1121,7 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
 static void button_assign_turn(int step)
 {
     if (page==SETTINGS) button_index=wrapped(button_index,step,6);
-    else do button_target=wrapped(button_target,step,FX_SLOTS+1);
-         while (button_target && !chain_present(button_target-1));
+    else button_target=wrapped(button_target,step,FX_SLOTS+1);
 }
 
 static void button_assign_push(void)
@@ -1164,12 +1133,10 @@ static void button_assign_push(void)
         return;
     }
     for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (!chain_present(i)) continue;
-        unsigned mask=slot_buttons(&llp_edit.slot[i]) & ~(1u<<button_index);
+        unsigned previous=slot_buttons(&llp_edit.slot[i]);
+        unsigned mask=previous & ~(1u<<button_index);
         if (i+1==button_target) mask|=1u<<button_index;
-        else if (!slot_has_binding(&llp_edit.slot[i]) &&
-                 (button_target || !fx_live.slot[i] || llp_category_button(fx_live.slot[i])!=button_index)) continue;
-        slot_set_buttons(&llp_edit.slot[i],mask);
+        if (mask!=previous) slot_set_buttons(&llp_edit.slot[i],mask);
     }
     page=SETTINGS;
 }

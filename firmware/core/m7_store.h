@@ -147,7 +147,7 @@ static unsigned slot_buttons(const LlpInstance *s)
 
 static void slot_set_buttons(LlpInstance *s,unsigned buttons)
 {
-    s->reserved[1]=0x80|buttons; // tagged zero is an explicit unassignment
+    s->reserved[1]=0x80|buttons; // zero means no override on this instance
 }
 
 static int llp_valid(const LlpPreset *p)

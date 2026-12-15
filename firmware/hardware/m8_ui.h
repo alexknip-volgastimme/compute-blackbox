@@ -472,8 +472,12 @@ static __attribute__((noinline,minsize)) void direct_view(void)
                         picker ? (direct_level==DIRECT_ADD ? (picking_category ? "Category" : "Add effect"):"REPLACE FX") : "Manage FX";
     line(0,heading,NAME,WHT,BLK);
     const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
-    if (direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD) line(1,origin,MEDIUM,UI_DIM,BLK);
-    else {
+    if (direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD) {
+        char label[9]="Slot ";
+        number(label+5,direct_slot+1);
+        cell(1,0,96,origin,MEDIUM,UI_DIM,BLK,FLAT);
+        cell(1,1,144,label,MEDIUM,WHT,BLK,FLAT);
+    } else {
         char id[8]="FX "; slot_number(id+3,direct_slot+1);
         cell(1,0,64,id,SMALL,YEL,BLK,FLAT);
         cell(1,1,176,origin,MEDIUM,WHT,BLK,FLAT);
@@ -827,7 +831,11 @@ static __attribute__((noinline,minsize)) void settings_view(void)
         char buf[32];
         if (buttons) {
             int slot=page==EDIT_VALUE ? (int)button_target-1 : assigned_slot(button_index);
-            if (slot<0) value="Unassigned";
+            if (slot<0) {
+                memcpy(buf,"Auto: Slot ",11);
+                number(buf+11,button_index+1);
+                value=buf;
+            }
             else {
                 char *end=number(buf,slot+1); *end++=' ';
                 const char *s=slot_title(slot);
@@ -1102,9 +1110,9 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==10) {
-            int slot=shortcut_slot(2);
-            line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
-            line(2,slot<0 ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
+            unsigned slot=shortcut_slot(2);
+            line(0,!chain_present(slot) ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
+            line(2,!chain_present(slot) ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
             line(5,"Release MOD to open",SMALL,UI_DIM,BLK);
         }
         // The serial path borrows space from the blank strip beneath it.

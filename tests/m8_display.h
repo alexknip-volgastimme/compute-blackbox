@@ -98,7 +98,7 @@ static void double_home(void)
 static void test_home_with_effects(void)
 {
     assert(fx_live.enabled==15 && wet.active);
-    // Recall a four-module Flash preset written before category defaults existed.
+    // Recall a four-module preset with obsolete category assignments.
     int mode=store_pause_audio();
     memset(nor,0xff,sizeof nor);
     store_supported=1;
@@ -108,7 +108,8 @@ static void test_home_with_effects(void)
     for (unsigned i=0;i<4;++i) {
         const uint8_t *image=fx_live.slot[i]->image;
         assert(!store_change(p.slot[i].id,image,fx_u32(image+8),0));
-        p.slot[i].reserved[1]=llp_packed(&p.slot[i]) ? '4' : 0;
+        assert(!slot_buttons(&p.slot[i]));
+        p.slot[i].reserved[1]=0x80|(1u<<(3-i)); // Old category mask, no provenance.
     }
     p.enabled[0]&=~4u; // MISTRESS is present but bypassed
     assert(!llp_write(0,0,&p));
@@ -139,38 +140,24 @@ static void test_home_with_effects(void)
         else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
         assert(fx_live.enabled==11);
     }
-    // A bypassed native instance wins over a saved foreign shortcut.
-    slot_set_buttons(&llp_edit.slot[0],1u<<3);
-    slot_set_buttons(&llp_edit.slot[3],0);
-    assert(!fx_toggle(3));
+    // Redirect DLY to a bypassed slot while slot 4 remains on.
+    page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);
-    assert((leds_byte&(1u<<4)) && !(leds_byte&(1u<<1)));
-    llp_edit.enabled[1]=fx_live.enabled|8u;
+    assert((leds_byte&16) && (leds_byte&8));
+    llp_edit.enabled[1]=fx_live.enabled|4u;
     assert(!llp_scene(1));
-    panel_lights(10050); assert(!(leds_byte&(1u<<4)));
+    panel_lights(10050); assert(!(leds_byte&16) && !(leds_byte&8));
     assert(!llp_scene(0));
-    panel_lights(10100); assert(leds_byte&(1u<<4));
     panel_effect_open(0);
     keys_at(KEY_DLY,10100); keys_at(0,10140);
-    assert(page==FX_VIEW && fx_selected==3 && !(fx_live.enabled&8));
+    assert(page==FX_VIEW && fx_selected==2 && !(fx_live.enabled&4));
     keys_at(KEY_DLY,10420); keys_at(KEY_DLY,11120); keys_at(0,11150);
-    assert(fx_selected==3 && (fx_live.enabled&8));
-    panel_lights(10750);
-    assert(!(leds_byte&(1u<<4)));
-    assert(!chain_remove(3));
-    panel_home();
-    assert(shortcut_slot(3)==0 && assigned_slot(3)==0);
-    panel_lights(10800); assert(leds_byte&(1u<<4));
-    keys_at(KEY_DLY,10810); keys_at(0,10850);
-    assert(page==FX_VIEW && fx_selected==0);
-    keys_at(KEY_DLY,11140); keys_at(0,11180); keys_at(0,11460);
-    assert(fx_live.enabled&1);
+    assert(fx_selected==2 && (fx_live.enabled&4));
+    panel_lights(11200); assert(!(leds_byte&16));
     assert(!llp_apply(0));
-    // Explicitly clearing an automatic binding still works after save and recall.
-    page=EDIT_VALUE; button_index=2; button_target=0; button_assign_push();
-    assert(!llp_save(0,0) && !llp_apply(0) && assigned_slot(2)<0 && assigned_slot(1)==1);
+    assert(assigned_slot(3)<0 && shortcut_slot(3)==3);
     assert(!fx_toggle(2));
-    puts("PASS four-module LLP recall: FX/AMP/MOD/DLY, bypass, empty keys and saved unassignment");
+    puts("PASS positional recall, bypass, scene LEDs and manual priority");
     for (unsigned i=0;i<2;++i) {
         assert(!set_latency(i ? DMA48_8 : DMA48_16,80));
         page=PLAY; service=CHAIN_SERVICE; panel_push();
@@ -190,23 +177,50 @@ static void test_home_with_effects(void)
     unsigned mask=fx_live.enabled;
     keys_at(KEY_AMP,14000); keys_at(0,14040);
     assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==mask);
-    // Even when every foreign shortcut is explicitly bound to the open slot,
-    // a foreign contact may only navigate. Exercise every category/button pair.
-    unsigned category=fx_live.slot[4]->category;
-    slot_set_buttons(&llp_edit.slot[4],63);
-    for (unsigned c=0;c<LLFX_CAT_COUNT;++c) {
-        fx_live.slot[4]->category=c;
-        for (unsigned key=0;key<BUTTON_NONE;++key) {
-            if (key==llfx_categories[c].button) continue;
-            panel_effect_open(4);
-            shortcut_tap(key);
-            assert(fx_live.enabled==mask);
-            panel_effect_open(4);
-            shortcut_hold(key);
-            assert(fx_live.enabled==mask);
-        }
-    }
-    fx_live.slot[4]->category=category;
+    // Assign an empty position through Settings, save, then add directly.
+    page=SETTINGS; button_index=0; button_assign_push();
+    assert(!button_target);
+    button_assign_turn(-1); assert(button_target==16);
+    button_assign_push();
+    assert(!llp_save(0,0) && !llp_apply(0) && shortcut_slot(0)==15);
+    panel_home(); shortcut_tap(0);
+    assert(direct_level==DIRECT_EMPTY && direct_slot==15);
+    panel_push();
+    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
+    panel_push(); panel_push();
+    assert(fx_live.slot[15] && fx_selected==15 && !fx_live.slot[5]);
+    shortcut_tap(0); assert(fx_selected==15);
+    assert(!chain_move(15,6) && shortcut_slot(0)==6);
+    assert(!llp_save(0,0) && !llp_apply(0) && shortcut_slot(0)==6);
+    page=EDIT_VALUE; button_index=0; button_target=0; button_assign_push();
+    assert(shortcut_slot(0)==0 && assigned_slot(0)<0);
+    assert(!chain_remove(6));
+    FxInstance *first=fx_live.slot[0];
+    assert(!chain_move(0,1) && fx_live.slot[1]==first);
+    shortcut_tap(0); assert(fx_selected==0 && fx_live.slot[0]!=first);
+    shortcut_tap(1); assert(fx_selected==1);
+    assert(!chain_remove(1));
+    shortcut_tap(1); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==1);
+    panel_lights(14500); assert(leds_byte&4);
+    shortcut_tap(5); assert(direct_level==DIRECT_EMPTY && direct_slot==5);
+    panel_push();
+    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
+    panel_push(); panel_push();
+    assert(fx_selected==5 && fx_live.slot[5] && !fx_live.slot[1]);
+    llp_capture(&llp_edit);
+    assert(assigned_slot(5)<0 && shortcut_slot(5)==5);
+    shortcut_tap(1); frame(14550,50); assert(!strcmp(glass[1][1].text,"Slot 2"));
+    panel_push();
+    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
+    panel_push(); panel_push();
+    assert(fx_selected==1 && slot_id(1)==slot_id(5));
+    shortcut_tap(1); assert(fx_selected==1);
+    shortcut_tap(5); shortcut_tap(5); assert(fx_selected==5);
+    keys_at(ROM_KEYS,15000);
+    assert(!panel_buttons(ROM_KEYS,16999u*1000u*FM1_TICKS_PER_US));
+    assert(panel_buttons(ROM_KEYS,17000u*1000u*FM1_TICKS_PER_US));
+    keys_at(0,17010);
+    puts("PASS repeated category, positional move/remove, empty CAB, manual slots 16/7 and reset");
     assert(!set_latency(-1,80));
 }
 
@@ -403,6 +417,7 @@ static void test_direct_access(void)
 {
     unsigned saved=llp_active;
     slot_set_buttons(&llp_edit.slot[0],1u<<2); // MOD explicitly assigned to a drive
+    slot_set_buttons(&llp_edit.slot[4],1u<<5); // CAB targets empty slot 5
     if (!(fx_live.enabled&1)) assert(!fx_toggle(0));
     if (fx_live.enabled&2) assert(!fx_toggle(1));
     llp_missing|=1u<<3; // unresolved slot between the chain and the first free position
@@ -425,25 +440,19 @@ static void test_direct_access(void)
     frame(4170,50); assert(glass[3][0].bg==accents[0]); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
-    // The displayed copy wins, independently of the route used to open it.
-    slot_set_buttons(&llp_edit.slot[0],(1u<<2)|1u);
     assert(!fx_toggle(4));
     panel_lights(4250);
-    assert((leds_byte&(1u<<6)) && (leds_byte&(1u<<3)) && !(leds_byte&(1u<<1)));
+    assert((leds_byte&64) && !(leds_byte&8) && !(leds_byte&2));
     unsigned enabled=fx_live.enabled;
     keys_at(KEY_FX,4300); keys_at(KEY_FX,5010); keys_at(0,5040);
-    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==(enabled^16));
+    assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==enabled);
     keys_at(KEY_FX,5050); keys_at(0,5090);
     assert(fx_selected==0);
-    keys_at(KEY_FX,5100); keys_at(0,5140);
-    assert(fx_selected==1);
-    keys_at(KEY_FX,5150); keys_at(0,5190);
-    assert(fx_selected==4 && fx_live.enabled==(enabled^16));
-    assert(!fx_toggle(4));
-    enabled=fx_live.enabled;
+    keys_at(KEY_CAB,5150); keys_at(0,5190);
+    assert(fx_selected==4 && fx_live.enabled==enabled);
     chain_panel_open();
-    assert(chain_cursor==4 && shortcut_slot(0)==4 && shortcut_slot(2)==0);
-    shortcut_hold(0);
+    assert(chain_cursor==4 && shortcut_slot(0)==0 && shortcut_slot(2)==0);
+    shortcut_hold(5);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4 && picking_category);
     chain_panel_back();
     assert(fx_selected==4 && chain_cursor==4 && !(fx_live.enabled&16));
@@ -475,7 +484,8 @@ static void test_direct_access(void)
     assert(page==FX_VIEW && fx_selected==4);
     assert(fx_live.slot[4]==managed && fx_live.enabled==mask_before_back && library.revision==library_revision);
     keys_at(KEY_CAB,9200); keys_at(KEY_CAB,9910); keys_at(0,9940);
-    assert(page==FX_VIEW && fx_selected==4 && fx_live.slot[4]==managed && fx_live.enabled==mask_before_back);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.slot[4]==managed && fx_live.enabled==(mask_before_back^16));
+    assert(!fx_toggle(4));
     chain_panel_open();
     chain_panel_push();
     chain_field=CH_REPLACE;
@@ -520,7 +530,7 @@ static void test_direct_access(void)
         panel_default_page();
         assert(live_mode==live && page==PLAY && logo_enabled);
     }
-    puts("PASS direct FX add, bound/bypassed access, duplicate cycling, replace/remove, preserved library and default Chain/Live recall");
+    puts("PASS direct FX add, bound/bypassed access, repeated taps, replace/remove, preserved library and default Chain/Live recall");
 }
 
 static void test_preset_review(void)
@@ -1217,23 +1227,19 @@ static void test_display(void)
     unsigned before=fx_live.enabled;
     panel_shortcut(5); assert(before==fx_live.enabled && page==FX_VIEW);
     leds_init(); panel_lights(1190);
-    assert(leds_byte&(1u<<6)); // CAB is only a fallback binding to a drive
+    assert(!!(leds_byte&64)==!(fx_live.enabled&1));
     unsigned edges=led_edges;
     panel_lights(1250); assert(edges==led_edges);
     llp_capture(&llp_edit);
     assert(slot_buttons(&llp_edit.slot[0]) & 32);
-    // All six release gestures resolve even when a foreign fallback is saved. A shifted
-    // detent must leave the current parameter and bypass state selected.
+    // Manual targets also drive the LEDs. MOD still modifies the encoder.
     static const unsigned keys[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     slot_set_buttons(&llp_edit.slot[0],63);
     for (unsigned i=0;i<6;++i) {
         panel_home();
-        unsigned slot=0;
-        for (unsigned n=0;n<FX_SLOTS;++n)
-            if (fx_live.slot[n] && llp_category_button(fx_live.slot[n])==i) {slot=n; break;}
         panel_buttons(keys[i],0); panel_buttons(keys[i],0);
         panel_buttons(0,1000); panel_buttons(0,1000);
-        assert(page==FX_VIEW && fx_selected==slot);
+        assert(page==FX_VIEW && fx_selected==0);
     }
     panel_push(); assert(page==FX_EDIT);
     before=fx_live.enabled;

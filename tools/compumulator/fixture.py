@@ -77,6 +77,9 @@ def prepare(
         struct.pack_into("<I", preset, 32 + slot * 24, ident)
         if bindings is not None:
             preset[32 + slot * 24 + 23] = 128 | bindings[slot]
+    if bindings is not None:
+        for slot in range(len(paths), 16):
+            preset[32 + slot * 24 + 23] = 128
     if ir is not None:
         data = Path(ir).read_bytes()
         if (not 172 <= len(data) <= 33112 or data[:4] != b"LIR1"

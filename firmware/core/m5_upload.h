@@ -107,7 +107,6 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
         if (p[0]==FX_SERIAL)
             for (unsigned i=0;i<FX_SLOTS;++i)
                 if (!fx_live.slot[i]) llp_forget(i);
-        llp_bind_chain();
 #endif
         fx_upload.committed = p[0];
         panel_effect_open(p[0] == FX_SERIAL ? 0 : fx_upload.slot);

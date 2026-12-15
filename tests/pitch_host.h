@@ -32,23 +32,18 @@ static int test_pitch_chain(char **argv)
     next.enabled &= ~(1u << 4);
     probe_on = 0;
     assert(!fx_publish(&next));
-    llp_bind_chain();
-    assert(assigned_slot(0)==0 && llp_category_button(pitch)==0);
-    assert(!fx_toggle(0)); // Bypass KENTAUR, leave POLY PITCH running.
+    assert(shortcut_slot(0)==0 && shortcut_slot(3)==3);
+    assert(!fx_toggle(0));
     panel_lights(100);
-    assert(~leds_byte & 2); // The active pitch lights its group.
-    panel_home(); panel_shortcut(0); // First group member is KENTAUR, even in bypass.
+    assert((leds_byte&2) && !(leds_byte&16));
+    panel_home(); panel_shortcut(0); shortcut_tap(0);
     assert(page==FX_VIEW && fx_selected==0);
-    shortcut_cycle(0);
+    shortcut_tap(3);
     assert(page==FX_VIEW && fx_selected==3);
-    shortcut_hold(0);
+    shortcut_hold(3);
     panel_lights(200);
-    assert(!(~leds_byte & 2));
-    shortcut_cycle(0);
-    assert(fx_selected==0);
-    shortcut_cycle(0);
-    assert(fx_selected==3);
-    shortcut_hold(0);
+    assert(leds_byte&16);
+    shortcut_hold(3);
     assert(!fx_toggle(0));
     panel_home();
     for (unsigned j = 1; j <= 5; ++j) {
@@ -70,7 +65,7 @@ static int test_pitch_chain(char **argv)
     assert(!set_latency(DMA48_8,80));
     assert(!fx_install(harmony_image,harmony_bytes,3,0));
     FxInstance *h=fx_live.slot[3];
-    assert(h->process==timed_harmony && llp_category_button(h)==0);
+    assert(h->process==timed_harmony && shortcut_slot(3)==3);
     assert(!strcmp(fx_choice(h->image,0,fx_get(h,0)),"+5TH"));
     assert(!strcmp(fx_choice(h->image,4,22),"+2OCT"));
     assert(!strcmp(fx_choice(h->image,2,8),"LOCRIAN"));
