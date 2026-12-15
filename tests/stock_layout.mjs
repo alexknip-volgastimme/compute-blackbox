@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
-import {restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
+import {factoryStage,restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
 import {crc16,sha256hex,ufwEntries} from "../web/pxpkg.js";
@@ -32,21 +32,19 @@ const assets={};
 for (const version of [20,23,20]) assets[version]={...await ui.prepare(()=>{},version),version};
 assert.equal(calls.length,3);
 await assert.rejects(officialImage(read(v23),20));
-// The manufacturer's file can change without notice. A good ZIP must
-// survive the failed attempt, and only the missing FWSC may be requested.
+// A failed official download exposes only the missing input. The verified
+// sound bank stays cached while the user supplies the original FWSC.
 const defaults=globalThis.fetch;
-let archiveAvailable=false;
 const fallback=originals(name=>elements[name]??={files:[]});
 globalThis.fetch=async url=>{
   if (url===targetFor(23).url) return new Response(read(v20));
-  if (url===targetFor(23).archive)
-    return archiveAvailable ? new Response(read(v23)) : new Response(null,{status:503});
   return defaults(url);
 };
 await assert.rejects(fallback.prepare(()=>{},23),/BlackBox.fwsc/);
 assert(!elements["stock-fw-field"].hidden && elements["stock-am4-field"].hidden);
-archiveAvailable=true;
+(elements["stock-fw"]??={}).files=[new Blob([read(v23)])];
 assert.deepEqual((await fallback.prepare(()=>{},23)).image,assets[23].image);
+elements["stock-fw"].files=[];
 assert.equal(calls.length,4);
 globalThis.fetch=defaults;
 const seed=read(dir+"out");
@@ -243,10 +241,20 @@ for (const from of [20,23]) {
   write(path+"-input",source);
   await stage("BlackBox_0"+from,{firmware,flash_in:dir+path+"-input",stock_probe:dir+path},factory,0xe0000000);
   const staged=read(dir+path);
-  await assert.rejects(directOriginal(await archive(staged)));
-  await matchOriginal(await directOriginal(emptyCopy),await archive(staged));
-  await matchOriginal(await directOriginal(await archive(source)),await archive(staged));
-  const transfer=await layoutPlan(await archive(staged),factory,options);
+  const stagedBackup=await archive(staged);
+  const product="BlackBox_0"+from;
+  await assert.rejects(directOriginal(stagedBackup));
+  assert.throws(()=>factoryStage(staged,factory,"BlackBox_019"));
+  const old=staged.slice();
+  old.set(new TextEncoder().encode("ota-BlackBox_019"),0xbcf08);
+  new DataView(old.buffer).setUint16(0xbcf00,crc16(old.subarray(0xbcf02,0xbcf50)),true);
+  factoryStage(old,factory,"BlackBox_019");
+  const retired=old.slice(); retired.fill(0,0xbcf00,0xbcf02);
+  assert.match(await restartArea(retired),/retired OTA/);
+  const nativeTransfer=await layoutPlan(stagedBackup,factory,{...assets[from],sourceProduct:product});
+  assert.deepEqual(factoryRun(staged,factory,nativeTransfer).slice(0,targetFor(from).start),
+    staged.slice(0,targetFor(from).start));
+  const transfer=await layoutPlan(stagedBackup,factory,{...options,sourceProduct:product});
   write(path+".tr",transfer);
   const expected=factoryRun(staged,factory,transfer);
   await stage(layoutFactory,{firmware,flash_in:dir+path,ram_service:handoff(path,0xbcf00,factory),

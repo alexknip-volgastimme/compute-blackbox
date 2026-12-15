@@ -41,27 +41,35 @@ int main(int argc,char **argv) {
     if (rc) fprintf(stderr,"layout refused %d after %u reads\n",rc,requests);
     assert(!rc);
     memcpy(result,nor,sizeof nor);
-    assert(first_erase[0]>first_erase[1] && first_erase[1]>first_erase[5]);
-    if (!FROM_V20) {
-        assert(first_erase[0xba]>1 && first_erase[0xba]<first_erase[0xbb]);
-        assert(first_erase[0xbb]<first_erase[0xbc] && first_erase[0xbc]<first_erase[0xe4]);
-        interrupted(1,1); // torn primary pin
-        for (unsigned a=0xba;a<=0xbc;a++) interrupted(first_erase[a],1);
-        interrupted(first_erase[0xe4]-2,1); // last page of alternate
-        interrupted(first_erase[0xe4]-1,1); // torn publication CRC
-        interrupted(first_erase[0xe4],1);
+    if (!first_erase[0]) {
+        assert(FROM_V20);
+        for (unsigned a=0;a<LDR_APP_LO/ST_BLOCK;a++) assert(!first_erase[a]);
+        assert(!memcmp(result,seed,LDR_APP_LO));
+        assert(!memcmp(result+ST_SAVED,seed+ST_SAVED,8192));
+        assert(!memcmp(result+ST_END,seed+ST_END,0x3000));
+    } else {
+        assert(first_erase[0]>first_erase[1] && first_erase[1]>first_erase[5]);
+        if (!FROM_V20) {
+            assert(first_erase[0xba]>1 && first_erase[0xba]<first_erase[0xbb]);
+            assert(first_erase[0xbb]<first_erase[0xbc] && first_erase[0xbc]<first_erase[0xe4]);
+            interrupted(1,1); // torn primary pin
+            for (unsigned a=0xba;a<=0xbc;a++) interrupted(first_erase[a],1);
+            interrupted(first_erase[0xe4]-2,1); // last page of alternate
+            interrupted(first_erase[0xe4]-1,1); // torn publication CRC
+            interrupted(first_erase[0xe4],1);
+        }
+        if (first_erase[6]) interrupted(first_erase[6]+1,1);
+        if (first_erase[0x9f]) interrupted(first_erase[0x9f],1);
+        if (!FROM_V20) {
+            assert(first_erase[0xe4]<first_erase[0xe0]);
+            interrupted(first_erase[0xbb]+1,1);
+            interrupted(first_erase[0xe0],1);
+        }
+        if (first_erase[0xa3]) interrupted(first_erase[0xa3],1);
+        if (first_erase[0xa5]) interrupted(first_erase[0xa5],1);
+        interrupted(first_erase[5],0);
+        interrupted(first_erase[0]+1,0);
     }
-    interrupted(first_erase[6]+1,1);
-    if (first_erase[0x9f]) interrupted(first_erase[0x9f],1);
-    if (!FROM_V20) {
-        assert(first_erase[0xe4]<first_erase[0xe0]);
-        interrupted(first_erase[0xbb]+1,1);
-        interrupted(first_erase[0xe0],1);
-    }
-    if (first_erase[0xa3]) interrupted(first_erase[0xa3],1);
-    if (first_erase[0xa5]) interrupted(first_erase[0xa5],1);
-    interrupted(first_erase[5],0);
-    interrupted(first_erase[0]+1,0);
     memcpy(nor,seed,sizeof nor);
     calls=0;
     host[150]^=1; assert(session()<0 && !calls); host[150]^=1;

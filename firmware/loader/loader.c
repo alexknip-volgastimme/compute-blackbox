@@ -18,7 +18,7 @@
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
 #if COMPUTE_LAYOUT && FROM_V20
-#define FELUCCA_ID "ota-COMPUTE-Factory_007"
+#define FELUCCA_ID "ota-COMPUTE-Factory_009"
 #elif COMPUTE_LAYOUT && COMPUTE_MODERN
 #define FELUCCA_ID "ota-COMPUTE-Modern_008"
 #elif COMPUTE_LAYOUT

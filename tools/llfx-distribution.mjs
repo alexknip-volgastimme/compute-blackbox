@@ -50,19 +50,21 @@ const manifestPin = /(?<=const basicManifestSHA256=")[a-f0-9]{64}(?=";)/;
 assert.match(storage, manifestPin);
 expected.set("web/storage.js", storage.replace(manifestPin, digest));
 
-function versionImport(file, dependency) {
+function versionImport(file, dependency, key=revision) {
   const source = expected.get(file) ?? read(file, "utf8");
   const query = new RegExp(`(?<=["/]\\b${dependency.replace(".", "\\.")}\\?v=)[\\w-]+(?=")`);
   assert.match(source, query);
-  expected.set(file, source.replace(query, revision));
+  expected.set(file, source.replace(query, key));
 }
 // Carry an updated manifest pin and catalog through the browser's ES module cache.
 versionImport("web/stock.js", "catalog.js");
 versionImport("web/installer.js", "catalog.js");
 versionImport("web/stock.js", "storage.js");
 versionImport("web/installer.js", "storage.js");
-versionImport("web/installer.js", "stock.js");
-versionImport("web/index.html", "installer.js");
+const stockRevision = "stock-" + sha256(expected.get("web/stock.js")).slice(0,12);
+versionImport("web/installer.js", "stock.js", stockRevision);
+const installerRevision = "installer-" + sha256(expected.get("web/installer.js")).slice(0,12);
+versionImport("web/index.html", "installer.js", installerRevision);
 
 const prefix = "pedal-effects-v1/";
 const sums = catalog.modules.filter(row => row.file.startsWith(prefix))

@@ -99,7 +99,7 @@ Updater.prototype.installOn = async () => { installs++; };
 const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
-  ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
+  ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"]);
 assert.equal(elements.has("select-latest"), false);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
@@ -117,7 +117,7 @@ assert.equal(el("install").textContent,"Clean install");
 el("clean-install").checked=false;
 el("clean-install").onchange();
 assert.equal(el("install-mode").value,"keep");
-assert.equal(el("install").textContent,"Install firmware");
+assert.equal(el("install").textContent,"Install COMPUTE");
 
 el("basic-modules").checked=true;
 assert.equal(el("basic-modules").checked,true);
@@ -126,11 +126,11 @@ assert.equal(el("basic-modules").checked,false);
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
-for (const version of [22, 21, 970]) {
+for (const version of [16, 19, 20, 21, 22, 23, 970]) {
   identified = {id: {text: "BlackBox_" + String(version).padStart(3,"0"), model: "BlackBox", version}, name: input.name, inputId: input.id, outputId: output.id};
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
-  assert.equal(el("d-fw").textContent,version===970 ? "COMPUTE · Version unknown" : "Version unknown");
+  assert.equal(el("d-fw").textContent,version===970 ? "COMPUTE · Version unknown" : "Stock V"+version);
   assert.equal(el("install").disabled, false);
   assert.equal(frames.length,0);
 }
@@ -149,7 +149,7 @@ identity=null;
 assert(frames.every(frame=>frame[6]===9));
 frames.length=0;
 assert.equal(el("action-full").disabled,false);
-assert.equal(el("action-stock").textContent,"Restore Stock · V20");
+assert.equal(el("action-stock").textContent,"Restore Stock");
 assert.equal(el("stock-go").hidden,true);
 el("action-backup").onclick();
 assert.equal(el("device-action").value,"backup");
@@ -180,8 +180,8 @@ assert.equal(el("stock-go").hidden,false);
   assert.equal(c("device-action").value,"stock");
   route={route:"verify",id:{text:"BlackBox_023"}};
   update(route,false);
-  assert.equal(c("action-stock").textContent,"Verify Stock");
-  assert.equal(c("action-backup").disabled,true);
+  assert.equal(c("action-stock").textContent,"Restore Stock");
+  assert.equal(c("action-backup").disabled,false);
   route={route:"writer",id:{text:"ota-COMPUTE-Factory_005"}};
   update(route,false);
   assert.equal(c("operation-actions").hidden,true);
@@ -251,8 +251,7 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   await el("connect").onclick();
   assert.equal(el("install").disabled,false);
   assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
-  assert.equal(el("release-label").textContent,"Offered update · "+([22,23,975].includes(version)?"Modern":"Legacy"));
-  assert.equal(el("bbwarn").hidden,![22,23,975].includes(version));
+  assert.equal(el("release-label").textContent,"Available firmware");
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }

@@ -36,7 +36,12 @@ static int layout_preflight(void)
         ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
         ota_rd32(meta+28)!=stock_crc(0,meta,28) ||
         meta[20]>1 || meta[21]!=FROM_V20 || ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
+#if FROM_V20
+    const uint32_t start=ota_rd16(meta+22);
+    if (start!=0x4000 && start!=0x6000) return -2;
+#else
     const uint32_t start=0xa000-LDR_APP_LO;
+#endif
     const int backup=meta[20];
     const uint32_t vm=backup ? 0xa3000 : start==0x6000 ? 0x9f000 : 0xa5000;
     if (ota_rd16(meta+22)!=start || receive(ST_META+sizeof meta,(uint8_t*)source,sizeof source) ||

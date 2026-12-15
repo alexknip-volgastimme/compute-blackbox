@@ -2,18 +2,18 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=identity-1";
-import {migrationServices} from "./stock-plan.js?v=restart-8";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=dist-07b875340b95";
-import * as midi from "./stock-midi.js?v=restart-8";
+import {layoutServices,migrationServices} from "./stock-plan.js?v=universal-9";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-1814831df072";
+import * as midi from "./stock-midi.js?v=universal-9";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
-import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
+import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=universal-9";
 import { loadBuild, defaultVersion } from "./catalog.js?v=dist-07b875340b95";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-07b875340b95";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
-const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
+const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
 let stepAt = -1;
 function drawSteps() {
   $("steps").innerHTML = labels.map((s, i) =>
@@ -39,7 +39,7 @@ function log(text) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 const migration=(id,pkg)=>pkg?.layout==="LIB4" && (migrationServices.includes(id?.text) ||
-  (id?.model==="BlackBox" && (id.text!==pkg.product || $("install-mode").value==="clean")));
+  (id && (id.model==="BlackBox" || id.model==="") && (id.text!==pkg.product || $("install-mode").value==="clean")));
 const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
@@ -60,18 +60,18 @@ function render() {
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = !id;
-  $("bbwarn").hidden = !modernHint(id);
-  $("release-label").textContent=legacyLink ? "Resume interrupted update" :
-    id && build?.profile ? "Offered update · "+build.profile : "Offered update · Legacy / Modern";
+  $("release-label").textContent=legacyLink ? "Resume interrupted update" : "Available firmware";
+  $("port-details").hidden=!device;
+  if (!device) $("firmware-details").textContent="";
   $("install").hidden = !!loader;
   $("mode-label").hidden=!!loader || legacyLink;
   $("install-mode").disabled=writing || probing;
   $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build;
   $("clean-install").checked=$("install-mode").value==="clean";
-  $("install").textContent=$("clean-install").checked ? "Clean install" : "Install firmware";
+  $("install").textContent=$("clean-install").checked ? "Clean install" : "Install COMPUTE";
   $("backup-note").hidden=!migration(id,build);
-  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || !(migration(id,build) || m6SourceOK(id, build?.product));
-  $("resume").hidden = !loader;
+  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(id,build) || m6SourceOK(id, build?.product));
+  $("resume").hidden = !loader || layoutServices.includes(id?.text);
   $("resume").disabled = writing || probing || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product));
   if (device) {
     $("d-fw").textContent = installedLabel(device);

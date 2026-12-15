@@ -15,14 +15,17 @@ export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUT
   previousFactory="ota-COMPUTE-Factory_006";
 export const legacy7="ota-COMPUTE-Legacy_007", modern7="ota-COMPUTE-Modern_007";
 export const layoutLegacy="ota-COMPUTE-Legacy_008", layoutModern="ota-COMPUTE-Modern_008",
-  layoutFactory="ota-COMPUTE-Factory_007";
-export const layoutServices=[layoutLegacy,layoutModern,layoutFactory,legacy7,modern7,previousLegacy,previousModern,previousFactory];
+  layoutFactory="ota-COMPUTE-Factory_009";
+export const factory7="ota-COMPUTE-Factory_007";
+export const layoutFactories=[layoutFactory,factory7,previousFactory];
+export const layoutServices=[layoutLegacy,layoutModern,...layoutFactories,legacy7,modern7,previousLegacy,previousModern];
 const serviceHashes={
   [layoutModern]:"995f47b60a1fa3e09f14dba1689e237d91d656a62c0e8ec0c7cba98558d6dd87",
   [layoutLegacy]:"a48b746b606ecaea33824bcd4ae6acd2bd5042fc43da6a4b00e48cac21b723e1",
   [legacy7]:"0bbbbb051d50a53f572be80aca091ed14fe89380279902c44f78f24bb9a21521",
   [modern7]:"cfca3b74e5e675b911ec8d98172f829cd9254a1db63f6e146189b92cfc9d7d0f",
-  [layoutFactory]:"e5dfc18531a55657bffa48687afc928e4dc6176a51ff8646393f82ceb0f9f4d3",
+  [layoutFactory]:"e58ced986e44335e399279e2483ed0078842d0937af6d3e62b0c0b6391b31b59",
+  [factory7]:"e5dfc18531a55657bffa48687afc928e4dc6176a51ff8646393f82ceb0f9f4d3",
   [previousLegacy]:"c1a0cb2318e5839665da094eceb7278315b8573d1ed69bee87db00f513a470ad",
   [previousModern]:"2ddc8e716b8ff24d10ecaacff24e523437054f8207fafd9473c76fafbcb9b25e",
   [previousFactory]:"93910f701e15f9d540c907eb571669c3de16267ca010fa7720052e3aa57ae0ac",
@@ -48,7 +51,6 @@ export const targets=Object.freeze({
   20:Object.freeze({product:stockID,start:0x4000,vm:0xa5000,size:700436,imageSHA:"a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5",url:firmwareURL,sha:firmwareSHA}),
   23:Object.freeze({product:"BlackBox_023",start:0x6000,vm:0x9f000,
     url:"https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
-    archive:"https://web.archive.org/web/20261212023851id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc",
     sha:"67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c",
     size:676884,imageSHA:"74f299008af90d0dcbf8fc7ab0d9054120ea413e07bedc898e21cf0dcc4e0dfd"})
 });
@@ -488,7 +490,7 @@ async function legacyVM(raw) {
   require(blank(raw.subarray(0xa6000,0xba000)),"Unrecognized legacy VM records.");
 }
 
-export function factoryStage(raw,ufw) {
+export function factoryStage(raw,ufw,product) {
   // The factory header has uninitialised padding after LOADER.BIN.
   // Validate the header CRC, exact compressed loader and stock restart request.
   const a=0xba000, r=0xbcf00, n=ufw.length-1024;
@@ -498,7 +500,8 @@ export function factoryStage(raw,ufw) {
     equal(raw.subarray(a+32,a+n),ufw.subarray(1056)) &&
     blank(raw.subarray(a+n,0xbcd00)) && blank(raw.subarray(0xbcd40,r)) &&
     pendingAt(raw,r) && u16(raw,r) && u32(raw,r+72)===a &&
-    /^ota-BlackBox_[0-9]{3}\0$/.test(decoder.decode(raw.subarray(r+8,r+25))),"Unverified stock staging or VM location.");
+    /^ota-BlackBox_0(?!00)[0-9]{2}\0$/.test(decoder.decode(raw.subarray(r+8,r+25))) &&
+    (!product || equal(raw.subarray(r+8,r+25),ascii("ota-"+product+"\0"))),"Unverified stock staging or VM location.");
 }
 
 export function migrationStarted(raw,factory) {
@@ -682,6 +685,7 @@ async function knownJournal(raw,a,vm=0xbd000) {
 // Factory services. The last sector can disappear with the restart
 // record. Only accept that exact prefix when the whole sector is erased.
 const loaderBodies=[
+  [11192,"75b3416aeeb46ca7616c9a8886609e9e2a33db64a0403ce9424fe695db20ca93","19423355ddab06e77b255b20d4661ffc3579e5eb3056a0cc26cbe9b6f99a871e"],
   [11020,"597b45fa7993cf641d99d7997a491adf2db8cb8b45787eee09a83b447c8f4071","49b73c8999da38cfc7d774c3b00b4dfc57d7e5f278fd662f7898c369cb21f09e"],
   [11096,"4eb3a04b3100398e9a4ed14dc92175cbb43bda64b398e9c767dddc99908f29e9","dc4d3d5521c7d5c489366241929fe55b4fa13d3cad131ae2d037501c6be6977f"],
   [11222,"a86be86e8758c4100b801abb09aa4cb5fe0c324f18f5a23bb95ca49fde276f35","53242ea19fc1620bb944c0d5839ea432e4f3031cba6161a854d3accb26239205"],
@@ -725,7 +729,7 @@ async function retiredLoader(raw,base,end) {
         expected.set(ascii("ota-FM-1_015"),8);
       } else {
         const id=decoder.decode(raw.subarray(record+8,record+24));
-        if (!/^ota-BlackBox_02[0-3]$/.test(id)) return false;
+        if (!/^ota-BlackBox_0(?!00)[0-9]{2}$/.test(id)) return false;
         expected.set(ascii(id),8);
         put32(expected,40,0xbd000);
         put32(expected,44,173);
@@ -759,6 +763,7 @@ export async function directScratch(raw) {
 // A later two-sector OTA can replace BB and erase BC, leaving only
 // the first page of a previously canceled three-sector Factory service.
 const factoryFirstPages={
+  11192:"1e630e7053c6cfea6e1e88167b42f9a4fa55fefe6ce3f5341872bca3437bac65",
   11020:"1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
   11222:"001914b5d135300e8407577304f9d2946cfcf877e1faa149f30104ef83d175ea",
   11478:"8d5dc91be90231fed0a50ec493e8311041e760e8f4aef353974ffbf82fad9483",
@@ -893,11 +898,12 @@ export async function matchOriginal(original,archive) {
 // Reconstruct the same transaction from the original CNOR0001 on Resume.
 // The service compares source CRCs before binding the transaction, then
 // checks the pin and every protected sector on each retry.
-export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
+export async function layoutPlan(archive,ufw,{image,bank,version,snapshot,sourceProduct}) {
   const raw=await verifiedArchive(archive), chip=u32(archive,8);
   const from=await knownHead(raw), modern=from===0x6000;
   const hash=await sha256hex(ufw.subarray(1024));
-  const factory=[layoutFactory,previousFactory].some(id=>hash===serviceHashes[id]);
+  const factory=layoutFactories.some(id=>hash===serviceHashes[id]);
+  if (factory) factoryStage(raw,ufw,sourceProduct);
   const services=modern ? [layoutModern,modern7,previousModern] : [layoutLegacy,legacy7,previousLegacy];
   const prepared=hash===serviceHashes[services[0]];
   require(geometry(chip) && (factory || services.some(id=>hash===serviceHashes[id])),
@@ -940,7 +946,7 @@ export async function layoutPlan(archive,ufw,{image,bank,version,snapshot}) {
     target.set(bank,0xbf000);
   }
   const start=await knownHead(target);
-  require(start!==from,"Layout unchanged. Use the native restore service.");
+  require(start!==from || hash===serviceHashes[layoutFactory],"Layout unchanged. Use the native restore service.");
   noRequests(target);
   const pinOffset=prepared ? 2092 : 2080;
   const transfer=new Uint8Array(0x100000+pinOffset+32);

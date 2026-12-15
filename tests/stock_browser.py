@@ -38,6 +38,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
     page.goto(ORIGIN + "/index.html")
+    expect(page.locator("#migration-tool-title")).to_have_text("Migration tool")
     for element in ("#stock-card","#action-stock","#installCard","#install"):
         expect(page.locator(element)).to_be_visible()
     expect(page.locator("#advanced")).to_be_hidden()
@@ -59,7 +60,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
       if (bench) Object.assign(m,{id:"BlackBox_0"+src,interrupt:false});
       if (direct) Object.assign(m,{id:"BlackBox_974",direct:true});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
-      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_007":"ota-COMPUTE-USB_004";
+      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_009":"ota-COMPUTE-USB_004";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -98,7 +99,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
             const offset=h[0]===5 ? addr-0x70000000+0xbf000 : addr+0xfb000;
             body.push(...transfer.slice(offset,offset+i)); m.reads++;
             if(m.badSound) body[8]^=1;
-          } else if(!inService() && (m.id==="BlackBox_020" || m.op || m.unconfirmed)) body[7]=1;
+          } else if(!inService() && (/^BlackBox_0[0-9]{2}$/.test(m.id) || m.op || m.unconfirmed)) body[7]=1;
           else if(h[0]===9) body.push(16,0,inService()?0:1,0,0,0,(m.direct || inService())?64:0);
           else if(m.budget && h[0]===43) body[7]=6;
           else if(m.budget && h[0]===35) body.push(...text("Estimated DSP budget"));
@@ -133,8 +134,8 @@ def run(browser, fw=None, zipfile=None, mode=None):
         return {getFileHandle:async name=>({name,
         createWritable:async()=>({write:async data=>{
           m.file=new Blob([data]);
-          if ((direct || isBackup) && name.endsWith(".bin")) m.bin=same(inService()?backup:source,data);
-          if ((direct || isBackup) && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
+          if ((bench || isBackup) && name.endsWith(".bin")) m.bin=same(inService()?(bench?raw:backup):source,data);
+          if ((bench || isBackup) && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
           if(name.endsWith("compute-device")) m.saved=same(inService()?raw:source,data.slice(12,-32));
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
           else if(name.endsWith("compute-backup")) {
@@ -160,53 +161,49 @@ def run(browser, fw=None, zipfile=None, mode=None):
     ports = page.locator("#stock-ports")
     expect(ports).to_be_hidden()
     if bench:
-        import hashlib
         dialogs = []
         page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss() if len(dialogs)==1 else d.accept()))
         if direct:
             page.locator("#advanced-options > summary").click()
-            page.locator("#experimental-layout").check()
             original = page.locator("#layout-original")
             original.set_input_files(work/"retired.compute-device")
             diag = page.locator("#layout-diagnostics")
             expect(diag).to_contain_text("retired OTA loader at 0xBB000")
             expect(diag).to_contain_text("RF journal: 0xBD000")
             expect(diag).to_contain_text("key_mac: empty")
-            expect(diag).to_contain_text("Target: Modern")
             assert not page.evaluate("model.captures || model.upgrades")
             original.set_input_files([])
+            page.locator("#advanced-options > summary").click()
         page.locator("#connect").click()
         target = page.locator("#stock-version")
-        expect(target).to_be_hidden()
-        if not direct:
-            page.locator("#advanced-options > summary").click()
-            page.locator("#experimental-layout").check()
         expect(target).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         expect(target).to_have_value(str(src))
-        target.select_option(str(dst))
         if not direct:
-            page.locator("#action-stock").click()
-            expect(message).to_contain_text("direct Full Backup")
-            assert not dialogs and not page.evaluate("model.upgrades")
-            raw = (work/f"lay{src}-input").read_bytes()
-            data = b"CNOR0001" + (0x856014).to_bytes(4,"little") + raw
-            page.locator("#layout-original").set_input_files(dict(name="full.compute-device",
-                mimeType="application/octet-stream",buffer=data+hashlib.sha256(data).digest()))
+            expect(page.locator("#d-fw")).to_have_text("Stock V"+str(src))
+        target.select_option(str(dst))
         page.locator("#action-stock").click()
         expect(message).to_contain_text("Cancelled",timeout=60000)
         assert len(dialogs)==1 and not page.evaluate("model.upgrades")
+        if not direct:
+            page.evaluate("model.interrupt=true")
         page.locator("#action-stock").click()
+        if not direct:
+            expect(message).to_contain_text("Transfer stopped",timeout=60000)
+            expect(go).to_have_text("Resume restore")
+            assert not page.locator("#stock-backup").is_visible()
+            page.evaluate("model.interrupt=false")
+            go.click()
         expect(message).to_contain_text("Completed.",timeout=60000)
         expect(message).to_contain_text("V"+str(dst))
-        assert len(dialogs)==2 and dialogs[0]==dialogs[1] and "Experimental SPL migration" in dialogs[0], dialogs
+        assert len(dialogs)==2 and dialogs[0]==dialogs[1] and "may replace the bootloader" in dialogs[0], dialogs
         expect(page.locator("#stock-local")).to_be_hidden()
-        assert page.evaluate("model.saved && model.upgrades===2 && model.reads===560")
+        assert page.evaluate("model.saved && model.upgrades==="+str(2 if direct else 3)+" && model.reads===560")
         if direct:
             expect(diag).to_contain_text("BTIF: valid")
-            assert page.evaluate("model.bin && model.hash && model.captures===3")
+            assert page.evaluate("model.bin && model.hash && model.captures===2")
         else:
-            assert page.evaluate("model.captures===1")
+            assert page.evaluate("model.bin && model.hash && model.captures===1")
         assert not errors, errors
         page.close()
         return
@@ -223,7 +220,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(page.locator("#state")).to_have_text("Connected")
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
     expect(page.locator("#stock-local")).to_be_hidden()
-    expect(page.locator("#stock-version-field")).to_be_hidden()
+    expect(page.locator("#stock-version-field")).to_be_visible()
     # A second MIDI controller can speak identity but lack backup support.
     page.evaluate("""midi.outputs.set('other',{...midi.outputs.get('out'),id:'other',send(frame) {
         const original=model.id;
@@ -262,7 +259,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
-    expect(go).to_have_text("Verify Stock")
+    expect(page.locator("#stock-verify")).to_be_visible()
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + Path("firmware/core/version.h").read_text().split('#define COMPUTE_VERSION "')[1].split('"')[0])
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
@@ -303,10 +300,10 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("All 120", timeout=30000)
-    expect(go).to_have_text("Verify Stock")
+    expect(page.locator("#stock-verify")).to_be_visible()
     assert len(dialogs)==1 and page.evaluate("model.captures===2 && model.reads===560")
     page.evaluate("model.badSound=true")
-    page.locator("#action-stock").click()
+    page.locator("#stock-verify").click()
     expect(message).to_contain_text("differs")
     page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign');
        Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
@@ -315,7 +312,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
     page.locator("#action-stock").click()
     expect(message).to_contain_text("All 120", timeout=60000)
-    expect(go).to_have_text("Verify Stock")
+    expect(page.locator("#stock-verify")).to_be_visible()
     assert page.evaluate("model.saved && model.upgrades===5")
     page.evaluate("""Object.assign(model,{op:false,direct:true,id:'Unlabelled synth',saved:false,captures:0})""")
     page.locator("#connect").click()
@@ -326,7 +323,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     assert page.evaluate("model.upgrades===5")
     page.evaluate("model.clearScratch()")
     page.locator("#action-stock").click()
-    expect(go).to_have_text("Verify Stock", timeout=60000)
+    expect(page.locator("#stock-verify")).to_be_visible(timeout=60000)
     expect(message).to_contain_text("All 120")
     assert page.evaluate("model.saved && model.upgrades===7 && !model.foreign")
     page.evaluate("Object.assign(model,{op:8,direct:false,id:'PocketX_963'})")
@@ -385,7 +382,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         run(pw.chromium.launch(executable_path=shutil.which("chromium") or shutil.which("google-chrome")), *sys.argv[1:])
     if sys.argv[-1] in ("--layout","--reverse","--direct"):
-        print("PASS Chromium Advanced SPL migration, automatic assets, verified backup, 120 sounds")
+        print("PASS Chromium production installer migration, automatic assets, verified backup, 120 sounds")
         sys.exit(0)
     print("PASS Chromium automatic/manual MIDI, capabilities, verified backups, interruption and resume",
           "with stock sounds" if sys.argv[1:] else "with an own-device backup")
