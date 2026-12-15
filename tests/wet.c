@@ -156,7 +156,7 @@ static void test_nam_lane(const char *file)
     nam_process(inst,pcm,8);
     assert(!strcmp(nam_lane.failed,"NAM mailbox busy") && !nam_lane.job);
     run_job();
-    puts("PASS NAM admission reasons, bounded IRQ wait, worker pin, recovery and layer balance");
+    puts("PASS NAM admission reasons, nonblocking IRQ, worker pin, recovery and layer balance");
 }
 #endif
 #if COMPUTE_M7
@@ -192,8 +192,25 @@ static int test_retained_bypass_state(const char *path)
 
 #endif
 
+#ifdef COMPUTE_SPL2_TEST
+#include "spl2.h"
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef COMPUTE_SPL2_TEST
+    if (argc>=3 && !strcmp(argv[1],"--spl2")) {
+        for (int j=3;j<argc;++j) {
+            unsigned size=read_file(argv[j],fx_transfer,sizeof fx_transfer);
+            if (fx_validate(fx_transfer,size)) {
+                fprintf(stderr,"LLFX rejected: %s\n",argv[j]);
+                return 1;
+            }
+        }
+        printf("Validated %d published images with firmware loader\n",argc-3);
+        return test_spl2(argv[2]);
+    }
+#endif
 #if COMPUTE_M7
     if (argc==4 && !strcmp(argv[1],"--replace-module")) return test_replace_module(argv[2],argv[3]);
     if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);

@@ -58,11 +58,19 @@ static void nam_detach(void)
 
 static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
 {
+    // Back-to-back quanta have only the next prefix for overlap. Give
+    // CPU1 a shorter suffix there. DMA8 can use the full inter-IRQ window.
+    unsigned floor=frames>8 ? 14 : 1;
     if (nam_lane.owner!=inst) {
+        // A retired optional analysis job may still own the mailbox.
+        if (FX_SPL2 && spl.running) {
+            split_reap();
+            if (spl.running || worker_busy()) return;
+        }
         if (nam_lane.job && !nam_lane.done && worker_busy()) return;
         nam_lane.owner=inst;
         nam_lane.job=0;
-        nam_lane.split=12;
+        nam_lane.split=frames>8 ? floor : 12;
         nam_lane.failed=0;
         nam_lane.valid=nam_lane.balance=0;
         nam_lane.reset=1;
@@ -80,16 +88,16 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             unsigned quanta=dma.mode ? dma.mode->frames/8 : 1;
             unsigned total=dma_meter.last_service/(quanta ? quanta : 1);
             if (total>nam_lane.quantum_ticks) a+=total-nam_lane.quantum_ticks;
-            if (a>b+b/8 && nam_lane.split>1) --nam_lane.split;
+            if (a>b+b/8 && nam_lane.split>floor) --nam_lane.split;
             else if (b>a+a/8 && nam_lane.split<22 && !worker_busy()) ++nam_lane.split;
             nam_lane.balance=0;
         }
+        if (nam_lane.split<floor && !worker_busy()) nam_lane.split=floor;
         uint8_t p[]={inst->value[0],inst->value[1],inst->value[2],
                      nam_lane.bank,nam_lane.split,0,nam_lane.reset};
         inst->process(inst->state,p,block,8);
         nam_lane.prefix_ticks=fm1_ticks()-start;
-        // Bound total work and waiting for this quantum to one codec period.
-        while (nam_lane.job && worker_busy() && fm1_ticks()-start<8*500u-240u) {}
+        // The previous packet must be ready now. Never poll CPU1 in ALNK.
         if (!worker_online()) { nam_fail(worker_unavailable_reason()); return; }
         if (nam_lane.job && worker_busy()) { nam_fail("NAM suffix timeout"); return; }
         worker_sync();

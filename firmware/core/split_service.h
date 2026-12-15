@@ -24,6 +24,24 @@ static unsigned split_load_ir(unsigned i, unsigned slot)
     return rc;
 }
 
+// One optional phased worker. An enabled SPL1 retains its existing IR
+// binding. Otherwise the first requesting head wins. All heads keep running.
+static FxInstance *split_candidate(const FxSetup *graph,unsigned slots,unsigned services,
+                                   const FxInstance *wet_owner)
+{
+    FxInstance *candidate=NULL;
+    for (;slots;slots&=slots-1) {
+        FxInstance *i=graph->slot[__builtin_ctz(slots)];
+        if (!split_effect(i)) continue;
+        if (!fx_exchange(i->image)) return i;
+        unsigned mode=fx_get(i,split_desc(i)[13]);
+        if (graph==&fx_live && mode!=i->blocked_mode) i->blocked_mode=0;
+        if (!candidate && mode && mode!=i->blocked_mode &&
+            (!wet_owner || wet_owner->image[60]<=i->image[60])) candidate=i;
+    }
+    return candidate && !(services&LOAD_REAMP) && !nam_requested(graph) ? candidate : NULL;
+}
+
 static void split_service(void)
 {
     static FxInstance *target;
@@ -32,6 +50,16 @@ static void split_service(void)
     static uint32_t revision, failed_at;
     _Static_assert(STORE_SLOTS<=UINT8_MAX,"IR directory index");
     FxInstance *inst=spl.owner;
+    if (FX_SPL2 && (spl.candidates || (inst && fx_exchange(inst->image)))) {
+        FxInstance *next=inst && !fx_exchange(inst->image) ? inst :
+            split_candidate(&fx_live,spl.candidates,adaptive_services,wet.owner);
+        if (inst!=next) {
+            fm1_irq_off();
+            split_commit(next,spl.resident,0);
+            fm1_irq_on();
+            inst=next;
+        }
+    }
     if (!inst && !spl.state && !spl.job_owner && (spl.resident || !spl.buffers)) { target=0; return; }
 
     fm1_irq_off();
@@ -40,6 +68,18 @@ static void split_service(void)
     if (!inst) { target=0; return; }
 
     const uint8_t *d=split_desc(inst);
+    unsigned want;
+    if (fx_exchange(inst->image)) {
+        target=0;
+        want=fx_get(inst,d[13]);
+        if (spl.long_on && (spl.strikes>=3 || spl.late_phases>=3)) {
+            inst->blocked_mode=spl.long_on;
+            adaptive_notice("CPU1: split deadline");
+        }
+        if (!worker_online() || want==inst->blocked_mode)
+            want=0;
+        goto publish;
+    }
     unsigned slot=fx_get(inst,d[12]);
     if (!store_ready) { target=0; return; }
     // Cache the directory lookup only. The resident slot/generation below is
@@ -104,7 +144,7 @@ static void split_service(void)
         if (mode!=-2 && !store_resume_audio(mode)) adaptive_notice(audio_stop_reason);
     }
 
-    unsigned want=fx_get(inst,d[13]) && spl.bound && spl.ir_slot==slot;
+    want=fx_get(inst,d[13]) && spl.bound && spl.ir_slot==slot;
     if (want && nam_requested(&fx_live)) {
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);
@@ -119,21 +159,27 @@ static void split_service(void)
         fm1_irq_on();
         want=0;
     }
+publish:
     if (want==spl.long_on) return;
-    if (!want) {
+    if (spl.long_on) {
         fm1_irq_off();
         split_tail_epoch();
         spl.long_on=0;
+        split_collect();
         fm1_irq_on();
-        return;
     }
-    if (spl.running) return;
-    unsigned size=fx_u32(d+4);
+    if (!want || spl.running) return;
+    unsigned size=fx_exchange(inst->image) ? split_lease(inst->image,d) : fx_u32(d+4);
     uint8_t *state=fx_room(&fx_live,size,1);
-    // A large delay line can fill the state arena. Only the CAB tail may
+    // A large delay line can fill the state arena. A phased job may
     // borrow spare image RAM, and remains pinned there until CPU1 is done.
     if (!state) state=fx_find_room(&fx_live,size,0,1);
     if (!state) {
+        if (fx_exchange(inst->image)) {
+            inst->blocked_mode=want;
+            adaptive_notice("CPU1: split RAM");
+            return;
+        }
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);
         fm1_irq_on();
@@ -145,6 +191,6 @@ static void split_service(void)
     split_tail_epoch();
     spl.state=state;
     spl.state_size=size;
-    spl.long_on=1;
+    spl.long_on=want;
     fm1_irq_on();
 }

@@ -48,6 +48,15 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     }
 #endif
 #if COMPUTE_ADAPTIVE
+#if FX_SPL2
+    // Independent execution extensions. Revision 1, feature bit 0 = SPL2.
+    if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
+        reply[7]=FX_OK;
+        reply[n++]=1;
+        reply[n++]=1;
+        return n;
+    }
+#endif
 #if COMPUTE_UNIFIED
     // Index zero stays seven bytes for older USB and wireless clients.
     // Index one is read-only and needs neither a Flash mount nor an audio pause.

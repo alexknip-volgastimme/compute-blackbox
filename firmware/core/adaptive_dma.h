@@ -202,13 +202,14 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             FxInstance *other=graph->slot[i];
             if (!(graph->enabled & (1u<<i))) continue;
             count+=nam_effect(other);
-            if (split_effect(other) && fx_get(other,split_desc(other)[13])) long_cab=1;
+            if (split_effect(other) && !fx_exchange(other->image) && fx_get(other,split_desc(other)[13])) long_cab=1;
         }
         const char *reason=0;
         if (!worker_online()) reason=worker_unavailable_reason();
         else if (nam_lane.owner==nam && nam_lane.failed) reason=nam_lane.failed;
         else if (count>1) reason="Second NAM active";
-        else if (long_cab || spl.long_on || spl.running) reason="CPU1: Long CAB";
+        else if (long_cab || (spl.long_on && (!spl.owner || !fx_exchange(spl.owner->image))) ||
+                 (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
         else if (wet_requested(graph)) reason="CPU1: wet effect";
         else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
         else if (services & (LOAD_IN|LOAD_OUT)) reason="CPU1: USB audio";
@@ -650,12 +651,14 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     // checking reset tags so a concurrent retirement cannot be missed.
     unsigned scrub=sync.active & sync_tails.ringing;
     __asm__ volatile("" ::: "memory");
-    unsigned resident=0, listeners=0, updates=0;
+    unsigned resident=0, listeners=0, updates=0, candidates=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=next->slot[i];
         if (!inst) continue;
         unsigned active=next->enabled&(1u<<i);
-        if (split_effect(inst)) {
+        if (fx_exchange(inst->image)) {
+            candidates |= active;
+        } else if (split_effect(inst)) {
             resident=1;
             if (active) cab=inst;
         }
@@ -821,7 +824,18 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     if (effect.inst || wet.owner) wet_publish(next,&effect);
 #if COMPUTE_M7
     if (nam_lane.owner!=nam) nam_detach();
-    if (resident || spl.resident || restart || ((services^old_services)&LOAD_REAMP))
+    if (FX_SPL2 && (candidates || spl.candidates)) {
+        // Revoke the old loan before any descriptor can leave the graph.
+        for (unsigned bits=spl.candidates; bits; bits&=bits-1) {
+            unsigned i=__builtin_ctz(bits);
+            FxInstance *old=fx_live.slot[i];
+            if (restart || ((services^old_services)&LOAD_REAMP) || !(candidates&(1u<<i)) || next->slot[i]!=old)
+                old->value[LLFX_RESET]=1;
+            else if (!cab && old==spl.owner && !nam) cab=old;
+        }
+        spl.candidates=candidates;
+    }
+    if (resident || spl.resident || spl.owner || restart || ((services^old_services)&LOAD_REAMP))
         split_commit(cab,resident,restart || ((services^old_services)&LOAD_REAMP));
 #endif
 #endif

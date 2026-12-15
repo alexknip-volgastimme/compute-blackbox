@@ -1,0 +1,13 @@
+{
+  "id": "0x53503254", "name": "SPL2 TEST", "version": 1,
+  "abi_minor": 4, "state_bytes": 16, "latency_frames": 0,
+  "host_controls": true, "raw_input": true,
+  "split": {
+    "mode_control": 0, "block_frames": 64, "return_blocks": 2, "phases": 2,
+    "tail": "worker.c", "state_bytes": 16, "send_bytes": 16, "result_bytes": 16
+  },
+  "parameters": [
+    {"name":"Mode", "min":0, "max":2, "default":1, "step":1, "bits":8},
+    {"name":"Bias", "min":0, "max":100, "default":3, "step":1, "bits":8}
+  ]
+}

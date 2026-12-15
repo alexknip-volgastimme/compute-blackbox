@@ -82,11 +82,11 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
         for (unsigned j=1;j<=4;j+=3) {
             unsigned mask=fx_u16(d+j+1);
             if (d[j]>p[32] || (!d[j] && mask>1) || (d[j] && !mask)) return FX_FORMAT;
-            if (mask && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
+            if (mask && !fx_exchange(p) && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
         }
     }
     if ((m[9]&META_RETAIN_BYPASS) && (p[35] || p[33]==5 || fx_state_bytes(p)<LLFX_RETAINED_STATE_BYTES)) return FX_ABI;
-    if ((m[9]&META_RAW_INPUT) && ((p[35] && p[35]!=2) || p[33]==5)) return FX_ABI;
+    if ((m[9]&META_RAW_INPUT) && ((p[35] && !fx_phased(p)) || p[33]==5)) return FX_ABI;
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
         if (p[33]==5 || ((d[0]&4) && p[35]!=2)) return FX_ABI;

@@ -555,12 +555,9 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
             unsigned deadline=w->image[60]*500u; // 24 MHz / 48 kHz
             worker=(w==wet.owner && wet.peak_ticks) ? wet.peak_ticks*100/deadline : 50;
         }
-        for (unsigned i=0;i<FX_SLOTS;++i) {
-            FxInstance *inst=scene.slot[i];
-            if ((services&LOAD_REAMP) || !(scene.enabled&(1u<<i)) || !split_effect(inst) ||
-                !fx_get(inst,split_desc(inst)[13])) continue;
+        FxInstance *inst=split_candidate(&scene,scene.enabled,services,w);
+        if (!(services&LOAD_REAMP) && inst && fx_get(inst,split_desc(inst)[13]))
             worker+=inst==spl.owner && spl.peak && spl.due_ticks ? spl.peak*100/spl.due_ticks : 50;
-        }
         if (worker*clock_domain>=80*360) return 396;
     }
     return 360;

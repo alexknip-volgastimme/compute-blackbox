@@ -168,7 +168,21 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
 
 }
 
+// Read only for modules needing this extension. Older firmware may
+// reject the optional page. Fail before opening a transfer in that case.
+export async function executionCapabilities(link) {
+  try {
+    const page=await storageRequest(link,9,2,[],1);
+    return {spl2:page.length===2 && page[0]===1 && !!(page[1]&1)};
+  } catch { return {spl2:false}; }
+}
+
+async function requireExchange(link) {
+  if (!(await executionCapabilities(link)).spl2) throw Error("Module requires firmware with SPL2 support.");
+}
+
 export async function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
+  if (file[35]===3) await requireExchange(link);
   const result = await transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
   if (persistent) moduleInstalled(file, options?.installed);
   return result;
@@ -225,7 +239,8 @@ export function uploadSerial(link, files) {
   const bundle = new Uint8Array(size);
   let offset = 0;
   for (const file of files) { bundle.set(file, offset); offset += file.length; }
-  return transfer(link, bundle, 1, false, 8);
+  const send=()=>transfer(link,bundle,1,false,8);
+  return files.some(f=>f[35]===3) ? requireExchange(link).then(send) : send();
 }
 
 export function clearSlot(link, slot) {
@@ -655,7 +670,8 @@ export function writeWorkingPreset(link,file,origin,dirty) {
 }
 
 export function validateResource(link,file,ir,snapshots) {
-  return transfer(link,file,ir ? 2 : 1,false,48,snapshots);
+  const validate=()=>transfer(link,file,ir ? 2 : 1,false,48,snapshots);
+  return !ir && file[35]===3 ? requireExchange(link).then(validate) : validate();
 }
 export function restoreImpulse(link,file) {
   return transfer(link,file,1,false,11);

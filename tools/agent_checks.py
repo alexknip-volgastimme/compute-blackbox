@@ -60,7 +60,7 @@ SPECIAL = {
     "polyharm": "pitch-test",
     "poly-octave": "pitch-test",
 }
-SYSTEM_HOST = ["test", "abi14-test", "wireless-library-test", "sequence-host-test"]
+SYSTEM_HOST = ["test", "abi14-test", "spl2-test", "wireless-library-test", "sequence-host-test"]
 SYSTEM_MODEL = [
     "dma_admission_compumulator",
     "dma_bypass_compumulator",

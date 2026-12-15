@@ -26,3 +26,21 @@ typedef void LlfxHeadProcess(void *, const LlfxHeadContext *, int32_t *, unsigne
 typedef void LlfxTailProcess(void *, const LlfxTailJob *);
 LlfxHeadProcess llfx_head;
 LlfxTailProcess llfx_tail;
+
+// SPL2 keeps the native SPL1 calling convention. The two entries agree
+// on the contents of the messages. No CPU0 port pointers cross cores.
+// NULL capture means CPU0-only operation. Initialize send at offset zero.
+typedef struct {
+    void *send;         // writable for this block, NULL for zero send bytes
+    uint32_t offset;    // position of the current slice in the capture
+} LlfxCapture;
+
+static inline const LlfxCapture *llfx_capture(const LlfxHeadContext *ctx)
+{
+    return (const LlfxCapture *)ctx->resource;
+}
+// The complete result stays immutable for the playback block. It may be
+// analysis, audio, or both. Index any audio with llfx_capture(ctx)->offset.
+static inline const void *llfx_result(const LlfxHeadContext *ctx) { return ctx->tail; }
+static inline const void *llfx_message(const LlfxTailJob *job) { return job->resource; }
+static inline void *llfx_reply(const LlfxTailJob *job) { return job->output; }

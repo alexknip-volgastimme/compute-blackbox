@@ -3,6 +3,16 @@
 #include "llfx.h"
 #if COMPUTE_M7
 #include "split.h"
+// Only the paired builds have the expanded application slot.
+#ifndef FX_SPL2
+#if COMPUTE_UNIFIED
+#define FX_SPL2 1
+#else
+#define FX_SPL2 0
+#endif
+#endif
+static int fx_exchange(const uint8_t *p) { return FX_SPL2 && p[35]==3; }
+static int fx_phased(const uint8_t *p) { return p[35]==2 || fx_exchange(p); }
 #include "midi.h"
 #include "attack.h"
 #include "llfx_category.h"
@@ -48,7 +58,8 @@ typedef struct {
     uint8_t clock_division, clock_bpm;
     uint8_t claimed_contacts;
     uint8_t peak_request, peak_field;
-    uint16_t peak_skip;
+    // A worker cannot borrow the synchronous input_peak pointer.
+    union { uint16_t peak_skip, blocked_mode; };
     uint32_t midi_read, midi_reset;
     uint8_t midi_flags, category;
     uint8_t free_rate_field;
@@ -253,6 +264,7 @@ static int32_t sidechain_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states
 static void fx_bind_sidechain(FxInstance *inst)
 {
     const uint8_t *image=inst->image, *meta=fx_metadata(image);
+    if (fx_exchange(image)) return;
     if (meta) {
         inst->peak_request=meta[4];
         inst->peak_field=meta[5];
@@ -498,6 +510,20 @@ static void ps_unpack_factory(FxInstance *inst)
 }
 #endif
 
+// SPL2 has two capture banks and D+1 replies, all 16-byte aligned.
+// Bit 7 omits PCM for control-only jobs. Lengths are in 16-byte units.
+#if COMPUTE_M7
+static unsigned split_stride(const uint8_t *p,const uint8_t *d)
+{
+    return 16u*(d[12]&127) + (d[12]&128 ? 0 : 8u*p[60]);
+}
+static unsigned split_history(const uint8_t *d) { return (fx_u32(d+4)+15)&~15u; }
+static unsigned split_lease(const uint8_t *p,const uint8_t *d)
+{
+    return split_history(d)+2*split_stride(p,d)+(p[61]+1)*16u*d[15];
+}
+#endif
+
 static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned n)
 {
     if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
@@ -520,7 +546,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || (p[34] != 1 && !(COMPUTE_M7 && p[34]==129)) ||
 #if COMPUTE_WET
 #if COMPUTE_M7
-        ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
+        ((p[6]==3 || (p[6]==4 && fx_phased(p))) ? ((p[6]==3 && p[35]!=2) || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
                      p[61]<2 || p[61]>8 || fx_u16(p+62)!=16) :
 #endif
         (p[35] == 1 ? ((p[6] != 2 && p[6] != 4) || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
@@ -544,17 +570,22 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         while (end<aligned) if (p[end++]) return FX_FORMAT;
     } else if (p[32]>FX_LEGACY_PARAMS) return FX_BOUNDS;
 #if COMPUTE_M7
-    if (p[35]==2) {
+    if (fx_phased(p)) {
         if (end+16+4>n) return FX_BOUNDS;
         const uint8_t *d=p+end;
         unsigned tail=fx_u16(d+10);
-        if (memcmp(d,"SPL1",4) || !fx_u32(d+4) || fx_u32(d+4)>FX_STATE ||
+        if (memcmp(d,fx_exchange(p) ? "SPL2" : "SPL1",4) || !fx_u32(d+4) || fx_u32(d+4)>FX_STATE ||
             (code&3) || (fx_u16(d+8)&3) || (tail&1) || tail>=code || tail==entry ||
-            d[12]>=p[32] || d[13]>=p[32] || d[12]==d[13] || !d[14] || d[14]>8 ||
-            d[15]!=1) return FX_BOUNDS;
-        FxControl enable=fx_control(p,d[13]), resource=fx_control(p,d[12]);
-        if (enable.min || enable.max!=1 || enable.step!=1 || enable.initial ||
-            resource.max>31) return FX_FORMAT;
+            d[13]>=p[32] || !d[14] || d[14]>8) return FX_BOUNDS;
+        FxControl enable=fx_control(p,d[13]);
+        if (fx_exchange(p)) {
+            if (!d[15] || enable.min || !enable.max || enable.max>255 || enable.step!=1 ||
+                split_lease(p,d)>FX_STATE) return FX_FORMAT;
+        } else {
+            if (d[12]>=p[32] || d[12]==d[13] || d[15]!=1) return FX_BOUNDS;
+            if (enable.min || enable.max!=1 || enable.step!=1 || enable.initial ||
+                fx_control(p,d[12]).max>31) return FX_FORMAT;
+        }
         extra=16+fx_u16(d+8);
     }
 #endif
@@ -859,7 +890,7 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
     }
     unsigned split_count=0, resident=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (!split_effect(next->slot[i])) continue;
+        if (!split_effect(next->slot[i]) || fx_exchange(next->slot[i]->image)) continue;
         resident=1;
         if (next->enabled & (1u<<i)) ++split_count;
     }
@@ -1434,7 +1465,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     }
 #endif
 #if COMPUTE_M7
-    if (image[35]==2) {
+    if (fx_phased(image)) {
 #ifdef FX_BIND_HEAD
         fresh->head=FX_BIND_HEAD;
         fresh->tail=FX_BIND_TAIL;
@@ -1507,6 +1538,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
 #if COMPUTE_WET
 #if COMPUTE_M7
     if (split_effect(fresh)) {
+        if (fx_exchange(image)) fresh->value[LLFX_RESET]=1;
         // First complete IRQ measurements supersede this DMA8 trial allowance.
         fresh->ticks8=fresh->ticks16=35*FM1_TICKS_PER_US;
     } else

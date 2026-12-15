@@ -148,7 +148,7 @@ def module_metadata(spec, ui=None):
     if type(midi_out) is not bool or (midi_in is not None and not isinstance(midi_in, dict)) or (
         midi and (spec.get("abi_minor") != 4 or spec.get("nam_layer_split"))):
         raise ValueError("MIDI I/O requires packed ABI 1.4 and a supported port")
-    if type(midi_tail) is not bool or (midi_tail and (not midi or not spec.get("split"))):
+    if type(midi_tail) is not bool or (midi_tail and (not midi or not spec.get("split") or "mode_control" in spec["split"])):
         raise ValueError("MIDI split tail requires SPL1 and MIDI I/O")
     voice = spec.get("midi_voice", False)
     if type(voice) is not bool or (voice and (not midi_out or spec.get("split") or spec.get("async_wet"))):
@@ -173,7 +173,8 @@ def module_metadata(spec, ui=None):
     if not isinstance(ports, dict) or set(ports) - {"send","return"}:
         raise ValueError("invalid auxiliary audio ports")
     if ports and (spec.get("abi_minor") != 4 or spec.get("sample_rate",48000) != 48000 or
-                  any(spec.get(k) for k in ("split","async_wet","nam_layer_split","sync_tail_ms"))):
+                  (spec.get("split") and "mode_control" not in spec["split"]) or
+                  any(spec.get(k) for k in ("async_wet","nam_layer_split","sync_tail_ms"))):
         raise ValueError("AUX requires synchronous stereo PCM24 at 48 kHz")
     aux = bytearray([limit])
     names = [p["name"] for p in spec["parameters"]]
@@ -434,7 +435,7 @@ def build(module, source, output, defines, version):
     if split is not None and not isinstance(split, dict):
         raise ValueError("split must be a descriptor object")
     if split is not None and (wet or rate != 48000 or spec["latency_frames"] != 0):
-        raise ValueError("SPL1 requires synchronous 48 kHz head with zero latency")
+        raise ValueError("Split processing requires synchronous 48 kHz head with zero latency")
 
     def compile_entry(path, symbol):
         with tempfile.TemporaryDirectory() as tmp:
@@ -450,14 +451,34 @@ def build(module, source, output, defines, version):
     extension = constants = b""
     if split is not None:
         params_spec = spec["parameters"]
-        resource, enable = split["resource_control"], split["enable_control"]
-        if (split["resource"] != "LIR1" or split["block_frames"] not in (32, 64, 128)
-                or not 2 <= split["return_blocks"] <= 8 or not 1 <= split["phases"] <= 8
-                or resource == enable or not all(0 <= i < len(params_spec) for i in (resource, enable))
-                or [params_spec[enable][k] for k in ("min", "max", "default", "step")] != [0, 1, 0, 1]
-                or params_spec[resource]["max"] > 31 or not 0 < split["state_bytes"] <= 0x3e000
-                or split["state_bytes"] + spec["state_bytes"] > 0x3e000):
-            raise ValueError("invalid SPL1 resource, worker configuration or state limit")
+        exchange = "mode_control" in split
+        if (not all(type(split.get(k)) is int for k in ("block_frames", "return_blocks", "phases", "state_bytes"))
+                or split["block_frames"] not in (32, 64, 128) or not 2 <= split["return_blocks"] <= 8
+                or not 1 <= split["phases"] <= 8 or not 0 < split["state_bytes"] <= 0x3e000):
+            raise ValueError("invalid split worker configuration")
+        if exchange:
+            enable = split["mode_control"]
+            send, result = split.get("send_bytes", 0), split.get("result_bytes")
+            pcm = split.get("capture_audio", True)
+            if (minor != 4 or type(enable) is not int or not 0 <= enable < len(params_spec)
+                    or type(pcm) is not bool or type(send) is not int or type(result) is not int
+                    or not 0 <= send <= 2032 or not 16 <= result <= 4080 or (send | result) & 15
+                    or set(split) - {"mode_control", "send_bytes", "result_bytes", "capture_audio",
+                                     "block_frames", "return_blocks", "phases", "state_bytes", "tail", "constants"}):
+                raise ValueError("invalid SPL2 message or mode")
+            mode = params_spec[enable]
+            size = ((split["state_bytes"]+15) & ~15) + 2*(send + 8*split["block_frames"]*pcm)
+            size += (1+split["return_blocks"])*result
+            if (mode["min"] or mode["step"] != 1 or not 1 <= mode["max"] <= 255 or size > 0x3e000):
+                raise ValueError("invalid SPL2 mode range or worker allocation")
+            resource, kind = send//16 | (0 if pcm else 128), result//16
+        else:
+            resource, enable, kind = split["resource_control"], split["enable_control"], 1
+            if (split["resource"] != "LIR1" or resource == enable
+                    or not all(0 <= i < len(params_spec) for i in (resource, enable))
+                    or [params_spec[enable][k] for k in ("min", "max", "default", "step")] != [0, 1, 0, 1]
+                    or params_spec[resource]["max"] > 31 or split["state_bytes"] + spec["state_bytes"] > 0x3e000):
+                raise ValueError("invalid SPL1 resource, worker configuration or state limit")
         tail_code, tail_entry = compile_entry(module.parent / split["tail"], "llfx_tail")
         code += bytes(-len(code) % 16)  # preserve the second object's section alignment
         tail_entry += len(code)
@@ -467,8 +488,8 @@ def build(module, source, output, defines, version):
             constants = (module.parent / split["constants"]).read_bytes()
         if len(code) > 65534 or len(constants) > 65534 or len(constants) % 4:
             raise ValueError("invalid SPL1 text or constant length")
-        extension = struct.pack("<4sIHH4B", b"SPL1", split["state_bytes"], len(constants),
-                                tail_entry, resource, enable, split["phases"], 1)
+        extension = struct.pack("<4sIHH4B", b"SPL2" if exchange else b"SPL1", split["state_bytes"], len(constants),
+                                tail_entry, resource, enable, split["phases"], kind)
     sync_tail = spec.get("sync_tail_ms", 0)
     tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
     if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
@@ -569,7 +590,7 @@ def build(module, source, output, defines, version):
         struct.pack_into("<BBH", header, 60, wet["block_frames"], wet["return_blocks"], wet["tail_quiet_ms"])
     if split is not None:
         header = bytearray(header)
-        header[35] = 2
+        header[35] = 3 if exchange else 2
         struct.pack_into("<BBH", header, 60, split["block_frames"], split["return_blocks"], len(extension))
     if sync_tail:
         header = bytearray(header)

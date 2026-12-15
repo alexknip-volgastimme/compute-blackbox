@@ -584,3 +584,10 @@ unified-test:
 	    node tests/unified.mjs "$$emu" "$(FW)"
 	node tests/universal.mjs
 	python3 tests/unified_browser.py
+
+.PHONY: spl2-test
+spl2-test: m7-test
+	python3 sdk/llfx/build.py tests/fixtures/spl2/module.json tests/fixtures/spl2/head.c build/host/spl2.llfx
+	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
+	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
+	node tests/spl2.mjs

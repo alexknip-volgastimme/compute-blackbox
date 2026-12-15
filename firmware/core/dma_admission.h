@@ -76,7 +76,7 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     blocked="DMA trial: CAB IR unbound";
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=next->slot[i];
-        if ((next->enabled&(1u<<i)) && split_effect(inst) &&
+        if ((next->enabled&(1u<<i)) && split_effect(inst) && !fx_exchange(inst->image) &&
             (inst!=spl.owner || !spl.bound || fx_get(inst,split_desc(inst)[12])!=spl.ir_slot))
             goto resources;
     }

@@ -54,8 +54,11 @@ static unsigned store_edit_ir(unsigned slot, const uint8_t *file, unsigned size,
     unsigned rc = store_ready ? FX_OK : store_mount();
     if (!rc) rc = store_change_kind(slot+1,file,size,generation,STORE_IR);
     if (!rc && !file && spl.bound && spl.ir_slot==slot) {
-        split_epoch();
-        spl.bound = spl.long_on = 0;
+        spl.bound=0;
+        if (!spl.owner || !fx_exchange(spl.owner->image)) {
+            split_epoch();
+            spl.long_on=0;
+        }
     }
     return store_resume_audio(mode) ? rc : FX_MODE;
 }

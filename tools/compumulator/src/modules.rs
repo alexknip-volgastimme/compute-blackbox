@@ -43,8 +43,8 @@ impl Modules {
             } else {
                 64 + 16 * header[32] as u64
             };
-            // SPL1 puts its descriptor before the code and constants after it.
-            if header[35] == 2 {
+            // SPL1 and SPL2 put their descriptor before the code and constants after it.
+            if matches!(header[35], 2 | 3) {
                 payload += 16;
             }
             if code == 0 || half(30) >= code || payload + code as u64 + 4 > size as u64 {
