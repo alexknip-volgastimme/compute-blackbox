@@ -27,8 +27,8 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#installCard")).to_be_visible()
     page.goto(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
-    expect(page.locator("#stock-heading")).to_contain_text("restore-5")
-    expect(page.locator("#stock-local")).to_be_hidden()
+    expect(page.locator("#stock-heading")).to_contain_text("restore-6")
+    assert page.locator("#stock-local").evaluate("e => !e.hidden")
     for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
         expect(page.locator(element)).to_be_hidden()
     assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.endsWith('.fwsc'))")
@@ -149,6 +149,24 @@ def run(browser, fw=None, zipfile=None):
     expect(ports).to_be_hidden()
     assert page.evaluate("model.standard && !model.storageRead && !model.foreign && !model.upgrades")
     expect(page.locator("#state")).to_have_text("Connected · BlackBox_972")
+    # A stalled automatic download must not lock local file selection.
+    page.evaluate("""() => { window.realFetch=window.fetch;
+      window.fetch=(url,options={})=>String(url).startsWith('http') ?
+        new Promise((resolve,reject)=>options.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')))) :
+        realFetch(url,options); }""")
+    page.locator("#stock-local summary").click()
+    expect(page.locator("#stock-fw")).to_be_enabled()
+    expect(page.locator("#stock-am4")).to_be_enabled()
+    go.click()
+    expect(message).to_contain_text("You can choose downloaded files")
+    expect(page.locator("#stock-fw")).to_be_enabled()
+    expect(page.locator("#stock-am4")).to_be_enabled()
+    page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc",mimeType="application/octet-stream",buffer=b"bad"))
+    expect(message).to_contain_text("original V20 FWSC",timeout=5000)
+    expect(go).to_be_enabled()
+    assert page.evaluate("!model.upgrades && !model.captures")
+    page.locator("#stock-fw").set_input_files([])
+    page.evaluate("() => { window.fetch=window.realFetch; model.storageRead=false; }")
     # A second MIDI controller can speak identity but lack backup support.
     page.evaluate("""midi.outputs.set('other',{...midi.outputs.get('out'),id:'other',send(frame) {
         const original=model.id;

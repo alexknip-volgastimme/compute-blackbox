@@ -32,9 +32,9 @@ async function bounded(stream, limit, exact) {
   } finally { await reader.cancel(); }
 }
 
-export async function fetchEditor() {
+export async function fetchEditor(signal) {
   const response = await fetch(editorURL,{credentials:"omit",referrerPolicy:"no-referrer",
-    signal:AbortSignal.timeout(480000)});
+    signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000)});
   check(response.ok && Number(response.headers.get("content-length")) <= maxZip);
   return bounded(response.body,maxZip,false);
 }

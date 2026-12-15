@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=universal-1";
-import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-5";
-import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js";
+import {stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targets,targetFor,firmwareURL,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=restore-6";
+import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=restore-6";
 import {verifyFactorySounds} from "./stock-sounds.js";
 import {sha256hex} from "./pxpkg.js?v=recovery-01";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=universal-1";
 import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {audioBlocked,selectedLink,operationRoute,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-5";
-import {makeBackup,parseBackup} from "./storage.js?v=restore-5";
+import {audioBlocked,selectedLink,operationRoute,opBackup,capabilities,handoff} from "./stock-midi.js?v=restore-6";
+import {makeBackup,parseBackup} from "./storage.js?v=restore-6";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -22,13 +22,13 @@ async function approve(progress,message) {
   return confirm(message);
 }
 
-async function source(file) {
+async function source(file,signal) {
   if (file) {
     check(file.size===700436,"Choose the original V20 FWSC (700436 bytes).");
     return officialImage(new Uint8Array(await file.arrayBuffer()));
   }
   const response=await fetch(firmwareURL,{credentials:"omit",referrerPolicy:"no-referrer",
-    signal:AbortSignal.timeout(20000)});
+    signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)});
   const size=response.headers.get("content-length");
   check(response.ok && (!size || Number(size)===700436),"V20 download failed.");
   const bytes=new Uint8Array(700436);
@@ -42,34 +42,54 @@ async function source(file) {
   return officialImage(bytes);
 }
 
-// Keep only verified originals in memory. A failed download exposes only
-// the corresponding local picker. Retrying never redownloads a good asset.
+// A file choice takes precedence immediately, including during downloads.
 function originals($) {
   const cache={};
   return async progress=>{
-    progress(1,"Downloading and checking V20 and all 120 factory sounds…");
-    const fw=$("stock-fw").files[0], assets=Array.from($("stock-am4").files);
-    const load=async (key,read)=>{
-      if (cache[key]) return;
-      const field=$("stock-"+key+"-field");
-      if (!field.hidden && !$("stock-"+key).files.length) throw Error("Select the missing original file.");
-      try { cache[key]=await read(); field.hidden=true; }
-      catch (error) {
-        field.hidden=false;
-        $("stock-local").hidden=false;
-        $("stock-local").open=true;
-        throw error;
+    const inputs=[$("stock-fw"),$("stock-am4")];
+    let controller, changed;
+    const onChange=()=>{ controller?.abort(); changed?.(); };
+    inputs.forEach(input=>{ input.disabled=false; input.addEventListener("change",onChange); });
+    try {
+      for (;;) {
+        const fw=inputs[0].files[0], assets=Array.from(inputs[1].files);
+        const fwKey=fw || null, amKey=assets.length ? assets : null;
+        progress(1,"Checking the firmware and factory sounds. You can choose downloaded files above.");
+        controller=new AbortController();
+        const signal=controller.signal;
+        let wake;
+        const choice=new Promise(resolve=>{ wake=resolve; });
+        changed=wake;
+        const load=async(key,keyValue,read)=>{
+          const old=cache[key];
+          const sameKey=key=== "am4" && keyValue && old?.key ?
+            keyValue.length===old.key.length && keyValue.every((file,i)=>file===old.key[i]) : old?.key===keyValue;
+          if (old && sameKey) return old.value;
+          const value=await read();
+          if (!signal.aborted) cache[key]={key:keyValue,value};
+          return value;
+        };
+        const pending=Promise.all([
+          load("fw",fwKey,()=>source(fw,signal)),
+          load("am4",amKey,async()=>factoryBank(assets.length ? assets : [await fetchEditor(signal)]))
+        ]).then(values=>({values}),error=>({error}));
+        const result=await Promise.race([pending,choice.then(()=>null)]);
+        if (!result) continue;
+        changed=null;
+        if (result.error) {
+          controller.abort();
+          $("stock-local").open=true;
+          throw Error((fw || assets.length ? result.error.message : "Automatic download failed or timed out.")+
+            " Choose the original files above and retry.");
+        }
+        cache.fw={key:fwKey,value:result.values[0]};
+        cache.am4={key:amKey,value:result.values[1]};
+        return {image:cache.fw.value,bank:cache.am4.value};
       }
-    };
-    const results=await Promise.allSettled([
-      load("fw",()=>source(fw)),
-      load("am4",async()=>factoryBank(assets.length ? assets : [await fetchEditor()]))
-    ]);
-    const failed=results.find(r=>r.status==="rejected");
-    if (failed) throw Error((fw || assets.length ? failed.reason.message : "Automatic download failed.")+
-      " Choose the missing files above and retry.");
-    $("stock-local").hidden=true;
-    return {image:cache.fw,bank:cache.am4};
+    } finally {
+      controller?.abort();
+      inputs.forEach(input=>{input.removeEventListener("change",onChange); input.disabled=true;});
+    }
   };
 }
 
@@ -354,7 +374,7 @@ export function stockUI($,run) {
     } catch { $("stock-message").textContent="Cannot confirm cancellation. Reconnect and resume with the original backup."; }
   });
   const prepare=originals($);
-  for (const id of ["stock-fw-field","stock-am4-field"]) $(id).hidden=true;
+
   $("stock-go").onclick=()=>run(async context=>{
     const {lock}=context;
     let {selected}=context, {route}=selected;
