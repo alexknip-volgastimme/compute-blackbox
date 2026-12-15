@@ -1,6 +1,6 @@
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI} from "./module-library.js?v=ui-046";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,asyncDuckDeclared} from "./module-library.js?v=fft-1";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -207,19 +207,25 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
 // Read only for modules needing this extension. Older firmware may
 // reject the optional page. Fail before opening a transfer in that case.
 export async function executionCapabilities(link) {
+  let flags=0;
   try {
     const page=await storageRequest(link,9,2,[],1);
-    const flags=page.length===2 && page[0]===1 ? page[1] : 0;
-    return {spl2:!!(flags&1), minimumDma:!!(flags&2), menuUI:!!(flags&4), panelUI:!!(flags&8)};
-  } catch { return {spl2:false,minimumDma:false,menuUI:false,panelUI:false}; }
+    if (page.length===2 && page[0]===1) flags=page[1];
+  } catch { /* Older firmware may omit the page. */ }
+  return {spl2:!!(flags&1),minimumDma:!!(flags&2),menuUI:!!(flags&4),panelUI:!!(flags&8),
+    realFft2048:!!(flags&16),asyncDuck:!!(flags&32)};
 }
 
 async function requireExecution(link,files) {
   const spl2=files.some(file=>file[35]===3);
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);
-  if (!spl2 && !minimumDma && !menuUI) return;
+  const fft=files.some(realFft2048Declared);
+  const duck=files.some(asyncDuckDeclared);
+  if (!spl2 && !minimumDma && !menuUI && !fft && !duck) return;
   const capabilities=await executionCapabilities(link);
+  if (fft && !capabilities.realFft2048) throw Error("Module requires firmware with hardware real FFT2048 support.");
+  if (duck && !capabilities.asyncDuck) throw Error("Module requires firmware with async DUCK support.");
   if (!capabilities.panelUI && files.some(requiresPanelUI))
     throw Error("Update COMPUTE to 0.4.6 or later for inline groups and pedal settings.");
   if (menuUI && !capabilities.menuUI) throw Error("Update COMPUTE to 0.4.5 or later for LLFX UI 2.");
@@ -584,7 +590,7 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false,def
       ...(metadata && b[i+22]!==255 ? {order:b[i+22],promoted:b[i+23]} : {}),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
       ...((b[i+20]&31)===6 ? {nativeSync:true} : {}),
-      value:v.getUint16(i+18,true),ms:(b[i+20]&31)===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...((b[i+20]&31)===5 ? {pitch:true} : {}),...((b[i+20]&31)===2 || (b[i+20]&31)===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
+      value:v.getUint16(i+18,true),ms:(b[i+20]&31)===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...([9,10].includes(b[i+20]&31) ? {physical:true} : {}),...((b[i+20]&31)===11 ? {percent:true} : {}),...((b[i+20]&31)===5 ? {pitch:true} : {}),...((b[i+20]&31)===2 || (b[i+20]&31)===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
   let layout, ir, longIR;

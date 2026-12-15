@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A2-Lite shape and row layout adapted from OpenPocket (see NOTICE.md).
-import {checkModule} from "./module-library.js?v=ui-046";
+import {checkModule} from "./module-library.js?v=fft-1";
 import {sha256hex} from "./pxpkg.js";
 
 const GROUP=[1,3,7,17,41,101,239];
