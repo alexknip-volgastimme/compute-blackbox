@@ -11,8 +11,8 @@ mkdirSync(dir,{recursive:true});
 const save=(name,data)=>writeFileSync(dir+name,data);
 const load=name=>new Uint8Array(file(name));
 const archive=async bytes=>deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
-const service=await serviceImage(load("web/backup-usb.bin"),backupID);
-const reader=await serviceImage(load("web/stock-usb-020.bin"),usbID);
+const service=await serviceImage(load("web/backup-usb-v2.bin"),backupID);
+const reader=await serviceImage(load("web/stock-usb-v2.bin"),usbID);
 const services=[reader,service];
 const raw=new Uint8Array(run("python3",["-c",
   'import sys;sys.path.insert(0,"tests");from rom_recovery import fixture;sys.stdout.buffer.write(fixture())'],{maxBuffer:2<<20}));
@@ -51,6 +51,12 @@ for (const a of [0x61,0xa3200,0xbd015,0xbe004,0xff004,0xfd000]) {
   const b=current.slice(); b[a]^=1;
   await assert.rejects(backupPlan(snap,await archive(b),service));
 }
+// An older board has no BD000 copy. The live VM must remain byte-identical.
+const legacy=raw=>{const b=raw.slice(); b.copyWithin(0xa3000,0xbd000,0xbe000); b.fill(255,0xbd000,0xbe000); return b;};
+const oldTarget=await readSnapshot(await archive(legacy(target)),"",services);
+assert.equal(oldTarget.vm,0xa3000);
+const oldPlan=await backupPlan(oldTarget,await archive(legacy(current)),service);
+assert.equal(new DataView(oldPlan.transfer.buffer).getUint32(0x100014,true),0xa3000);
 save("input",current); save("target",target); save("service",service); save("transfer",transfer);
 save("source.compute-device",src); save("target.compute-device",want); save("reader",reader);
 const cc=(name,source)=>run("cc",["-O2","-std=c11","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1",source,"-o",dir+name]);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Reuse the stock NOR, OTA wire, fault injection and restart model.
+#define COMPUTE_BACKUP 1
 #define main stock_model_main
 #include "stock.c"
 #undef main
-#include "../firmware/loader/backup.h"
 
 static int run(unsigned op, unsigned packet)
 {

@@ -21,7 +21,10 @@ static int backup_check(uint32_t a, const uint8_t *p)
             ota_memeq(p+0xf08,(const uint8_t *)"ota-FM-1_015",12);
     if (a>=0x1000 && a<0xff000 && pending(p+0xf00)) return 0;
     if ((a==0xe7000 || a==0xe8000) && ota_rd32(p)==0x55aaaa55) return 0;
-    if (a==ST_SAVED && ota_rd32(p)!=0x55aaaa55) return 0;
+    // Some legacy units keep their only calibration in the first VM
+    // sector. Neither restore nor resume may write any of these sectors.
+    if (a==ST_SAVED && !erased(p,ST_BLOCK) && ota_rd32(p)!=0x55aaaa55) return 0;
+    if (a==ota_rd32(meta+20) && ota_rd32(p)!=0x55aaaa55) return 0;
     if (a==0xbe000 && (ota_rd32(p)>>8!=0x6066 || (ota_crc16(p+4,6,0)&255)!=p[0])) return 0;
     return 1;
 }
@@ -35,6 +38,8 @@ static int backup_session(void)
         ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
         receive(ST_META+sizeof meta,tag,32) || ota_rd32(meta+16)!=stock_crc(0,tag,32) ||
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
+    uint32_t vm=ota_rd32(meta+20);
+    if (vm!=ST_SAVED && vm!=0xa3000 && vm!=0xa4000 && vm!=ST_VM) return -4;
     for (unsigned i=0;i<32;i++) tag[i+32]=(uint8_t)~tag[i];
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         // Check the physical sectors too, even on an interrupted restore.

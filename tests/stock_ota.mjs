@@ -123,11 +123,11 @@ if (backup) {
 const src=logicalImage(new Uint8Array(readFileSync(current)));
 const entry=ufwEntries(src).find(e=>e.type===0);
 assert(entry.crcOk && entry.len===0x40000);
-const initial=read("input");
+const initial=read(process.argv[4]==="--usb" ? "short" : "input");
 initial.set(src.subarray(entry.off+0x4000,entry.off+entry.len),0x4000);
 writeFileSync(dir+"public",initial);
 if (process.argv[4]==="--usb") {
-  const ufw=await serviceImage(new Uint8Array(readFileSync("web/stock-usb-020.bin")),usbID);
+  const ufw=await serviceImage(new Uint8Array(readFileSync("web/stock-usb-v2.bin")),usbID);
   await stage("BlackBox_972",{firmware:current,flash_in:dir+"public",stock_probe:dir+"usb-stage"},ufw,0xe0000000);
   const ram_service=handoff("usb-stage",0xe4f00,ufw);
   const guest={firmware:current,flash_in:dir+"usb-stage",ram_service};

@@ -41,12 +41,12 @@ seed.fill(0x62,0xff000);
 const archive=async raw=>deviceArchive({bytes:raw,jedec:0x856014,sha256:await sha256hex(raw)});
 const backup=await archive(seed);
 const transfer=await stockPlan(backup,image,bank,ufw);
-for (const offset of [155,0x4002,0xa3001,0xa5015,0xb5011,0xbd022,0xbe008,0xfd000]) {
+for (const offset of [155,0x4002,0xa5015,0xb5011,0xbd022,0xbe008,0xfd000]) {
   const bad=seed.slice(); bad[offset]^=1;
   await assert.rejects(stockPlan(await archive(bad),image,bank,ufw));
 }
 const native=seed.slice(); native.copyWithin(0xa5000,0xbd000,0xbe000); native.fill(255,0xbd000,0xbe000);
-await assert.rejects(stockPlan(await archive(native),image,bank,ufw));
+await stockPlan(await archive(native),image,bank,ufw);
 const bad=backup.slice(); bad[100]^=1;
 await assert.rejects(stockPlan(bad,image,bank,ufw));
 bank[400]^=1; await assert.rejects(stockPlan(backup,image,bank,ufw)); bank[400]^=1;
@@ -93,7 +93,7 @@ test(1,"again","service","second","repeat");
 assert.deepEqual(read(work+"repeat"),want);
 console.log("PASS COMPUTE → V20 → M5 → COMPUTE → V20, full NOR");
 // Both the original and the USB-readback service must remain resumable.
-const usb=await serviceImage(read("web/stock-usb-020.bin"),usbID);
+const usb=await serviceImage(read("web/stock-usb-v2.bin"),usbID);
 write("usb",usb);
 run("cc","-O2","-std=c11","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","tests/stock.c","-o",work+"model2");
 test(2,"input","usb","stage","usb-test-stage");
@@ -101,7 +101,22 @@ const staged=read(work+"usb-test-stage"), usbBackup=await archive(staged);
 const usbTransfer=await stockPlan(usbBackup,image,bank,usb);
 write("usb-backup",usbBackup); write("usb-tr",usbTransfer);
 assert.deepEqual(usbTransfer,await stockPlan(backup,image,bank,usb));
-test(2,"input","usb","usb-tr","usb-test-out");
+// V20 is larger than COMPUTE. A non-stock tail used to block the restore.
+const short=seed.slice();
+short.copyWithin(0xa3000,0xbd000,0xbe000);
+short.fill(255,0xa4000,0xa5000);
+write("short",short);
+write("extended-tr",await stockPlan(await archive(short),image,bank,usb));
+for (const a of [0xa3000,0xa4000]) {
+  const foreign=short.slice();
+  foreign[a+12]^=1;
+  await assert.rejects(stockPlan(await archive(foreign),image,bank,usb),/RF|calibration|Unrecognized/);
+}
+const conflict=short.slice();
+conflict[0xa3008]^=1;
+conflict[0xa3004]=crc16(conflict.subarray(0xa3008,0xa300a))&255;
+await assert.rejects(stockPlan(await archive(conflict),image,bank,usb),/Conflicting radio/);
+test(2,"short","usb","extended-tr","usb-test-out");
 assert.deepEqual(read(work+"usb-test-out"),want);
 for (const offset of [0xe0000,0xe0220,0xe4f00+12,0xe4fff]) {
   const damaged=staged.slice(); damaged[offset]^=1;

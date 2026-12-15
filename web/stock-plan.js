@@ -6,9 +6,10 @@ import {crc32} from "./stock-assets.js";
 export const stockID="BlackBox_020", loaderID="ota-COMPUTE-Stock_020";
 export const firmwareURL="https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc";
 const firmwareSHA="c0fef191b860d3b20f77fc492a24986eef2d12df44bb5e38355684820e26cb08";
-export const backupID="ota-COMPUTE-Backup_001";
-const backupSHA="52bd1809efeee50f96ee94c7db8045aa1f14a7b8b8106b8c22c4684d5463f3c3";
-export const usbID="ota-COMPUTE-USB_020";
+export const previousBackup="ota-COMPUTE-Backup_001", backupID="ota-COMPUTE-Backup_002";
+const backupSHA="2526234e411cbf4a6626f5d749401af8a01891bb4af714facb55d811cc05df98";
+const previousBackupSHA="52bd1809efeee50f96ee94c7db8045aa1f14a7b8b8106b8c22c4684d5463f3c3";
+export const previousUSB="ota-COMPUTE-USB_020", usbID="ota-COMPUTE-V20_002";
 export const targets=Object.freeze({
   20:Object.freeze({product:stockID,start:0x4000,vm:0xa5000,url:firmwareURL,sha:firmwareSHA}),
   23:Object.freeze({product:"BlackBox_023",start:0x6000,vm:0x9f000,
@@ -21,7 +22,8 @@ export function targetFor(version) {
   if (target!==targets[20]) throw Error(target?.blocked || "Unsupported stock target.");
   return target;
 }
-const usbSHA="65ad45e7c423030df45442b7aac551652aef9af852d2e050cea124f7fa3f5dca";
+const usbSHA="6b4b868c412acef49eebc06af6ac8cddfa0999e8937265ff519f1af3468ef099";
+const previousSHA="65ad45e7c423030df45442b7aac551652aef9af852d2e050cea124f7fa3f5dca";
 const serviceSHA="4fd38946eed7b81b3d2ca266bfb52ba3983a671fee042c9551b6544cb5aaac89";
 const decoder=new TextDecoder(), ascii=s=>new TextEncoder().encode(s);
 const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
@@ -93,6 +95,19 @@ function calibration(raw,base) {
     require(records.get(key)?.length===n,"Incomplete RF calibration.");
   const trims=records.get(187);
   require(crc16(trims.subarray(0,64))===u16(trims,64),"RF checksum failed.");
+  return records;
+}
+
+function checkRadio(raw) {
+  let reference;
+  for (const a of [0xbd000,0xa3000,0xa4000,0xa5000]) {
+    if (u32(raw,a)!==0x55aaaa55) continue;
+    const records=calibration(raw,a);
+    if (reference) require([106,107,108,187].every(key=>equal(reference.get(key),records.get(key))),
+      "Conflicting radio calibration records.");
+    else reference=records;
+  }
+  require(reference,"Missing radio calibration.");
 }
 
 function settings(raw) {
@@ -125,8 +140,20 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   const [start]=descriptor(enc(raw.slice(96,128)),0,"app_dir_head");
   require(start===profile.start,"Incompatible app start 0x"+start.toString(16)+". Changing the SPL is blocked.");
   require(equal(raw.subarray(0,start),image.subarray(0,start)),"SPL or configuration differs from V20.");
-  require(equal(raw.subarray(0xa3000,profile.vm),image.subarray(0xa3000)),
-    "V20 needs two sectors in the protected area. They do not match the original V20 image.");
+  // V20 app.bin ends at A4280, nested cfg extends through A4F77.
+  // Older boards can instead have their only live VM here. Copy it
+  // locally before the first tail erase. Never guess at an unknown log.
+  const sector=a=>raw.subarray(a,a+4096);
+  const extended=await sha256hex(ufw.subarray(1024))===usbSHA;
+  let vm=0;
+  for (const a of [0xa3000,0xa4000]) {
+    const block=sector(a);
+    if (equal(block,image.subarray(a,a+4096))) continue;
+    require(extended,"Return to current firmware and start Restore Stock again with the new service.");
+    if (blank(block) || block.every(x=>x===0)) continue;
+    require(!vm && u32(raw,a)===0x55aaaa55,"Unrecognized data in the V20 application area. No sectors replaced.");
+    vm=a;
+  }
   compatibleApp(raw);
   // A capture from the USB service includes its own entire 20 KiB window.
   // Exempt only a byte-exact match, never a generic pending request.
@@ -139,8 +166,16 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   }
   // The official OTA moves V20's own VM to the last sector before BTIF.
   // Never synthesize records. A nonempty VM must be valid in its own right.
-  calibration(raw,0xbd000);
-  if (!blank(raw.subarray(0xa5000,0xa6000))) calibration(raw,0xa5000);
+  checkRadio(raw);
+  require(blank(sector(0xbd000)) || u32(raw,0xbd000)===0x55aaaa55,"Unrecognized saved radio data.");
+  if (!blank(sector(0xa5000))) {
+    require(u32(raw,0xa5000)===0x55aaaa55,"Unrecognized V20 radio data.");
+    require(!vm || equal(sector(vm),sector(0xa5000)),"Conflicting radio calibration records.");
+    vm=0;
+  } else if (!vm) {
+    require(u32(raw,0xbd000)===0x55aaaa55,"Missing saved radio data.");
+    vm=0xbd000;
+  }
   const mac=raw.subarray(0xbe004,0xbe00a);
   require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
     new Set(mac).size>1,"Invalid BTIF Bluetooth address. V20 could replace it.");
@@ -149,13 +184,15 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   require(blank(raw.subarray(0xb5000,0xb9000)),"No empty space for the temporary update service.");
   require(decoder.decode(raw.subarray(0xbc000,0xbc004))!=="P4JR","Pending factory sound upload.");
   noRequests(clean);
-  return clean;
+  return {raw:clean,vm};
 }
 
 // The regular COMPUTE OTA entry accepts a single type-100 file. No flash.bin,
 // no vendor updater, and no new entry in the ordinary Install/Resume catalog.
 export async function serviceImage(bytes,service=loaderID) {
-  require(bytes.length<=0x3000 && await sha256hex(bytes)===(service===backupID ? backupSHA : service===usbID ? usbSHA : serviceSHA) &&
+  const hashes={[backupID]:backupSHA,[previousBackup]:previousBackupSHA,[usbID]:usbSHA,
+    [previousUSB]:previousSHA,[loaderID]:serviceSHA};
+  require(bytes.length<=0x3000 && await sha256hex(bytes)===hashes[service] &&
     u32(bytes,8)+32===bytes.length && u32(bytes,40)===0x1c0a800 &&
     crc16(bytes.subarray(2,32))===u16(bytes,0) && crc16(bytes.subarray(32))===u16(bytes,2),
     "Recovery service checksum failed.");
@@ -189,21 +226,22 @@ function relocated(ufw,base=0xb5000,size=0x4000) {
 export async function stockPlan(archive,image,bank,ufw,version=20,stagedCapture=false) {
   const profile=targetFor(version);
   require(image.length===profile.vm && await sha256hex(image)==="a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5","Invalid target image.");
-  const raw=await sourceNOR(archive,image,ufw,profile,stagedCapture);
+  const {raw,vm}=await sourceNOR(archive,image,ufw,profile,stagedCapture);
   require(bank.length===253130 && crc32(bank)===0x178e91dc,"Incomplete factory sounds.");
   const target=raw.slice();
-  target.set(image.subarray(0x4000,0xa3000),0x4000);
+  target.set(image.subarray(0x4000,profile.vm),0x4000);
   target.set(bank,0xbf000);
-  const mirror=blank(raw.subarray(0xa5000,0xa6000));
-  if (mirror) target.copyWithin(0xa5000,0xbd000,0xbe000);
+  if (vm) target.set(raw.subarray(vm,vm+4096),profile.vm);
   noRequests(target);
   const stage=relocated(ufw);
   const transfer=new Uint8Array(0x100000+1056+stage.length);
   // Never send RF, BTIF, key_mac or private backup sectors on the wire.
-  transfer.set(target.subarray(0x4000,0xa3000),0x4000);
+  transfer.set(target.subarray(0x4000,profile.vm),0x4000);
   transfer.set(target.subarray(0xbf000,0xfd000),0xbf000);
   const meta=transfer.subarray(0x100000,0x100000+1056);
-  meta[20]=Number(mirror);
+  meta[20]=[0,0xbd000,0xa3000,0xa4000].indexOf(vm);
+  for (const a of [0xa3000,0xa4000])
+    put32(meta,24+(a-0xa3000)/1024,crc32(raw.subarray(a,a+4096)));
   meta.set(ascii("CSTK0020")); put32(meta,8,u32(archive,8));
   for (let i=0;i<256;i++) put32(meta,32+i*4,crc32(target.subarray(i*4096,(i+1)*4096)));
   put32(meta,12,crc32(meta.subarray(32))); put32(meta,16,crc32(stage));
@@ -243,13 +281,18 @@ function backupHead(raw) {
     crc16(hdr.subarray(0,14))===u16(hdr,14) && crc16(payload)===u16(hdr,12) &&
     crc16(payload,crc16(hdr))===crc && crc16(config)===check &&
     crc16(config.subarray(0,32))===u16(config,32),"Invalid SPL or configuration CRC.");
-  calibration(raw,0xbd000);
+  const vm=blank(raw.subarray(0xbd000,0xbe000)) ?
+    [0xa3000,0xa4000,0xa5000].find(a=>u32(raw,a)===0x55aaaa55) : 0xbd000;
+  require(vm,"No saved radio calibration found.");
+  checkRadio(raw);
+  require(u32(raw,vm)===0x55aaaa55,"Invalid saved radio data.");
   const mac=raw.subarray(0xbe004,0xbe00a);
   require(u32(raw,0xbe000)>>>8===0x6066 && (crc16(mac)&255)===raw[0xbe000] &&
     new Set(mac).size>1,"Invalid BTIF identity.");
   for (const a of [0xe7000,0xe8000])
     require(u32(raw,a)!==0x55aaaa55,"Alternate RF layout.");
   require(decoder.decode(raw.subarray(0xbc000,0xbc004))!=="P4JR","Pending factory upload.");
+  return vm;
 }
 
 const OTA=0xe0000, END=0xe5000, TAG=0xe3d00;
@@ -269,7 +312,7 @@ export async function readSnapshot(bytes,hash,services) {
     raw=await verifiedArchive(bytes);
     jedec=u32(bytes,8);
   }
-  backupHead(raw);
+  const vm=backupHead(raw);
   require(![0,65535].includes(u16(raw,0x4000)),"Unsupported app publication checksum.");
   const code=compatibleApp(raw);
   const product=code.match(/OP-PRODUCT:([ -~]{1,27})\0/)?.[1];
@@ -282,7 +325,7 @@ export async function readSnapshot(bytes,hash,services) {
     raw.fill(255,OTA,END);
   }
   noRequests(raw);
-  return {raw,jedec,product,staged};
+  return {raw,jedec,product,staged,vm};
 }
 
 export async function backupPlan(snapshot,current,ufw,active=false) {
@@ -315,7 +358,7 @@ export async function backupPlan(snapshot,current,ufw,active=false) {
   for (const [a,b] of [[0x4000,0xa3000],[0xbf000,OTA],[END,0xfd000]])
     transfer.set(raw.subarray(a,b),a);
   const meta=transfer.subarray(0x100000);
-  meta.set(ascii("CBKP0001")); put32(meta,8,chip);
+  meta.set(ascii("CBKP0001")); put32(meta,8,chip); put32(meta,20,snapshot.vm);
   const stage=relocated(ufw,OTA,END-OTA);
   for (let a=0;a<0x100000;a+=4096) {
     const sector=a>=OTA && a<END ? stage.subarray(a-OTA,a-OTA+4096) : raw.subarray(a,a+4096);

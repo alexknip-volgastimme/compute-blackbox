@@ -2,8 +2,8 @@
 // Only the experimental stock flow uses unfiltered MIDI pairs. The ordinary
 // updater retains its own discovery, source restrictions and loader matching.
 import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
-import {storageRequest} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,backupID,loaderID} from "./stock-plan.js?v=backup-1";
+import {storageRequest,presetBank} from "./llfx.js?v=nor-dump-01";
+import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-3";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -89,11 +89,22 @@ export async function opBackup(link,id,progress) {
   return new TextEncoder().encode(JSON.stringify({protocol:"OP",info,slots}));
 }
 
-export async function capabilities(link,id) {
+export const audioBlocked=error=>[6,16].includes(error.pedalStatus);
+
+// Storage INFO on older builds stops and restarts the live graph. When
+// that fails, require two independent read-only RAM directory responses.
+async function checkDirectory(link) {
+  const page=await storageRequest(link,5,0,[1]);
+  check(page.length>=7 && page.length<=118 && (page.length-7)%37===0 &&
+    [62,78].includes(page[4]) && page[5]<=page[4] && page[6]<78,"Unrecognized storage directory.");
+  await presetBank(link);
+}
+
+export async function capabilities(link,id,storageOnly=false) {
   if (id.text===loaderID) return "resume";
-  if (id.text===usbID || id.text===backupID) {
+  if (id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
-    return id.text===usbID ? "usb" : "writer";
+    return id.text===backupID || id.text===previousBackup ? "writer" : "usb";
   }
   // A third-party app can report a factory-like version. Direct read
   // lets us check the physical layout before even staging a service.
@@ -101,7 +112,7 @@ export async function capabilities(link,id) {
   try { caps=await storageRequest(link,9); }
   catch { /* Older applications may speak only OP or factory MIDI. */ }
   const valid=caps && caps[0]>=3 && caps[0]<=16 && caps.length<=7;
-  if (valid && (caps[6]&64)) return "nor";
+  if (!storageOnly && valid && (caps[6]&64)) return "nor";
   if (id.text===stockID) return "verify";
   if (NEW_LAYOUT(id)) return "layout";
   if (!caps) {
@@ -111,8 +122,13 @@ export async function capabilities(link,id) {
   check(valid,"Invalid capabilities.");
   check(id.model==="BlackBox","Device family unconfirmed. Full NOR read required.");
   check(caps.length>=3 && caps[2]===1,"Full NOR or compatible storage access required.");
-  const info=await storageRequest(link,43);
-  check(info.length>=11 && info[8]===78,"Unrecognized storage capabilities.");
+  try {
+    const info=await storageRequest(link,43);
+    check(info.length>=11 && info[8]===78,"Unrecognized storage capabilities.");
+  } catch (error) {
+    if (!audioBlocked(error)) throw error;
+    await checkDirectory(link);
+  }
   return "store";
 }
 

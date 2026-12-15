@@ -7,6 +7,12 @@
 #define ST_COPY 0xb5000u
 #define ST_RECORD 0xb8f00u
 #define ST_VM 0xa5000u
+// Only the new V20 writer owns the two extra application sectors.
+#if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+#define ST_APP_END ST_VM
+#else
+#define ST_APP_END 0xa3000u
+#endif
 #define ST_SAVED 0xbd000u
 #define ST_BANK 0xbf000u
 #define ST_END 0xfd000u
@@ -42,7 +48,7 @@ static int expected(uint32_t a, const uint8_t *p)
 
 static int writable(uint32_t a)
 {
-    return (a>=0x4000 && a<0xa3000) || (a>=ST_BANK && a<ST_END);
+    return (a>=0x4000 && a<ST_APP_END) || (a>=ST_BANK && a<ST_END);
 }
 
 static int pending(const uint8_t *p)
@@ -99,8 +105,17 @@ static int program(uint32_t a, const uint8_t *p)
 // A torn copy can be completed only while our verified alternate is live.
 static int vm_source(void)
 {
-    if (ldr_fread(ST_SAVED,target,ST_BLOCK) || ota_rd32(target)!=0x55aaaa55 ||
-        !expected(ST_SAVED,target) || !expected(ST_VM,target) ||
+    uint32_t src=ST_SAVED;
+#if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+    // On resume the original may already have been replaced by app.bin.
+    if (meta[20]>1) {
+        src=meta[20]==2 ? 0xa3000 : 0xa4000;
+        if (!ldr_fread(ST_VM,target,ST_BLOCK) && expected(ST_VM,target) &&
+            ota_rd32(target)==0x55aaaa55 && copy_valid()) return 0;
+    }
+#endif
+    if (ldr_fread(src,target,ST_BLOCK) || ota_rd32(target)!=0x55aaaa55 ||
+        (src==ST_SAVED && !expected(ST_SAVED,target)) || !expected(ST_VM,target) ||
         ldr_fread(ST_VM,actual,ST_BLOCK)) return -1;
     if (erased(actual,ST_BLOCK)) return 0;
     for (unsigned i=0;i<ST_BLOCK;i++)
@@ -112,7 +127,7 @@ static int mirror_vm(void)
 {
     if (!meta[20]) return 0;
     if (vm_source()) return -4;
-    // Keep the original in place. No erase of either VM sector, first page last.
+    // Publish the local VM first page last, before replacing any app sector.
     for (unsigned end=ST_BLOCK;end;end-=256) {
         unsigned i=end-256;
         if (ldr_fread(ST_VM+i,actual,256)) return -9;
@@ -126,7 +141,7 @@ static int preflight(void)
     uint32_t key, app=0, bank=0;
     if (receive(ST_META,meta,sizeof meta) ||
         !ota_memeq(meta,(const uint8_t *)"CSTK0020",8) ||
-        ota_rd32(meta+8)!=fl_jedec_ram() || meta[8]!=20 || meta[20]>1 ||
+        ota_rd32(meta+8)!=fl_jedec_ram() || meta[8]!=20 || meta[20]>(ST_APP_END==ST_VM ? 3 : 1) ||
         ota_rd32(meta+12)!=stock_crc(0,meta+32,1024) ||
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
     if (receive(ST_META+sizeof meta,stage,sizeof stage) ||
@@ -136,14 +151,41 @@ static int preflight(void)
         !pending(stage+0x3f00) || !ota_rd16(stage+0x3f00) ||
         ota_rd32(stage+0x3f48)!=ST_COPY) return -2;
 
+#if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+    // An interrupted install may have partially erased the application tail
+    // only after the alternate service and its restart record are verified.
+    int retry=copy_valid();
+#endif
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (ldr_fread(a,actual,ST_BLOCK)) return -3;
+#if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+        if (a==0xa3000 || a==0xa4000) {
+            uint32_t old=ota_rd32(meta+24+(a-0xa3000)/1024);
+            uint32_t crc=stock_crc(0,actual,ST_BLOCK);
+            if (pending(actual+0xf00)) return -4;
+            if (crc!=old) {
+                // A torn tail may only be retried after the entire VM was
+                // copied and checked, including the first-page state word.
+                if (!retry || ldr_fread(ST_VM,target,ST_BLOCK) ||
+                    ota_rd32(target)!=0x55aaaa55 || !expected(ST_VM,target)) return -4;
+            } else if (ota_rd32(actual)==0x55aaaa55) {
+                if (!expected(ST_VM,actual)) return -4;
+                if (meta[20]!=(a==0xa3000 ? 2 : 3) &&
+                    (ldr_fread(ST_VM,target,ST_BLOCK) || !ota_memeq(actual,target,ST_BLOCK))) return -4;
+            } else if (!erased(actual,ST_BLOCK) && crc!=0xc71c0011u &&
+                       crc!=(a==0xa3000 ? 0x94623d75u : 0x7704ebe6u)) return -4;
+        }
+#endif
         const uint8_t *p=actual;
         if (a==ST_VM && meta[20]) {
             if (vm_source()) return -4;
             p=target;
         } else if (writable(a)) {
             if (receive(a,target,ST_BLOCK)) return -3;
+#if COMPUTE_STOCK == 2 && !COMPUTE_BACKUP
+            if ((a==0xa3000 && stock_crc(0,target,ST_BLOCK)!=0x94623d75u) ||
+                (a==0xa4000 && stock_crc(0,target,ST_BLOCK)!=0x7704ebe6u)) return -5;
+#endif
             p=target;
         } else if (a>=ST_COPY && a<ST_COPY+sizeof stage) {
             // The browser requires an erased window in the original capture.
@@ -160,7 +202,7 @@ static int preflight(void)
             bank=stock_crc(bank,p,a==0xfc000 ? 7370-4096 : ST_BLOCK);
         if ((a==0xe7000 || a==0xe8000) && ota_rd32(actual)==0x55aaaa55) return -4;
     }
-    // CRC32 of official flash.bin (including the existing head and tail)
+    // CRC32 of official flash.bin (including the existing head)
     // and both complete AM4 files including PATCHEND.
     if (app!=0x9d4b2065u || bank!=0x178e91dcu) return -5;
     return 0;
@@ -214,7 +256,7 @@ static int stock_session(void)
     if ((rc=install_sector(0xe4000))) return rc;
     for (uint32_t a=ST_BANK;a<ST_END;a+=ST_BLOCK)
         if (a!=0xe4000 && (rc=install_sector(a))) return rc;
-    for (uint32_t a=0x5000;a<0xa3000;a+=ST_BLOCK)
+    for (uint32_t a=0x5000;a<ST_APP_END;a+=ST_BLOCK)
         if ((rc=install_sector(a))) return rc;
     // Recheck the entire bank, app and preserved data before publication.
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {

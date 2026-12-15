@@ -27,6 +27,8 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#installCard")).to_be_visible()
     page.goto(ORIGIN + "/index.html?restore=experimental")
     expect(page.locator("#stock-go")).to_be_visible()
+    expect(page.locator("#stock-heading")).to_contain_text("restore-3")
+    expect(page.locator("#stock-local")).to_be_hidden()
     for element in ("#installCard","#storage-title","#advanced","#installation-statistics","#stock-files"):
         expect(page.locator(element)).to_be_hidden()
     assert not page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.endsWith('.fwsc'))")
@@ -41,7 +43,7 @@ def run(browser, fw=None, zipfile=None):
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
       const m=model;
-      const writer="ota-COMPUTE-Backup_001", reader="ota-COMPUTE-USB_020";
+      const writer="ota-COMPUTE-Backup_002", reader="ota-COMPUTE-V20_002";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -59,8 +61,8 @@ def run(browser, fw=None, zipfile=None):
             const b=new Uint8Array(27); b.set(text(m.id)); reply(17,[...b]); return;
           }
           if(frame.join()==="240,34,36,53,127,247"){
-            if(inService() || m.direct) check(m.saved && m.captures>=2,"write before verified NOR");
-            else check(m.user || m.opSaved,"missing user backup");
+            if(inService() || (m.direct && !m.norBusy)) check(m.saved && m.captures>=2,"write before verified NOR");
+            else check(m.budget || m.user || m.opSaved,"missing user backup");
             m.upgrades++; return;
           }
           if(frame[1]===125){
@@ -82,29 +84,37 @@ def run(browser, fw=None, zipfile=None):
             if(m.badSound) body[8]^=1;
           } else if(!inService() && (m.id==="BlackBox_020" || m.op || m.unconfirmed)) body[7]=1;
           else if(h[0]===9) body.push(16,0,inService()?0:1,0,0,0,(m.direct || inService())?64:0);
+          else if(m.budget && h[0]===43) body[7]=6;
+          else if(m.budget && h[0]===35) body.push(...text("Estimated DSP budget"));
+          else if(m.budget && h[0]===5) body.push(0,0,0,0,78,78,0);
           else if(h[0]===43) body.push(255,255,255,255,0,0,0,0,78,...new TextEncoder().encode("custom-test-build"),0);
           else if(h[0]===32) body.push(0,0,0,0,40,0,0,0,0,0,255,0);
+          else if(h[0]===61 && !inService() && m.norBusy && i===65535) {body[7]=6; m.parkFailed=true;}
           else if(h[0]===61){
             if(i===65535) {body.push(20,96,133,0,0,0,16,0); m.captures++;m.page=0;}
             else if(i!==65534) {
               check(i===m.page++,"page order");
               const offset=(128*i)%raw.length;
+              const begin=body.length;
               body.push(...(isBackup && inService() ? (m.id===writer?raw:backup) : m.direct?source:raw).subarray(offset,offset+128));
+              if(m.badIdentity && offset===0xbe000) body[begin+4]^=1;
             }
-          } else if(h[0]===62 && isBackup) m.id="BlackBox_972";
+          } else if(h[0]===62) {m.id="BlackBox_972";m.returned=true;}
           else check([5,12].includes(h[0]),"unexpected USB operation "+h[0]);
           reply(cmd,body);
       };
-      window.showDirectoryPicker=async()=>({getFileHandle:async name=>({name,
+      window.showDirectoryPicker=async()=>{
+        check(document.querySelector("#stock-message").textContent.includes("Select a folder"),"missing folder instruction");
+        return {getFileHandle:async name=>({name,
         createWritable:async()=>({write:async data=>{
           m.file=new Blob([data]);
-          if (isBackup && name.endsWith(".bin")) m.bin=same(m.direct?source:backup,data);
+          if (isBackup && name.endsWith(".bin")) m.bin=same(inService()?backup:source,data);
           if (isBackup && name.endsWith(".sha256")) m.hash=new TextDecoder().decode(data);
           if(name.endsWith("compute-device")) m.saved=isBackup && m.id===writer ? same(raw,data.slice(12,-32)) : same(m.direct?original:backup,data);
           else if(name.endsWith("op-presets.json")) m.opSaved=JSON.parse(new TextDecoder().decode(data)).slots.length===52;
           else if(name.endsWith("compute-backup")) m.user=true;
         },close:async()=>{}}),getFile:async()=>m.file
-      })});
+      })}};
       Updater.prototype.serve=async(_,bytes,finish)=>{
         if(finish===0xe0000000) {
           if(isBackup && same(bytes,readService)) m.id=reader;
@@ -167,19 +177,29 @@ def run(browser, fw=None, zipfile=None):
         assert not errors, errors
         page.close()
         return
+    go.click()
+    expect(message).to_contain_text("Automatic download failed")
+    expect(page.locator("#stock-fw")).to_be_visible()
     page.locator("#stock-fw").set_input_files(dict(name="bad.fwsc", mimeType="application/octet-stream", buffer=b"bad"))
     go.click()
-    expect(message).to_contain_text("too short")
+    expect(message).to_contain_text("original V20 FWSC")
     assert page.evaluate("!model.upgrades && !model.captures")
     page.locator("#stock-fw").set_input_files(fw)
     page.locator("#stock-am4").set_input_files(zipfile)
     dialogs = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.evaluate("model.budget=true;model.badIdentity=true")
+    go.click()
+    expect(message).to_contain_text("original firmware restarted", timeout=60000)
+    assert page.evaluate("model.returned && model.upgrades===1 && !model.user")
+    page.evaluate("Object.assign(model,{budget:false,badIdentity:false,captures:0,upgrades:0})")
+    dialogs.clear()
     go.click()
     expect(message).to_contain_text("Transfer stopped", timeout=60000)
     expect(go).to_have_text("Resume restore")
     assert len(dialogs) == 2 and page.evaluate("model.user && model.saved && model.upgrades===2")
     page.locator("#stock-backup").set_input_files(work/"usb-backup")
+    expect(page.locator("#stock-leave")).to_be_visible()
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("All 120", timeout=30000)
@@ -223,12 +243,15 @@ def check_backup(page, work, go, message):
     page.on("dialog", lambda d: d.accept())
     page.evaluate("""midi.inputs.delete('wrong');midi.outputs.delete('foreign')""")
     action = page.locator("#device-action")
+    page.evaluate("Object.assign(model,{direct:true,norBusy:true})")
+    page.locator("#connect").click()
+    expect(go).to_be_enabled()
     action.select_option("full")
     expect(page.locator("#stock-files")).to_be_hidden()
     go.click()
     expect(message).to_contain_text("Staged backup verified", timeout=60000)
-    assert page.evaluate("model.user && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
-    page.evaluate("Object.assign(model,{direct:true,id:'BlackBox_555'})")
+    assert page.evaluate("model.parkFailed && model.user && model.bin && model.hash.includes('.staged.bin') && model.upgrades===1")
+    page.evaluate("Object.assign(model,{direct:true,norBusy:false,id:'BlackBox_555'})")
     page.locator("#connect").click()
     expect(go).to_be_enabled()
     page.evaluate("Object.assign(model,{id:'Unlabelled synth',bin:false,hash:''})")

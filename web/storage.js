@@ -2,7 +2,7 @@
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
   upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=bypass-state-01";
 import {downloadModule,checkModule} from "./module-library.js?v=bypass-state-01";
-import {sha256hex} from "./pxpkg.js";
+import {crc16,sha256hex} from "./pxpkg.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
 const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
@@ -44,6 +44,14 @@ function base64(bytes) {
 async function entry(kind,id,version,bytes) {
   return {kind,id,version,sha256:await sha256hex(bytes),data:base64(bytes)};
 }
+// Read-only export. Sending a preset back through the upload protocol
+// reuses the live audio transfer buffer. Verify the device's LLP CRC here.
+function checkExport(bytes) {
+  const size=bytes.length;
+  const magic=size===712 ? 0x34504c4c : size===584 ? 0x33504c4c : 0;
+  if (!magic || word(bytes,0)!==magic || word(bytes,4)!==size ||
+      word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
+}
 export async function makeBackup(link,status) {
   const device=await info(link), bank=await presetBank(link), files=[];
   const entries=await directory(link);
@@ -61,7 +69,7 @@ export async function makeBackup(link,status) {
   for (const slot of bank.occupied) {
     status("Reading preset "+presetNumber(slot-1));
     const bytes=await readPreset(link,slot,bank.generation,45);
-    await validatePreset(link,bytes);
+    checkExport(bytes);
     files.push(await entry("preset",slot,bytes.length===712 ? 4 : 3,bytes));
   }
   if ((await effectCapabilities(link)).workingPreset) {
@@ -69,7 +77,7 @@ export async function makeBackup(link,status) {
     if (meta.length) {
       if (meta.length!==6 || meta[0]>40 || meta[1]>1) throw Error("Invalid working preset");
       const bytes=await workingPreset(link,meta);
-      await validatePreset(link,bytes);
+      checkExport(bytes);
       if (String(await request(link,54))!==String(meta)) throw Error("Working preset changed during backup. Retry.");
       files.push({...await entry("working",0,4,bytes),origin:meta[0],dirty:meta[1]});
     }

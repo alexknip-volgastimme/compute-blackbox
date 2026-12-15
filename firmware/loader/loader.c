@@ -18,9 +18,9 @@
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
 #if COMPUTE_BACKUP
-#define FELUCCA_ID "ota-COMPUTE-Backup_001"
+#define FELUCCA_ID "ota-COMPUTE-Backup_002"
 #elif COMPUTE_STOCK == 2
-#define FELUCCA_ID "ota-COMPUTE-USB_020"
+#define FELUCCA_ID "ota-COMPUTE-V20_002"
 #elif COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-Stock_020"
 #elif COMPUTE_M6
@@ -38,7 +38,12 @@
 #elif COMPUTE_STOCK
 // Only the separate stock service uses this window. The temporary copy
 // requires four erased sectors and is retired before leaving the service.
-#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xb5000u,0xb9000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#if COMPUTE_STOCK == 2
+#define STOCK_APP_END 0xa5000u
+#else
+#define STOCK_APP_END 0xa3000u
+#endif
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,STOCK_APP_END) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xb5000u,0xb9000u) || FL_IN(o,n,0xbf000u,0xfd000u))
 #elif COMPUTE_M6
 #include "../core/m6_layout.h"
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, M6_STORE_LO) || FL_IN(off, n, 0xe4000u, 0xe5000u))

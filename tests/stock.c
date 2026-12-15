@@ -4,12 +4,16 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <setjmp.h>
 #define FELUCCA_ID "BlackBox_972"
 #include "../firmware/hardware/bsp/ota.c"
 #include "../firmware/loader/ldr_core.c"
 static uint32_t fl_jedec_ram(void) { return 0x856014; }
 #include "../firmware/loader/stock.c"
+#if COMPUTE_BACKUP
+#include "../firmware/loader/backup.h"
+#endif
 #if COMPUTE_STOCK == 2
 #include "../firmware/loader/stock_usb.h"
 #endif
@@ -19,6 +23,7 @@ static uint8_t reply[640];
 static uint32_t nr, now, limit, calls, cut, requests, drop;
 static jmp_buf loss;
 static int web;
+static unsigned tail_cut;
 static int ota_wire_send(const uint8_t *p,uint32_t n)
 {
     if (web) {
@@ -63,6 +68,7 @@ static int ldr_fread(uint32_t a,void *p,uint32_t n) {
 }
 static int ldr_erase(uint32_t a) {
     assert(!(a%4096) && (writable(a) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
+    if (a==0xa3000 && !cut) tail_cut=calls+1;
     if (++calls==cut) { memset(nor+a,255,2031); longjmp(loss,1); }
     memset(nor+a,255,4096); return 0;
 }
@@ -150,6 +156,7 @@ static void fault(unsigned operation,unsigned request) {
 }
 int main(int argc,char **argv) {
     assert(argc==5);
+    const int focused=getenv("STOCK_FOCUSED")!=NULL;
     assert(load(argv[1],nor,sizeof nor)==sizeof nor);
     web=!strcmp(argv[2],"midi");
     if (!web) limit=load(argv[2],host,sizeof host);
@@ -169,9 +176,11 @@ int main(int argc,char **argv) {
         memcpy(seed,nor,sizeof nor);
         assert(!ota_session());
         unsigned operations=calls, reads=requests;
-        for (unsigned i=1;i<=operations;i++) stage_fault(i,0);
-        for (unsigned i=1;i<reads;i+=4) stage_fault(0,i);
-        printf("PASS first stage: %u flash cuts, USB disconnects and original app intact\n",operations);
+        if (!focused) {
+            for (unsigned i=1;i<=operations;i++) stage_fault(i,0);
+            for (unsigned i=1;i<reads;i+=4) stage_fault(0,i);
+            printf("PASS first stage: %u flash cuts, USB disconnects and original app intact\n",operations);
+        }
         memcpy(nor,seed,sizeof nor);
         calls=requests=nr=0;
     }
@@ -193,16 +202,23 @@ int main(int argc,char **argv) {
         memcpy(result,nor,sizeof nor);
         printf("PASS OTA + service: %u requests, %u flash operations\n",requests,total);
         assert(total>100);
-        for (unsigned i=1;i<=total;i+=i<45 || i>=total-24 ? 1 : 151) fault(i,0);
-        unsigned drops[]={1,20,650,1807,2100,3400,3560};
-        for (unsigned i=0;i<sizeof drops/sizeof *drops;i++) fault(0,drops[i]);
+        if (tail_cut) {
+            unsigned erase=tail_cut;
+            fault(erase,0); fault(erase+1,0);
+            fault(erase+17,0); fault(erase+18,0);
+        }
+        if (!focused) {
+            for (unsigned i=1;i<=total;i+=i<45 || i>=total-24 ? 1 : 151) fault(i,0);
+            unsigned drops[]={1,20,650,1807,2100,3400,3560};
+            for (unsigned i=0;i<sizeof drops/sizeof *drops;i++) fault(0,drops[i]);
+        } else if (tail_cut) fault(0,3400);
         memcpy(nor,seed,sizeof nor);
         calls=0;
         host[0xbf570]^=1; assert(session()<0 && !calls); host[0xbf570]^=1;
         nor[0xbe001]^=1; assert(session()<0 && !calls); nor[0xbe001]^=1;
         nor[ST_COPY]=0; assert(session()<0 && !calls);
         memcpy(nor,result,sizeof nor);
-        puts("PASS torn writes, disconnects, damaged transfer, identity and scratch checks");
+        puts("PASS transfer, identity and scratch checks");
     }
     FILE *out=fopen(argv[4],"wb"); assert(out && fwrite(nor,1,sizeof nor,out)==sizeof nor);
     fclose(out); return 0;
