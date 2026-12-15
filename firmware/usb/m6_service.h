@@ -26,6 +26,16 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         return 8+size;
     }
 
+#if FX_SPL2
+    if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && fx_u16(p+5)==1) {
+        DmaMinimum min=dma_minimum(&fx_live,adaptive_services);
+        reply[n++]=active_mode>=0 ? modes[active_mode].frames : 0;
+        reply[n++]=min.frames;
+        ota_wr32(reply+n,min.owner ? fx_u32(min.owner->image+12) : 0);
+        reply[7]=FX_OK;
+        return n+4;
+    }
+#endif
     if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && !fx_u16(p+5)) {
         fm1_irq_off();
         unsigned stats[]={spl.peak/FM1_TICKS_PER_US,spl.overruns,spl.misses,spl.drops,
@@ -49,11 +59,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #endif
 #if COMPUTE_ADAPTIVE
 #if FX_SPL2
-    // Independent execution extensions. Revision 1, feature bit 0 = SPL2.
+    // Independent execution extensions. Revision 1, bits 0 and 1 advertise SPL2 and minimum DMA.
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
         reply[7]=FX_OK;
         reply[n++]=1;
-        reply[n++]=1;
+        reply[n++]=3;
         return n;
     }
 #endif

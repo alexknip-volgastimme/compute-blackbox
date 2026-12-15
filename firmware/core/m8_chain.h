@@ -112,6 +112,15 @@ static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,u
     FxInstance *old=next.slot[slot];
     unsigned bit=1u<<slot;
     unsigned enabled=(old ? next.enabled : llp_edit.enabled[llp_edit.scene]) & bit;
+    if (FX_SPL2 && enabled && fixed_mode>=0 && !(adaptive_services&LOAD_REAMP) && fx_dma_record(fx_transfer)) {
+        uint8_t port[LLFX_SNAPSHOT32_PATTERNS]={0};
+        for (unsigned i=0;i<fx_transfer[32];++i)
+            fx_put(fx_transfer,port,i,fx_control(fx_transfer,i).initial);
+        if (fx_dma_count(fx_transfer,port)>modes[fixed_mode].frames) {
+            adaptive_notice("LLFX minimum DMA");
+            return FX_MODE;
+        }
+    }
     if (old) {
         next.slot[slot]=NULL;
         next.enabled &= ~bit;

@@ -68,8 +68,5 @@ static void seq_turn(int delta)
     if (next<(int)c.min) next=c.min;
     if (next>(int)c.max) next=c.max;
     if (next==current) return;
-    fm1_irq_off();
-    if (seq.mode==SEQ_VALUE) fx_copy_factory(seq.inst);
-    fx_put(seq.inst->image,seq.inst->value,field,next);
-    fm1_irq_on();
+    fx_edit_control(seq.inst,field,next,seq.mode==SEQ_VALUE);
 }

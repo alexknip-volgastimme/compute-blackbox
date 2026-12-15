@@ -46,7 +46,7 @@ enum { TOPOLOGY_SETTLE_TICKS = 2000000u * FM1_TICKS_PER_US };
 static struct {
     uint32_t since, peak, fingerprint;
     uint16_t failed_load;
-    uint8_t pending, backoff, retry_from, stable, requested;
+    uint8_t pending, backoff, retry_from, stable, requested, llfx_minimum;
     const char *blocked, *transition;
 } dma_recovery;
 static unsigned runtime_deadline_misses;
@@ -190,10 +190,66 @@ static __attribute__((noinline,minsize)) int usb_observed_budget(const GraphTimi
 }
 #endif
 
+#if COMPUTE_M7
+typedef struct { unsigned frames; const FxInstance *owner; } DmaMinimum;
+static void dma_min_add(DmaMinimum *min,const FxInstance *inst,const uint8_t *port)
+{
+    if (!inst) return;
+    unsigned frames=fx_dma_count(inst->image,port);
+    if (frames>min->frames) *min=(DmaMinimum){frames,inst};
+}
+
+static void dma_min_worker(DmaMinimum *min)
+{
+    // A worker can retire between foreground admission and publication.
+    if (wet.inflight) {
+        const WetBank *job=&wet_banks[wet.work];
+        dma_min_add(min,job->instance,job->params);
+    }
+    if (wet.playable) {
+        const WetBank *job=&wet_banks[wet.play];
+        dma_min_add(min,job->instance,job->params);
+    }
+    if (spl.pending) dma_min_add(min,spl.job_owner,spl.params);
+    if (!nam_lane.done) dma_min_add(min,nam_lane.job,nam_lane.params);
+}
+
+static __attribute__((noinline,minsize)) DmaMinimum dma_minimum(const FxSetup *graph,unsigned services)
+{
+    DmaMinimum min={8,NULL};
+    if (!FX_SPL2) return min;
+    for (unsigned bits=graph->enabled;bits;bits&=bits-1) {
+        const FxInstance *inst=graph->slot[__builtin_ctz(bits)];
+        // REAMP skips the instrument graph but the wet lane still feeds
+        // silence through the worker and any detached tails.
+        if (inst && (!(services&LOAD_REAMP) || wet_enabled(inst)))
+            dma_min_add(&min,inst,inst->value);
+    }
+    for (unsigned bits=sync_tail_plan(graph)|sync_tails.ringing;bits;bits&=bits-1) {
+        const FxInstance *inst=fx_instances+__builtin_ctz(bits);
+        dma_min_add(&min,inst,inst->value);
+    }
+    const FxInstance *tail=wet.owner;
+    if (tail) dma_min_add(&min,tail,wet.active ? tail->value : wet.tail_params);
+    dma_min_worker(&min);
+    return min;
+}
+#endif
+
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int transition)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
 #if COMPUTE_M7
+    unsigned declared=dma_minimum(graph,services).frames;
+    const char *minimum_error="LLFX minimum DMA";
+    if (declared>minimum_frames) minimum_frames=declared;
+    if (fixed>=0 && modes[fixed].frames<declared)
+        return (DmaDecision){.mode=-1,.hard_refusal=1,.reason=minimum_error};
+    if (declared>8 && services&(LOAD_IN|LOAD_OUT) && fixed<0) {
+        int usb_mode=active_mode>=0 ? active_mode : last_stream_mode;
+        if (usb_mode>=0 && modes[usb_mode].frames<declared)
+            return (DmaDecision){.mode=-1,.hard_refusal=1,.reason=minimum_error};
+    }
     FxInstance *nam=nam_requested(graph);
     if (nam) {
         unsigned count=0;
@@ -592,9 +648,12 @@ static void adaptive_status(const DmaDecision *d)
 static unsigned probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision, GraphTiming *history);
 #endif
 
+#if COMPUTE_M7
+static void dma_minimum_settle(void);
+#endif
 // Route storage and all referenced instances are prepared before publication.
 
-static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition)
+static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition, unsigned additional_floor)
 {
 
     unsigned services = requested_services();
@@ -618,6 +677,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     uint32_t ringing=sync_tails.ringing;
     FxInstance *owner=wet.owner;
 #endif
+    if (floor<additional_floor) floor=additional_floor;
     DmaDecision d;
     int keep_current=fixed<0;
 #if COMPUTE_M7
@@ -626,7 +686,11 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     if (hold_dma && next->retire && fixed==active_mode) keep_current=1;
 #endif
     if (keep_current && active_mode>=0 && services==adaptive_services && (transition==DMA_HOLD || transition==DMA_TOGGLE) &&
-        !(next->enabled & ~fx_live.enabled)) {
+        !additional_floor && !(next->enabled & ~fx_live.enabled)
+#if COMPUTE_M7
+        && modes[active_mode].frames>=dma_minimum(next,services).frames
+#endif
+        ) {
         // Only bypass bits were cleared. Publish spillover and change the
         // timing identity without running admission or touching the driver.
         d=(DmaDecision){.key=graph_key(next,services), .mode=active_mode, .reason="Scene / DMA held"};
@@ -713,6 +777,18 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
             return FX_MODE;
         }
     }
+#if COMPUTE_M7
+    // A worker can publish an old bank while admission is planning.
+    if (FX_SPL2 && !probed && active_mode>=0 && modes[d.mode].frames<modes[active_mode].frames) {
+        DmaMinimum transient={8,NULL};
+        dma_min_worker(&transient);
+        if (modes[d.mode].frames<transient.frames) {
+            fm1_irq_on();
+            adaptive_notice("LLFX minimum DMA");
+            return FX_MODE;
+        }
+    }
+#endif
     dma_recovery.requested=modes[d.mode].frames;
     const char *failure = "DMA switch failed";
     int restart = probed || previous != d.mode;
@@ -908,6 +984,13 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         topology_edited_at=fm1_ticks();
         topology_check_pending=1;
     } else if (fixed>=0 || transition==DMA_EDIT || pressure) topology_check_pending=0;
+#if COMPUTE_M7
+    if (FX_SPL2) {
+        unsigned minimum=dma_minimum(&fx_live,services).frames;
+        if (minimum<dma_recovery.llfx_minimum) dma_minimum_settle();
+        dma_recovery.llfx_minimum=minimum;
+    }
+#endif
     return FX_OK;
 unchanged:
     fm1_irq_on();
@@ -934,6 +1017,88 @@ rollback:
 }
 
 // The candidate setting becomes visible to USB and ALNK only on success.
+static unsigned commit_latency(const FxSetup *next,const EffectRoute *route,int fixed,unsigned limit,int transition)
+{
+    return commit_latency_floor(next,route,fixed,limit,transition,0);
+}
+
+#if COMPUTE_M7
+static void dma_minimum_settle(void)
+{
+    if (fixed_mode>=0 || active_mode<0) return;
+    topology_edited_at=fm1_ticks();
+    topology_check_pending=1;
+    dma_recovery.pending=1;
+    dma_recovery.since=topology_edited_at;
+    dma_recovery.backoff=dma_recovery.retry_from=0;
+}
+
+static unsigned fx_admit_controls(FxInstance *inst,const uint8_t *port)
+{
+    if (!FX_SPL2 || !fx_dma_record(inst->image)) return FX_OK;
+    unsigned required=fx_dma_count(inst->image,port);
+    unsigned old=fx_dma_count(inst->image,inst->value);
+    unsigned live=sync_tails.ringing&(1u<<(inst-fx_instances));
+    for (unsigned bits=fx_live.enabled;bits && !live;bits&=bits-1)
+        live=fx_live.slot[__builtin_ctz(bits)]==inst;
+    if (!live) return FX_OK;
+    if ((adaptive_services&LOAD_REAMP) && inst!=wet.owner &&
+        !(sync_tails.ringing&(1u<<(inst-fx_instances)))) return FX_OK;
+    if (active_mode<0 && required>old) {
+        adaptive_notice("LLFX minimum DMA: audio stopped");
+        return FX_MODE;
+    }
+    if (active_mode>=0 && required>modes[active_mode].frames) {
+        if (fixed_mode>=0 || (requested_services()&(LOAD_IN|LOAD_OUT))) {
+            adaptive_notice("LLFX minimum DMA");
+            return FX_MODE;
+        }
+        unsigned rc=commit_latency_floor(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_HOLD,required);
+        if (rc) return rc;
+    }
+    if (required!=old) dma_minimum_settle();
+    return FX_OK;
+}
+
+// Called with the audio IRQ excluded, immediately before publishing a
+// changed snapshot. SPL2 replies from another minimum expire together.
+static void fx_expire_dma_replies(FxInstance *inst,const uint8_t *port)
+{
+    if (fx_exchange(inst->image) && spl.owner==inst &&
+        fx_dma_count(inst->image,port)!=fx_dma_count(inst->image,inst->value))
+        split_tail_epoch();
+}
+
+static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,int copy_factory)
+{
+    const uint8_t *image=inst->image;
+    if (FX_SPL2 && fx_dma_record(image)) {
+        FxInstance candidate=*inst;
+        if (copy_factory) fx_copy_factory(&candidate);
+        if (field<image[32]) fx_put(image,candidate.value,field,value);
+        ps_unpack_factory(&candidate);
+        unsigned rc=fx_admit_controls(inst,candidate.value);
+        if (rc) return rc;
+        fm1_irq_off();
+        fx_expire_dma_replies(inst,candidate.value);
+        unsigned offset=fx_parameter_offset(image);
+        memcpy(inst->value+offset,candidate.value+offset,fx_snapshot_bytes(image));
+        ps_unpack_factory(inst);
+        fx_controls_written();
+        fm1_irq_on();
+        return FX_OK;
+    }
+    fm1_irq_off();
+    if (copy_factory) fx_copy_factory(inst);
+    if (field<image[32]) {
+        fx_put(image,inst->value,field,value);
+        if (field+1==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
+    }
+    fm1_irq_on();
+    return FX_OK;
+}
+#endif
+
 static unsigned set_latency(int mode, unsigned limit)
 {
     if ((mode != -1 && (mode < DMA48_64 || mode >= MODE_COUNT)) || limit < 50 || limit > 90)
@@ -975,6 +1140,13 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         budget_changed=REFRESHING;
         fm1_irq_on();
         GraphKey current=graph_key(&fx_live,adaptive_services);
+#if COMPUTE_M7
+        if (FX_SPL2) {
+            unsigned minimum=dma_minimum(&fx_live,adaptive_services).frames;
+            if (minimum<dma_recovery.llfx_minimum) dma_minimum_settle();
+            dma_recovery.llfx_minimum=minimum;
+        }
+#endif
         GraphTiming *sample=timing_for(&current);
         fm1_irq_off();
         if (budget_changed==REFRESHING) {

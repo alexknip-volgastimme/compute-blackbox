@@ -1,0 +1,4 @@
+{
+  "name":"DMA STATIC", "id":"0x444d4131", "version":1, "abi_minor":4,
+  "state_bytes":16, "latency_frames":0, "min_dma_frames":16, "parameters":[]
+}

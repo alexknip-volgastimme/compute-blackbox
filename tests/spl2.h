@@ -20,7 +20,7 @@ static void probe_step(FxInstance *i,unsigned n,int32_t expected)
 static int test_spl2(const char *file)
 {
     uint8_t query[]={FX_SLOT_COUNT,1,0,0,0,2,0}, reply[STORE_REPLY_BYTES];
-    assert(store_dispatch(query,7,reply)==10 && !reply[7] && reply[8]==1 && reply[9]==1);
+    assert(store_dispatch(query,7,reply)==10 && !reply[7] && reply[8]==1 && reply[9]==3);
     unsigned size=read_file(file,fx_transfer,sizeof fx_transfer);
     assert(!fx_validate(fx_transfer,size));
     uint8_t *d=(uint8_t *)fx_payload(fx_transfer);

@@ -194,8 +194,11 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
             (i+1==fx_seq_ref(inst,3) || i+1==inst->hold_field)) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }
+    rc=fx_admit_controls(inst,port);
+    if (rc) return rc;
     unsigned offset=fx_parameter_offset(p);
     fm1_irq_off();
+    fx_expire_dma_replies(inst,port);
     memcpy(inst->value+offset,port+offset,micro_width(p));
     fx_controls_written();
     ps_unpack_factory(inst);

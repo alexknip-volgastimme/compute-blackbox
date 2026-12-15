@@ -587,7 +587,12 @@ unified-test:
 
 .PHONY: spl2-test
 spl2-test: m7-test
+	$(CC) $(M6_MODEL) -Dllfx_process=dma_probe_process -c tests/fixtures/minimum-dma/pass.c -o build/host/dma-probe.o
 	python3 sdk/llfx/build.py tests/fixtures/spl2/module.json tests/fixtures/spl2/head.c build/host/spl2.llfx
-	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
+	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
 	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
 	node tests/spl2.mjs
+	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/static.json tests/fixtures/minimum-dma/pass.c build/host/dma-static.llfx
+	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/conditional.json tests/fixtures/minimum-dma/pass.c build/host/dma-conditional.llfx
+	build/host/spl2 --minimum-dma build/host/dma-static.llfx build/host/dma-conditional.llfx
+	node tests/minimum_dma.mjs

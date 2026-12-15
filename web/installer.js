@@ -7,7 +7,7 @@ import {stockUI,installUnified,modernHint} from "./stock.js?v=basic-6fafe879307a
 import * as midi from "./stock-midi.js?v=identity-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=spl2-1";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=dma-minimum-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=basic-6fafe879307a";

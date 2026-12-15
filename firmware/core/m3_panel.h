@@ -413,9 +413,13 @@ static void panel_effect_turn(int step, int modifiers)
         else if (value<=(int)promoted) value-=c.step;
     }
 #endif
+#if COMPUTE_M7
+    fx_edit_control(inst,fx_field,value,0);
+#else
     fm1_irq_off();
     fx_put(inst->image, inst->value, fx_field, value);
     fm1_irq_on();
+#endif
 }
 #else
 #define panel_service_name() services[service]
@@ -589,9 +593,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
         else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) {
             FxInstance *inst=fx_live.slot[fx_selected];
             if (fx_step_index(inst,fx_field)>=0 && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
-                fm1_irq_off();
-                fx_copy_factory(inst);
-                fm1_irq_on();
+                fx_edit_control(inst,inst->image[32],0,1);
             }
             return;
         }

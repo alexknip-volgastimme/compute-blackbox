@@ -1060,8 +1060,13 @@ static void direct_back(void)
     if (direct_level==DIRECT_MICRO || direct_level==DIRECT_MICRO_NAME) {
         if (micro_panel_current()) {
             unsigned off=fx_parameter_offset(micro_target->image);
+            uint8_t port[LLFX_SNAPSHOT32_PATTERNS];
+            memcpy(port+off,micro_original.values,micro_width(micro_target->image));
+            unsigned rc=fx_admit_controls(micro_target,port);
+            if (rc) { direct_message=module_result(rc); return; }
             fm1_irq_off();
-            memcpy(micro_target->value+off,micro_original.values,micro_width(micro_target->image));
+            fx_expire_dma_replies(micro_target,port);
+            memcpy(micro_target->value+off,port+off,micro_width(micro_target->image));
             fx_controls_written();
             ps_unpack_factory(micro_target);
             fm1_irq_on();

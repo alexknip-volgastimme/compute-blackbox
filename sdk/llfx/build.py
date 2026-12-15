@@ -131,6 +131,8 @@ def ui_metadata(spec, ui, names, condition):
 
 
 def module_metadata(spec, ui=None):
+    dma = spec.get("min_dma_frames", 8)
+    has_dma = "min_dma_frames" in spec
     retain = spec.get("retain_bypass_state", False)
     if type(retain) is not bool or (retain and (spec.get("abi_minor") != 4 or
             spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split") or
@@ -193,7 +195,7 @@ def module_metadata(spec, ui=None):
     extended = bool(limit or ports)
     meta = spec.get("metadata")
     if meta is None:
-        if not raw_input and not midi and not extended and not retain and ui is None:
+        if not raw_input and not midi and not extended and not retain and not has_dma and ui is None:
             return b""
         meta = {}
     params = spec["parameters"]
@@ -263,6 +265,31 @@ def module_metadata(spec, ui=None):
         result += bytes([schema, *(since.get(name,1 if stable else 0) for name in names)])
     result += midi_fields
     if extended: result += aux
+    if has_dma:
+        sizes = (8, 16, 32, 64, 128)
+        def size(value):
+            if type(value) is not int or value not in sizes:
+                raise ValueError("min_dma_frames must be 8, 16, 32, 64 or 128")
+            return value
+        rules = []
+        if isinstance(dma, dict):
+            if set(dma) - {"default", "rules"} or not isinstance(dma.get("rules"), list) or not 1 <= len(dma["rules"]) <= 16:
+                raise ValueError("invalid min_dma_frames rules")
+            rules = dma["rules"]
+            dma = dma.get("default", 8)
+        result[9] |= 64
+        result += bytes([size(dma), len(rules)])
+        for rule in rules:
+            if not isinstance(rule, dict) or set(rule) != {"frames", "when"}:
+                raise ValueError("expected frames and when in each DMA rule")
+            ref, mask, value = condition(rule["when"])
+            cab = spec.get("split", {})
+            if not ref or ref-1 in (cab.get("resource_control"), cab.get("enable_control")):
+                raise ValueError("DMA conditions require a user-controlled parameter")
+            if spec.get("nam_layer_split") and sum(
+                    p.get("bits",max(1,p["max"].bit_length())) for p in params[:ref])>24:
+                raise ValueError("NAM DMA conditions require a control in the copied three-byte port")
+            result += struct.pack("<BBBH",size(rule["frames"]),ref,mask,value)
     for old in layouts:
         tag = old.get("tag", "P")
         count = old["count"]

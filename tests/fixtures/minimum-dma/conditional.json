@@ -1,0 +1,12 @@
+{
+  "name":"DMA CONDITIONAL", "id":"0x444d4132", "version":1, "abi_minor":4,
+  "state_bytes":16, "latency_frames":0, "sync_tail_ms":1,
+  "min_dma_frames":{
+    "default":8,
+    "rules":[{"frames":32,"when":["Mode",[1]]},{"frames":16,"when":["Mode",2]}]
+  },
+  "parameters":[
+    {"name":"Mode","min":0,"max":2,"default":0,"step":1,"bits":2},
+    {"name":"Tails","min":0,"max":1,"default":1,"step":1,"bits":1,"unit":"tails"}
+  ]
+}

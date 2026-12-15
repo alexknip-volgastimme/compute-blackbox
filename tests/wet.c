@@ -194,11 +194,13 @@ static int test_retained_bypass_state(const char *path)
 
 #ifdef COMPUTE_SPL2_TEST
 #include "spl2.h"
+#include "minimum_dma.h"
 #endif
 
 int main(int argc, char **argv)
 {
 #ifdef COMPUTE_SPL2_TEST
+    if (argc==4 && !strcmp(argv[1],"--minimum-dma")) return test_minimum_dma(argv[2],argv[3]);
     if (argc>=3 && !strcmp(argv[1],"--spl2")) {
         for (int j=3;j<argc;++j) {
             unsigned size=read_file(argv[j],fx_transfer,sizeof fx_transfer);

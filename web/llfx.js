@@ -1,5 +1,6 @@
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
+import {minimumDmaDeclared} from "./module-library.js?v=dma-minimum-1";
 import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -173,16 +174,22 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
 export async function executionCapabilities(link) {
   try {
     const page=await storageRequest(link,9,2,[],1);
-    return {spl2:page.length===2 && page[0]===1 && !!(page[1]&1)};
-  } catch { return {spl2:false}; }
+    const flags=page.length===2 && page[0]===1 ? page[1] : 0;
+    return {spl2:!!(flags&1), minimumDma:!!(flags&2)};
+  } catch { return {spl2:false,minimumDma:false}; }
 }
 
-async function requireExchange(link) {
-  if (!(await executionCapabilities(link)).spl2) throw Error("Module requires firmware with SPL2 support.");
+async function requireExecution(link,files) {
+  const spl2=files.some(file=>file[35]===3);
+  const minimumDma=files.some(minimumDmaDeclared);
+  if (!spl2 && !minimumDma) return;
+  const capabilities=await executionCapabilities(link);
+  if (spl2 && !capabilities.spl2) throw Error("Module requires firmware with SPL2 support.");
+  if (minimumDma && !capabilities.minimumDma) throw Error("Module requires firmware with LLFX minimum DMA support.");
 }
 
 export async function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
-  if (file[35]===3) await requireExchange(link);
+  await requireExecution(link,[file]);
   const result = await transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
   if (persistent) moduleInstalled(file, options?.installed);
   return result;
@@ -240,7 +247,7 @@ export function uploadSerial(link, files) {
   let offset = 0;
   for (const file of files) { bundle.set(file, offset); offset += file.length; }
   const send=()=>transfer(link,bundle,1,false,8);
-  return files.some(f=>f[35]===3) ? requireExchange(link).then(send) : send();
+  return requireExecution(link,files).then(send);
 }
 
 export function clearSlot(link, slot) {
@@ -372,6 +379,12 @@ export async function splitStats(link) {
   if (b.length!==36) throw new Error("Invalid CAB stats");
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   return Array.from({length:9},(_,i)=>v.getUint32(i*4,true));
+}
+
+export async function dmaMinimumStats(link) {
+  const b=await storageRequest(link,13,1);
+  if (b.length!==6) throw Error("Invalid LLFX DMA diagnostics");
+  return {frames:b[0],minimum:b[1],moduleId:new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(2,true)};
 }
 
 function entryKey(entry) {
@@ -671,7 +684,7 @@ export function writeWorkingPreset(link,file,origin,dirty) {
 
 export function validateResource(link,file,ir,snapshots) {
   const validate=()=>transfer(link,file,ir ? 2 : 1,false,48,snapshots);
-  return !ir && file[35]===3 ? requireExchange(link).then(validate) : validate();
+  return ir ? validate() : requireExecution(link,[file]).then(validate);
 }
 export function restoreImpulse(link,file) {
   return transfer(link,file,1,false,11);

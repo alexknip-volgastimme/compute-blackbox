@@ -524,11 +524,18 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     unsigned policy=preset_clock_mode(p);
     if (policy!=OC_AUTO) return policy==OC_ON ? 396 : 360;
     unsigned services=requested_services();
-    int mode=latency_modes[p->latency];
-    if (mode<0) mode=(services&(LOAD_IN|LOAD_OUT)) && last_stream_mode>=0 ? last_stream_mode : DMA48_8;
+    int selected_mode=latency_modes[p->latency];
+    int pinned=selected_mode>=0 || ((services&(LOAD_IN|LOAD_OUT)) && last_stream_mode>=0);
+    int base_mode=selected_mode>=0 ? selected_mode : pinned ? last_stream_mode : DMA48_8;
     FxSetup scene=*next;
     for (unsigned s=0;s<LLP_SCENES;++s) {
         scene.enabled=p->enabled[s];
+        int mode=base_mode;
+        if (FX_SPL2 && !pinned) {
+            unsigned minimum=dma_minimum(&scene,services).frames;
+            for (unsigned i=1;modes[mode].frames<minimum;++i)
+                mode=latency_modes[i];
+        }
         DmaDecision d=plan_graph(&scene,services,mode,100);
         unsigned used=(100-d.headroom)*clock_domain/360;
         // Prefer prior nominal-clock evidence if this preset was last played
@@ -649,6 +656,11 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     llp_capture(&llp_edit);
     rc=llp_stage_update(&next,file,size,&affected);
     if (rc) return rc;
+    if (FX_SPL2 && affected && fixed_mode>=0 &&
+        dma_minimum(&next,adaptive_services).frames>modes[fixed_mode].frames) {
+        adaptive_notice("LLFX minimum DMA");
+        return FX_MODE;
+    }
     int mode=store_pause_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     rc=store_ready ? FX_OK : store_mount();
@@ -693,7 +705,12 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
                   llp_has_working();
-        rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
+        int target_mode=latency_modes[p.latency];
+        unsigned target_services=(p.bpm<=1 ? p.bpm : (p.usb_flags>>1)&1) ? LOAD_REAMP : 0;
+        if (FX_SPL2 && target_mode>=0 && dma_minimum(&next,target_services).frames>modes[target_mode].frames) {
+            adaptive_notice("LLFX minimum DMA");
+            rc=FX_MODE;
+        } else rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
         if (!rc) {
             llp_settings(&p);
             unsigned previous_clock=clock_domain;
@@ -1056,14 +1073,11 @@ static void llp_midi(unsigned pkt)
             } else if (field<inst->image[32] && fx_writable(inst,field)) {
                 FxControl c=fx_view_control(inst,field);
                 unsigned steps=(c.max-c.min)/c.step;
-                fm1_irq_off();
-                fx_put(inst->image,inst->value,field,c.min+c.step*((steps*value+63)/127));
-                if (field+1==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
-                fm1_irq_on();
+                rc=fx_edit_control(inst,field,c.min+c.step*((steps*value+63)/127),0);
             }
             break;
         }
     }
-    if (rc) adaptive_notice("Preset MIDI failed");
+    if (rc && rc!=FX_MODE) adaptive_notice("Preset MIDI failed");
     panel_dirty=1;
 }

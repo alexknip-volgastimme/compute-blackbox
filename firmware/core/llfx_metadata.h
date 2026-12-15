@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
-enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32 };
+enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32, META_MIN_DMA=64 };
 // Metadata is available only in packed ABI 1.4 containers.
 static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
 {
@@ -46,11 +46,39 @@ static const uint8_t *fx_resources(const uint8_t *p)
     if (!m || !(m[9]&8)) return NULL;
     return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p)?1+p[32]:0)+((m[9]&META_MIDI)?META_MIDI_BYTES:0);
 }
+// Must match the record order used by validation and layout lookup.
+static const uint8_t *fx_dma_record(const uint8_t *p)
+{
+    const uint8_t *m=fx_metadata(p);
+    if (!m || !(m[9]&META_MIN_DMA)) return NULL;
+    return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p)?1+p[32]:0)+
+        ((m[9]&META_MIDI)?META_MIDI_BYTES:0)+((m[9]&8)?7:0);
+}
+static int fx_match_condition(unsigned v,int mask,unsigned value)
+{
+    return mask ? v<16 && (value&(1u<<v)) : v==value;
+}
+
+static unsigned fx_dma_count(const uint8_t *p,const uint8_t *port)
+{
+    const uint8_t *d=fx_dma_record(p);
+    if (!d) return 8;
+    unsigned frames=d[0], count=d[1];
+    const uint8_t *values=port+fx_parameter_offset(p);
+    for (d+=2;count;--count,d+=5) {
+        unsigned v=fx_packed_get(p,values,d[1]-1), match=fx_u16(d+3);
+        if (d[0]>frames && fx_match_condition(v,d[2],match))
+            frames=d[0];
+    }
+    return frames;
+}
+static int fx_dma_size(unsigned n) { return n>=8 && n<=128 && !(n&(n-1)); }
+
 static int fx_meta_condition(const FxInstance *inst,unsigned field,int mask,unsigned value)
 {
     if (!field) return 1;
     unsigned v=fx_get(inst,field-1);
-    return mask ? v<16 && (value & (1u<<v)) : v==value;
+    return fx_match_condition(v,mask,value);
 }
 
 static int fx_label(const uint8_t *p,unsigned n);
@@ -67,9 +95,31 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     if (m[9]&META_MIDI) base+=META_MIDI_BYTES;
     unsigned resource_offset=base;
     if (m[9]&8) base+=7;
+    if (m[9]&META_MIN_DMA) {
+        if (!FX_SPL2) return FX_ABI;
+        if (size<base+4 || !fx_dma_size(m[base]) || m[base+1]>16) return FX_FORMAT;
+        unsigned count=m[base+1];
+        const uint8_t *d=m+base+2;
+        base+=2+5*count;
+        if (size<base+2) return FX_FORMAT;
+        for (;count;--count,d+=5) {
+            unsigned field=d[1]-1u, match=fx_u16(d+3);
+            if (!fx_dma_size(d[0]) || field>=p[32] || d[2]>1) return FX_FORMAT;
+            if (p[35]==2 && (field==fx_payload(p)[12] || field==fx_payload(p)[13])) return FX_FORMAT;
+            const uint8_t *param=fx_param(p,field);
+            if (p[33]==5 && param[20]+param[21]>24) return FX_FORMAT;
+            FxControl c=fx_control(p,field);
+            if (!c.step) return FX_FORMAT;
+            if (d[2]) {
+                if (!match) return FX_FORMAT;
+                for (unsigned v=0;v<16;++v)
+                    if ((match&(1u<<v)) && (v<c.min || v>c.max || (v-c.min)%c.step)) return FX_FORMAT;
+            } else if (match<c.min || match>c.max || (match-c.min)%c.step) return FX_FORMAT;
+        }
+    }
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16|META_RETAIN_BYPASS)) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16|META_RETAIN_BYPASS|META_MIN_DMA)) ||
         ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)))
         return FX_FORMAT;
     unsigned end=base+row*m[8];
@@ -233,6 +283,7 @@ static const uint8_t *fx_legacy_layout(const uint8_t *p,unsigned tag,unsigned co
     if (fx_wide(p)) d+=1+p[32];
     if (m[9]&META_MIDI) d+=META_MIDI_BYTES;
     if (m[9]&8) d+=7;
+    if (m[9]&META_MIN_DMA) d+=2+5*d[1];
     for (unsigned i=0;i<m[8];++i,d+=META_LAYOUT+2*p[32])
         if (d[0]==tag && d[1]==count && (!hash || hash==fx_u32(d+2))) return d+META_LAYOUT;
     return NULL;

@@ -71,10 +71,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     FxInstance *inst=fx_live.slot[a];
     if (!inst) return FX_ORDER;
     if (op==ED_COPY_CUSTOM && n==1 && fx_seq_ref(inst,0) && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
-        fm1_irq_off();
-        fx_copy_factory(inst);
-        fm1_irq_on();
-        return FX_OK;
+        return fx_edit_control(inst,inst->image[32],0,1);
     }
     if (op==ED_ENABLE && n==2 && v[1]<=1)
         return ((fx_live.enabled>>a)&1)==v[1] ? FX_OK : fx_toggle(a);
@@ -82,11 +79,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
         unsigned value=fx_u16(v+2);
         FxControl c=fx_view_control(inst,v[1]);
         if (value<c.min || value>c.max || (value-c.min)%c.step) return FX_BOUNDS;
-        fm1_irq_off();
-        fx_put(inst->image,inst->value,v[1],value);
-        if (v[1]+1u==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
-        fm1_irq_on();
-        return FX_OK;
+        return fx_edit_control(inst,v[1],value,0);
     }
     return FX_FORMAT;
 }

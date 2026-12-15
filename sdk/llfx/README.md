@@ -14,6 +14,8 @@ The [canonical categories](categories.json) define the panel menu order, short t
 
 Run `python3 sdk/llfx/categories.py` after editing the table to regenerate the firmware and browser definitions. In the public catalog, `origin` records the release family (`COMPUTE` or `LEGACY`). Provenance and package version are displayed separately from the native button group.
 
+[Minimum hardware DMA](MINIMUM-DMA.md) documents static and conditional DSP requirements in ABI 1.4.
+
 ## Extended controls
 
 LLFX 1.4 supports named choices and packs variable-width parameters into a 16-byte snapshot by default and supports opt-in 32-byte snapshots. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)

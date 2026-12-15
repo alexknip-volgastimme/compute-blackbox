@@ -78,9 +78,18 @@ static unsigned schwarzloch_size;
 static uint8_t midi_probe_file[3][2048];
 static unsigned midi_probe_size[3];
 #endif
+#ifdef COMPUTE_SPL2_TEST
+static uint8_t dma_probe_code[128];
+static unsigned dma_probe_code_size;
+#endif
 static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
 {
     assert(entry < size);
+#ifdef COMPUTE_SPL2_TEST
+    extern LlfxProcess dma_probe_process;
+    // The test fixtures have no other entry and share one DSP body.
+    if (size==dma_probe_code_size && !memcmp(code,dma_probe_code,size)) return dma_probe_process;
+#endif
 #if COMPUTE_M7
     for (unsigned i=0;i<3;++i)
         if (midi_probe_size[i] && size+4==(unsigned)(midi_probe_file[i]+midi_probe_size[i]-fx_payload(midi_probe_file[i])) &&
