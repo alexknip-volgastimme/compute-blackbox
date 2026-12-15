@@ -49,12 +49,41 @@ with tempfile.TemporaryDirectory() as work:
         src=sine(level)
         out=render(src,settings(100,0,25))
         print("peak input",level,"gain",round(gain(src,out),2))
+    # Compare steady reduction relative to the automatic makeup, measured
+    # below the new knee. Wait for the slow optical cell to charge.
+    def hinge_db(over):
+        if over<=-3:return 0
+        if over>=3:return over
+        return (over+3)**2/12
+    def reduction_db(over):
+        return .5*hinge_db(over)+.25*hinge_db(over-12)
+    quiet=sine(-66); loud=sine(-12,2.5)
+    makeups=[]; reductions=[]
+    for c,threshold in ((0,0),(25,-24),(50,-32),(75,-40),(100,-48)):
+        p=settings(c,0,25)
+        makeup=gain(quiet,render(quiet,p))
+        reduction=makeup-gain(loud,render(loud,p))
+        expected_mk=.75*reduction_db(-18-threshold)
+        expected_gr=reduction_db(-12-threshold)
+        assert abs(makeup-expected_mk)<.4,(c,makeup,expected_mk)
+        assert abs(reduction-expected_gr)<.8,(c,reduction,expected_gr)
+        makeups.append(round(makeup,2)); reductions.append(round(reduction,2))
+    assert reductions==sorted(reductions) and reductions[-1]>23
+    print("COMP 0/25/50/75/100 makeup dB",makeups,"actual gain reduction dB",reductions,flush=True)
+    # Synthetic lower-output pickup level (not a hardware calibration).
+    single=sine(-30,2.5)
+    for c,threshold in ((50,-32),(75,-40),(100,-48)):
+        p=settings(c,0,25)
+        reduction=gain(quiet,render(quiet,p))-gain(single,render(single,p))
+        expected=reduction_db(-30-threshold)
+        assert abs(reduction-expected)<.8,(c,reduction,expected)
+        print("COMP",c,"-30 dBFS peak gain reduction",round(reduction,2),flush=True)
     low=sine(-12,3); high=sine(-6,3)
     gl=gain(low,render(low,settings(100,0,25)))
     gh=gain(high,render(high,settings(100,0,25)))
     assert abs((gh-gl)+4.5)<.5, (gl,gh)
     # The low-level portion approaches 2:1 rather than 4:1.
-    lo=sine(-30,3); hi=sine(-25,3)
+    lo=sine(-44,3); hi=sine(-39,3)
     g1=gain(lo,render(lo,settings(100,0,25)))
     g2=gain(hi,render(hi,settings(100,0,25)))
     assert -3.2 < g2-g1 < -2.0, (g1,g2)

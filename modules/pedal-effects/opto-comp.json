@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4f505443",
-  "version": 2,
+  "version": 3,
   "name": "OPTO COMP",
   "category": "CMP",
   "origin": "COMPUTE",
