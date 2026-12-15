@@ -17,7 +17,13 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_BACKUP
+#if FROM_V20
+#define FELUCCA_ID "ota-COMPUTE-From20_003"
+#elif COMPUTE_SERVICE_V3 && COMPUTE_BACKUP
+#define FELUCCA_ID "ota-COMPUTE-Backup_003"
+#elif COMPUTE_SERVICE_V3
+#define FELUCCA_ID "ota-COMPUTE-V20_003"
+#elif COMPUTE_BACKUP
 #define FELUCCA_ID "ota-COMPUTE-Backup_002"
 #elif COMPUTE_STOCK == 2
 #define FELUCCA_ID "ota-COMPUTE-V20_002"
@@ -35,7 +41,18 @@
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records (above the app area); never the head [0, 0x4000)
  * nor the key_mac sector 0xFF000 */
-#if COMPUTE_BACKUP
+#if COMPUTE_SERVICE_V3
+// The V20 entry service is staged by the factory app in BA..BC.
+// Other services must never write the protected end of the factory VM.
+#define LIB4_VM(o,n) (FL_IN(o,n,0xa4000u,0xa5000u) || FL_IN(o,n,0xa6000u,0xba000u))
+#if FROM_V20
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || LIB4_VM(o,n) || FL_IN(o,n,0xa5000u,0xa6000u) || FL_IN(o,n,0xba000u,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#elif COMPUTE_BACKUP
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || LIB4_VM(o,n) || FL_IN(o,n,0xbf000u,0xe0000u) || FL_IN(o,n,0xe5000u,0xfd000u) || FL_IN(o,n,0xe3d00u,0xe3d40u) || FL_IN(o,n,0xe4f00u,0xe4f02u))
+#else
+#define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa6000u) || FL_IN(o,n,0xa6000u,0xba000u) || FL_IN(o,n,0xbf000u,0xfd000u))
+#endif
+#elif COMPUTE_BACKUP
 #define FL_RANGE_OK(o,n) (FL_IN(o,n,0x4000u,0xa3000u) || FL_IN(o,n,0xbf000u,0xe0000u) || FL_IN(o,n,0xe5000u,0xfd000u) || FL_IN(o,n,0xe3d00u,0xe3d40u) || FL_IN(o,n,0xe4f00u,0xe4f02u))
 #elif COMPUTE_STOCK
 // Only the separate stock service uses this window. The temporary copy

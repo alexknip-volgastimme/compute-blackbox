@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 tc=${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}
 version=1
+flags=
 backup=0
 b=build/stock
 if [ "${1:-}" = backup ]; then
@@ -14,10 +15,18 @@ elif [ "${1:-}" = usb ]; then
     version=2
     b=build/stock-usb
 fi
+case "${1:-}" in
+    unified|factory|rollback)
+        version=2
+        b=build/$1
+        flags=-DCOMPUTE_SERVICE_V3=1
+        if [ "$1" != rollback ]; then backup=1; fi
+        if [ "$1" = factory ]; then flags="$flags -DFROM_V20=1"; fi ;;
+esac
 mkdir -p "$b"
 cc="$tc/pi32v2/bin/clang"
-"$cc" -target pi32v2 -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"
-"$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
+"$cc" -target pi32v2 $flags -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"
+"$cc" -target pi32v2 $flags -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
     -DCOMPUTE_M6=1 -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -Ifirmware/hardware/bsp -c firmware/loader/loader.c -o "$b/service.o"
 "$tc/pi32v2/bin/ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/start.o" "$b/service.o" -o "$b/service.elf"
 "$tc/common/bin/objcopy" -O binary -j .text "$b/service.elf" "$b/service.bin"
@@ -25,6 +34,11 @@ PYTHONPATH=tools python3 -c 'import sys
 from pathlib import Path
 from mkloader import wrap
 b=Path(sys.argv[1])
-(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"COMPUTE-STOCK-20"))' "$b"
+(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"FELUCCA-LOADER-1" if b.name in ("unified","factory","rollback") else b"COMPUTE-STOCK-20"))' "$b"
 test "$(wc -c < "$b/stock-020.bin")" -le 12288
+if [ "${1:-}" = factory ]; then
+    # Leave room for the pin and restart record in factory OTA staging.
+    size=$(wc -c < "$b/stock-020.bin")
+    test "$size" -gt 8192 && test "$size" -le 11520
+fi
 sha256sum "$b/stock-020.bin"

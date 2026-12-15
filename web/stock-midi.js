@@ -2,9 +2,9 @@
 // Standard installer discovery first. The additional probe handles custom
 // identities, ambiguous pairs and explicit selection. Writes always recheck
 // the pinned pair and the full, checksummed identity via selectedLink.
-import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=universal-1";
-import {storageRequest,presetBank} from "./llfx.js?v=nor-dump-01";
-import {stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=restore-6";
+import {HS_QUERY,Link,portPairs,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=unified-3";
+import {storageRequest,presetBank} from "./llfx.js?v=unified-3";
+import {factoryID,unifiedID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=unified-3";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -104,15 +104,15 @@ export const audioBlocked=error=>[6,16].includes(error.pedalStatus);
 async function checkDirectory(link) {
   const page=await storageRequest(link,5,0,[1]);
   check(page.length>=7 && page.length<=118 && (page.length-7)%37===0 &&
-    [62,78].includes(page[4]) && page[5]<=page[4] && page[6]<78,"Unrecognized storage directory.");
+    [62,78,114,144].includes(page[4]) && page[5]<=page[4] && page[6]<page[4],"Unrecognized storage directory.");
   await presetBank(link);
 }
 
 export async function capabilities(link,id,storageOnly=false,discovering=false) {
   if (id.text===loaderID) return "resume";
-  if (id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
+  if ([unifiedID,factoryID,rollbackID].includes(id.text) || id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
-    return id.text===backupID || id.text===previousBackup ? "writer" : "usb";
+    return [unifiedID,factoryID].includes(id.text) || id.text===backupID || id.text===previousBackup ? "writer" : "usb";
   }
   // A third-party app can report a factory-like version. Direct read
   // lets us check the physical layout before even staging a service.
@@ -135,7 +135,7 @@ export async function capabilities(link,id,storageOnly=false,discovering=false) 
   if (discovering) return "store";
   try {
     const info=await storageRequest(link,43);
-    check(info.length>=11 && info[8]===78,"Unrecognized storage capabilities.");
+    check(info.length>=11 && [78,114,144].includes(info[8]),"Unrecognized storage capabilities.");
   } catch (error) {
     if (!audioBlocked(error)) throw error;
     await checkDirectory(link);
@@ -166,8 +166,8 @@ export async function identifyStock($,updater,manual) {
   // only configure the UI. They never authorize a read or a write.
   function select(input,output,id) {
     const route=id.text===loaderID ? "resume" : id.text===stockID ? "verify" :
-      [backupID,previousBackup].includes(id.text) ? "writer" :
-      [usbID,previousUSB].includes(id.text) ? "usb" : "app";
+      [unifiedID,factoryID,backupID,previousBackup].includes(id.text) ? "writer" :
+      [rollbackID,usbID,previousUSB].includes(id.text) ? "usb" : "app";
     return {...describe(input,output,id),route,auto:!manual || !!manual.auto};
   }
   if (!manual) {

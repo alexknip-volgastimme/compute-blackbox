@@ -1,15 +1,15 @@
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=reinstall-01";
-import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=nor-dump-01";
+import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=unified-3";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=update-list-01";
+import { startEditor } from "./editor.js?v=unified-3";
 
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
+import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=ble-storage-01";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=unified-3";
 let readingReport=false;
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {

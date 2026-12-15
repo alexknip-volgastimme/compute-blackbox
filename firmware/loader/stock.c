@@ -46,8 +46,28 @@ static int expected(uint32_t a, const uint8_t *p)
     return stock_crc(0,p,ST_BLOCK)==ota_rd32(meta+32+4*(a/ST_BLOCK));
 }
 
+#if COMPUTE_SERVICE_V3
+static int lib4_vm(uint32_t a)
+{
+    return a==0xa4000 || (a>=0xa6000 && a<0xba000);
+}
+
+static int lib4_present(void)
+{
+    for (unsigned a=0xbf000;a<=0xc0000;a+=4096) {
+        if (ldr_fread(a,actual,3044)) return 0;
+        if (ota_rd32(actual)==0x3442494c && ota_rd32(actual+4)==~ota_rd32(actual+8) &&
+            ota_crc16(actual+4,3036,0)==ota_rd32(actual+3040)) return 1;
+    }
+    return 0;
+}
+#endif
+
 static int writable(uint32_t a)
 {
+#if COMPUTE_SERVICE_V3 && COMPUTE_BACKUP
+    if (meta[24] && lib4_vm(a)) return 1;
+#endif
     return (a>=0x4000 && a<ST_APP_END) || (a>=ST_BANK && a<ST_END);
 }
 
@@ -136,6 +156,33 @@ static int mirror_vm(void)
     return matches(ST_VM,target) ? 0 : -9;
 }
 
+#if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
+#define STOCK_PIN 0xe3d00u
+// E3 binds the verified source before invalidating the app. A second
+// copy of the same pin travels with the alternate loader in B8.
+static int check_source(int retry)
+{
+    if (meta[21]!=4 || meta[20]>2 || fl_jedec_ram()!=0x856014) return -4;
+    if (retry) return 0;
+    if (ldr_fread(STOCK_PIN,actual,64)) return -3;
+    if (!erased(actual,64)) {
+        for (unsigned j=0;j<64;j++)
+            if ((actual[j]&stage[0x3d00+j])!=stage[0x3d00+j]) return -4;
+        if (ota_memeq(actual,stage+0x3d00,64)) return 0;
+    }
+    uint32_t source[256];
+    if (!lib4_present() || receive(ST_META+sizeof meta+sizeof stage,(uint8_t*)source,sizeof source)) return -4;
+    for (unsigned i=0;i<256;i++) {
+        unsigned a=i*ST_BLOCK;
+        if (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN) continue;
+        if (ldr_fread(a,actual,ST_BLOCK) || stock_crc(0,actual,ST_BLOCK)!=source[i] ||
+            (lib4_vm(a) && (!erased(actual+3840,256) || ota_rd32(actual)==0x55aaaa55))) return -4;
+        ldr_progress(a,ST_META);
+    }
+    return 0;
+}
+#endif
+
 static int preflight(void)
 {
     uint32_t key, app=0, bank=0;
@@ -155,6 +202,9 @@ static int preflight(void)
     // An interrupted install may have partially erased the application tail
     // only after the alternate service and its restart record are verified.
     int retry=copy_valid();
+#if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
+    if (check_source(retry)) return -4;
+#endif
 #endif
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (ldr_fread(a,actual,ST_BLOCK)) return -3;
@@ -168,6 +218,10 @@ static int preflight(void)
                 // copied and checked, including the first-page state word.
                 if (!retry || ldr_fread(ST_VM,target,ST_BLOCK) ||
                     ota_rd32(target)!=0x55aaaa55 || !expected(ST_VM,target)) return -4;
+#if COMPUTE_SERVICE_V3
+            } else if (a==0xa4000 && erased(actual+3840,256) && ota_rd32(actual)!=0x55aaaa55) {
+                // Source LIB4 page 125 was checked against the safety copy.
+#endif
             } else if (ota_rd32(actual)==0x55aaaa55) {
                 if (!expected(ST_VM,actual)) return -4;
                 if (meta[20]!=(a==0xa3000 ? 2 : 3) &&
@@ -187,6 +241,11 @@ static int preflight(void)
                 (a==0xa4000 && stock_crc(0,target,ST_BLOCK)!=0x7704ebe6u)) return -5;
 #endif
             p=target;
+#if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
+        } else if (lib4_vm(a)) {
+            if (ota_rd32(meta+32+4*(a/ST_BLOCK))!=0xf154670au) return -4;
+            continue;
+#endif
         } else if (a>=ST_COPY && a<ST_COPY+sizeof stage) {
             // The browser requires an erased window in the original capture.
             if (ota_rd32(meta+32+4*(a/ST_BLOCK))!=0xf154670au) return -4;
@@ -216,6 +275,12 @@ static int relocate(void)
         if (!matches(OTA_AREA+i,stage+i)) return -6;
     if (ldr_fread(OTA_RES,actual,80) || !ota_memeq(actual,stage+0x3f00,80)) return -6;
     stage_at(ST_COPY);
+#if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
+    if (ldr_prog(STOCK_PIN,stage+0x3d00,64) || ldr_fread(STOCK_PIN,actual,64) ||
+        !ota_memeq(actual,stage+0x3d00,64)) return -7;
+    // The verified LIB4 sectors may now be reused. E4 is still live.
+    int retry=0;
+#else
     // Before invalidating the app, prove all four temporary sectors are empty.
     // On retry, a torn copy may contain only a subset of our programmed bits.
     if (ldr_fread(0x4000,actual,ST_BLOCK)) return -6;
@@ -225,6 +290,7 @@ static int relocate(void)
         for (unsigned j=0;j<ST_BLOCK;j++)
             if (!retry ? actual[j]!=255 : (actual[j]&stage[i+j])!=stage[i+j]) return -6;
     }
+#endif
     if (!retry) {
         uint8_t invalid[2]={0,0};
         if (ldr_prog(0x4000,invalid,2) || ldr_fread(0x4000,actual,32)) return -7;
@@ -258,6 +324,12 @@ static int stock_session(void)
         if (a!=0xe4000 && (rc=install_sector(a))) return rc;
     for (uint32_t a=0x5000;a<ST_APP_END;a+=ST_BLOCK)
         if ((rc=install_sector(a))) return rc;
+#if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
+    for (unsigned a=0xa6000;a<0xba000;a+=ST_BLOCK) {
+        if (a>=ST_COPY && a<ST_COPY+sizeof stage) continue;
+        if (ldr_fread(a,actual,ST_BLOCK) || (!erased(actual,ST_BLOCK) && ldr_erase(a))) return -9;
+    }
+#endif
     // Recheck the entire bank, app and preserved data before publication.
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
         if (a==0x4000 || (a>=ST_COPY && a<ST_COPY+sizeof stage)) continue;

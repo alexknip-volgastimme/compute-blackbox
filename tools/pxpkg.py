@@ -235,6 +235,8 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         (outdir / filename).write_bytes(pkg)
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
                                 "sha256": hashlib.sha256(pkg).hexdigest()})
+        if version == 74:
+            man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS3")
         print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
     (outdir / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
     return man

@@ -1,24 +1,46 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Restore only the legacy application and user ranges. The dedicated
+ * Restore a verified application and its layout-specific user ranges. The dedicated
  * service and its restart record stay in the app's reserved OTA window.
  */
+#ifndef FROM_V20
+#define FROM_V20 0
+#endif
+#if FROM_V20
+#define BACKUP_TAG 0xbcd00u
+#define BACKUP_RECORD 0xbcf00u
+#else
 #define BACKUP_TAG (OTA_AREA+0x3d00u)
+#define BACKUP_RECORD OTA_RES
+#endif
 
 static int backup_range(uint32_t a)
 {
-    return writable(a) && !(a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN);
+    return writable(a) && (FROM_V20 || ! (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN));
 }
 
-static int backup_check(uint32_t a, const uint8_t *p)
+static int backup_check(uint32_t a, uint8_t *p)
 {
     // E3 is reserved for a SHA-256 and its complement. On power loss a
     // partially programmed tag can only be completed with compatible bits.
+#if FROM_V20
+    if (a==0xbc000) {
+        if (!pending(p+0xf00) || !ota_rd16(p+0xf00) || ota_rd32(p+0xf48)!=0xba000) return 0;
+        for (unsigned j=0xd00;j<0xd40;j++) p[j]=255;
+        return expected(a,p);
+    }
+    if (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN && !erased(p,ST_BLOCK)) return 0;
+#else
     if (a==OTA_AREA+0x3000)
         return erased(p,0xd00) && erased(p+0xd40,0x2c0);
-    if (!expected(a,p)) return 0;
     if (a==OTA_RES-0xf00)
-        return pending(p+0xf00) && ota_rd16(p+0xf00) && ota_rd32(p+0xf48)==OTA_AREA &&
+        return expected(a,p) && pending(p+0xf00) && ota_rd16(p+0xf00) && ota_rd32(p+0xf48)==OTA_AREA &&
             ota_memeq(p+0xf08,(const uint8_t *)"ota-FM-1_015",12);
+#endif
+    if (!expected(a,p)) return 0;
+#if COMPUTE_SERVICE_V3
+    if (meta[24] && lib4_vm(a) && (ota_rd32(p)==0x55aaaa55 ||
+        ((meta[24]&2) && !erased(p+3840,256)))) return 0;
+#endif
     if (a>=0x1000 && a<0xff000 && pending(p+0xf00)) return 0;
     if ((a==0xe7000 || a==0xe8000) && ota_rd32(p)==0x55aaaa55) return 0;
     // Some legacy units keep their only calibration in the first VM
@@ -40,8 +62,30 @@ static int backup_session(void)
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
     uint32_t vm=ota_rd32(meta+20);
     if (vm!=ST_SAVED && vm!=0xa3000 && vm!=0xa4000 && vm!=ST_VM) return -4;
+#if COMPUTE_SERVICE_V3
+    // Flags bind the source and destination LIB4 ownership to this plan.
+    if (meta[24]>3 || (FROM_V20 && meta[24]!=2) ||
+        (meta[24] && (vm==0xa4000 || fl_jedec_ram()!=0x856014)) ||
+        ota_rd32(meta+28)!=stock_crc(0,meta,28)) return -4;
+    if (ldr_fread(BACKUP_TAG,actual,64)) return -3;
+    int fresh=erased(actual,64);
+    if (fresh && (meta[24]&1) && !lib4_present()) return -4;
+    uint32_t source[256];
+    if (receive(ST_META+sizeof meta+32,(uint8_t*)source,sizeof source)) return -3;
+#endif
     for (unsigned i=0;i<32;i++) tag[i+32]=(uint8_t)~tag[i];
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
+#if COMPUTE_SERVICE_V3
+        if (fresh && (ldr_fread(a,actual,ST_BLOCK) || stock_crc(0,actual,ST_BLOCK)!=source[a/ST_BLOCK])) return -4;
+        if (fresh && meta[24] && lib4_vm(a) && ota_rd32(actual)==0x55aaaa55) {
+#if FROM_V20
+            if (a==0xa4000 || ldr_fread(ST_SAVED,target,ST_BLOCK) ||
+                !ota_memeq(actual,target,ST_BLOCK)) return -4;
+#else
+            return -4;
+#endif
+        }
+#endif
         // Check the physical sectors too, even on an interrupted restore.
         if (backup_range(a) && (ldr_fread(a,actual,ST_BLOCK) ||
             pending(actual+0xf00) || ((a==0xe7000 || a==0xe8000) &&
@@ -53,6 +97,9 @@ static int backup_session(void)
             if (!off && (ota_rd16(target)==0xffff || !ota_rd16(target))) return -5;
             ldr_sfc(target,ST_BLOCK,off,key);
             if (!off) {
+#if COMPUTE_SERVICE_V3
+                if ((ota_rd32(target+40)==0x43740) != !!(meta[24]&2)) return -5;
+#endif
                 end=ota_rd32(target+8);
                 sum=ota_rd16(target+2);
                 if (end<0x120 || end>0x9f000 || ota_rd16(target)!=ota_crc16(target+2,30,0) ||
@@ -92,9 +139,18 @@ static int backup_session(void)
         ldr_progress(a,ST_META);
     }
     if (ldr_fread(BACKUP_TAG,actual,64) || !ota_memeq(actual,tag,64)) return -10;
+#if COMPUTE_SERVICE_V3
+    if ((meta[24]&2) && !lib4_present()) return -10;
+#endif
     int rc=install_sector(0x4000);
     if (rc) return rc;
-    if (ldr_prog(OTA_RES,zero,2) || ldr_fread(OTA_RES,actual,2) || ota_rd16(actual)) return -11;
+    if (ldr_prog(BACKUP_RECORD,zero,2) || ldr_fread(BACKUP_RECORD,actual,2) || ota_rd16(actual)) return -11;
+#if FROM_V20
+    for (unsigned a=0xbd000;a>0xba000;) {
+        a-=ST_BLOCK;
+        if (ldr_erase(a) || ldr_fread(a,actual,ST_BLOCK) || !erased(actual,ST_BLOCK)) return -11;
+    }
+#endif
     ldr_record_clear();
     (void)ota_read(0xf0000000u,target,8);
     return 0;

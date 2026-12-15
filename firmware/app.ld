@@ -13,7 +13,23 @@ MEMORY {
 }
 SECTIONS {
     /* Keep infrequently used protocol code after the existing XIP code and constants. */
-    .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) *(.xip_cold) . = ALIGN(4); _etext = .; } > XIP
+    .text : {
+        KEEP(*(.text.crt0))
+        /* Unified only. Avoid conflicts between the UI, USB poll and audio
+           IRQ in the 64-byte XIP cache lines. Keep .rodata (notably modes)
+           in object order. See docs/UNIFIED-INTEGRATION-STATUS.md. */
+        *m12-unified-*/core.o(.text.usb_poll)
+        *m12-unified-*/core.o(.text.adaptive_observe)
+        *m12-unified-*/fm1_vec.o(.text*)
+        *m12-unified-*/fm1_isr.o(.text*)
+        *m12-unified-*/core.o(.text*)
+        *m12-unified-*/mode.o(.text*)
+        *m12-unified-*/scale_probe.o(.text*)
+        *m12-unified-*/asrc.o(.text*)
+        *(.text*) *(.rodata*) *(.xip_cold)
+        . = ALIGN(4);
+        _etext = .;
+    } > XIP
     .ram_text : { _rt_start = .; *(.ram_text*) *(.c1_text) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     /* LLFX banks use the contiguous executable SRAM above resident RAM code. */
     .fx_pool (NOLOAD) : { *(.fx_pool) } > DSPPOOL

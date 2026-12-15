@@ -1,42 +1,75 @@
-# Unified v2.1 integration: incomplete
+# COMPUTE · Unified v2.1 · m12-unified-03
 
-This branch is work in progress, not an installable release. It ports the LIB4
-storage core and the original storage model test from 83e016a onto main
-7149dc1. The build profile `m12-unified` is for local development only. Do not
-install or publish its package: the migration and recovery paths below are not
-integrated. The old experimental documents describe the historical branch,
-not the current status of this integration.
+[Экспериментальная установка](https://alexknip-volgastimme.github.io/compute-blackbox/?version=m12-unified-03) · [Backup & Restore](https://alexknip-volgastimme.github.io/compute-blackbox/?restore=experimental)
 
-## Verified locally
+Аппаратная приёмка этого выпуска ещё не проведена. По умолчанию выбран m12-dma-live-04. Интеграция продолжает ea5d08d на базе 7149dc1. Карта и преобразование LIB4 взяты из 83e016a. В манифесте разделены прошивка COMPUTE, платформа BlackBox, разметка LIB4 и загрузчик UFS3. Транспорт сохраняет BlackBox_974 для распознавания семейства, числовой версии и совместимости с прежними клиентами.
 
-`make unified-store-test CC='gcc -Wno-attributes -Wno-logical-not-parentheses'`
-passes 144 objects, fragmented NAM/IR, 108 interrupted writes and the storage
-range checks. This is a host model, not a pedal migration test. The native
-development profile builds against the current m12-dma-live-04 configuration;
-its app binary is 239148 bytes within the 0x43740-byte slot. These sizes are
-for this incomplete build and do not predict the final build's headroom.
-`node tests/installer.mjs` and `python3 tests/rom_recovery.py` pass.
+Пакет весит 303 713 Б. SHA-256 `24b477c0bd3c8fefd99c743e9fdddcdc72a894dd393664fd1652e1deb4ff5f10`.
 
-## Release blockers
+## Порядок проверки на педали
 
-* Port and adapt the 972-to-974 migration and its verified backup and resume
-  protocol to the current installer and RAM services. Do not treat a snapshot
-  modified by service staging as an unchanged original.
-* Add a V20-specific migration plan and loader. The old migration's blank VM
-  assumptions do not establish safety on running stock V20. Preserve the
-  device-specific RF, BTIF, key_mac and required service records.
-* Make full backup, legacy restore and stock restore layout-aware. LIB4 uses
-  A4000 and A6000–B9FFF; the existing backup service protects that region,
-  while the stock plan also uses B5000–B8FFF as temporary space. Validate the
-  source layout and planned writes rather than disabling the checks.
-* The Unified OTA guard accepts UFS3 normal loaders and RFS2 recovery services;
-  the current Backup and Restore Stock services are not RFS2 and remain blocked.
-  Adapt and verify the protocol before enabling any service.
-* Integrate the complete `make unified-test`, OTA, stock, COMPUMULATOR and
-  release checks, including interrupt/resume and old-package rejection. Stock
-  model tests require the local official V20 and M-EFCS assets.
-* Keep the installer default stable until pedal migration and rollback are
-  accepted. The package still uses BlackBox_974: the existing OTA compares
-  the package model with the V20 identity BlackBox. A COMPUTE product identity
-  requires compatible model/identity handling and verified V20 OTA; do not
-  conflate it with the LIB4/UFS3 layout and loader markers.
+1. Подключите одну Black Box к стабильному питанию и USB. Закройте DAW и редактор. В настольном Chrome или Edge разрешите MIDI SysEx. Запишите версию, BT-адрес, контрольный пресет со сценами, микропресеты, настройки и состав библиотеки. На 972 выполните Full Backup и оставьте файлы на этом компьютере.
+2. Откройте ссылку Unified, нажмите Connect, оставьте установку базовых модулей выключенной, нажмите Install firmware один раз и выберите приватную папку. Дождитесь BlackBox_974. После перезапуска проверьте звук, сцены, микропресеты, NAM, IR, настройки и Bluetooth. В Memory должно быть 540 КиБ полезной ёмкости.
+3. Сделайте Full Backup на Unified. Повторно установите Unified и сравните данные. Проверьте Restore Backup копией Unified, затем старой копией 972 с этой же педали. Для возврата к Unified повторите шаг 2.
+4. Для проверки занятых бывших секторов VM разместите не менее 143 страниц полезных данных с учётом округления каждого объекта до 3840 Б. При последовательном размещении это задействует A4000 и B5000–B8FFF. Сохраните полную копию. В Backup & Restore запустите Restore Stock V20. Эта операция заменяет данные COMPUTE заводским банком. После перезапуска проверьте BlackBox_020, Verify Stock (120 звуков), звук и BT-адрес.
+5. С работающей оригинальной V20 повторите шаг 2 без M5. Проверьте запуск, звук и BT. Для конечного отката на V20 повторите Restore Stock и Verify Stock. Для возврата к старой COMPUTE сначала установите Unified, затем Restore Backup с исходной копией 972 этой педали при совпадении защищённых данных.
+
+При обрыве не отключайте питание. Переподключите USB. Для установки выберите ту же сборку, Resume и исходную папку. Для Restore Backup выберите тот же целевой файл и исходную страховую .compute-device. Для Restore Stock укажите исходную .compute-device и те же заводские файлы. До фиксации плана доступна отмена через Return to current firmware. При отсутствии MIDI остановитесь и сохраните все копии. [Подробности восстановления](RESTORE-STOCK.md).
+
+## Flash и SRAM
+
+Физическая NOR 1 МиБ, JEDEC 856014. Допуск привязан к V20 с подтверждёнными SPL и конфигурацией. Значения ниже в hex, правая граница исключена.
+
+| Диапазоны | Назначение |
+|---|---|
+| 00000–04000 | Защищённые заголовок, SPL и конфигурация |
+| 04000–48000 | JLFS приложения, слот app.bin 276 288 Б, занято 239 676 Б, запас 36 612 Б |
+| 48000–90000 | LIB4, 72 сектора |
+| 90000–9A000, 9B000–A1000, A1000–A3000 | LLP, расширение и рабочая копия |
+| 9A000–9B000 | Настройки панели |
+| A3000–A4000, A5000–A6000, BA000–BE000 | Служебные области VM и RF, включая BD000 |
+| A4000–A5000, A6000–BA000 | LIB4, 21 сектор |
+| BE000–BF000 | BTIF |
+| BF000–DF000, E5000–E6000, E7000–EE000, F0000–FD000 | LIB4, 53 сектора, включая каталог A/B в BF000 и C0000 |
+| DF000–E0000, E6000–E7000, EE000–F0000 | Вне разрешённых записей приложения |
+| E0000–E5000 | OTA COMPUTE, запись перезапуска E4F00 |
+| FD000–100000 | Системные данные и key_mac |
+
+146 секторов дают 584 КиБ. Два сектора каталога и 256 Б в конце каждой страницы данных исключены из полезной ёмкости. Остаются 144 × 3840 Б = 540 КиБ для LLFX, NAM, IR и микропресетов. LLP и настройки сохранили адреса. [Нумерация страниц](UNIFIED-V2-1.md).
+
+Адресуемая SRAM 512 КиБ. ELF резервирует 403 976 Б в статических секциях, включая DSPPOOL 253 952 Б. Область исполняемого кода LLFX 68 704 Б, арена маршрута 1456 Б. В BLERAM остаётся 456 Б, в NOINIT 92 Б. Эти числа получены из карты линковки, пиковый расход стека на педали не измерен.
+
+## Миграция и восстановление
+
+- На 972 преобразование до перезаписи приложения переносит содержимое страниц 2–7, сохраняет нумерацию остальных объектов, проверяет контрольные суммы и сравнивает каждый файл. На 974 обычный OTA принимает UFS3 и не меняет LIB4. Старый пакет отклоняется до первого стирания. Для временных RFS2 разрешён только отдельный пакет без flash.bin.
+- На V20 заводской OTA переносит текущую VM из A5000 в BD000 и размещает временный сервис в BA000–BCFFF с записью BCF00. Проверяются оригинальное приложение, журнал, RF, BTIF, служебные записи и отсутствие неизвестных данных в освобождаемых секторах. При отмене до записи журнал копируется обратно локально. Заводские пресеты V20 не конвертируются в LLP.
+- Команда 61 даёт неизменённый полный снимок на m12-unified-03. Если исходное приложение не предоставляет чтение NOR, в том числе на V20 и m12-dma-live-04, файл **staged.compute-device** уже содержит сервис. На V20 он также отражает перенос VM. Это страховая копия для миграции и Resume. Исходные байты окна OTA до размещения сервиса недоступны. На 972 по возможности дополнительно сохраняется логический .compute-backup.
+- Перед заменой данных проверяются два чтения NOR, SHA-256 и запись файла с повторным чтением. План привязан к исходным и целевым данным, метка и её инверсия хранятся в E3D00 или BCD00. Restore Stock с LIB4 после проверки копии и исходных секторов использует B5000–B8FFF временно, с дублированием метки в B8D00. A4000 возвращается приложению V20. Загрузочная область не записывается. Иностранный профиль, иной SPL и V23 отклоняются.
+
+## Время IRQ и проверка компоновки
+
+COMPUMULATOR strict, 360 МГц, 48 кГц, DMA16, один вход, 12 000 кадров, 750 IRQ после прогрева. Счётчик инструкций CPU0 снимался при входе и выходе ALNK0. Промахи модели XIP сверялись с адресом замещаемой строки и ELF map. При финальной сверке использован обычный эмулятор без инструментирования.
+
+| Сборка | Пик, мкс | Тики в худшем IRQ | Инструкции в нём | Промахи в нём / за 750 IRQ | CPU0 IRQ |
+|---|---:|---:|---:|---:|---:|
+| m12-dma-live-04 | 7,5521 | 21 750 | 1218 | 1 / 2 | 1,89079% |
+| Unified до перестановки | 11,3104 | 32 574 | 1216 | 4 / 57 | 1,92246% |
+| Unified после перестановки | 6,3160 | 18 190 | 1216 | 0 / 0 | 1,89395% |
+
+В худшем IRQ 972 промах пришёлся на 02022950. В Unified до исправления на кадре 10240 промахи произошли по адресам 02023ACA, 02002440, 02001076, 02001082. Строки вытесняли ui_graphic, run и paint_cell. Модель использует 128 наборов по четыре строки по 64 Б. Промах стоит 3600 тиков, или 1,25 мкс. Три дополнительных промаха объясняют 10 800 из 10 824 лишних тиков. Разница в оставшихся 24 тиках относится к выполнению инструкций.
+
+| Символ | 972 | Unified до | Unified после |
+|---|---:|---:|---:|
+| usb_poll | 020044AA | 0200439E | 02000158 |
+| adaptive_observe | 02001076 | 02001076 | 02001174 |
+| fm1_alnk0_irq | 02001366 | 02001366 | 02002382 |
+| m3_slice | 02002466 | 020023EA | 02003406 |
+| dma_callback | 02023A2E | 0202397C | 02023E6A |
+
+В app.ld только для m12-unified изменён порядок секций .text. Порядок .rodata, код DSP, DMA, карта NOR и размеры секций сохранены. Средняя нагрузка CPU0 IRQ выросла к 972 на 0,003165 п.п. Пять дополнительных тактов на обычный IRQ дают около 0,00417 п.п. при 360 МГц. Отдельный [бюджет Unified](../tools/unified-v21-limits.json) допускает 0,005 п.п., рост пакета из-за слота и рост секции SRAM для каталога и CPU-буфера. Допуск роста пика равен нулю. Общие лимиты не изменены. PCM SHA-256 совпадает, задержка 32 кадра, потерь блоков нет. Данные относятся к этому сценарию модели.
+
+## Воспроизведение
+
+`make unified-test FW=/path/BlackBox.fwsc ZIP=/path/M-EFCS.zip` использует локальные оригиналы V20 и M-EFCS, JieLi toolchain, Node, Chromium и COMPUMULATOR. Проверка хранилища на 144 объекта выполнена ранее на ea5d08d. Текущие проверки используют реальные пакеты и RAM-сервисы, синтетические данные конкретной педали, сравнение перенесённых файлов и диапазонов, занятые A4 и B5–B8, штатный OTA и один обрыв с проверкой исходного плана. Проверка заводского банка читает 560 MIDI-ответов для 120 звуков.
+
+В первом релизном прогоне не прошли нулевой допуск роста времени IRQ и линковка sanitizer в тесте EttoreBox. После установки runtime тест 50 модулей прошёл. После исправления компоновки отдельно перепроверены сборка, неизменность опубликованных пакетов, ресурсы, строгое сравнение PCM и времени с 7149dc1 и целевые сценарии миграции. Полный релизный прогон не повторялся. Передача управления от SPL моделируется, масочный ROM и физический SPL не исполняются. Окончательная приёмка требует педали.

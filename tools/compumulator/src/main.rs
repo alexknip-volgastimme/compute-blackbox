@@ -160,14 +160,20 @@ fn main_run() -> Result<()> {
     if stock.board != Board::BlackBox {
         return Err("expected BlackBox firmware".into());
     }
+    let expanded = stock.identity == "BlackBox_974";
+    let unified = expanded || stock.identity == "BlackBox_973";
+    let base = if unified { 0x48000 } else { 0x40000 };
     if let Some(file) = j["fixture"].as_str() {
-        if stock.app_end > 0x40000 {
+        if stock.app_end > base {
             return Err("firmware has no M6 library partition".into());
         }
         let data = fs::read(file)?;
+        if (data.len() == 0xb5000) != expanded || (data.len() == 0xb3000) != (unified && !expanded) {
+            return Err("wrong library layout".into());
+        }
         stock
             .flash
-            .get_mut(0x40000..0x40000 + data.len())
+            .get_mut(base..base + data.len())
             .ok_or("fixture size")?
             .copy_from_slice(&data);
     }
@@ -475,7 +481,8 @@ fn main_run() -> Result<()> {
     if let Some(trace) = &mut flash_trace { trace.flush()?; }
     if let Some(path) = j["flash_out"].as_str() { fs::write(path, &m.soc.flash.mem)?; }
     if let Some(path) = j["save_nor"].as_str() {
-        fs::write(path, &m.soc.flash.mem[0x40000..0xa3000])?;
+        let end = if expanded { 0xfd000 } else if unified { 0xfb000 } else { 0xa3000 };
+        fs::write(path, &m.soc.flash.mem[base..end])?;
     }
     epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));
     let usb_report = json!({"product":m.soc.usb.product(),"midi_pending":m.soc.usb.midi_pending(),

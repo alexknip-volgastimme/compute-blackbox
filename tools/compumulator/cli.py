@@ -14,7 +14,7 @@ import tempfile
 import wave
 
 from build import binary, BUILD, HERE, UPSTREAM
-from fixture import prepare, PROFILES
+from fixture import prepare, PROFILES, unified_fixture
 import diagnostics
 import pcm
 import scenario
@@ -135,6 +135,10 @@ def capture(args):
                 library_modules,
                 scenario.integer(script.get("dsp_limit",90),50,90),
             )
+            markers = args.firmware.read_bytes()[47:960:48]
+            product=bytes((b-i-1)&255 for i,b in enumerate(markers) if b!=125)
+            if product in (b"BlackBox_973", b"BlackBox_974"):
+                fixture = unified_fixture(fixture, product==b"BlackBox_974")
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
             job["dma"] = 0 if dma == "minimal" else dma or 16
@@ -152,8 +156,8 @@ def capture(args):
                 raise ValueError(
                     "--nor supplies the complete fixture; choose it without --dma/--module/--reamp"
                 )
-            if args.nor.stat().st_size not in (0x5B000,0x61000,0x63000):
-                raise ValueError("expected 0x5b000, 0x61000 or 0x63000 bytes of M6/LLP/panel NOR data")
+            if args.nor.stat().st_size not in (0x5B000,0x61000,0x63000,0xb3000,0xb5000):
+                raise ValueError("expected 0x5b000, 0x61000, 0x63000, 0xb3000 or 0xb5000 bytes of M6/LLP/panel NOR data")
             job["fixture"] = str(args.nor.resolve())
         if args.flash_in:
             if args.flash_in.stat().st_size != 1 << 20:

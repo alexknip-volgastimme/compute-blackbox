@@ -2,11 +2,11 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=1";
-import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=recovery-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=stock-20-1";
+import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=unified-3";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=unified-3";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=recovery-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=restore-6";
+import {pedalSession,usePedal} from "./pedal-session.js?v=unified-3";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=unified-3";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -35,7 +35,9 @@ function log(text) {
 }
 const bridgeSource = (id,product) => product==="BlackBox_972" && id?.model==="BlackBox" && [20,21].includes(id.version);
 const bridgeLoader = (id,product) => product==="BlackBox_972" && id?.text==="ota-OpenPocket_900";
-const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
+const migration=(id,pkg)=>pkg?.layout==="LIB4" &&
+  ["BlackBox_020","BlackBox_972","BlackBox_973","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003"].includes(id?.text);
+const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
   device=null; $("state").textContent="Check USB connection"; render();
@@ -50,16 +52,16 @@ function render() {
   picker.disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || unconfirmed || id?.text!=="BlackBox_972";
+    $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = restoreOnly || !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
   $("m6-bridge").hidden = !bridgeSource(id,build?.product);
-  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
+  $("install").disabled = writing || probing || unconfirmed || !build || id?.model !== "BlackBox" || blocked || !(migration(id,build) || m6SourceOK(id, build?.product) || bridgeSource(id,build?.product));
   $("resume").hidden = !loader;
-  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !(matchingLoader(id, build?.product) || bridgeLoader(id,build?.product));
+  $("resume").disabled = writing || probing || restoreOnly || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product) || bridgeLoader(id,build?.product));
   if (device) {
     $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
@@ -114,7 +116,9 @@ async function install(resume) {
   const version = picker.value;
   const legacy = hasStore(device.id) && device.id.text > build.product;
   const bridge=bridgeSource(selected.id,build.product) || (resume && bridgeLoader(selected.id,build.product));
-  if (!confirm((bridge ? "This installs a preparation firmware first and removes factory sounds and presets. " : legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
+  const migrate=migration(selected.id,build);
+  if (!confirm((migrate ? "Choose a private backup folder. The temporary service may replace OTA scratch before the snapshot. Keep the saved files for Resume. " +
+      (selected.id.text==="BlackBox_020" ? "This replaces the stock firmware and sound bank. " : "") : bridge ? "This installs a preparation firmware first and removes factory sounds and presets. " : legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
   const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
@@ -123,6 +127,7 @@ async function install(resume) {
   $("state").textContent = "Updating";
   progress("start");
   try {
+    const folder=migrate ? await window.showDirectoryPicker({mode:"readwrite",id:"compute-backups"}) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const dev = await updater.find();
@@ -130,7 +135,19 @@ async function install(resume) {
         dev?.link.close();
         throw new Error("The device changed. Reconnect the pedal.");
       }
-      if (bridge) {
+      if (migrate) {
+        const pair={...selected,input:dev.link.input,output:dev.link.output,auto:true};
+        dev.link.close();
+        const {installUnified}=await import("./stock.js?v=unified-3");
+        const {uniqueTarget}=await import("./stock-midi.js?v=unified-3");
+        if (!await uniqueTarget(updater.access,pair)) throw Error("Connect just one pedal.");
+        await installUnified(updater,pair,build,folder,(pct,label)=>{
+          $("msg").textContent=label;
+          progress(pct<24?"verify":pct<40?"loader":pct<96?"write":"reboot");
+          $("bar").style.width=pct+"%";
+        });
+        progress("done");
+      } else if (bridge) {
         const preparation=await loadBuild("m5-dma16-01");
         $("msg").textContent="Preparing the pedal for "+build.displayLabel+"…";
         if (resume) {
@@ -156,7 +173,7 @@ async function install(resume) {
       if (modules) {
         const back=await updater.identify();
         if (back?.id.text!==build.product ||
-            (!resume && (back.inputId!==selected.inputId || back.outputId!==selected.outputId)))
+            (!migrate && !resume && (back.inputId!==selected.inputId || back.outputId!==selected.outputId)))
           throw Error("Cannot verify the original pedal after restart.");
         const link=await session.selectedLink(back);
         try {
@@ -371,8 +388,8 @@ drawSteps();
 export const ready=restoreOnly ? Promise.resolve() : loadManifest();
 
 if (restoreOnly) {
-  const {stockUI}=await import("./stock.js?v=restore-6");
-  const midi=await import("./stock-midi.js?v=restore-6");
+  const {stockUI}=await import("./stock.js?v=unified-3");
+  const midi=await import("./stock-midi.js?v=unified-3");
   identifyStock=midi.identifyStock;
   function reconnect(pair) {
     $("stock-message").textContent="";

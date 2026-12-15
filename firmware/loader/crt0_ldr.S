@@ -7,7 +7,10 @@
 	.globl _start
 _start:
 	goto 1f
-#if COMPUTE_STOCK
+#if COMPUTE_SERVICE_V3
+    .ascii "FELUCCA-LOADER-1"
+    .ascii "RFS2"
+#elif COMPUTE_STOCK
     .ascii "COMPUTE-STOCK-20"
 #else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */

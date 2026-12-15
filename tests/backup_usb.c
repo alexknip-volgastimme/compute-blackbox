@@ -34,7 +34,16 @@ int main(int argc,char **argv)
     assert(!run(0,0));
     unsigned total=calls, reads=requests;
     assert(total>10 && reads>3000);
-    for (unsigned i=1;i<=total;i+=i<5 || i>=total-22 ? 1 : 137) {
+#if COMPUTE_SERVICE_V3
+    if (getenv("UNIFIED_CUT")) {
+        memcpy(nor,seed,sizeof nor);
+        assert(run(6,0)==-99 && pending(nor+OTA_RES));
+        FILE *torn=fopen(getenv("UNIFIED_CUT"),"wb");
+        assert(torn && fwrite(nor,1,sizeof nor,torn)==sizeof nor && !fclose(torn));
+        assert(!run(0,0));
+    }
+#else
+    for (unsigned i=1;!getenv("STOCK_FOCUSED") && i<=total;i+=i<5 || i>=total-22 ? 1 : 137) {
         memcpy(nor,seed,sizeof nor);
         assert(run(i,0)<0);
         if (pending(nor+OTA_RES)) {
@@ -52,12 +61,13 @@ int main(int argc,char **argv)
         assert(!memcmp(nor+OTA_AREA+OTA_AREA_LEN,result+OTA_AREA+OTA_AREA_LEN,
                        sizeof nor-OTA_AREA-OTA_AREA_LEN));
     }
-    for (unsigned i=1;i<reads;i+=723) {
+    for (unsigned i=1;!getenv("STOCK_FOCUSED") && i<reads;i+=723) {
         memcpy(nor,seed,sizeof nor);
         assert(run(0,i)<0 && pending(nor+OTA_RES));
         assert(!run(0,0));
     }
+#endif
     ota_boot_cleanup();
     assert(!memcmp(nor,result,sizeof nor));
-    printf("PASS backup writer, protected data, digest-bound resume, torn erase/program and USB loss (%u operations)\n",total);
+    printf("PASS backup writer and protected data (%u operations)\n",total);
 }

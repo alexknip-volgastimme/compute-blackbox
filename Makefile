@@ -565,3 +565,19 @@ SC02_SRC := $(PEDAL_FX)/sc-02maschine
 pedal-effects: build/modules/pedal-effects/sc-02maschine.llfx
 build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_SRC)/sc-02maschine.c $(SC02_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py $(SC02_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+# Unified integration uses local originals. No factory data is redistributed.
+.PHONY: unified-test
+unified-test:
+	@test -f "$(FW)" && test -f "$(ZIP)" || { echo "Set FW to BlackBox V20 FWSC and ZIP to M-EFCS"; exit 1; }
+	sh tools/build.sh m12-unified
+	python3 tests/package.py build/m12-unified-03
+	cmp build/m12-unified-03/manifest.json web/firmware/m12-unified-03/manifest.json
+	cmp build/m12-unified-03/*.fwsc web/firmware/m12-unified-03/*.fwsc
+	@set -e; for s in factory unified rollback; do \
+	    sh tools/build-stock.sh "$$s"; cmp build/$$s/stock-020.bin web/$$s-v3.bin; done
+	node tests/installer.mjs
+	@set -e; emu=$$(tools/compumulator.sh build | tail -1); test -x "$$emu"; \
+	    STOCK_FOCUSED=1 node tests/stock.mjs "$(FW)" "$(ZIP)" "$$emu"; \
+	    node tests/unified.mjs "$$emu" "$(FW)"
+	python3 tests/unified_browser.py

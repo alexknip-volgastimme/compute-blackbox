@@ -10,7 +10,7 @@
  *     loader at 0xE0000 (outside Felucca's store), ask 0xE0000000 ("success"),
  *     then write the UPDATA_PARM record (flash 0xE4F00 + RAM 0x01C7FD88) and
  *     reset. The SPL runs the loader, which installs the package.
- * Nothing is committed before the host's "success"; any failure erases the
+ * Nothing is committed before the host's "success"; a failure after staging erases the
  * staging area and Felucca carries on.
  *
  * Portable core: the firmware (felucca.c) and the Mac test (ota_test.c)
@@ -110,7 +110,7 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
     return o;
 }
 
-#if (COMPUTE_M6 && (!defined(FELUCCA_LOADER) || RECOVERY_CAPTURE)) || COMPUTE_STOCK == 2
+#if (COMPUTE_M6 && !defined(FELUCCA_LOADER)) || COMPUTE_STOCK == 2
 #define OTA_REPLY_MAX 144u
 static uint8_t ota_msg[7 + OTA_REPLY_MAX], ota_wire[2 + ((7 + OTA_REPLY_MAX)*8+6)/7];
 #else
@@ -122,7 +122,7 @@ static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
 static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)
 {
     uint32_t i, s = 0, w;
-#if (COMPUTE_M6 && (!defined(FELUCCA_LOADER) || RECOVERY_CAPTURE)) || COMPUTE_STOCK == 2
+#if (COMPUTE_M6 && !defined(FELUCCA_LOADER)) || COMPUTE_STOCK == 2
     if (n > OTA_REPLY_MAX) return -1;
 #endif
     ota_msg[0] = 0;
@@ -420,7 +420,11 @@ static int ota_session(void)
     ota_deadline = ota_now_ms() + 120000u;          /* step 1 normally takes ~5 s; a stalled host gives up after 2 min */
     rc = ota_stage();
     if (rc) {
-        ota_unstage();
+#if COMPUTE_UNIFIED && !defined(FELUCCA_LOADER)
+        // A layout rejection happens before any erase, including scratch.
+        if (rc != -27)
+#endif
+            ota_unstage();
         ota_show(9, rc);
         return rc;
     }

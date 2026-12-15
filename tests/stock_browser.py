@@ -38,13 +38,13 @@ def run(browser, fw=None, zipfile=None):
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async isBackup => {
-      const standard=await import("./pxota.js?v=recovery-01");
+      const standard=await import("./pxota.js?v=unified-3");
       const identify=standard.Updater.prototype.identify;
       standard.Updater.prototype.identify=function(...args) {
         model.standard=true;
         return identify.apply(this,args);
       };
-      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=universal-1");
+      const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
       const [source,raw,service,transfer,backup,original]=await Promise.all((isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));

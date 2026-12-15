@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // COMPUTE Editor GATT. The value carries raw editor bodies, outside MIDI.
-import {identityFromText} from "./pxota.js?v=m9-ble-editor-01";
+import {identityFromText} from "./pxota.js?v=unified-3";
 import {decodeEditorEvent} from "./editor-events.js?v=events-1";
 
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";

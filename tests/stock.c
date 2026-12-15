@@ -6,7 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <setjmp.h>
+#if COMPUTE_UNIFIED
+#include "../firmware/core/m6_layout.h"
+#define FELUCCA_ID "BlackBox_974"
+#else
 #define FELUCCA_ID "BlackBox_972"
+#endif
 #include "../firmware/hardware/bsp/ota.c"
 #include "../firmware/loader/ldr_core.c"
 static uint32_t fl_jedec_ram(void) { return 0x856014; }
@@ -73,7 +78,7 @@ static int ldr_erase(uint32_t a) {
     memset(nor+a,255,4096); return 0;
 }
 static int ldr_prog(uint32_t a,const void *p,uint32_t n) {
-    assert(n && (a&255)+n<=256 && (writable(a) || (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
+    assert(n && (a&255)+n<=256 && (writable(a & ~(ST_BLOCK-1)) || (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
     ++calls;
     for (unsigned i=0;i<n;i++) {
         nor[a+i]&=((const uint8_t*)p)[i];
@@ -155,6 +160,15 @@ static void fault(unsigned operation,unsigned request) {
     restart();
 }
 int main(int argc,char **argv) {
+#if COMPUTE_UNIFIED
+    if (argc==3) {
+        assert(load(argv[1],nor,sizeof nor)==sizeof nor);
+        limit=load(argv[2],host,sizeof host);
+        assert(ota_session()==-27 && calls==0);
+        puts("PASS incompatible OTA refused before first erase or program");
+        return 0;
+    }
+#endif
     assert(argc==5);
     const int focused=getenv("STOCK_FOCUSED")!=NULL;
     assert(load(argv[1],nor,sizeof nor)==sizeof nor);

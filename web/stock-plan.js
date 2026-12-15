@@ -3,6 +3,14 @@ import {crc16,enc,logicalImage,productOf,sha256hex,ufwEntries} from "./pxpkg.js?
 import {verifiedArchive} from "./recovery.js?v=universal-1";
 import {crc32} from "./stock-assets.js";
 
+import {checkVm,expandLibrary,readDirectory,verifyBank} from "./unified.js?v=3";
+export const unifiedID="ota-COMPUTE-Backup_003", factoryID="ota-COMPUTE-From20_003",
+  rollbackID="ota-COMPUTE-V20_003";
+const serviceHashes={
+  [factoryID]:"31690c83dafb077cc56f5acadfb9e521b2d679f2df5e871f041aa91f3ab19292",
+  [unifiedID]:"b0cf6a125aa0502d90cfb43676e58495504e99ff13508f8447ee674c171d0243",
+  [rollbackID]:"c4d12ac862bb938b6b5175ffd5e77d4bc6b112f4b34319d10d3e550e53ffcfb9"
+};
 export const stockID="BlackBox_020", loaderID="ota-COMPUTE-Stock_020";
 export const firmwareURL="https://web.archive.org/web/20260714131521id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc";
 const firmwareSHA="c0fef191b860d3b20f77fc492a24986eef2d12df44bb5e38355684820e26cb08";
@@ -144,10 +152,14 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   // Older boards can instead have their only live VM here. Copy it
   // locally before the first tail erase. Never guess at an unknown log.
   const sector=a=>raw.subarray(a,a+4096);
-  const extended=await sha256hex(ufw.subarray(1024))===usbSHA;
+  const serviceHash=await sha256hex(ufw.subarray(1024));
+  const unified=await lib4(raw);
+  require(unified===(serviceHash===serviceHashes[rollbackID]),"Wrong service for this source layout.");
+  const extended=unified || serviceHash===usbSHA;
   let vm=0;
   for (const a of [0xa3000,0xa4000]) {
     const block=sector(a);
+    if (unified && a===0xa4000) continue;
     if (equal(block,image.subarray(a,a+4096))) continue;
     require(extended,"Return to current firmware and start Restore Stock again with the new service.");
     if (blank(block) || block.every(x=>x===0)) continue;
@@ -181,16 +193,16 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
     new Set(mac).size>1,"Invalid BTIF Bluetooth address. V20 could replace it.");
   settings(raw);
   for (const a of [0xe7000,0xe8000]) require(u32(raw,a)!==0x55aaaa55,"Alternate RF layout.");
-  require(blank(raw.subarray(0xb5000,0xb9000)),"No empty space for the temporary update service.");
+  if (!unified) require(blank(raw.subarray(0xb5000,0xb9000)),"No empty space for the temporary update service.");
   require(decoder.decode(raw.subarray(0xbc000,0xbc004))!=="P4JR","Pending factory sound upload.");
   noRequests(clean);
-  return {raw:clean,vm};
+  return {raw:clean,vm,unified};
 }
 
 // The regular COMPUTE OTA entry accepts a single type-100 file. No flash.bin,
 // no vendor updater, and no new entry in the ordinary Install/Resume catalog.
 export async function serviceImage(bytes,service=loaderID) {
-  const hashes={[backupID]:backupSHA,[previousBackup]:previousBackupSHA,[usbID]:usbSHA,
+  const hashes={...serviceHashes,[backupID]:backupSHA,[previousBackup]:previousBackupSHA,[usbID]:usbSHA,
     [previousUSB]:previousSHA,[loaderID]:serviceSHA};
   require(bytes.length<=0x3000 && await sha256hex(bytes)===hashes[service] &&
     u32(bytes,8)+32===bytes.length && u32(bytes,40)===0x1c0a800 &&
@@ -226,19 +238,27 @@ function relocated(ufw,base=0xb5000,size=0x4000) {
 export async function stockPlan(archive,image,bank,ufw,version=20,stagedCapture=false) {
   const profile=targetFor(version);
   require(image.length===profile.vm && await sha256hex(image)==="a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5","Invalid target image.");
-  const {raw,vm}=await sourceNOR(archive,image,ufw,profile,stagedCapture);
+  const {raw,vm,unified}=await sourceNOR(archive,image,ufw,profile,stagedCapture);
   require(bank.length===253130 && crc32(bank)===0x178e91dc,"Incomplete factory sounds.");
   const target=raw.slice();
   target.set(image.subarray(0x4000,profile.vm),0x4000);
   target.set(bank,0xbf000);
+  if (unified) target.fill(255,0xa6000,0xba000);
   if (vm) target.set(raw.subarray(vm,vm+4096),profile.vm);
   noRequests(target);
   const stage=relocated(ufw);
-  const transfer=new Uint8Array(0x100000+1056+stage.length);
+  const transfer=new Uint8Array(0x100000+1056+stage.length+(unified?1024:0));
+  if (unified) {
+    const pin=await digestOf(raw);
+    stage.set(pin,0x3d00);
+    stage.set(pin.map(x=>255-x),0x3d20);
+    sectorTable(transfer.subarray(-1024),raw);
+  }
   // Never send RF, BTIF, key_mac or private backup sectors on the wire.
   transfer.set(target.subarray(0x4000,profile.vm),0x4000);
   transfer.set(target.subarray(0xbf000,0xfd000),0xbf000);
   const meta=transfer.subarray(0x100000,0x100000+1056);
+  if (unified) meta[21]=4;
   meta[20]=[0,0xbd000,0xa3000,0xa4000].indexOf(vm);
   for (const a of [0xa3000,0xa4000])
     put32(meta,24+(a-0xa3000)/1024,crc32(raw.subarray(a,a+4096)));
@@ -325,10 +345,14 @@ export async function readSnapshot(bytes,hash,services) {
     raw.fill(255,OTA,END);
   }
   noRequests(raw);
-  return {raw,jedec,product,staged,vm};
+  const expanded=await lib4(raw);
+  return {raw,jedec,product,staged,vm,expanded};
 }
 
-export async function backupPlan(snapshot,current,ufw,active=false) {
+export async function backupPlan(snapshot,current,ufw,active=false,safety=null) {
+  if (await sha256hex(ufw.subarray(1024))===serviceHashes[unifiedID])
+    return unifiedPlan(snapshot,current,ufw,active,safety);
+  require(!snapshot.expanded,"Unified requires the LIB4 backup service.");
   const {raw,jedec}=snapshot;
   const live=await verifiedArchive(current);
   const chip=u32(current,8);
@@ -367,5 +391,155 @@ export async function backupPlan(snapshot,current,ufw,active=false) {
   put32(meta,12,crc32(meta.subarray(32,1056)));
   put32(meta,16,crc32(digest));
   meta.set(digest,1056);
+  return {transfer,resume};
+}
+
+// Bind the physical profile independently of the USB product string.
+const digestOf=async b=>new Uint8Array(await crypto.subtle.digest("SHA-256",b));
+function sectorTable(out,raw) {
+  for (let a=0;a<0x100000;a+=4096) put32(out,a/1024,crc32(raw.subarray(a,a+4096)));
+}
+async function qualified(raw) {
+  require(await sha256hex(raw.subarray(0,0x4000))==="d540d2217091c3eb8948bcdcc7133375256cf2d764cf9d024870255e1554ddcf",
+    "Unified requires the verified V20 SPL and configuration.");
+}
+async function lib4(raw) {
+  const app=application(raw,0xa3000,0xa3000);
+  const expanded=u32(app,40)===0x43740 && decoder.decode(app).includes("OP-PRODUCT:BlackBox_974\0");
+  if (expanded) {
+    await qualified(raw);
+    checkVm(raw,true);
+    readDirectory(raw,true,true);
+  }
+  return expanded;
+}
+async function legacyVM(raw) {
+  // A4 may also be the intact tail of V20 left behind by a legacy install.
+  const tail=raw.subarray(0xa4000,0xa5000);
+  require(blank(tail) || await sha256hex(tail)==="df642bd688c80181281c959552f742f4c993327b56690c5d9aa5cfb9809d4393",
+    "Unrecognized legacy VM at A4000.");
+  require(blank(raw.subarray(0xa6000,0xba000)),"Unrecognized legacy VM records.");
+}
+
+function factoryStage(raw,ufw) {
+  // The factory header has uninitialised padding after LOADER.BIN.
+  // Validate the header CRC, exact compressed loader and stock restart request.
+  const a=0xba000, r=0xbcf00, n=ufw.length-1024;
+  require(n>8192 && n<=0x2d00 && u32(raw,a+4)===a && u32(raw,a+8)===n &&
+    u16(raw,a)===crc16(raw.subarray(a+2,a+32)) &&
+    equal(raw.subarray(a+16,a+27),ascii("LOADER.BIN\0")) &&
+    equal(raw.subarray(a+32,a+n),ufw.subarray(1056)) &&
+    blank(raw.subarray(a+n,0xbcd00)) && blank(raw.subarray(0xbcd40,r)) &&
+    pendingAt(raw,r) && u16(raw,r) && u32(raw,r+72)===a &&
+    equal(raw.subarray(r+8,r+25),ascii("ota-BlackBox_020\0")),"Unverified stock staging or VM location.");
+}
+
+export function migrationStarted(raw,factory) {
+  const tag=factory ? 0xbcd00 : TAG;
+  return !blank(raw.subarray(tag,tag+64));
+}
+
+export async function migrationPlan(archive,current,ufw,build,factory) {
+  const raw=(await verifiedArchive(archive)).slice();
+  require(u32(archive,8)===0x856014 && u32(current,8)===0x856014 &&
+    await sha256hex(ufw.subarray(1024))===serviceHashes[factory?factoryID:unifiedID],
+    "Incompatible migration service or NOR.");
+  await qualified(raw);
+  const vm=backupHead(raw);
+  require(vm!==0xa4000,"Calibration occupies a library sector.");
+  const clean=raw.slice();
+  let old=false;
+  if (factory) {
+    factoryStage(raw,ufw);
+    require(!migrationStarted(raw,true) && vm===0xbd000 && blank(raw.subarray(0xa5000,0xa6000)) &&
+      await sha256hex(raw.subarray(0,0xa5000))==="a992ac21458b07d3b9591e1f23298326cc8fc03133358cb748aa80bfbbef1aa5",
+      "Expected original V20 with its VM saved by factory OTA.");
+    settings(raw);
+    clean.fill(255,0xba000,0xbd000);
+    // Stock OTA has copied the live journal to BD. Retired VM sectors
+    // must be erased or exact redundant copies of that same journal.
+    for (let a=0xa6000;a<0xba000;a+=4096) {
+      const page=raw.subarray(a,a+4096);
+      require(blank(page) || equal(page,raw.subarray(0xbd000,0xbe000)),"Unknown stock VM data.");
+    }
+    clean.fill(255,0xa6000,0xba000);
+    clean.fill(255,0x40000,0xa3000);
+    clean.fill(255,OTA,END);
+  } else {
+    if (!blank(raw.subarray(OTA,END))) checkStage(raw,ufw);
+    clean.fill(255,OTA,END);
+    const code=compatibleApp(raw);
+    old=code.includes("OP-PRODUCT:BlackBox_973\0");
+    const slot=u32(application(raw,0xa3000,0xa3000),40);
+    require(old ? slot===0x43740 : code.includes("OP-PRODUCT:BlackBox_972\0") && [0x3a740,0x3b740].includes(slot),
+      "Expected verified COMPUTE 972 or 973.");
+    await legacyVM(raw);
+    if (!old) await verifyBank(raw);
+  }
+  noRequests(clean);
+  clean.fill(255,0xa4000,0xa5000);
+  const target=expandLibrary(clean,old);
+  const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
+  require(build.layout==="LIB4" && build.product==="BlackBox_974" && app?.crcOk && app.len===0x48000,
+    "Invalid Unified image.");
+  target.set(build.image.subarray(app.off+0x4000,app.off+app.len),0x4000);
+  require(await lib4(target),"Invalid destination layout.");
+  if (factory) target.set(raw.subarray(0xba000,0xbd000),0xba000);
+  return unifiedPlan({raw:target,vm,expanded:true},current,ufw,true,archive,factory,true);
+}
+
+async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migration=false) {
+  const live=await verifiedArchive(current), chip=u32(current,8);
+  const {raw,jedec,vm,expanded}=snapshot;
+  require(chip===0x856014 && (!jedec || chip===jedec),"Different or unsupported NOR.");
+  const tag=factory?0xbcd00:TAG;
+  const resume=active && migrationStarted(live,factory);
+  require(!resume || safety,"Resume requires the original safety copy.");
+  if (active) {
+    if (factory) factoryStage(live,ufw);
+    else checkStage(live,ufw,true);
+  }
+  const before=safety ? (await verifiedArchive(safety)).slice() : live.slice();
+  if (safety) require(u32(safety,8)===chip,"Different NOR.");
+  if (!factory) {
+    if (!blank(before.subarray(OTA,END))) checkStage(before,ufw);
+    before.fill(255,OTA,END);
+    noRequests(before);
+    compatibleApp(before);
+  }
+  await qualified(before);
+  backupHead(before);
+  const source=!factory && await lib4(before);
+  require(source || expanded,"Use the legacy restore service.");
+  if (!migration) {
+    if (!source) await legacyVM(before);
+    if (!expanded) await legacyVM(raw);
+    noRequests(raw);
+  }
+  for (const [a,b] of [[0,0x4000],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],[0xfd000,0x100000]])
+    require(equal(raw.subarray(a,b),before.subarray(a,b)),"Device identity or protected data differs.");
+  const target=raw.slice();
+  if (!factory) {
+    const stage=relocated(ufw,OTA,END-OTA);
+    target.set(stage,OTA);
+    before.set(stage,OTA);
+  }
+  if (!resume && active) require(equal(live,before),"Device changed since safety copy.");
+  const transfer=new Uint8Array(0x100000+1056+32+1024);
+  for (const [a,b] of [[0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
+    transfer.set(target.subarray(a,b),a);
+  if (!factory) transfer.fill(0,OTA,END);
+  const meta=transfer.subarray(0x100000);
+  meta.set(ascii("CBKP0001")); put32(meta,8,chip); put32(meta,20,vm);
+  meta[24]=(source?1:0)|(expanded?2:0);
+  sectorTable(meta.subarray(32),target);
+  sectorTable(meta.subarray(1088),before);
+  put32(meta,12,crc32(meta.subarray(32,1056)));
+  const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24]]));
+  if (resume) require(digest.every((v,i)=>(live[tag+i]&v)===v && (live[tag+i+32]|v)===255),
+    "Resume requires the original files and build.");
+  meta.set(digest,1056);
+  put32(meta,16,crc32(digest));
+  put32(meta,28,crc32(meta.subarray(0,28)));
   return {transfer,resume};
 }
