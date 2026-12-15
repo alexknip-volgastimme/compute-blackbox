@@ -24,12 +24,12 @@ INLINE float refilling_read(const History *h,unsigned w,float delay,unsigned val
 
 typedef struct {
     uint8_t playhead;
-    History left;
-    union { History right; Classic classic; } engine;
+    History history;
+    Classic classic;
     unsigned algorithm;
     Grain grain;
-    float feedback[2], last_wet[2], remaining, period;
-    unsigned guide, stale;
+    float feedback, last_wet[2], remaining, period;
+    unsigned stale;
     unsigned write, valid, position, descending, mode, started;
     uint32_t rng;
     unsigned speed_key;
@@ -37,7 +37,7 @@ typedef struct {
     Ramp interval, gliss, gate, shifted;
     uint8_t presses, retrig, cancel;
 } Machine;
-_Static_assert(sizeof(Machine)<=33520, "state budget");
+_Static_assert(sizeof(Machine)<=18568, "state budget");
 
 INLINE void ramp_to(Ramp *r,float target,unsigned samples)
 {
@@ -133,7 +133,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     if (switched || (!enabled && s->gate.target)) {
         s->algorithm=algorithm;
         if (algorithm) {
-            Classic *c=&s->engine.classic;
+            Classic *c=&s->classic;
             yin_reset(&c->tracker);
             c->phase=c->period=c->offset[0]=c->offset[1]=0.f;
         }
@@ -142,7 +142,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         s->grain.step=s->grain.pending=0;
         s->grain.phase=s->grain.offset[0]=s->grain.offset[1]=0.f;
         s->shifted=(Ramp){0};
-        s->feedback[0]=s->feedback[1]=0;
+        s->feedback=0;
     }
     ramp_to(&s->gate,enabled,first ? 0 : 64);
     for (unsigned i=0;i<frames;++i) {
@@ -178,57 +178,46 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
             s->ratio=exp2_control(pitch*(1.f/12.f));
             s->pitch=pitch;
         }
-        float x[2];
         unsigned w=s->write;
-        for (unsigned ch=0;ch<2;++ch)
-            x[ch]=pcm24(audio[2*i+ch]+feedback*s->feedback[ch]);
+        // The shifted voice and its feedback share a single mono history.
+        // Keep clipping per input channel before summing, as in CLASSIC.
+        float fb=feedback*s->feedback;
+        float unison=.5f*(pcm24(audio[2*i]+fb)+pcm24(audio[2*i+1]+fb));
         if (s->valid<RING && ++s->valid==RING) s->stale=0;
         ramp_to(&s->shifted,pitch!=0.f,first && !i ? 0 : 64);
         float blend=tick(&s->shifted);
-        float mono=0.f;
-        PitchHeads heads={0};
+        float input=unison*(1.f/8388608.f);
+        History *h=&s->history;
+        h->ring[w]=input;
+        if (w<WINDOW) h->ring[RING+w]=input;
+        float y=unison;
         if (algorithm) {
-            float input=(x[0]+x[1])*(.5f/8388608.f);
-            s->left.ring[w]=input;
-            mono=classic_voice(&s->engine.classic,&s->left,w,input,s->ratio,
-                               blend,s->valid,s->stale)*8388608.f;
-        } else {
-            for (unsigned ch=0;ch<2;++ch) {
-                History *h=ch ? &s->engine.right : &s->left;
-                h->ring[w]=x[ch]*(1.f/8388608.f);
-                if (w<WINDOW) h->ring[RING+w]=h->ring[w];
+            float mono=classic_voice(&s->classic,h,w,input,s->ratio,
+                                     blend,s->valid,s->stale)*8388608.f;
+            y=unison+blend*(mono-unison);
+            s->grain.step=s->grain.pending=0;
+        } else if (blend) {
+            PitchHeads heads=pitch_heads(&s->grain,s->stale ? 0 : h,w,POLY_PITCH_WIDTH,
+                                        (1.f-s->ratio)*POLY_PITCH_INV_WIDTH);
+            float a,b;
+            if (s->stale) {
+                a=refilling_read(h,w,heads.first,s->valid);
+                b=refilling_read(h,w,heads.second,s->valid);
+            } else {
+                a=pitch_read(h,w,heads.first);
+                b=pitch_read(h,w,heads.second);
             }
-        }
-        if (blend && !algorithm) {
-            // Keep the guide channel fixed for the entire correlation scan.
-            if (!s->grain.step) s->guide=__builtin_fabsf(x[1])>__builtin_fabsf(x[0]);
-            const History *guide=s->stale ? 0 : (s->guide ? &s->engine.right : &s->left);
-            heads=pitch_heads(&s->grain,guide,w,POLY_PITCH_WIDTH,
-                              (1.f-s->ratio)*POLY_PITCH_INV_WIDTH);
+            float grain=(a*heads.gain+b*(1.f-heads.gain))*8388608.f;
+            y=blend==1.f ? grain : y+blend*(grain-y);
         } else {
             s->grain.step=s->grain.pending=0;
         }
+        s->feedback=y;
+        float processed=wet*y;
         for (unsigned ch=0;ch<2;++ch) {
             int32_t *out=audio+2*i+ch;
-            float input=*out, y=x[ch];
-            if (algorithm) {
-                float unison=(x[0]+x[1])*.5f;
-                y=unison+blend*(mono-unison);
-            } else if (blend) {
-                const History *h=ch ? &s->engine.right : &s->left;
-                float a,b;
-                if (s->stale) {
-                    a=refilling_read(h,w,heads.first,s->valid);
-                    b=refilling_read(h,w,heads.second,s->valid);
-                } else {
-                    a=pitch_read(h,w,heads.first);
-                    b=pitch_read(h,w,heads.second);
-                }
-                float grain=(a*heads.gain+b*(1.f-heads.gain))*8388608.f;
-                y=blend==1.f ? grain : y+blend*(grain-y);
-            }
-            s->feedback[ch]=y;
-            s->last_wet[ch]=dry*input+wet*y;
+            float input=*out;
+            s->last_wet[ch]=dry*input+processed;
             *out=pcm24(input+gate*(s->last_wet[ch]-input));
         }
         s->write=(s->write+1)&MASK;
