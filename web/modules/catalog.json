@@ -1387,6 +1387,21 @@
       "minFirmware": "0.4.6"
     },
     {
+      "id": 1380274260,
+      "version": 1,
+      "name": "REPEAT",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/repeat.llfx",
+      "sha256": "5f5eb3868aa564fbc9676b3aa3472362ae9a13f6d621f08eb1b39984c7f3475a",
+      "origin": "COMPUTE",
+      "packageBytes": 14470,
+      "stateBytes": 64164,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1398035019,
       "version": 12,
       "name": "STRECKWERK",

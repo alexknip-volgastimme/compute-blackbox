@@ -39,6 +39,7 @@ NATIVE_PROBES = {
     "flanger",
     "dafilter",
     "rotormaschine",
+    "repeat",
     "tnmschn-comb",
 }
 HOST_PROBES = {"computressor", "percolator", "ampere", "tommy", "orange-squeezer"}

@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "primary": [
+    "GRID BPM",
+    "GRID TRIP",
+    "GRID TIME",
+    "VARIATION",
+    "VAR BPM",
+    "VAR TIME",
+    {
+      "title": "MORE",
+      "fields": [
+        "VOLUME",
+        "DECAY",
+        "MIX",
+        {
+          "title": "PITCH",
+          "fields": [
+            "PITCH",
+            "PITCH DECAY"
+          ]
+        },
+        {
+          "title": "FILTER",
+          "fields": [
+            "FILTER",
+            "FREQ",
+            "WIDTH"
+          ]
+        },
+        {
+          "title": "TIMING",
+          "visible": [
+            "TRIGGER",
+            2
+          ],
+          "fields": [
+            "INTERVAL B",
+            "INTERVAL T",
+            "OFFSET B",
+            "OFFSET T",
+            "GATE B",
+            "GATE T",
+            "CHANCE"
+          ]
+        }
+      ]
+    }
+  ],
+  "controls": {
+    "GRID BPM": {
+      "widget": "slider"
+    },
+    "GRID TRIP": {
+      "widget": "slider"
+    },
+    "GRID TIME": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "VARIATION": {
+      "widget": "slider"
+    },
+    "VOLUME": {
+      "widget": "slider"
+    },
+    "DECAY": {
+      "widget": "slider"
+    },
+    "MIX": {
+      "widget": "slider"
+    },
+    "PITCH": {
+      "widget": "slider"
+    },
+    "PITCH DECAY": {
+      "widget": "slider"
+    },
+    "FREQ": {
+      "widget": "slider",
+      "visible": [
+        "FILTER",
+        1
+      ]
+    },
+    "WIDTH": {
+      "widget": "slider",
+      "visible": [
+        "FILTER",
+        1
+      ]
+    },
+    "INTERVAL B": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        0
+      ]
+    },
+    "INTERVAL T": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "OFFSET B": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        0
+      ]
+    },
+    "OFFSET T": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "GATE B": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        0
+      ]
+    },
+    "GATE T": {
+      "widget": "slider",
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "CHANCE": {
+      "widget": "slider"
+    },
+    "VAR BPM": {
+      "visible": [
+        "SYNC",
+        0
+      ]
+    },
+    "VAR TIME": {
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "TRIPLETS": {
+      "visible": [
+        "SYNC",
+        0
+      ]
+    },
+    "HOLD": {
+      "limit": [
+        [
+          "TRIGGER",
+          2
+        ],
+        0
+      ]
+    }
+  },
+  "setup": {
+    "sync": "SYNC",
+    "fields": [
+      "TRIGGER",
+      "TRIPLETS"
+    ]
+  }
+}
