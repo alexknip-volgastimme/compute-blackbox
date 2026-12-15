@@ -55,7 +55,7 @@ static int panel_shift(unsigned keys,int use)
     }
     return (keys & KEY_MOD) || ((keys & KEY_PUSH) && (para_shift || para_used));
 }
-static unsigned mod_replace_preview;
+static unsigned mod_replace_preview, mod_replace_slot;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US,
        REPLACE_HOLD_TICKS=1400000u*FM1_TICKS_PER_US };
 static volatile uint32_t usb_ms;
@@ -145,7 +145,10 @@ static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
 static void panel_shortcut(unsigned key);
+static unsigned shortcut_slot(unsigned key);
 static int shortcut_replaces(unsigned key);
+static int shortcut_current(unsigned key);
+static void shortcut_replace_current(unsigned key);
 static void shortcut_hold(unsigned key);
 static void shortcut_tap(unsigned key);
 static void direct_manage(void);
@@ -680,6 +683,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
+    static uint8_t held_fx[6];
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
     static unsigned replace_keys, tap_entry; // The current press opened TAP or AUTO TAP.
@@ -910,20 +914,32 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
             key_since[i]=ticks;
             held &= ~bit;
             replace_keys=(replace_keys & ~bit) | (shortcut_replaces(i) ? bit : 0);
+            held_fx[i]=shortcut_current(i) ? fx_selected : FX_SLOTS;
         }
         int replace=!!(replace_keys & bit);
+        uint32_t duration=ticks-key_since[i];
         uint32_t threshold=replace ? REPLACE_HOLD_TICKS : PANEL_HOLD_TICKS;
-        if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=threshold) {
-            held |= bit;
-            // Keep the original controls live under the MOD prompt until release.
-            if (bit==KEY_MOD) mod_replace_preview=replace && !mod_used && shortcut_replaces(i);
-            else if (replace==shortcut_replaces(i)) shortcut_hold(i);
+        int replace_current=held_fx[i]==fx_selected && shortcut_current(i) && duration>=REPLACE_HOLD_TICKS;
+        if ((keys & bit) && duration>=threshold) {
+            if (!(held & bit)) {
+                held |= bit;
+                if (bit!=KEY_MOD && replace==shortcut_replaces(i)) shortcut_hold(i);
+            }
+            // MOD stays available as Shift until release.
+            if (bit==KEY_MOD && !mod_used && (replace_current || (replace && shortcut_replaces(i)))) {
+                mod_replace_slot=replace_current ? fx_selected : shortcut_slot(i);
+                mod_replace_preview=1;
+            } else if (bit!=KEY_MOD && replace_current) {
+                held_fx[i]=FX_SLOTS;
+                shortcut_replace_current(i);
+            }
         }
         if (up & bit) {
             if (bit==KEY_MOD && mod_consumed) continue;
-            if ((held & bit) || ticks-key_since[i]>=threshold) {
+            if ((held & bit) || duration>=threshold) {
                 if ((!(held & bit) || bit==KEY_MOD) && replace==shortcut_replaces(i))
                     shortcut_hold(i);
+                if (replace_current) shortcut_replace_current(i);
             } else shortcut_tap(i);
         }
     }

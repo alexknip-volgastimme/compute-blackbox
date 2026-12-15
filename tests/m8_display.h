@@ -176,13 +176,24 @@ static void test_home_with_effects(void)
     panel_effect_open(0);
     keys_at(KEY_FX,13500); keys_at(KEY_FX,14199); assert(fx_live.enabled==11);
     keys_at(KEY_FX,14200); assert(fx_live.enabled==10);
-    keys_at(KEY_FX,14900); keys_at(0,14920); assert(fx_live.enabled==10);
+    keys_at(KEY_FX,14899); assert(page==FX_VIEW);
+    keys_at(KEY_FX,14900);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==0);
+    keys_at(0,14920); assert(fx_live.enabled==10 && direct_level==DIRECT_REPLACE);
+    direct_back(); assert(page==FX_VIEW && fx_selected==0);
     keys_at(KEY_FX,15000); keys_at(KEY_FX,15700); keys_at(0,15720);
     assert(fx_live.enabled==11);
     panel_home();
     keys_at(KEY_MOD,16000); keys_at(KEY_MOD,17400); assert(mod_replace_preview);
     assert(panel_shift(KEY_MOD,1));
     keys_at(0,17440); assert(page==PLAY && !mod_replace_preview);
+    shortcut_tap(2); shortcut_tap(2);
+    assert(page==FX_VIEW && fx_selected==3);
+    keys_at(KEY_MOD,18000); keys_at(KEY_MOD,19400);
+    assert(fx_live.enabled==11 && mod_replace_preview && mod_replace_slot==3);
+    keys_at(0,19420);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==3 && fx_live.enabled==3);
+    direct_back(); assert(!fx_toggle(3));
     // Redirect DLY to a bypassed slot while slot 4 remains on.
     page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);

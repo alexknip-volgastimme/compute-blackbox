@@ -1114,7 +1114,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==10) {
-            unsigned slot=shortcut_slot(2);
+            unsigned slot=mod_replace_slot;
             line(0,!chain_present(slot) ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
             line(2,!chain_present(slot) ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
             line(5,"Release MOD to open",SMALL,UI_DIM,BLK);

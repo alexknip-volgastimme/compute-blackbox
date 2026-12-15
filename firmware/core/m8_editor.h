@@ -34,7 +34,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
         for (unsigned i=0; i<STORE_SLOTS; ++i)
             if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) {
                 if (op==ED_ADD) return chain_add(i,v[8]);
-                return chain_replace(i,v[8]);
+                return chain_replace(i,v[8],0);
             }
         return FX_NOT_INSTALLED;
     }

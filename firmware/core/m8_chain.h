@@ -98,7 +98,7 @@ static unsigned chain_add(unsigned entry,unsigned slot)
 
 // Replace is destructive only after the installed file passes the Flash and
 // ABI checks. Publish the surviving graph before its former storage is reused.
-static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,unsigned slot)
+static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,unsigned slot,int enable)
 {
     if (!store_ready) return FX_IO;
     if (slot>=(fx_live.parallel ? 2 : FX_SLOTS) ||
@@ -110,7 +110,7 @@ static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,u
     FxSetup next=fx_live;
     FxInstance *old=next.slot[slot];
     unsigned bit=1u<<slot;
-    unsigned enabled=(old ? next.enabled : llp_edit.enabled[llp_edit.scene]) & bit;
+    unsigned enabled=enable ? bit : (old ? next.enabled : llp_edit.enabled[llp_edit.scene]) & bit;
     if (FX_SPL2 && enabled && fixed_mode>=0 && fx_dma_record(fx_transfer) &&
         (!(adaptive_services&LOAD_REAMP) || fx_transfer[35]==1)) {
         FxInstance candidate={.image=fx_transfer};

@@ -53,6 +53,11 @@ static int test_replace_module(const char *drive,const char *delay)
     delay_size=read_file(delay,delay_file,sizeof delay_file);
     assert(!store_change(fx_u32(delay_file+12),delay_file,delay_size,0));
     assert(!chain_add(0,0) && !chain_add(0,1));
+    assert(!fx_toggle(1) && !(fx_live.enabled&2));
+    llp_edit.enabled[1] &= ~2u;
+    assert(!chain_replace(0,1,1));
+    assert((fx_live.enabled&2) && (llp_edit.enabled[llp_edit.scene]&2));
+    assert(!(llp_edit.enabled[1]&2));
     FxInstance *survivor=fx_live.slot[0];
     const uint8_t *shared=survivor->image;
     assert(shared==fx_live.slot[1]->image);

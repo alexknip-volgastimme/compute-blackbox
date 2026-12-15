@@ -961,11 +961,22 @@ static int shortcut_replaces(unsigned key)
     return page!=FX_VIEW && page!=FX_EDIT && chain_present(shortcut_slot(key));
 }
 
+static int shortcut_current(unsigned key)
+{
+    return (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
+        (key==direct_key || fx_selected==shortcut_slot(key));
+}
+
+static void shortcut_replace_current(unsigned key)
+{
+    quick_replace_open(fx_selected,key,fx_from_chain);
+}
+
 static void shortcut_hold(unsigned key)
 {
     unsigned slot=shortcut_slot(key);
     if (page==FX_VIEW || page==FX_EDIT) {
-        if ((key==direct_key || fx_selected==slot) && fx_live.slot[fx_selected]) {
+        if (shortcut_current(key)) {
             fx_toggle(fx_selected);
             panel_dirty=1;
         } else panel_shortcut(key);
@@ -1131,7 +1142,7 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
             if (!rc) direct_key=key;
         } else {
             unsigned chain=fx_from_chain,key=direct_key;
-            rc=chain_replace(add_modules[direct_choice],direct_slot);
+            rc=chain_replace(add_modules[direct_choice],direct_slot,1);
             if (!rc) {
                 fx_from_chain=chain; direct_key=key;
                 chain_cursor=direct_slot;
