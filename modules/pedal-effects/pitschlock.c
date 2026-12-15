@@ -138,8 +138,11 @@ INLINE void launch(Pitschlock *s, float rate, float fraction)
     // Allow room for a faster reader through the cycle and the outgoing fade.
     // At unity read-rate the splice can start two frames behind the writer.
     float floor = 2.f;
-    if (drift < 0.f)
+    if (drift < 0.f) {
         floor -= drift * (1.20f / s->increment + SPLICE_FRAMES);
+        // Leave room for a full period when wrapping the anchor into history.
+        floor = bounds(floor, 2.f, RING - period - 3.f);
+    }
     float delay = floor + 2.f;
     if (s->active) {
         delay = s->start_delay + s->age - period
@@ -216,9 +219,9 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
     float formant = (int)p[FORMANT] - 50;
     float octaves = formant * .005f;
     // Keep the original curve through the middle half of the control and
-    // add up to three more semitones toward either end.
+    // add up to nine more semitones toward either end.
     float outer = (__builtin_fabsf(formant) - 25.f) * .04f;
-    if (outer > 0.f) octaves += (formant < 0.f ? -.25f : .25f) * outer * outer;
+    if (outer > 0.f) octaves += (formant < 0.f ? -.75f : .75f) * outer * outer;
     float rate = formant == 0.f ? 1.f : exp2_control(octaves);
     float mix = p[MIX] * .01f;
     unsigned w = s->input.write;

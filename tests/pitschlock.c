@@ -111,11 +111,11 @@ int main(void)
     p[FORMANT] = 0;
     process(p, 8);
     assert(state.wet == 1.f && fabsf(state.increment * LLFX_SAMPLE_RATE - 110.3f) < .3f);
-    assert(power(6 * 110.3f) > 2 * power(8 * 110.3f));
+    assert(power(4 * 110.3f) > 2 * power(8 * 110.3f));
     p[FORMANT] = 100;
     process(p, 8);
     assert(state.wet == 1.f && fabsf(state.increment * LLFX_SAMPLE_RATE - 110.3f) < .3f);
-    assert(power(12 * 110.3f) > 2 * power(8 * 110.3f));
+    assert(power(16 * 110.3f) > 2 * power(8 * 110.3f));
 
     p[MIX] = 0;
     process(p, 8);
