@@ -254,6 +254,14 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 
 # A sidecar changes the packed image even when no C file changed.
 $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
+build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h
+
+.PHONY: pitschlock-test
+pitschlock-test:
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/pitschlock.c -lm -o build/host/pitschlock
+	build/host/pitschlock
+
 build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h

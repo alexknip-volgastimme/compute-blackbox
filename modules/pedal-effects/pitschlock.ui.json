@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "primary": [
+    "SNAP", "SPEED", "GLIDE", "FORMANT", "MIX",
+    {"title": "MORE", "fields": ["ROOT", "SCALE", "RANGE", "TOLERANCE"]}
+  ],
+  "controls": {"ROOT": {"visible": ["SCALE", [1, 2, 3, 4]]}}
+}
