@@ -144,6 +144,18 @@
       "origin": "LEGACY"
     },
     {
+      "id": 1162949442,
+      "version": 1,
+      "name": "3 BAND EQ",
+      "category": "EQ",
+      "panelButton": "FX",
+      "file": "three-band-eq.llfx",
+      "sha256": "fd6fbb773cd55f02e5d2978d8372d39b293979d5ebb42073c526fd8899fc3044",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1347703629,
       "version": 13,
       "name": "PITSCHMASCHINE",
