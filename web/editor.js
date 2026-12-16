@@ -162,7 +162,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       option.style.backgroundColor="#10131a";
     }
   }
-  const status=msg=>{$("library-status").textContent=msg;};
+  const soundSelected=()=>$("tab-sound").getAttribute("aria-pressed")==="true";
+  function soundFeedback(message,error=false) {
+    const feedback=$("sound-feedback");
+    $("sound-feedback-text").textContent=message;
+    feedback.classList.toggle("error",error);
+    feedback.hidden=!message;
+  }
+  $("sound-feedback-dismiss").onclick=()=>soundFeedback("");
+  function status(message,error=false,inSound=soundSelected()) {
+    $("library-status").textContent=message;
+    if (inSound) soundFeedback(message,error);
+  }
   let packageControls=[], refreshing=false, libraryRevision=null;
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
   const memory=startMemory({
@@ -292,6 +303,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     },skipBusy);
   }
   function reset() {
+    soundFeedback("");
     probeAfter.clear();
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
@@ -426,6 +438,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
               $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
             detailDue=true;
           }
+          soundFeedback("");
           updateMasks(state);
           requestAnimationFrame(()=>{
             if (selectedDevice===intent.device)
@@ -437,7 +450,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       } catch(error) {
         if (intent.device===selectedDevice) {
           intents.clear(); state=null; samples.clear(); detailDue=true; controls();
-          status(error.message); onStage(selectedDevice,"Synchronizing");
+          status(error.message,true,true); onStage(selectedDevice,"Synchronizing");
         }
       } finally {activeIntent=null; markPending();}
     }
@@ -830,7 +843,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
             state=null;
             return "Loaded "+picked.file.name+" · @"+t.user.username+" · Powered by TONE3000";
           });
-        } catch(error) {status(error.message);}
+        } catch(error) {status(error.message,true);}
       };
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
@@ -938,7 +951,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64].includes(obj.record.length) ||
               obj.record.some(x=>!Number.isInteger(x)||x<0||x>255)) throw Error("Invalid Micro Preset file");
           transact(link=>request(link,7,obj.record));
-        } catch(e) {status(e.message);}
+        } catch(e) {status(e.message,true);}
         importFile.value="";
       };
       for (const label of ["Load","Save as","Replace","Rename","Delete","Import","Export"]) {
@@ -949,7 +962,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           let data=[];
           if(label==="Rename" || label==="Save as") {
             try {data=inputName(label==="Rename"?pick.selectedOptions[0].textContent:"");}
-            catch(e) {status(e.message);return;}
+            catch(e) {status(e.message,true);return;}
             if(!data) return;
           }
           transact(async link=>{
@@ -1192,8 +1205,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     if (device.incremental) {detailDue=true;await loadDetail(link,device,s);}
     else await updateReadouts(link,device,s);
   }
-  function transact(action,report=status) {
+  function transact(action,report) {
     if (working || locked || !selectedDevice) return;
+    const inSound=soundSelected();
+    report ??= (message,error=false)=>status(message,error,inSound || soundSelected());
     working=true;
     controls();
     const device=selectedDevice;
@@ -1204,18 +1219,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         catch (error) {
           if (typeof message!=="string") throw error;
           state=null;
-          report(message+" Editor sync: "+error.message);
+          report(message+" Editor sync: "+error.message,true);
           return;
         }
         report(typeof message==="string" ? message : "");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
-        report(error.message);
+        report(error.message,true);
         state=null;
         try { await sync(link,device); } catch { /* Poll again after reconnect. */ }
         throw error;
       }
-    })).catch(e=>{report(e.message);}).finally(()=>{working=false;controls();});
+    })).catch(e=>{report(e.message,true);}).finally(()=>{working=false;controls();});
     return pending;
   }
   function poll(fromEvent=false) {
@@ -1420,8 +1435,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     if (!state || !canWriteLibrary(selectedDevice) || locked || working || libraryRevision===null) return;
     if (!confirm("Uninstall "+entry.name+" from the pedal? Presets using it may no longer work.")) return;
     const device=selectedDevice, snapshot=addState;
-    const report=message=>{
-      status(message);
+    const report=(message,error=false)=>{
+      status(message,error);
       if ($("add-dialog").open && addState===snapshot) $("add-status").textContent=message;
     };
     report("Uninstalling "+entry.name+"…");
@@ -1462,7 +1477,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const device=selectedDevice;
       if (device.auxAudio) await withLink(device,async link=>{limits=await instanceLimits(link,s.rev);});
       if (device!==selectedDevice) return;
-    } catch (e) {status(e.message);return;}
+    } catch (e) {status(e.message,true);return;}
 
     replacing=replace;
     $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
@@ -1526,12 +1541,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const action=h("button",{type:"button"});
     const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
     const feedback=h("output",{className:"package-status"});
-    const report=message=>{
+    const report=(message,error=false)=>{
       // A library revision can rebuild the row while a transaction is running.
       // Always report to its current instance, not a detached output element.
       const output=packageControls.find(item=>item.row.id===row.id)?.feedback || feedback;
       output.textContent=message;
-      status(message);
+      status(message,error);
     };
     function changePackage(add,force=false) {
       const device=selectedDevice;
@@ -1566,7 +1581,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     download.setAttribute("aria-label","Download "+row.name);
     download.onclick=async()=>{
       try {saveFile(await downloadModule(row),row.file.split("/").pop());}
-      catch(error) {status(error.message);}
+      catch(error) {status(error.message,true);}
     };
     details.append(download,uninstall);
     if (!row.file) download.hidden=true;
@@ -1603,7 +1618,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       controls();
     }
   }
-  const refreshCatalog=()=>refresh().catch(e=>status(e.message));
+  const refreshCatalog=()=>refresh().catch(e=>status(e.message,true,false));
   $("library-search").oninput=$("library-filter").onchange=controls;
   $("library-refresh").onclick=refreshCatalog;
   $("library-update-all").onclick=()=>{

@@ -10,6 +10,7 @@ def incremental():
     rev, mask, value, scene = 1, 3, 10, 0
     slots = [101, 102]
     library, reject_uninstall = 1, False
+    reject_edit = None
     effects = {101: b"Effect A\0Drive", 102: b"Effect B\0Amp", 103: b"Effect C\0Cab"}
     removals = []
     tuning = False
@@ -26,7 +27,9 @@ def incremental():
         if op == 9:
             data = bytes([16, 255, 1, 255, 255, 31, 2])
         elif op == 35:
-            if index == 6:
+            if index == 7:
+                data = b"CPU1: wet effect"
+            elif index == 6:
                 data = bytes(16)
             elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
                 data = bytearray(132)
@@ -62,6 +65,8 @@ def incremental():
                 return [*body[:7], 1]
             assert int.from_bytes(body[7:11], "little") == rev
             arg = index & 0x7fff
+            if arg == reject_edit:
+                return [*body[:7], 6]
             writes.append((arg, body[-2] if arg == 1 else body[-1]))
             rev += 1
             if arg == 2:
@@ -126,8 +131,20 @@ def incremental():
         power=page.locator('[data-slot="0"] .pw')
         expect(power).to_have_text("ON")
         on_color=power.evaluate("el => getComputedStyle(el.parentElement).backgroundColor")
+        reject_edit = 2
+        power.click()
+        feedback = page.locator("#sound-feedback")
+        expect(feedback).to_be_visible()
+        expect(feedback).to_have_class("sound-feedback msg error")
+        expect(page.locator("#sound-feedback-text")).to_have_text("CPU1: wet effect")
+        expect(power).to_have_text("ON")
+        page.wait_for_timeout(1600)
+        expect(feedback).to_be_visible()
+        expect(page.locator("#sound-feedback-text")).to_have_text("CPU1: wet effect")
+        reject_edit = None
         power.click()
         expect(power).to_have_text("BYPASS")
+        expect(feedback).to_be_hidden()
         assert power.evaluate("el => getComputedStyle(el).color") == "rgb(212, 216, 223)"
         assert power.evaluate("el => getComputedStyle(el.parentElement).backgroundColor") != on_color
         power.click()
@@ -216,8 +233,22 @@ def incremental():
         assert writes.count((4,1)) == 1 and slots == [101,0]
         # An uninstall updates the device revision; a remaining module can
         # be added from the same dialog without a stale-chain rejection.
+        reject_edit = 5
+        page.locator("#add-apply").click()
+        expect(dialog).to_be_hidden()
+        expect(feedback).to_be_visible()
+        expect(page.locator("#sound-feedback-text")).to_have_text("CPU1: wet effect")
+        page.wait_for_timeout(1600)
+        expect(feedback).to_be_visible()
+        assert slots == [101,0]
+        page.locator("#sound-feedback-dismiss").click()
+        expect(feedback).to_be_hidden()
+        reject_edit = None
+        page.get_by_text("+ ADD FX", exact=True).click()
+        dialog.locator(".add-result").filter(has_text="Effect C").click()
         page.locator("#add-apply").click()
         expect(page.get_by_role("button", name="Remove Effect C from slot 2")).to_be_visible()
+        expect(feedback).to_be_hidden()
         assert slots == [101,103]
         assert not errors, errors
         print("PASS USB continuous gesture, quick chain removal, and confirmed picker uninstall with live refresh")

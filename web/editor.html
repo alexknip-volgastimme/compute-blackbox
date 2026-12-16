@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=picker-uninstall-1">
+<link rel="stylesheet" href="editor.css?v=sound-feedback-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -96,6 +96,7 @@
       <div class="performance-row"><span>Scene</span><div class="row" id="live-scenes" aria-label="Scenes"></div><label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       <label>Routing <select id="live-route"><option value="0">Serial</option><option value="1">Parallel</option></select></label></div>
       <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
+      <div id="sound-feedback" class="sound-feedback msg" hidden><span id="sound-feedback-text" role="status"></span><button id="sound-feedback-dismiss" type="button" aria-label="Dismiss message">×</button></div>
       <section id="block" class="block" aria-label="Selected effect"></section>
       <div class="sound-tools"><details><summary>Noise gate</summary>
         <label>Gate <input type="checkbox" id="live-gate"></label>
@@ -261,4 +262,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=picker-uninstall-1"></script></body></html>
+</main><script type="module" src="editor-page.js?v=sound-feedback-1"></script></body></html>

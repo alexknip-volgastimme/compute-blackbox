@@ -78,6 +78,13 @@ button,summary {cursor:pointer}
 #live-scenes button {width:36px}
 .performance-row input {width:4rem}
 .chain-wrap {display:flex;align-items:center;gap:8px;padding:8px 0 16px}
+.sound-feedback {display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--acc);background:var(--panel);color:var(--paper)}
+.sound-feedback span {flex:1;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
+.sound-feedback.error {border-left-color:#ff8585;color:#ffb4b4}
+#editor-view #sound-feedback-dismiss {flex:none;border:0;background:transparent;color:inherit;font-size:1.2rem}
+@media (max-width:700px) {
+  body.inspecting .sound-feedback {position:fixed;z-index:10;bottom:max(8px,env(safe-area-inset-bottom));left:8px;right:8px;margin:0;box-shadow:0 2px 12px #0009;max-height:40vh;overflow:auto}
+}
 .chain {display:flex;align-items:stretch;gap:8px;overflow-x:auto;padding:3px;min-width:0}
 .chain.parallel {flex-direction:column;border-inline:2px solid var(--line);padding-inline:10px}
 .tile {position:relative;display:grid;min-width:106px;max-width:155px;border:1px solid var(--line);border-top:3px solid var(--c);background:var(--bg)}
