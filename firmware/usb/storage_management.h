@@ -90,24 +90,27 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             llp_mount();
             return store_resume_audio(mode) ? rc : FX_MODE;
         }
+        unsigned reset_override=latency_override!=LATENCY_PRESET;
+        prefs_load();
         llp_boot();
         if (!llp_ready) rc=FX_IO;
         if (!rc) {
             llp_settings(&llp_edit);
             panel_home();
-            prefs_load();
             ++preset_epoch;
+            if (reset_override) {
+                rc=commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
+                if (!rc) return FX_OK;
+            }
         }
         return store_resume_audio(mode) ? rc : FX_MODE;
     }
     if (p[0]==STORAGE_PREFS && n==11 && !offset) {
         uint32_t word=fx_u32(p+7);
         if (!prefs_valid(word)) return FX_FORMAT;
-        int mode=llp_pause();
-        if (mode==-2) return FX_AUDIO_BUSY;
-        unsigned rc=prefs_write(word) ? FX_IO : FX_OK;
-        if (!rc) prefs_load();
-        return store_resume_audio(mode) ? rc : FX_MODE;
+        unsigned rc=prefs_apply_latency(prefs_tagged(word) ? prefs_latency(word) : LATENCY_PRESET,word);
+        if (!rc) prefs_decode(word);
+        return rc;
     }
     return FX_FORMAT;
 }

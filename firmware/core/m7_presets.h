@@ -78,6 +78,7 @@ static __attribute__((noinline,minsize)) void auto_tap_service(void)
         uint32_t late=(clock_frame-frame)%CLOCK_BEAT;
         clock_phase=(late*master_bpm)%CLOCK_BEAT;
         fm1_irq_on();
+        tap_display_anchor=TAP_CLOCK_ACCEPT;
     }
 }
 
@@ -88,7 +89,8 @@ static void tempo_tap(uint32_t ms)
     unsigned external=midi_bpm_on && tempo_clock.active;
     if (!external) clock_phase=0;
     fm1_irq_on();
-    if (external) tap_reset(); else tap_press(ms);
+    if (external) tap_reset();
+    else tap_display_anchor=tap_press(ms) ? TAP_CLOCK_ACCEPT : TAP_CLOCK_IGNORE;
 }
 
 // Use USB receipt timestamps even if the foreground drains a batch later.
@@ -444,7 +446,12 @@ static void tap_reset(void)
 static void tempo_adjust(int step)
 {
     if (midi_bpm_on && tempo_clock.active) return;
-    if (llp_set_bpm((int)preset_bpm+step)==FX_OK) tap_reset();
+    if (llp_set_bpm((int)preset_bpm+step)==FX_OK) {
+        fm1_irq_off();
+        auto_tap.pending=0;
+        fm1_irq_on();
+        tap_reset();
+    }
 }
 
 static int tap_press(uint32_t ms)
@@ -502,7 +509,8 @@ static void llp_settings(const LlpPreset *p)
     midi_bpm_on=p->bpm>1 && (p->usb_flags&4);
     preset_bpm=p->bpm<=1 ? LLFX_DEFAULT_BPM : p->bpm;
     fx_set_tempo(midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm);
-    fixed_mode=latency_modes[p->latency];
+    preset_fixed_mode=latency_modes[p->latency];
+    fixed_mode=effective_fixed(preset_fixed_mode);
     dsp_limit=p->limit;
 }
 
@@ -519,9 +527,9 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     unsigned policy=preset_clock_mode(p);
     if (policy!=OC_AUTO) return policy==OC_ON ? 396 : 360;
     unsigned services=requested_services();
-    int selected_mode=latency_modes[p->latency];
+    int selected_mode=effective_fixed(latency_modes[p->latency]);
     int pinned=selected_mode>=0 || ((services&(LOAD_IN|LOAD_OUT)) && last_stream_mode>=0);
-    int base_mode=selected_mode>=0 ? selected_mode : pinned ? last_stream_mode : DMA48_8;
+    int base_mode=selected_mode>=0 ? selected_mode : pinned ? last_stream_mode : minimal_floor_mode();
     FxSetup scene=*next;
     for (unsigned s=0;s<LLP_SCENES;++s) {
         scene.enabled=p->enabled[s];
@@ -700,10 +708,15 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
                   llp_has_working();
-        int target_mode=latency_modes[p.latency];
+        int target_mode=effective_fixed(latency_modes[p.latency]);
         unsigned target_services=(p.bpm<=1 ? p.bpm : (p.usb_flags>>1)&1) ? LOAD_REAMP : 0;
+        FxInstance *async=target_services&LOAD_REAMP ? NULL : wet_requested(&next);
         if (FX_SPL2 && target_mode>=0 && dma_minimum(&next,target_services).frames>modes[target_mode].frames) {
             adaptive_notice("LLFX minimum DMA");
+            rc=FX_MODE;
+        } else if (latency_override!=LATENCY_PRESET && target_mode>=0 && async &&
+                   modes[target_mode].frames>async->image[60]) {
+            adaptive_notice("Wet block limit");
             rc=FX_MODE;
         } else rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
         if (!rc) {
@@ -984,6 +997,8 @@ static int llp_boot(void)
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
     llp_empty_defaults(&llp_edit);
+    preset_fixed_mode=-1;
+    fixed_mode=effective_fixed(preset_fixed_mode);
     saved_sound=llp_edit;
     llp_active=-1;
     llp_quiet_frames=-1;

@@ -75,6 +75,23 @@ static int trial_size(int mode)
 static unsigned dsp_limit = 80;
 static const int latency_modes[] = {-1, DMA48_8, DMA48_16, DMA48_32, DMA48_64, DMA48_128};
 
+#if COMPUTE_M7
+enum { LATENCY_PRESET, LATENCY_SAFE, LATENCY_FIXED32, LATENCY_FIXED64, LATENCY_FIXED128, LATENCY_OVERRIDE_COUNT };
+static unsigned latency_override;
+static int preset_fixed_mode=-1;
+
+static int effective_fixed(int preset)
+{
+    return latency_override==LATENCY_PRESET ? preset : latency_modes[latency_override==LATENCY_SAFE ? 0 : latency_override+1];
+}
+
+static int minimal_floor_mode(void)
+{
+    return latency_override==LATENCY_SAFE ? DMA48_16 : DMA48_8;
+}
+#endif
+
+
 static __attribute__((noinline,minsize)) void adaptive_notice(const char *reason)
 {
     if (adaptive_warning && adaptive_reason == reason) return;
@@ -240,6 +257,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
 #if COMPUTE_M7
+    if (latency_override==LATENCY_SAFE && minimum_frames<16) minimum_frames=16;
     unsigned declared=dma_minimum(graph,services).frames;
     const char *minimum_error="LLFX minimum DMA";
     if (declared>minimum_frames) minimum_frames=declared;
@@ -300,6 +318,10 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     int pinned = fixed;
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
         pinned = active_mode >= 0 ? active_mode : last_stream_mode;
+#if COMPUTE_M7
+    if (latency_override==LATENCY_SAFE && pinned>=0 && modes[pinned].frames<16)
+        return (DmaDecision){.mode=-1,.hard_refusal=1,.reason="USB DMA below SAFE"};
+#endif
     unsigned measured_slots=0;
     for (unsigned slot=0;slot<FX_SLOTS;++slot) {
         const FxInstance *inst=graph->slot[slot];
@@ -689,6 +711,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         !additional_floor && !(next->enabled & ~fx_live.enabled)
 #if COMPUTE_M7
         && modes[active_mode].frames>=dma_minimum(next,services).frames
+        && modes[active_mode].frames>=modes[minimal_floor_mode()].frames
 #endif
         ) {
         // Only bypass bits were cleared. Publish spillover and change the
@@ -1103,7 +1126,18 @@ static unsigned set_latency(int mode, unsigned limit)
 {
     if ((mode != -1 && (mode < DMA48_64 || mode >= MODE_COUNT)) || limit < 50 || limit > 90)
         return FX_MODE;
+#if COMPUTE_M7
+    if (latency_override!=LATENCY_PRESET && (limit==dsp_limit || latency_override==LATENCY_SAFE)) {
+        preset_fixed_mode=mode;
+        dsp_limit=limit;
+        return FX_OK;
+    }
+    unsigned rc=commit_latency(&fx_live,&guitar_route,effective_fixed(mode),limit,DMA_EDIT);
+    if (!rc) preset_fixed_mode=mode;
+    return rc;
+#else
     return commit_latency(&fx_live, &guitar_route, mode, limit, DMA_EDIT);
+#endif
 }
 
 static __attribute__((noinline,minsize)) void adaptive_service(void)
@@ -1186,7 +1220,11 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
                     // this downshift a failed attempt. Further steps from a
                     // smaller period have a different measured load.
                     dma_recovery.retry_from=modes[before].frames;
+#if COMPUTE_M7
+                    dma_recovery.pending=active_mode!=minimal_floor_mode();
+#else
                     dma_recovery.pending=active_mode!=DMA48_8;
+#endif
                 } else blocked="No smaller DMA";
             }
         }

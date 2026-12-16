@@ -117,7 +117,7 @@ static const SetupItem global_items[]={
     {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
-    {GLOBAL_PICK,4,"MASTER RANGE"}
+    {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
@@ -128,7 +128,7 @@ static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
 static unsigned setup_count(void)
 {
     if (setup_group==GLOBAL_GROUP) return 1+sizeof global_items/sizeof *global_items;
-    return 1+sizeof preset_items/sizeof *preset_items - (fixed_mode<0);
+    return 1+sizeof preset_items/sizeof *preset_items - (preset_fixed_mode<0);
 }
 static const SetupItem *setup_item(unsigned i)
 {
@@ -353,7 +353,11 @@ static unsigned latency_edit, limit_edit;
 static unsigned latency_index(void)
 {
     for (unsigned i = 0; i < sizeof latency_modes / sizeof latency_modes[0]; ++i)
+#if COMPUTE_M7
+        if (latency_modes[i] == preset_fixed_mode) return i;
+#else
         if (latency_modes[i] == fixed_mode) return i;
+#endif
     return 0;
 }
 #endif
@@ -461,7 +465,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #endif
 #if COMPUTE_M7
     if (page==SEQUENCE_VIEW) { seq_adjust(step,!!(modifiers & ENC_PARA)); return; }
-    if (tap_mode) { if (!(auto_tap.mode & AUTO_LISTEN)) tempo_adjust(step); return; }
+    if (tap_mode) {tempo_adjust(step); return;}
 #endif
     if (page == TUNER) {
 #if COMPUTE_M7
@@ -525,7 +529,11 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #if COMPUTE_ADAPTIVE
     else if (service == LATENCY_SERVICE) {
         if (page == SETTINGS) {
+#if COMPUTE_M7
+            field = preset_fixed_mode >= 0 && field == LATENCY_MODE ? DSP_LIMIT : LATENCY_MODE;
+#else
             field = fixed_mode >= 0 && field == LATENCY_MODE ? DSP_LIMIT : LATENCY_MODE;
+#endif
         } else if (field == LATENCY_MODE) {
             latency_edit = wrapped(latency_edit, step, sizeof latency_modes / sizeof latency_modes[0]);
         } else if ((step > 0 && limit_edit < 90) || (step < 0 && limit_edit > 50)) {
@@ -987,18 +995,32 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 }
 
 #if COMPUTE_M7
+enum { TAP_CLOCK_TRACK, TAP_CLOCK_ACCEPT, TAP_CLOCK_IGNORE };
+static uint8_t tap_display_anchor;
+
 static __attribute__((noinline,minsize)) void panel_display_state(int action)
 {
-    static uint32_t previous_phase=CLOCK_BEAT;
+    enum { TAP_PULSE_MS=80, TAP_FLASH_GUARD_MS=60000/(2*LLFX_MAX_BPM) };
+    static uint32_t previous_phase=CLOCK_BEAT, pulse_at;
+    static uint8_t flashed;
     unsigned invert=foot_up_invert;
     if (tap_mode && !action) {
-        uint32_t phase=clock_phase;
-        // A wrap is a quarter-note boundary. Small backwards MIDI phase
-        // corrections within the same beat must not generate extra flashes.
-        if (previous_phase<CLOCK_BEAT)
-            invert=lcd_inverted ^ (phase+CLOCK_BEAT/2<previous_phase);
+        uint32_t phase=clock_phase, ms=usb_ms;
+        unsigned boundary=tap_display_anchor ? tap_display_anchor==TAP_CLOCK_ACCEPT :
+                          previous_phase<CLOCK_BEAT && phase+CLOCK_BEAT/2<previous_phase;
+        // A small correction across phase zero can cross the same boundary
+        // twice. A real quarter can never arrive this soon.
+        if (boundary && (!flashed || ms-pulse_at>=TAP_FLASH_GUARD_MS)) {
+            flashed=1;
+            pulse_at=ms;
+        }
         previous_phase=phase;
-    } else previous_phase=CLOCK_BEAT;
+        invert=flashed && ms-pulse_at<TAP_PULSE_MS;
+    } else {
+        previous_phase=CLOCK_BEAT;
+        flashed=0;
+    }
+    tap_display_anchor=TAP_CLOCK_TRACK;
     panel_lcd_invert(invert);
 }
 #endif

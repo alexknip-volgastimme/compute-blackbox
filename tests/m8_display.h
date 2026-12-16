@@ -1044,22 +1044,32 @@ static void test_foot_holds(void)
         clock_phase=10;
         keys_at(FOOT_DOWN,start+510);
         assert(lcd_inverted && lcd_commands==commands+1);
+        keys_at(FOOT_DOWN,start+589);
+        assert(lcd_inverted && lcd_commands==commands+1);
+        keys_at(FOOT_DOWN,start+590);
+        assert(!lcd_inverted && lcd_commands==commands+2);
         keys_at(FOOT_DOWN,start+1199);
-        assert(!(auto_tap.mode & AUTO_LISTEN) && lcd_commands==commands+1);
+        assert(!(auto_tap.mode & AUTO_LISTEN) && lcd_commands==commands+2);
         keys_at(FOOT_DOWN,start+1200);
         assert((auto_tap.mode & AUTO_LISTEN) && !!(auto_tap.mode & AUTO_RAMP)==mute);
         clock_phase=CLOCK_BEAT-10;
         keys_at(FOOT_DOWN,start+1210);
         clock_phase=10;
         keys_at(FOOT_DOWN,start+1220);
-        assert(!lcd_inverted && lcd_commands==commands+2);
+        assert(lcd_inverted && lcd_commands==commands+3);
         clock_phase=CLOCK_BEAT-10;
         keys_at(FOOT_DOWN,start+1230);
         clock_phase=10;
         keys_at(FOOT_DOWN,start+1240);
-        assert(lcd_inverted && lcd_commands==commands+3);
         keys_at(0,start+1250);
         assert(tap_mode && (auto_tap.mode & AUTO_LISTEN) && lcd_inverted);
+        keys_at(0,start+1300);
+        assert(!lcd_inverted && lcd_commands==commands+4);
+        unsigned manual=master_bpm;
+        auto_tap.pending=1;
+        panel_adjust(1,0);
+        assert(master_bpm==manual+1 && !tap.started && !auto_tap.pending);
+        assert(tap_mode && (auto_tap.mode&AUTO_LISTEN) && clock_phase==10);
         int32_t src[2]={8388607,-8388608}, dst[2];
         for (int n=1;n<=AUTO_FADE;++n) {
             if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
@@ -1099,6 +1109,11 @@ static void test_foot_holds(void)
             unsigned ms=start+2100+i*500/24;
             tempo_clock_tick(ms,ms);
         }
+        // The accepted onset is consumed by the display only once.
+        keys_at(0,start+2600);
+        assert(lcd_inverted && lcd_commands==commands+5);
+        keys_at(0,start+2680);
+        assert(!lcd_inverted && lcd_commands==commands+6);
         uint32_t external_phase=clock_phase;
         clock_frame+=14400;
         fx_input_attack(src,1,0);
@@ -1106,13 +1121,18 @@ static void test_foot_holds(void)
         assert(master_bpm==120 && preset_bpm==100 && clock_phase==external_phase);
         tempo_clock_idle(start+2900);
         llp_set_midi_bpm(saved_midi);
+        clock_phase=CLOCK_BEAT-10;
+        keys_at(0,start+2930);
+        clock_phase=10;
+        keys_at(0,start+2940);
+        assert(lcd_inverted && lcd_commands==commands+7);
         uint32_t phase_before_exit=clock_phase;
         keys_at(FOOT_DOWN,start+2950);
         assert(tap_mode && (auto_tap.mode & AUTO_LISTEN));
         keys_at(0,start+3000);
         assert(clock_phase==phase_before_exit);
         assert(!(auto_tap.mode & AUTO_LISTEN) && !tap_mode && page==SETTINGS_HUB && master_bpm==100);
-        assert(!lcd_inverted && lcd_commands==commands+4);
+        assert(!lcd_inverted && lcd_commands==commands+8);
         for (int n=1;n<=AUTO_FADE;++n) {
             if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
             assert(dst[1]==-16384*(mute?n:AUTO_FADE));

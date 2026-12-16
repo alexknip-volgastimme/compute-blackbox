@@ -2,16 +2,18 @@
 #include "micro_presets.h"
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE };
 #if COMPUTE_BLE
 static unsigned editor_midi_config(unsigned clock,unsigned thru);
 #endif
+
+static unsigned set_latency_override(unsigned value);
 
 // Called only in foreground. No Flash reads or audio locks for polling.
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
-    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm};
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override};
     uint32_t hash=preset_hash(2166136261u,stamp,sizeof stamp);
 #if COMPUTE_BLE
     unsigned midi=midi_clock_source | (midi_thru<<2);
@@ -40,6 +42,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_LATENCY_OVERRIDE && n==1) return set_latency_override(a);
     if (op==ED_OVERCLOCK && n==1 && a<=OC_ON) {set_preset_clock_mode(&llp_edit,a); return FX_OK;}
     if (op==ED_PRESET_COLOR && n==1 && a<8) {set_preset_color(&llp_edit,a); return FX_OK;}
     if (op==ED_SAVE_AS && n>=2 && n<=2+FX_SLOTS)
@@ -255,6 +258,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
 #if COMPUTE_BLE
         if (index==5) out[118]|=(midi_clock_source<<1) | (midi_thru<<3);
 #endif
+        if (index==5) out[118]|=128 | (latency_override<<4);
         if (index>=4) out[(*size)++]=llp_edit.scene_cc | ((llp_active>=0 && sound_changed())<<7);
         return FX_OK;
     }

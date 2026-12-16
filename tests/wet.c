@@ -198,9 +198,89 @@ static int test_retained_bypass_state(const char *path)
 #include "minimum_dma.h"
 #endif
 
+#if COMPUTE_M7
+static int test_latency_override(const char *file)
+{
+    memset(nor,0xff,sizeof nor);
+    store_supported=1;
+    prefs_load();
+    assert(!llp_boot());
+    assert(!store_mount());
+    assert(!set_latency(DMA48_8,80));
+    assert(!llp_save(0,1));
+    mode_is(8);
+
+    // Every Override has its own effective policy. The preset still saves FIXED 8.
+    const unsigned frames[]={8,16,32,64,128};
+    for (unsigned setting=LATENCY_SAFE;setting<LATENCY_OVERRIDE_COUNT;++setting) {
+        assert(!set_latency_override(setting));
+        mode_is(frames[setting]);
+        assert(fixed_mode==(setting==LATENCY_SAFE ? -1 : latency_modes[setting+1]));
+        assert(latency_index()==1 && !llp_scene(1) && !llp_save(0,0));
+        assert(!llp_apply(0) && latency_index()==1);
+        mode_is(frames[setting]);
+
+        assert(store_pause_audio()>=0);
+        latency_override=LATENCY_PRESET;
+        prefs_load();
+        assert(latency_override==setting && llp_boot());
+        mode_is(frames[setting]);
+    }
+
+    assert(!set_latency_override(LATENCY_SAFE));
+    assert(!set_latency(DMA48_64,82) && latency_index()==4 && fixed_mode<0);
+    mode_is(16);
+    assert(!set_latency_override(LATENCY_PRESET));
+    assert(fixed_mode==DMA48_64 && dsp_limit==82);
+    mode_is(64);
+
+    assert(!set_latency(DMA48_8,80));
+    usb.up=usb.config=1; uac_defaults();
+    assert(set_interface(UAC_AS_IF,1)==0x48);
+    adaptive_service();
+    assert(set_latency_override(LATENCY_SAFE)==FX_MODE && latency_override==LATENCY_PRESET);
+    mode_is(8);
+    assert(set_interface(UAC_AS_IF,0)==0x48);
+    adaptive_service();
+    assert(!set_latency_override(LATENCY_SAFE));
+    assert(set_interface(UAC_AS_IF,1)==0x48);
+    adaptive_service();
+    cut_at=mutations+2; fraction=3;
+    assert(set_latency_override(LATENCY_PRESET)==FX_IO);
+    cut_at=0;
+    assert(latency_override==LATENCY_SAFE && fixed_mode<0 && last_stream_mode==DMA48_16);
+    mode_is(16);
+    assert(set_interface(UAC_AS_IF,0)==0x48);
+    adaptive_service();
+
+    delay_size=read_file(file,delay_file,sizeof delay_file);
+    assert(!fx_install(delay_file,delay_size,0,0));
+    unsigned writes=mutations;
+    assert(set_latency_override(LATENCY_FIXED128)==FX_MODE && latency_override==LATENCY_SAFE);
+    assert(mutations==writes);
+    mode_is(16);
+
+    // Index 5 carries the override over both editor transports. Restoring
+    // the raw word uses the same apply path, without reading Flash live.
+    uint8_t state_req[]={35,1,2,3,4,5,0}, out[132];
+    unsigned n=0;
+    assert(!editor_exchange(state_req,sizeof state_req,out,&n) && n==132);
+    assert((out[118]&0xf0)==0x90 && out[25]==16);
+    uint8_t restore[]={STORAGE_PREFS,1,2,3,4,0,0,255,255,255,255};
+    assert(!storage_exchange(restore,sizeof restore,out,&n) && latency_override==LATENCY_PRESET);
+    mode_is(8);
+    puts("PASS Latency Override modes, saved preset policy, scenes, cold recall, USB lock, Flash rollback and WET limit");
+    return 0;
+}
+
+#undef BUILD_ID
+
+#endif
+
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--latency-override")) return test_latency_override(argv[2]);
     if (argc==2 && !strcmp(argv[1],"--hold-display")) return test_hold_display();
     if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
     if (argc>=3 && !strcmp(argv[1],"--effect-menu")) return test_effect_menu(argc-2,argv+2);

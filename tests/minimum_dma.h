@@ -77,6 +77,14 @@ static int test_minimum_dma(const char *static_file,const char *conditional_file
     assert(previous>=0 && llp_recall(LLP_TEMP,&preset,previous,0,0)==FX_MODE);
     assert_minimum(16,16,0x444d4131);
     assert(fx_live.slot[0]==inst && fx_get(inst,0)==0 && fixed_mode==-1);
+    assert(!set_latency_override(LATENCY_SAFE));
+    assert(!editor_action(ED_PARAM,high,4));
+    assert_minimum(32,32,0x444d4132);
+    assert(!set_latency(DMA48_8,80) && latency_index()==1);
+    assert(set_latency_override(LATENCY_PRESET)==FX_MODE && latency_override==LATENCY_SAFE);
+    assert_minimum(32,32,0x444d4132);
+    assert(!set_latency_override(LATENCY_FIXED32) && fixed_mode==DMA48_32);
+    assert(latency_index()==1);
     puts("PASS LLFX minimum DMA, FIXED rollback, adaptive params, two effects, scenes, presets and TAILS");
     return 0;
 }

@@ -234,12 +234,19 @@ _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
 static int prefs_read(uint32_t *word);
 static int prefs_write(uint32_t word);
 
-enum { PANEL_PREFS_TAG=0x43540000, PREFS_CHANGE=8, PREFS_KEEP=10, PREFS_CLOCK=11, PREFS_THRU=13, PREFS_RANGE=14 };
+enum { PANEL_PREFS_TAG=0x43540000, PREFS_CHANGE=8, PREFS_KEEP=10, PREFS_CLOCK=11, PREFS_THRU=13, PREFS_RANGE=14, PREFS_LATENCY=17, GLOBAL_LATENCY=5 };
 static const char *const preset_change_labels[]={"0 AUTO DISCARD","1 FOOT CONFIRM","2 MANUAL CONFIRM"};
+
+// The legacy marker encodes PRESET. Other codes use three bits of
+// the marker within the existing preferences word.
+static unsigned prefs_latency(uint32_t word)
+{
+    return ((word^PANEL_PREFS_TAG)>>PREFS_LATENCY)&7;
+}
 
 static int prefs_tagged(uint32_t word)
 {
-    return (word&0xfffe0000u)==PANEL_PREFS_TAG && ((word>>PREFS_RANGE)&7)<MASTER_RANGE_COUNT && ((word>>PREFS_CHANGE)&3)<3 && ((word>>PREFS_CLOCK)&3)<3 &&
+    return ((word^PANEL_PREFS_TAG)&0xfff00000u)==0 && prefs_latency(word)<LATENCY_OVERRIDE_COUNT && ((word>>PREFS_RANGE)&7)<MASTER_RANGE_COUNT && ((word>>PREFS_CHANGE)&3)<3 && ((word>>PREFS_CLOCK)&3)<3 &&
            ((word&255)>>2)<=TUNE_A4_MAX-TUNE_A4_MIN;
 }
 
@@ -249,10 +256,8 @@ static int prefs_valid(uint32_t word)
            word==LIVE_LOGO_OFF || prefs_tagged(word);
 }
 
-static void prefs_load(void)
+static void prefs_decode(uint32_t word)
 {
-    uint32_t word;
-    if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
     logo_enabled=word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_OFF;
     default_live=word==LIVE_LOGO_ON || word==LIVE_LOGO_OFF;
     unsigned offset=(word&255u)>>2;
@@ -260,7 +265,9 @@ static void prefs_load(void)
     preset_change=PRESET_FOOT_CONFIRM;
     keep_last_state=midi_clock_source=midi_thru=0;
     master_range=MASTER_RANGE_UNITY;
+    latency_override=LATENCY_PRESET;
     if (prefs_tagged(word)) {
+        latency_override=prefs_latency(word);
         // Zero in this field is the legacy setting, which migrates to unity.
         master_range=(((word>>PREFS_RANGE)&7)+MASTER_RANGE_UNITY)%MASTER_RANGE_COUNT;
         preset_change=(((word>>PREFS_CHANGE)&3)+1)%3;
@@ -276,14 +283,27 @@ static void prefs_load(void)
     live_mode=default_live;
 }
 
+static void prefs_load(void)
+{
+    uint32_t word;
+    if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
+    prefs_decode(word);
+}
+
+static uint32_t prefs_word(unsigned logo,unsigned live,unsigned change,unsigned keep,unsigned clock,unsigned thru,unsigned range,unsigned override)
+{
+    uint32_t word=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
+    word |= ((change+2)%3)<<PREFS_CHANGE | keep<<PREFS_KEEP | clock<<PREFS_CLOCK | thru<<PREFS_THRU;
+    word |= ((range+MASTER_RANGE_COUNT-MASTER_RANGE_UNITY)%MASTER_RANGE_COUNT)<<PREFS_RANGE;
+    return word ^ (override<<PREFS_LATENCY);
+}
+
 static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigned keep,unsigned clock,unsigned thru,unsigned range)
 {
     int mode=llp_pause();
     if (mode==-2) return -1;
     uint32_t word;
-    uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
-    desired |= ((change+2)%3)<<PREFS_CHANGE | keep<<PREFS_KEEP | clock<<PREFS_CLOCK | thru<<PREFS_THRU;
-    desired |= ((range+MASTER_RANGE_COUNT-MASTER_RANGE_UNITY)%MASTER_RANGE_COUNT)<<PREFS_RANGE;
+    uint32_t desired=prefs_word(logo,live,change,keep,clock,thru,range,latency_override);
     int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
     if (!rc) {
         logo_enabled=logo; default_live=live; saved_reference_offset=tuner.reference_offset;
@@ -301,6 +321,66 @@ static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigne
     }
     if (!rc) llp_work_checkpoint(1);
     return store_resume_audio(mode) ? rc : 1;
+}
+
+// Keep the Flash write and DMA switch in the same muted transaction.
+static __attribute__((noinline,minsize)) unsigned prefs_apply_latency(unsigned value,uint32_t desired)
+{
+    if (!store_supported) return FX_IO;
+    unsigned prior=latency_override, clock=clock_domain;
+    int mode=llp_pause();
+    if (mode==-2) return FX_AUDIO_BUSY;
+    uint32_t before, after;
+    unsigned rc=FX_IO;
+    if (prefs_read(&before)) goto resume;
+
+    int fixed=effective_fixed(preset_fixed_mode);
+    if (value!=prior) {
+        latency_override=value;
+        fixed=effective_fixed(preset_fixed_mode);
+        if (preset_clock_mode(&llp_edit)==OC_AUTO) {
+            llp_capture(&llp_edit);
+            preset_clock_set(recall_clock(&llp_edit,&fx_live));
+        }
+        DmaDecision decision=plan_graph_for(&fx_live,requested_services(),fixed,dsp_limit,0,DMA_EDIT);
+        if (decision.mode<0 && (decision.hard_refusal || fixed>=0 || !decision.probe_modes)) {
+            adaptive_notice(decision.reason);
+            rc=FX_MODE;
+            goto rollback;
+        }
+    }
+
+    if (!prefs_write(desired) && !prefs_read(&after) && after==desired) {
+        if (value==prior) {
+            if (store_resume_audio(mode)) return FX_OK;
+            rc=FX_MODE;
+        } else {
+            rc=commit_latency(&fx_live,&guitar_route,fixed,dsp_limit,DMA_EDIT);
+            if (!rc) return FX_OK;
+        }
+        fm1_cpu1_wait();
+    }
+    if (prefs_write(before)) rc=FX_IO;
+
+rollback:
+    latency_override=prior;
+    if (clock!=clock_domain) preset_clock_set(clock);
+resume:
+    if (!store_resume_audio(mode)) {
+        adaptive_notice(audio_stop_reason);
+        return FX_MODE;
+    }
+    if (rc==FX_IO) adaptive_notice("Flash write failed");
+    return rc;
+}
+
+static unsigned set_latency_override(unsigned value)
+{
+    if (value>=LATENCY_OVERRIDE_COUNT) return FX_BOUNDS;
+    if (value==latency_override) return FX_OK;
+    uint32_t word=prefs_word(logo_enabled,default_live,preset_change,keep_last_state,
+                             midi_clock_source,midi_thru,master_range,value);
+    return prefs_apply_latency(value,word);
 }
 
 #if COMPUTE_BLE
@@ -323,6 +403,7 @@ static unsigned global_value(unsigned item)
     case 1: return keep_last_state;
     case 2: return midi_clock_source;
     case 3: return midi_thru;
+    case GLOBAL_LATENCY: return latency_override;
     default: return master_range;
     }
 }
@@ -340,6 +421,8 @@ static const char *global_label(unsigned item,unsigned value)
     if (item==2) return clocks[value];
     static const char *const ranges[]={"-12 dB","-6 dB","0 dB","+6 dB","+12 dB"};
     if (item==4) return ranges[value];
+    static const char *const overrides[]={"PRESET","SAFE","FIXED 32","FIXED 64","FIXED 128"};
+    if (item==GLOBAL_LATENCY) return overrides[value];
     return value ? "ON" : "OFF";
 }
 
@@ -760,7 +843,7 @@ static void setup_pick_turn(int step,int shifted)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
-    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==4 ? MASTER_RANGE_COUNT : item->field%2 ? 2 : 3);
+    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : item->field%2 ? 2 : 3);
     else if (item->service==ROUTE_SETTING) chain_choice^=1;
     else llp_panel_turn(step,shifted);
     llp_message=0;
@@ -776,7 +859,10 @@ static void setup_pick_apply(void)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
-    if (item->service==GLOBAL_PICK) {
+    if (item->service==GLOBAL_PICK && item->field==GLOBAL_LATENCY) {
+        unsigned rc=set_latency_override(llp_value);
+        if (rc) {llp_panel_result(rc); return;}
+    } else if (item->service==GLOBAL_PICK) {
         unsigned change=item->field==0 ? llp_value : preset_change;
         unsigned keep=item->field==1 ? llp_value : keep_last_state;
         unsigned clock=item->field==2 ? llp_value : midi_clock_source;

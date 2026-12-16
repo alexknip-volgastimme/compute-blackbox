@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=nam-4";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=fft-4";
 import {downloadModule,checkModule} from "./module-library.js?v=nam-4";
 import {crc16,sha256hex} from "./pxpkg.js?v=native-5";
 
@@ -52,11 +52,13 @@ function checkExport(bytes) {
   if (!magic || word(bytes,0)!==magic || word(bytes,4)!==size ||
       word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
 }
+const taggedPrefs=word=>((word^0x43540000)>>>20)===0;
+const latencyPrefs=word=>((word^0x43540000)>>>17)&7;
 // Mirror prefs_valid() in firmware/core/m7_panel.h.
 export function validPrefs(word) {
   return Number.isInteger(word) && word>=0 && word<=0xffffffff &&
     ([0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(word) ||
-     ((word>>>17)===(0x43540000>>>17) && ((word>>>14)&7)<=4 &&
+     (taggedPrefs(word) && latencyPrefs(word)<5 && ((word>>>14)&7)<=4 &&
       ((word>>>8)&3)<3 && ((word>>>11)&3)<3 && ((word&255)>>2)<=51));
 }
 export async function makeBackup(link,status) {
@@ -168,11 +170,16 @@ async function preflight(link,files,available,status,instances=new Map()) {
 }
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
-  if ((b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x1c000) &&
+  if (taggedPrefs(b.prefs) && latencyPrefs(b.prefs)) {
+    const caps=await effectCapabilities(link);
+    if (!caps.globalMidi || (await editorState(link,false,false,false,false,null,true)).latencyOverride===undefined)
+      throw Error("Firmware requires Latency Override support.");
+  }
+  if (taggedPrefs(b.prefs) && (b.prefs&0x1c000) &&
       !(await effectCapabilities(link)).masterRange) throw Error("Firmware requires Master Range support.");
-  if ((b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x3800) &&
+  if (taggedPrefs(b.prefs) && (b.prefs&0x3800) &&
       !(await effectCapabilities(link)).midiIO) throw Error("Firmware requires MIDI routing support.");
-  if ((b.files.some(f=>f.kind==="working") || (b.prefs!==0xffffffff && (b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x700))) &&
+  if ((b.files.some(f=>f.kind==="working") || (b.prefs!==0xffffffff && taggedPrefs(b.prefs) && (b.prefs&0x700))) &&
       !(await effectCapabilities(link)).workingPreset) throw Error("Firmware requires working preset support.");
   const instances=new Map();
   for (const f of b.files.filter(f=>f.kind==="preset" || f.kind==="working")) {

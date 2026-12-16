@@ -521,7 +521,7 @@ export async function validatePreset(link,file) {
   return storageRequest(link,46,0,file);
 }
 
-export const edit = Object.freeze({param:1, enable:2, namModel:28, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
+export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
   scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25});
 
 export function le32(n) {
@@ -552,6 +552,7 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
   return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
     free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
     bpm:b[117], midiClock:globalMidi ? (b[118]>>1)&3 : undefined, midiThru:globalMidi ? (b[118]>>3)&1 : undefined,
+    latencyOverride:globalMidi && (b[118]&128) ? (b[118]>>4)&7 : undefined,
     midiBpm:globalMidi ? b[118]&1 : b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
     sceneCc:b.length===132 ? b[131]&127 : undefined, dirty:b.length===132 && !!(b[131]&128),
     longTapMute:b[130], overclock:b[129], color:b.length>=129 ? b[128] : undefined,
