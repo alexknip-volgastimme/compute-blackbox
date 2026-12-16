@@ -1,0 +1,70 @@
+name: Verify bipolar SNAP PITSCHLOCK v4
+on:
+  push:
+    branches: [codex/pitschlock-bipolar-snap-build]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Native build and scoped regressions
+        run: |
+          printf '%s\n' '{"packageBytes":704}' > "$RUNNER_TEMP/snap-limits.json"
+          python3 tools/agent_checks.py --base f4a88e171ca885d8aaf1906dec14218db43f7103 --paths modules/pedal-effects/pitschlock.json --plan
+          python3 tools/agent_checks.py --base f4a88e171ca885d8aaf1906dec14218db43f7103 --paths modules/pedal-effects/pitschlock.json --limits "$RUNNER_TEMP/snap-limits.json"
+          make pitschlock-test
+      - name: Strict DMA8 at both ends of SNAP
+        run: |
+          fw=web/firmware/0.5.0-alpha/COMPUTE-0.5.0-alpha-Legacy-BlackBox.fwsc
+          mod=build/modules/pedal-effects/pitschlock.llfx
+          printf '%s\n' '{"parameters":{"0":{"SNAP":0}},"require_execution":["pitschlock.llfx"]}' > "$RUNNER_TEMP/negative.json"
+          printf '%s\n' '{"require_execution":["pitschlock.llfx"]}' > "$RUNNER_TEMP/positive.json"
+          tools/compumulator.sh run --mode strict --dma 8 --firmware "$fw" --module "$mod" --scenario "$RUNNER_TEMP/negative.json" --out build/snap-negative
+          tools/compumulator.sh run --mode strict --dma 8 --firmware "$fw" --module "$mod" --scenario "$RUNNER_TEMP/positive.json" --out build/snap-positive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check distribution and expose the verified package
+        run: |
+          cp build/modules/pedal-effects/pitschlock.llfx web/modules/pedal-effects-v1/pitschlock.llfx
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import {createHash} from "node:crypto";
+          import {checkModule,moduleMemory} from "./web/module-library.js";
+          const p="web/modules/catalog.json";
+          const catalog=JSON.parse(fs.readFileSync(p));
+          const row=catalog.modules.find(x=>x.name==="PITSCHLOCK");
+          const data=fs.readFileSync("web/modules/"+row.file);
+          const {id,version}=checkModule(data);
+          if(id!==row.id || version!==4) throw Error("wrong package identity");
+          const sha256=createHash("sha256").update(data).digest("hex");
+          Object.assign(row,{version,sha256,...moduleMemory(data)});
+          fs.writeFileSync(p,JSON.stringify(catalog,null,2)+"\n");
+          JS
+          node tools/llfx-distribution.mjs --refresh
+          node tests/agent_llfx.mjs
+          node tools/llfx-distribution.mjs
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, textwrap
+          data=pathlib.Path("build/modules/pedal-effects/pitschlock.llfx").read_bytes()
+          print("SNAP_SHA256", hashlib.sha256(data).hexdigest(), len(data))
+          for line in textwrap.wrap(base64.b64encode(data).decode(), 128):
+              print("SNAP_B64", line)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PITSCHLOCK-v4
+          path: |
+            build/modules/pedal-effects/pitschlock.llfx
+            build/snap-*/report.json
+          if-no-files-found: error
