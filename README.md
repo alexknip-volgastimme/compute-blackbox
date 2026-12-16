@@ -16,6 +16,8 @@ Open-source, low-latency modular firmware for the M-VAVE Black Box. Build a guit
 
 COMPUTE turns the existing pedal into a modular instrument rather than a fixed collection of effects. Keep the fundamental audio path short, install only the DSP you need, and move between conventional amp-and-cab rigs, polyphonic resynthesis, pitch sequencing, granular textures, glitch and formant synthesis.
 
+[**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
+
 ## Current development release
 
 [**COMPUTE 0.5.0-alpha**](web/firmware/0.5.0-alpha/manifest.json) is available for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. The project remains in active development; see [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
