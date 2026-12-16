@@ -65,13 +65,29 @@ def recovery(fw, v21, work, source):
         print(name, len(bus.erased), "sectors verified through the existing offline recovery transport")
 
 
+def library_only_boot(fw, work, seed):
+    flash = bytearray(seed)
+    # Clear all five paired preset groups while preserving the installed LLFX.
+    flash[0x90000:0x9A000] = b"\xff" * 0xA000
+    before = work / "library-only.nor"
+    before.write_bytes(flash)
+    out = work / "library-only-boot"
+    status = run(fw, out, "--mode", "strict", "--flash-in", before, "--save-flash")
+    assert status["before"]["llp_active"] == 0xffffffff
+    assert status["before"]["fx_live.enabled"] == 0 and not status["before"]["slot0.image"]
+    assert (out / "physical.nor").read_bytes() == flash
+    print("PASS native startup keeps the chain empty and the NOR unchanged with LLFX installed")
+
+
 def exercise(fw, work, factory):
     spec = work / "presets.json"
-    spec.write_text(json.dumps({"dma": 16, "presets": [{"index": 1, "dma": 8}]}))
+    spec.write_text(json.dumps({"dma": 16, "presets": [{"index": 1, "dma": 8}],
+        "library_modules": [str(ROOT / "web/modules/pedal-effects-v1/computressor.llfx")]}))
     run(fw, work / "seed", "--scenario", spec, "--save-flash")
     source = work / "seed/physical.nor"
     initial = bytearray(source.read_bytes())
     assert len(initial) == r.SIZE
+    library_only_boot(fw, work, initial)
     # Give preserved sectors recognisable bytes, including the last byte.
     initial[0xBE040:0xBE044] = b"BTIF"
     initial[-4:] = b"UNIT"

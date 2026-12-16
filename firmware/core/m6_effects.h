@@ -9,7 +9,8 @@ static int store_supported;
 static int store_pause_audio(void);
 static int store_resume_audio(int mode);
 
-// Read with the amplifier and ALNK stopped, then bind through LLFX admission.
+#if !COMPUTE_M7
+// Pre-preset firmware starts with the first installed effect.
 static unsigned store_boot_read(void)
 {
     if (!store_supported || store_mount()) return 0;
@@ -28,6 +29,7 @@ static void store_boot_play(unsigned n)
         panel_effect_open(0);
     }
 }
+#endif
 
 static __attribute__((noinline,minsize)) void panel_select_remaining(void)
 {

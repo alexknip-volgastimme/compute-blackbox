@@ -333,6 +333,7 @@ int main(int argc, char **argv)
     }
 #endif
 #if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--preset-boot")) return test_preset_boot(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--live-toggle")) {
         unsigned n=read_file(argv[2],fx_transfer,sizeof fx_transfer);
         assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));

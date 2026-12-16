@@ -291,8 +291,16 @@ def incremental():
         assert page.locator("#add-dialog").evaluate("el=>el.open"), page.locator("#library-status").inner_text()
         assert not errors, errors
         expect(page.locator("#add-results .add-result")).to_have_count(2)
+        expect(page.locator("#add-apply")).to_be_disabled()
         page.locator("#add-search").fill("Effect B")
         expect(page.locator("#add-results .add-result")).to_have_count(1)
+        expect(page.locator("#add-apply")).to_be_disabled()
+        page.locator("#add-results .add-result").click()
+        expect(page.locator("#add-apply")).to_be_enabled()
+        page.keyboard.press("Escape")
+        expect(page.locator("#add-dialog")).to_be_hidden()
+        page.get_by_text("+ ADD FX",exact=True).click()
+        expect(page.locator("#add-apply")).to_be_disabled()
         page.locator("#add-cancel").click()
         output=os.environ.get("COMPUTE_SCREENSHOTS")
         for width,height in [(1920,1080),(1366,768),(1024,768),(768,1024),(390,844),(360,800),(844,390)]:

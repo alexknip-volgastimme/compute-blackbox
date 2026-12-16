@@ -328,8 +328,14 @@ int main(int argc, char **argv)
     fx_live = (FxSetup){0};
     guitar_route = (EffectRoute){0};
     memset(fx_transfer, 0, sizeof fx_transfer);
+#if COMPUTE_M7
+    store_ready=0;
+    assert(!llp_boot() && store_ready && !fx_live.slot[0]);
+    assert(!store_activate(library.entries[0].id,library.entries[0].generation,0,0));
+#else
     assert(store_boot_read() == n);
     store_boot_play(n);
+#endif
     mode_is(8);
     compare_route("KENTAUR");
     assert(!fx_install(fx_transfer, n, 1, 0));

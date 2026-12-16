@@ -177,6 +177,7 @@ def run(browser):
     def open_tone(slot):
         page.get_by_text("+ ADD FX",exact=True).first.click()
         page.locator("#add-position").select_option(str(slot))
+        expect(page.locator("#add-apply")).to_be_disabled()
         page.get_by_role("button",name="ADD NAM",exact=True).click()
         expect(page.locator("#tone-import")).to_be_visible()
         expect(page.locator("#tone-import output")).to_contain_text(f"slot {slot+1}")

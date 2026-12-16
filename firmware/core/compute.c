@@ -254,15 +254,16 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
 #endif
-    int preset_boot = llp_boot();
-    unsigned installed_size = preset_boot ? 0 : store_boot_read();
+    llp_boot();
 #else
     unsigned installed_size = store_boot_read();
 #endif
 #endif
     unsigned request = BASELINE;
 #if COMPUTE_ADAPTIVE
+#if !COMPUTE_M7
     store_boot_play(installed_size);
+#endif
     if (active_mode < 0) fx_publish(&fx_live);
     if (active_mode >= 0) request = active_mode;
     unsigned shown_revision = ~0u;
@@ -277,7 +278,7 @@ static __attribute__((minsize)) void run(void)
     if (activate_workload(&raw_work) < 0) activate_audio(BASELINE);
     if (active_mode >= 0) request = (unsigned)active_mode;
 #endif
-#if COMPUTE_M6 && !COMPUTE_ADAPTIVE
+#if COMPUTE_M6 && !COMPUTE_M7 && !COMPUTE_ADAPTIVE
     store_boot_play(installed_size);
 #endif
 #if COMPUTE_BLE

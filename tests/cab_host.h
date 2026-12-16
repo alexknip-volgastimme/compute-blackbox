@@ -81,7 +81,7 @@ static int test_cab_host(int argc,char **argv)
     store_supported=require_drained=1;
     assert(!store_mount() && !persist_ir(ir,len,1));
     if (argc==7) { test_lead_cab_dma(cab,n,argv); return 0; }
-    assert(!store_boot_read());
+    assert(!llp_boot() && store_ready && !fx_live.slot[0]);
     ir[len-1]^=1;
     assert(persist_ir(ir,len,2)==FX_CRC);
     ir[len-1]^=1;

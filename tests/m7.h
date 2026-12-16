@@ -1,4 +1,65 @@
 // SPDX-License-Identifier: GPL-3.0-only
+static void boot_with_presets(int restored)
+{
+    const FxSetup empty={0};
+    if (active_mode>=0) assert(!fx_publish(&empty));
+    assert(store_pause_audio()!=-2);
+    store_ready=0;
+    unsigned writes=mutations;
+    prefs_load();
+    assert(llp_boot()==restored);
+    if (active_mode<0) assert(!fx_publish(&fx_live));
+    assert(store_ready && mutations==writes);
+}
+
+static int test_preset_boot(const char *file)
+{
+    memset(nor,0xff,sizeof nor);
+    store_supported=require_drained=1;
+    assert(!store_mount());
+    unsigned size=read_file(file,fx_transfer,sizeof fx_transfer);
+    unsigned id=fx_u32(fx_transfer+12);
+    assert(!store_change(id,fx_transfer,size,0));
+
+    for (unsigned keep=0;keep<=1;++keep) {
+        assert(!prefs_save_all(0,0,PRESET_FOOT_CONFIRM,keep));
+        boot_with_presets(0);
+        assert(keep_last_state==keep && llp_active==-1 && !llp_generation);
+        assert(!fx_live.slot[0] && !fx_live.enabled && library.entries[0].id==id);
+        unsigned writes=mutations;
+        usb_ms+=120000;
+        llp_idle_service();
+        assert(mutations==writes);
+    }
+
+    assert(!chain_add(0,0) && fx_live.slot[0] && fx_live.enabled==1);
+    LlpWorking checkpoint={.origin=LLP_SLOTS,.dirty=1,.preset=llp_edit};
+    llp_capture(&checkpoint.preset);
+    int mode=store_pause_audio();
+    assert(mode!=-2 && !llp_work_write(&checkpoint) && store_resume_audio(mode));
+    // Break the checksum without changing the generation or the preset bank.
+    unsigned byte=llp_work_address(0)+offsetof(LlpWorking,crc);
+    nor[byte]^=1;
+    boot_with_presets(0);
+    assert(llp_active==-1 && !fx_live.slot[0] && !llp_generation);
+    nor[byte]^=1;
+    boot_with_presets(1);
+    assert(llp_active==LLP_TEMP && fx_live.slot[0] && fx_live.enabled==1);
+
+    assert(!prefs_save_all(0,0,PRESET_FOOT_CONFIRM,0));
+    boot_with_presets(0);
+    assert(llp_active==-1 && !fx_live.slot[0]);
+    assert(!chain_add(0,0) && !llp_save(0,1));
+    boot_with_presets(1);
+    assert(llp_active==0 && fx_live.slot[0] && fx_live.enabled==1);
+    assert(!llp_new() && !llp_save(1,1));
+    boot_with_presets(1);
+    assert(llp_active==1 && !fx_live.slot[0] && !fx_live.enabled);
+    assert(!llp_apply(0) && fx_live.slot[0] && fx_live.enabled==1);
+    puts("PASS cold empty boot with LLFX, Keep Last State, invalid checkpoint, add, saved empty and populated recall");
+    return 0;
+}
+
 static void llp_power_cuts(void)
 {
     uint8_t snapshot[LLP_HI-LLP_LO];

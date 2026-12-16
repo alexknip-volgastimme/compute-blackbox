@@ -234,6 +234,7 @@ build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
+	build/host/wet --preset-boot build/modules/KENTAUR.llfx
 	build/host/wet --live-toggle build/modules/KENTAUR.llfx
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
 	build/host/wet --replace-module build/modules/KENTAUR.llfx $(WET_FIXTURE)

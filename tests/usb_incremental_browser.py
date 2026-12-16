@@ -55,7 +55,7 @@ def incremental():
         elif op == 36:
             if body[12] == 3:
                 if len(body) == 13 or int.from_bytes(body[13:17], "little") != value:
-                    data = struct.pack("<IIBHHB", index + 10, value, 1, value, 99, 0)
+                    data = struct.pack("<IIBHHB", slots[index], value, 1, value, 99, 0)
             else:
                 assert body[12] == 4
                 data = struct.pack("<20sBB12sHHHHBBBB", effects[slots[index]].split(b"\0")[0], 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
@@ -76,9 +76,9 @@ def incremental():
             elif arg == 4:
                 slots[body[11]] = 0
                 mask &= ~(1 << body[11])
-            elif arg == 5:
+            elif arg in (5, 26):
                 module, generation, slot = struct.unpack("<IIB", bytes(body[11:20]))
-                assert generation == 1 and module in effects and slots[slot] == 0
+                assert generation == 1 and module in effects and bool(slots[slot]) == (arg == 26)
                 slots[slot] = module
                 mask |= 1 << slot
             else:
@@ -203,6 +203,18 @@ def incremental():
         page.get_by_text("+ ADD FX", exact=True).click()
         expect(page.locator("#add-results")).to_contain_text("Effect B")
         dialog = page.locator("#add-dialog")
+        apply = page.locator("#add-apply")
+        selection = page.locator("#add-module")
+        search = page.locator("#add-search")
+        results = dialog.locator(".add-result")
+        expect(apply).to_be_disabled()
+        expect(dialog.locator('.add-result[aria-pressed="true"]')).to_have_count(0)
+        dialog.get_by_role("button", name="Local file").click()
+        expect(apply).to_be_disabled()
+        page.locator("#add-file").set_input_files("web/modules/pedal-effects-v1/KENTAUR.llfx")
+        expect(apply).to_be_enabled()
+        dialog.get_by_role("button", name="Installed").click()
+        expect(apply).to_be_disabled()
         uninstall = dialog.get_by_role("button", name="Uninstall Effect B from the pedal")
         expect(uninstall).to_be_enabled()
         expect(uninstall.locator("..").locator(".add-result small")).to_have_text("Amp")
@@ -210,7 +222,15 @@ def incremental():
         expect(dialog.locator(".add-uninstall")).to_have_count(0)
         dialog.get_by_role("button",name="Installed").click()
         dialog.locator(".add-result").filter(has_text="Effect C").click()
-        expect(page.locator("#add-module")).to_have_value("103")
+        expect(selection).to_have_value("103")
+        search.fill("Effect C")
+        expect(selection).to_have_value("103")
+        search.fill("Effect B")
+        expect(selection).to_have_value("")
+        expect(apply).to_be_disabled()
+        search.clear()
+        expect(apply).to_be_disabled()
+        results.filter(has_text="Effect C").click()
         page.once("dialog", lambda d: d.dismiss())
         uninstall.click()
         expect(uninstall).to_be_enabled()
@@ -244,14 +264,48 @@ def incremental():
         page.locator("#sound-feedback-dismiss").click()
         expect(feedback).to_be_hidden()
         reject_edit = None
-        page.get_by_text("+ ADD FX", exact=True).click()
-        dialog.locator(".add-result").filter(has_text="Effect C").click()
-        page.locator("#add-apply").click()
+        page.locator("#tab-library").click()
+        page.locator(".package-row").filter(has_text="Effect C").get_by_role("button", name="Add", exact=True).click()
+        expect(selection).to_have_value("103")
+        expect(apply).to_be_enabled()
+        apply.click()
         expect(page.get_by_role("button", name="Remove Effect C from slot 2")).to_be_visible()
         expect(feedback).to_be_hidden()
         assert slots == [101,103]
+
+        replace = page.locator("#block").get_by_role("button", name="Replace", exact=True)
+        replace.click()
+        expect(dialog).to_be_visible()
+        expect(apply).to_have_text("Replace in slot")
+        expect(apply).to_be_disabled()
+        results.filter(has_text="Effect A").click()
+        expect(apply).to_be_enabled()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        replace.click()
+        expect(apply).to_be_disabled()
+        results.filter(has_text="Effect A").click()
+        page.locator("#add-cancel").click()
+        expect(dialog).to_be_hidden()
+        assert slots == [101,103]
+        replace.click()
+        expect(apply).to_be_disabled()
+        results.filter(has_text="Effect A").click()
+        apply.click()
+        expect(page.get_by_role("button", name="Remove Effect A from slot 2")).to_be_visible()
+        assert slots == [101,101] and writes.count((26,1)) == 1
+        page.get_by_text("+ ADD FX", exact=True).click()
+        results.filter(has_text="Effect C").click()
+        expect(apply).to_be_enabled()
+        page.once("dialog", lambda d: d.accept())
+        dialog.get_by_role("button", name="Uninstall Effect C from the pedal").click()
+        expect(page.locator("#add-status")).to_have_text("Effect C uninstalled.")
+        expect(results.filter(has_text="Effect A")).to_be_visible()
+        expect(selection).to_have_value("")
+        expect(apply).to_be_disabled()
+        page.locator("#add-cancel").click()
         assert not errors, errors
-        print("PASS USB continuous gesture, quick chain removal, and confirmed picker uninstall with live refresh")
+        print("PASS USB gestures, Add/Replace selection, Cancel/Escape, local files, Library Add and picker uninstall")
         browser.close()
 
 
