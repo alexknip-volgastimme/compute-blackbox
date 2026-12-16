@@ -25,6 +25,7 @@ MODULE_GOALS = [
 ]
 EDITOR = [
     "editor",
+    "demo_editor",
     "library-reinstall",
     "delay_readouts",
     "quadramaschine_tables",
@@ -115,8 +116,10 @@ def select(paths, mode):
             groups.add("audit")
         elif name in ("tools/agent_limits.json", "tools/agent_limits.py"):
             groups.add("full")
-        elif name == "tests/usb_incremental_browser.py":
+        elif name in ("tests/usb_incremental_browser.py", "tests/demo_editor_browser.py"):
             groups.add("browser")
+        elif name == "tests/demo_editor.mjs":
+            groups.add("editor")
         elif name == "tests/agent_llfx.mjs":
             groups.add("llfx-catalog")
         elif name.startswith(
@@ -554,6 +557,7 @@ def verify(plan, args, base):
         for name in (
             "editor_events_browser",
             "usb_incremental_browser",
+            "demo_editor_browser",
             "sequence_browser",
             "rom_browser",
         ):

@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-4";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=demo-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -268,8 +268,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
 
-    $("live-export").disabled=!used || wireless;
-    $("live-import").disabled=$("live-file").disabled=wireless;
+    $("live-export").disabled=!used || wireless || !!selectedDevice?.demo;
+    $("live-import").disabled=$("live-file").disabled=wireless || !!selectedDevice?.demo;
     $("dev-preset").disabled=!ready || wireless || !selectedDevice?.workingPreset || !selectedDevice?.snapshot32;
     $("dev-preset").title=wireless ? "USB required for alpha" : !selectedDevice?.workingPreset ? "Working preset firmware required" : "Replace the unsaved working preset";
     $("live-save").disabled=!state || state.active===255;
@@ -315,7 +315,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
-    return usePedal(async()=>{
+    const run=device.demo ? action=>action() : usePedal;
+    return run(async()=>{
       if (device!==selectedDevice) return;
       const link=await session(device);
       try {
@@ -842,7 +843,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
       }}));
     }
-    if(((cab && selected.ir>=0) || nam) && canWriteLibrary(selectedDevice)) {
+    if(!selectedDevice.demo && ((cab && selected.ir>=0) || nam) && canWriteLibrary(selectedDevice)) {
       const slot=cab ? params[selected.ir]?.value : i;
       const long=cab && !!params[selected.longIR]?.value;
       const device=selectedDevice;
@@ -999,6 +1000,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       };
       for (const label of ["Load","Save as","Replace","Rename","Delete","Import","Export"]) {
         const button=h("button",{type:"button",textContent:label}); buttons[label]=button; actions.append(button);
+        if(selectedDevice.demo && ["Import","Export"].includes(label))button.hidden=true;
         button.onclick=()=>{
           if(label==="Import") {importFile.click();return;}
           if(label==="Delete" && !window.confirm("Delete this user Micro Preset?")) return;
@@ -1107,12 +1109,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     paintStatus(s);
   }
   function paintStatus(s) {
-    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+(selectedDevice?.demo ? " · DEMO" : " · DMA"+s.dma)+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
   const lastReadout=new Map();
   async function updateReadouts(link,device,s) {
-    if (device.transport==="Bluetooth" || document.hidden || $("block").closest("[hidden]")) return;
+    if (device.demo || device.transport==="Bluetooth" || document.hidden || $("block").closest("[hidden]")) return;
     const slot=focusSlot, id=s.ids[slot], enabled=s.masks[s.scene]&~s.missing;
     const unique=id && s.ids.filter((other,i)=>other===id && (enabled&(1<<i))).length===1;
     const key=id+"/"+slot;
@@ -1220,7 +1222,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
-    if (!fast && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
+    if (!fast && !device.demo && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
@@ -1499,7 +1501,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   function addControls() {
     const ready=!!state && !!selectedDevice && !locked && !working && !addingNam;
     $("add-apply").disabled=!ready || (addSource()==="local" ? !$("add-file").files[0] : !$("add-module").value);
-    $("add-nam").hidden=replacing;
+    $("add-nam").hidden=replacing || !!selectedDevice?.demo;
     $("add-nam").disabled=!ready;
     $("add-position").disabled=addingNam;
     $("add-cancel").disabled=addingNam && working;
