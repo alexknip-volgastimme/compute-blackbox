@@ -276,12 +276,14 @@ static void panel_open_tuner(void)
 
 static void panel_gate_toggle(void)
 {
-    fm1_irq_off();
+    // Admission walks the graph. Keep ALNK running until the foreground
+    // publishes the request. Adaptive DMA rechecks services at commit.
     if (gate.enabled || m3_admit(m3_load() | LOAD_GATE)) {
+        fm1_irq_off();
         gate.enabled ^= 1;
         gate.gain = 1.f;
+        fm1_irq_on();
     }
-    fm1_irq_on();
     panel_dirty = 1;
 }
 
