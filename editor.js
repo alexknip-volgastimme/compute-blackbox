@@ -7,7 +7,7 @@ import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
-import {selectTone} from "./tone3000.js?v=add-nam-1";
+import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {localModule} from "./nam.js?v=nam-4";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
@@ -19,13 +19,16 @@ function h(tag,props,...children) {
 }
 const moduleDetails=row=>[row.origin,"V"+row.version,row.variant,memoryDetails(row)].filter(Boolean).join(" · ");
 const toneSource=(kind,entry)=>"compute-tone-source/"+kind+"/"+entry.id+"/"+entry.generation;
-function rememberTone(kind,entry,tone) {
-  try {
-    localStorage.setItem(toneSource(kind,entry),JSON.stringify({
-      title:tone.title,creator:tone.user.username,license:tone.license,url:tone.url,image:tone.images?.[0]}));
-  } catch { /* Storage restrictions should not interrupt activation. */ }
+const demoToneSources=new Map();
+function rememberTone(kind,entry,tone,demo=false) {
+  const key=toneSource(kind,entry), source={
+    title:tone.title,creator:tone.user.username,license:tone.license,url:tone.url,image:tone.images?.[0]};
+  if(demo) {demoToneSources.set(key,source);return;}
+  try {localStorage.setItem(key,JSON.stringify(source));}
+  catch { /* Storage restrictions should not interrupt activation. */ }
 }
-function toneAttribution(kind,entry) {
+function toneAttribution(kind,entry,demo=false) {
+  if(demo) return entry && demoToneSources.get(toneSource(kind,entry));
   try {return entry && JSON.parse(localStorage.getItem(toneSource(kind,entry)));}
   catch {return null;}
 }
@@ -847,13 +850,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
       }}));
     }
-    if(!selectedDevice.demo && ((cab && selected.ir>=0) || nam) && canWriteLibrary(selectedDevice)) {
+    if(((cab && selected.ir>=0) || nam) && canWriteLibrary(selectedDevice)) {
       const slot=cab ? params[selected.ir]?.value : i;
       const long=cab && !!params[selected.longIR]?.value;
       const device=selectedDevice;
       const toneKind=cab ? "ir" : "nam";
       const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
-      const t=toneAttribution(toneKind,previous);
+      const t=toneAttribution(toneKind,previous,device.demo);
       if(t) {
         widgets.push(h("a",{href:t.url,target:"_blank",rel:"noopener noreferrer"},
           ...(t.image?[h("img",{src:t.image,width:32,alt:""})]:[]),t.title+" · @"+t.creator+" · "+t.license+" · TONE3000"));
@@ -862,7 +865,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         try {
           const picked=await selectTone(cab?"ir":"nam",cab ?
             "Replace IR slot "+slot+" · "+(long?"Long (8192 taps)":"Short (512 taps)")+" · shared across presets" :
-            "Install the capture and load it in NAM slot "+(i+1));
+            "Install the capture and load it in NAM slot "+(i+1),undefined,{cacheFiles:!device.demo});
           if(!picked) return;
           const bytes=cab ? await prepareCab(picked.file,slot,long) : await localModule([picked.file]);
           if(selectedDevice!==device || working || locked) throw Error("Pedal connection changed. Select the tone again.");
@@ -887,7 +890,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
                 else await activateEffect(link,entry,i+1,s.parallel);
               }
             }
-            if(entry) rememberTone(toneKind,entry,picked.tone);
+            if(entry) rememberTone(toneKind,entry,picked.tone,device.demo);
             state=null;
             return loadedTone(picked);
           });
@@ -1509,7 +1512,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   function addControls() {
     const ready=!!state && !!selectedDevice && !locked && !working && !addingNam;
     $("add-apply").disabled=!ready || (addSource()==="local" ? !$("add-file").files[0] : !$("add-module").value);
-    $("add-nam").hidden=replacing || !!selectedDevice?.demo;
+    $("add-nam").hidden=replacing;
     $("add-nam").disabled=!ready;
     $("add-position").disabled=addingNam;
     $("add-cancel").disabled=addingNam && working;
@@ -1611,7 +1614,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("add-status").textContent="";
     addControls();
     try {
-      const picked=await selectTone("nam","Install the capture and add NAM to slot "+(slot+1),chooser.signal);
+      const picked=await selectTone("nam","Install the capture and add NAM to slot "+(slot+1),chooser.signal,{cacheFiles:!device.demo});
       if (!picked || !dialog.open || addState!==s) return;
       const bytes=await localModule([picked.file]);
       if (!dialog.open || addState!==s) return;
@@ -1631,7 +1634,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           entry=(await installedEffects(link)).find(item=>item.id===id && !item.damaged && !item.incompatible);
           if (!entry) throw Error("The pedal did not confirm a compatible NAM installation.");
         }
-        rememberTone("nam",entry,picked.tone);
+        rememberTone("nam",entry,picked.tone,device.demo);
         const current=await readState(link,device,null);
         checkSlot(current);
         await editorEdit(link,current.rev,edit.add,[...le32(entry.id),...le32(entry.generation),slot]);
