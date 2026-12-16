@@ -20,7 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.0-alpha**](web/firmware/0.5.0-alpha/manifest.json) is available for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. The project remains in active development; see [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
+[**COMPUTE 0.5.0-mastereq-fft**](web/firmware/0.5.0-mastereq-fft/manifest.json) is available for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. The project remains in active development; see [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
+
+With [SPEKTRALMASCHINE v13](modules/pedal-effects/SPEKTRALMASCHINE.md), DUCK now lets each guitar attack through even during HOLD. Updating the firmware enables this behavior with the existing module in the LLFX Library and Basic Pack.
 
 Recent milestones:
 
