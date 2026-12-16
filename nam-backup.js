@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {parseBackup} from "./storage.js?v=nam-4";
-import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=nam-4";
+import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=nam-5";
 import {sha256hex} from "./pxpkg.js";
 
 const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
@@ -25,7 +25,7 @@ export async function upgradeNamBackup(file) {
     await replace(i,next);
     content.files[i].version=view(next).getUint32(16,true);
   }
-  if (!changes.size) throw Error("No NAM DUAL v1–v3 banks in this backup.");
+  if (!changes.size) throw Error("No NAM DUAL v1–v4 banks in this backup.");
   const i=archive.files.findIndex(f=>f.kind==="micro");
   if (i>=0) {
     // parseBackup already checked MPU1/MPU2 sizes and record widths.

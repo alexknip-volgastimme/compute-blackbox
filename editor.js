@@ -8,7 +8,7 @@ import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,cat
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
-import {localModule} from "./nam.js?v=nam-4";
+import {localModule} from "./nam.js?v=nam-5";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -260,7 +260,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
-        "Replacing this NAM engine can break its Micro Presets. To keep them, cancel and make a full backup first. Use Library → Upgrade NAM in backup… before replacing the module. Continue anyway?"
+        "Replacing this NAM engine can break its Micro Presets. NAM v5 increases Input Gain above 50. To keep them, cancel and make a full backup first. Use Library → Upgrade NAM in backup… before replacing the module. Continue anyway?"
       )) throw Error("NAM replacement cancelled.");
     }
     return sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
@@ -1787,9 +1787,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     result.textContent="Checking backup and NAM engines…";
     $("nam-upgrade").disabled=true;
     try {
-      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-4");
+      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-5");
       const {copy,count}=await upgradeNamBackup(file);
-      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v4.compute-backup");
+      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v5.compute-backup");
       result.textContent=`Updated ${count} NAM bank(s) in the downloaded copy. Keep the original. Restore in the installer replaces all pedal data.`;
     } catch (error) {
       result.textContent=error.message;
