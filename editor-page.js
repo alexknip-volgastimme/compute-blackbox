@@ -1,23 +1,42 @@
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=first-connect-1";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=nam-4";
-import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=fft-4";
+import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=blefix-1";
 import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
-import {startCopilot} from "./copilot.js?v=letters-1";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=blefix-1";
+import {startCopilot} from "./copilot.js?v=blefix-1";
 import { startEditor } from "./editor.js?v=nam-5";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=first-connect-1";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=blefix-1";
+const historyLines=[];
+function recordConnection(line) {
+  historyLines.push(line);
+  if (historyLines.length>800) historyLines.shift();
+  $("connection-text").value=historyLines.join("\n");
+  $("copy-connection").disabled=false;
+  $("copy-result").textContent="";
+}
+$("copy-connection").onclick=async()=>{
+  const text=$("connection-text");
+  try {
+    await navigator.clipboard.writeText(text.value);
+    $("copy-result").textContent="Copied";
+  } catch {
+    text.focus();
+    text.select();
+    $("copy-result").textContent="Use your browser’s Copy command.";
+  }
+};
 let readingReport=false;
 let wireless=null, reconnectPedal=null;
-function releaseWireless() {
+function releaseWireless(reason) {
   const prior=wireless;
   wireless=null;
-  prior?.disconnect();
+  prior?.disconnect(reason);
 }
 function connectedLink(selected) {
   if (selected.transport==="Bluetooth") {
@@ -119,7 +138,7 @@ async function connect() {
       await editor?.idle();
       await usePedal(()=>{
         reconnectPedal=wireless?.pedal || null;
-        releaseWireless();
+        releaseWireless("manual disconnect");
         device=null;
         $("state").textContent="Disconnected";
       });
@@ -145,15 +164,17 @@ async function connect() {
         wireless=device=null;
         $("state").textContent="Disconnected — Reconnect";
         render();
-      },label=>stageText(null,label),reconnectPedal,async({device:selected,link})=>{
+      },label=>stageText(null,label),reconnectPedal,async({device:selected,link,log})=>{
         await editor?.idle();
         await usePedal(async()=>{
           Object.assign(selected,await effectCapabilities(link));
           if (selected.firmwareInfoAvailable) selected.firmwareInfo=await readFirmwareInfo(link,true,true);
+          const info=selected.firmwareInfo;
+          log(info ? "Firmware "+info.version+" · "+info.profile+" · "+info.build : "Firmware version unavailable");
           if (!stage && selected.editor) await editor.initialize(selected,link);
           else if (!selected.editor && (!stage || !selected.copilot)) showCatalog(await installedEffects(link));
         });
-      });
+      },recordConnection);
       reconnectPedal=null;
       device=wireless.device;
       stageText(device,device.editor && !stage ? "Ready" : "Synchronizing");
@@ -320,13 +341,13 @@ async function readReport(copy) {
 }
 function selectTransport(value) {
   $("transport").value=$("cp-transport").value=value;
-  $("nomidi").hidden=value==="Bluetooth" ? !!navigator.bluetooth : !!navigator.requestMIDIAccess;
+  $("nomidi").hidden=value==="Bluetooth" ? !!navigator.bluetooth?.requestDevice : !!navigator.requestMIDIAccess;
   $("transport-help").textContent=value==="Bluetooth" ? bluetoothHelp : "USB MIDI requires Chrome or Edge with MIDI access.";
   if (!device) $("state").textContent=$("nomidi").hidden ? "Waiting for "+value : $("transport-help").textContent;
   render();
 }
 for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=>{
-  releaseWireless();
+  releaseWireless("transport changed");
   device=null;
   reconnectPedal=null;
   selectTransport(selector.value);
@@ -355,7 +376,7 @@ function route() {
     stage=open;
     if (device?.transport==="Bluetooth") $("state").textContent="Synchronizing · Bluetooth · "+device.name;
     if (!copilot) copilot=startCopilot({connect,onStage:stageText,openLink:connectedLink,
-      disconnect:message=>{releaseWireless();device=null;$("state").textContent=message;render();}});
+      disconnect:message=>{releaseWireless(message);device=null;$("state").textContent=message;render();}});
     document.body.classList.toggle("cp-open",open);
     if (open) editor?.closeMemory();
     $("editor-view").hidden=open;
@@ -368,10 +389,10 @@ function route() {
 }
 window.addEventListener("hashchange",route);
 route();
-selectTransport(!navigator.requestMIDIAccess && navigator.bluetooth ? "Bluetooth" : "USB");
+selectTransport(!navigator.requestMIDIAccess && navigator.bluetooth?.requestDevice ? "Bluetooth" : "USB");
 window.addEventListener("pagehide",()=>{
   if (!wireless) return;
-  releaseWireless();
+  releaseWireless("page hidden");
   device=null;
   $("state").textContent="Disconnected — Reconnect";
   render();

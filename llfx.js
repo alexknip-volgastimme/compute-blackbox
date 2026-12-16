@@ -363,6 +363,12 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     report.dma=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
   }
+  if ((report.samples & 512) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,29),[]);
+    if (bytes.length!==32) throw new Error("Incomplete Bluetooth security diagnostic");
+    const fields="session op handle deferred auth admitted drained pairing failed encrypted newBond reused missing subscribed restored reason".split(" ");
+    report.links=[0,16].map(offset=>Object.fromEntries(fields.map((key,i)=>[key,bytes[offset+i]])));
+  }
   if ((report.samples & 256) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,28),[]);
     const fields="wall audio timer ownMax vector state lateRx lateTx repeatRx repeatTx unpaired expired address active slice reclaimed service irq transition last frames phase interrupted".split(" ");
