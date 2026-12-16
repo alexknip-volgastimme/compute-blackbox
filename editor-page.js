@@ -1,17 +1,17 @@
-import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=identity-1";
+import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=first-connect-1";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=nam-4";
 import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=fft-4";
 import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=fft-4";
+import { startEditor } from "./editor.js?v=add-nam-1";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=nam-4";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=first-connect-1";
 let readingReport=false;
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
@@ -138,22 +138,34 @@ async function connect() {
   try {
     const bluetooth=$("transport").value==="Bluetooth";
     // Invoke the chooser in the original click event, before waiting for locks.
-    if (bluetooth) wireless=await connectBluetooth(pedal=>{
-      if (wireless?.device.inputId!==pedal.id) return;
-      reconnectPedal=pedal;
-      wireless=device=null;
-      $("state").textContent="Disconnected — Reconnect";
-      render();
-    },label=>stageText(null,label),reconnectPedal);
-    else if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
-    if (bluetooth) reconnectPedal=null;
+    if (bluetooth) {
+      wireless=await connectBluetooth(pedal=>{
+        if (wireless?.pedal!==pedal) return;
+        reconnectPedal=pedal;
+        wireless=device=null;
+        $("state").textContent="Disconnected — Reconnect";
+        render();
+      },label=>stageText(null,label),reconnectPedal,async({device:selected,link})=>{
+        await editor?.idle();
+        await usePedal(async()=>{
+          Object.assign(selected,await effectCapabilities(link));
+          if (selected.firmwareInfoAvailable) selected.firmwareInfo=await readFirmwareInfo(link,true,true);
+          if (!stage && selected.editor) await editor.initialize(selected,link);
+          else if (!selected.editor && (!stage || !selected.copilot)) showCatalog(await installedEffects(link));
+        });
+      });
+      reconnectPedal=null;
+      device=wireless.device;
+      stageText(device,device.editor && !stage ? "Ready" : "Synchronizing");
+      return;
+    }
+    if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
     await editor?.idle();
-    const updater=bluetooth ? null : await session.open();
+    const updater=await session.open();
     await usePedal(async()=>{
-      if (bluetooth && !wireless) throw new Error("Disconnected — Reconnect");
-      device = bluetooth ? wireless.device : await updater.identify();
-      if (device && !bluetooth) device.transport="USB";
-      $("state").textContent = device ? (bluetooth ? "Synchronizing · Bluetooth · "+device.name : device.transport+" connected") : "Pedal not found";
+      device=await updater.identify();
+      if (device) device.transport="USB";
+      $("state").textContent=device ? "USB connected" : "Pedal not found";
       if (hasStore(device?.id)) {
         const link = await selectedLink(device);
         try {
@@ -161,7 +173,7 @@ async function connect() {
           if (device.firmwareInfoAvailable) device.firmwareInfo=await readFirmwareInfo(link,true);
           if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, ["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(device.id.text)));
         }
-        catch (error) { if (bluetooth) throw new Error("Synchronizing — "+error.name+" · "+error.message); $("effect-status").textContent = error.message; }
+        catch (error) { $("effect-status").textContent=error.message; }
         finally { link.close(); }
       }
     });

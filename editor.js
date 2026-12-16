@@ -7,7 +7,7 @@ import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
-import {selectTone} from "./tone3000.js";
+import {selectTone} from "./tone3000.js?v=add-nam-1";
 import {localModule} from "./nam.js?v=nam-4";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
@@ -18,6 +18,18 @@ function h(tag,props,...children) {
   return node;
 }
 const moduleDetails=row=>[row.origin,"V"+row.version,row.variant,memoryDetails(row)].filter(Boolean).join(" · ");
+const toneSource=(kind,entry)=>"compute-tone-source/"+kind+"/"+entry.id+"/"+entry.generation;
+function rememberTone(kind,entry,tone) {
+  try {
+    localStorage.setItem(toneSource(kind,entry),JSON.stringify({
+      title:tone.title,creator:tone.user.username,license:tone.license,url:tone.url,image:tone.images?.[0]}));
+  } catch { /* Storage restrictions should not interrupt activation. */ }
+}
+function toneAttribution(kind,entry) {
+  try {return entry && JSON.parse(localStorage.getItem(toneSource(kind,entry)));}
+  catch {return null;}
+}
+const loadedTone=({file,tone})=>"Loaded "+file.name+" · @"+tone.user.username+" · Powered by TONE3000";
 function options(select,rows,keep) {
   const items=[], groups=new Map();
   for (const [label,value,category] of rows) {
@@ -209,6 +221,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   async function sendLibraryFile(link,send,report=status) {
     const controller=new AbortController();
     const cancel=$("library-cancel");
+    const parent=cancel.parentNode, next=cancel.nextSibling;
+    const picker=$("add-dialog");
+    if (picker.open && link.wirelessLibrary) picker.insertBefore(cancel,picker.lastElementChild);
     cancel.hidden=!link.wirelessLibrary;
     cancel.onclick=()=>{controller.abort(new Error("Transfer cancelled.")); cancel.hidden=true;};
     let message="Starting transfer…", lastUpdate=0;
@@ -226,7 +241,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const now=Date.now();
         if (!done || done===total || now-lastUpdate>=100) {report(message); lastUpdate=now;}
       }});
-    } finally {clearInterval(slow); cancel.hidden=true; cancel.onclick=null;}
+    } finally {
+      clearInterval(slow);
+      cancel.hidden=true;
+      cancel.onclick=null;
+      if (cancel.parentNode!==parent) parent.insertBefore(cancel,next);
+    }
   }
   const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>{
     if (persistent && [5,7].includes(bytes[33])) {
@@ -319,7 +339,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("ir-installed").replaceChildren(); $("library-space").textContent="";
     $("live-status").textContent="Connect a Black Box running M8.";
   }
-  function update(device,blocked) {
+  let eventsDevice=null;
+  function update(device,blocked,initializing=false) {
     locked=blocked;
     const current=device?.editor ? device : null;
     if (current!==selectedDevice) {
@@ -332,6 +353,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       manualTalk.clear();
       reset();
       memory.update(current);
+    }
+    if (!initializing && current!==eventsDevice) {
+      eventsDevice=current;
       startEvents(current);
       if (current) window.setTimeout(poll,0);
     }
@@ -822,11 +846,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const slot=cab ? params[selected.ir]?.value : i;
       const long=cab && !!params[selected.longIR]?.value;
       const device=selectedDevice;
-      const sourceKey=(id,gen)=>"compute-tone-source/"+(cab?"ir/":"nam/")+id+"/"+gen;
+      const toneKind=cab ? "ir" : "nam";
       const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
-      const attribution=previous && localStorage.getItem(sourceKey(previous.id,previous.generation));
-      if(attribution) {
-        const t=JSON.parse(attribution);
+      const t=toneAttribution(toneKind,previous);
+      if(t) {
         widgets.push(h("a",{href:t.url,target:"_blank",rel:"noopener noreferrer"},
           ...(t.image?[h("img",{src:t.image,width:32,alt:""})]:[]),t.title+" · @"+t.creator+" · "+t.license+" · TONE3000"));
       }
@@ -859,11 +882,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
                 else await activateEffect(link,entry,i+1,s.parallel);
               }
             }
-            const t=picked.tone;
-            if(entry) localStorage.setItem(sourceKey(entry.id,entry.generation),JSON.stringify({
-              title:t.title,creator:t.user.username,license:t.license,url:t.url,image:t.images?.[0]}));
+            if(entry) rememberTone(toneKind,entry,picked.tone);
             state=null;
-            return "Loaded "+picked.file.name+" · @"+t.user.username+" · Powered by TONE3000";
+            return loadedTone(picked);
           });
         } catch(error) {status(error.message,true);}
       };
@@ -1250,9 +1271,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     paint(s,slots);
     state=s;
     controls();
-    onStage(device,"Ready");
     if (device.incremental) {detailDue=true;await loadDetail(link,device,s);}
     else await updateReadouts(link,device,s);
+    onStage(device,"Ready");
   }
   function transact(action,report) {
     if (working || locked || !selectedDevice) return;
@@ -1431,7 +1452,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
 
-  let addState,replacing=false;
+  let addState,replacing=false,addingNam=false;
   const addSource=()=>$("add-source").value;
   let limits=[];
   function availableForAdd(row) {
@@ -1476,8 +1497,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
   }
   function addControls() {
-    const ready=!!state && !!selectedDevice && !locked && !working;
+    const ready=!!state && !!selectedDevice && !locked && !working && !addingNam;
     $("add-apply").disabled=!ready || (addSource()==="local" ? !$("add-file").files[0] : !$("add-module").value);
+    $("add-nam").hidden=replacing;
+    $("add-nam").disabled=!ready;
+    $("add-position").disabled=addingNam;
+    $("add-cancel").disabled=addingNam && working;
     for (const button of $("add-results").querySelectorAll(".add-uninstall"))
       button.disabled=!ready || !canWriteLibrary(selectedDevice) || libraryRevision===null;
   }
@@ -1522,6 +1547,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     sourceOptions($("add-module").value);
   }
   async function openAdd(s,first,replace=false,preferred) {
+    if (addingNam) return;
     try {
       limits=[];
       const device=selectedDevice;
@@ -1552,8 +1578,65 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   $("add-search").oninput=()=>sourceOptions($("add-module").value);
   for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
   $("add-cancel").onclick=()=>$("add-dialog").close();
+  $("add-dialog").oncancel=event=>{
+    if (addingNam && working) event.preventDefault();
+  };
+  $("add-nam").onclick=async()=>{
+    const dialog=$("add-dialog"), s=addState, device=selectedDevice;
+    if (!dialog.open || !state || !device || locked || working || replacing || addingNam) return;
+    const slot=Number($("add-position").value);
+    const report=(message,error=false)=>{
+      if (dialog.open && addState===s) $("add-status").textContent=message;
+      status(message,error);
+    };
+    if (!canWriteLibrary(device)) return report("Connect over USB to import NAM on this firmware.",true);
+    if (!device.namDual) return report("Update COMPUTE for NAM support.",true);
+    const chooser=new AbortController();
+    const cancel=()=>{if (!dialog.open) chooser.abort();};
+    dialog.addEventListener("close",cancel);
+    addingNam=true;
+    $("add-status").textContent="";
+    addControls();
+    try {
+      const picked=await selectTone("nam","Install the capture and add NAM to slot "+(slot+1),chooser.signal);
+      if (!picked || !dialog.open || addState!==s) return;
+      const bytes=await localModule([picked.file]);
+      if (!dialog.open || addState!==s) return;
+      if (device!==selectedDevice || locked || working) throw Error("Pedal connection changed. Select the tone again.");
+      const checkSlot=current=>{
+        if (current.active!==s.active || current.bank!==s.bank || current.scene!==s.scene ||
+            current.parallel!==s.parallel || current.ids[slot]!==0)
+          throw Error("Preset or slot changed. Select the slot again.");
+      };
+      await transact(async link=>{
+        checkSlot(await readState(link,device,null));
+        const {id}=checkModule(bytes);
+        const entries=await installedEffects(link);
+        let entry=entries.find(item=>item.id===id && !item.damaged && !item.incompatible);
+        if (!entry) {
+          await sendModule(link,bytes,1,false,true,{installed:entries},report);
+          entry=(await installedEffects(link)).find(item=>item.id===id && !item.damaged && !item.incompatible);
+          if (!entry) throw Error("The pedal did not confirm a compatible NAM installation.");
+        }
+        rememberTone("nam",entry,picked.tone);
+        const current=await readState(link,device,null);
+        checkSlot(current);
+        await editorEdit(link,current.rev,edit.add,[...le32(entry.id),...le32(entry.generation),slot]);
+        focusSlot=slot;
+        dialog.close();
+        $("tab-sound").click();
+        if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
+        return loadedTone(picked);
+      },report);
+    } catch (error) {report(error.message,true);}
+    finally {
+      dialog.removeEventListener("close",cancel);
+      addingNam=false;
+      addControls();
+    }
+  };
   $("add-apply").onclick=()=>{
-    if (working || locked || !selectedDevice || !state) return;
+    if (working || locked || !selectedDevice || !state || addingNam) return;
     const slot=Number($("add-position").value), source=addSource(), s=addState;
     const op=replacing ? edit.replace : edit.add;
     const selection=$("add-module").value, files=Array.from($("add-file").files);
@@ -1762,5 +1845,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
   window.setInterval(poll,1000);
   controls();
-  return {update,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
+  async function initialize(device,link) {
+    update(device,true,true);
+    await sync(link,device);
+  }
+  return {update,initialize,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
 }

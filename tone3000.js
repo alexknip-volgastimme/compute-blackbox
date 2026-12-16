@@ -10,7 +10,7 @@ async function checked(response) {
     "TONE3000 request failed ("+response.status+").");
   return response;
 }
-async function authorize(format) {
+async function authorize(format,signal) {
   const client=document.querySelector('meta[name="tone3000-client-id"]').content.trim();
   if(!client) throw Error("Set the COMPUTE publishable client ID in editor.html to enable TONE3000.");
   if(!signedIn && !confirm("Sign in to TONE3000 to import community amp captures and cabinet impulses into COMPUTE.")) return;
@@ -23,7 +23,13 @@ async function authorize(format) {
       state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_tone",format,
       ...(format==="nam"?{architecture:"2"}:{gears:"cab"})});
     const result=await new Promise((resolve)=>{
-      function finish(value) {clearInterval(timer);window.removeEventListener("message",receive);resolve(value);}
+      function finish(value) {
+        clearInterval(timer);
+        window.removeEventListener("message",receive);
+        signal?.removeEventListener("abort",cancel);
+        resolve(value);
+      }
+      const cancel=()=>finish(null);
       function receive(e) {
         if(e.origin!==location.origin || e.source!==popup || e.data?.type!=="compute-tone3000") return;
         const p=new URLSearchParams(e.data.params);
@@ -31,12 +37,14 @@ async function authorize(format) {
         finish(p);
       }
       const timer=setInterval(()=>{if(popup.closed) finish(null);},500);
+      if (signal?.aborted) {cancel();return;}
+      signal?.addEventListener("abort",cancel,{once:true});
       window.addEventListener("message",receive);
       popup.location.href=endpoint+"oauth/authorize?"+query;
     });
     if(!result || result.get("canceled")==="true" || result.get("error")==="access_denied") return;
     if(!result.get("code") || !/^\d+$/.test(result.get("tone_id"))) throw Error("TONE3000 did not return a selected tone.");
-    const response=await checked(await fetch(endpoint+"oauth/token",{method:"POST",body:new URLSearchParams({
+    const response=await checked(await fetch(endpoint+"oauth/token",{method:"POST",signal,body:new URLSearchParams({
       grant_type:"authorization_code",code:result.get("code"),client_id:client,code_verifier:verifier,redirect_uri:redirect})}));
     const {access_token}=await response.json();
     if(!access_token) throw Error("TONE3000 authorization failed.");
@@ -45,7 +53,8 @@ async function authorize(format) {
   } finally {popup.close();}
 }
 
-function choose(tone,models,destination) {
+function choose(tone,models,destination,signal) {
+  if (signal?.aborted) return;
   const d=document.getElementById("tone-import");
   d.querySelector("h3").textContent=tone.title;
   const link=d.querySelector("a");
@@ -59,7 +68,14 @@ function choose(tone,models,destination) {
   const select=d.querySelector("select");
   select.replaceChildren(...models.map((m,i)=>new Option(m.name,String(i))));
   d.returnValue=""; d.showModal();
-  return new Promise(resolve=>d.addEventListener("close",()=>resolve(d.returnValue==="import"?models[Number(select.value)]:null),{once:true}));
+  return new Promise(resolve=>{
+    const cancel=()=>d.close();
+    signal?.addEventListener("abort",cancel,{once:true});
+    d.addEventListener("close",()=>{
+      signal?.removeEventListener("abort",cancel);
+      resolve(d.returnValue==="import"?models[Number(select.value)]:null);
+    },{once:true});
+  });
 }
 function sourceURL(raw) {
   const url=new URL(raw,origin);
@@ -67,15 +83,15 @@ function sourceURL(raw) {
   return url.href;
 }
 
-export async function selectTone(format,destination) {
+export async function selectTone(format,destination,signal) {
   if(busy) return;
   busy=true;
   try {
-    const auth=await authorize(format);
+    const auth=await authorize(format,signal);
     if(!auth) return;
     async function get(url) {
       if(new URL(url).origin!==origin) throw Error("Unexpected TONE3000 API origin.");
-      return checked(await fetch(url,{headers:{Authorization:"Bearer "+auth.token},cache:"no-store"}));
+      return checked(await fetch(url,{headers:{Authorization:"Bearer "+auth.token},cache:"no-store",signal}));
     }
     const filter=format==="nam"?"&architecture=2":"";
     const tone=await (await get(endpoint+"tones/"+auth.id+(filter?"?architecture=2":""))).json();
@@ -88,7 +104,7 @@ export async function selectTone(format,destination) {
     }
     tone.url=sourceURL(tone.url);
     if(!models.length) throw Error("No compatible files in the selected tone.");
-    const model=await choose(tone,models,destination);
+    const model=await choose(tone,models,destination,signal);
     if(!model) return;
     const user=await (await get(endpoint+"user")).json();
     const key=new URL("tone-cache/"+encodeURIComponent(user.id)+"/"+model.id+"/"+encodeURIComponent(model.updated_at),redirect);
@@ -98,5 +114,7 @@ export async function selectTone(format,destination) {
     if(cache && !cached) await cache.put(key,new Response(blob)).catch(()=>{});
     const ext=format==="ir"?"wav":"nam";
     return {file:new File([blob],model.name.replace(/\.(nam|wav)$/i,"")+"."+ext),tone};
+  } catch(error) {
+    if (!signal?.aborted) throw error;
   } finally {busy=false;}
 }
