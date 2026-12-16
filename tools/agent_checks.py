@@ -115,6 +115,8 @@ def select(paths, mode):
             groups.add("audit")
         elif name in ("tools/agent_limits.json", "tools/agent_limits.py"):
             groups.add("full")
+        elif name == "tests/usb_incremental_browser.py":
+            groups.add("browser")
         elif name == "tests/agent_llfx.mjs":
             groups.add("llfx-catalog")
         elif name.startswith(
