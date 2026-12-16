@@ -309,15 +309,18 @@ schwarzloch-host-test: m8-test schwarzloch cab-ir
 	build/host/schwarzloch-host build/modules/pedal-effects/schwarzloch.llfx build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir
 
 EQ_SRC := $(PEDAL_FX)/eq
-EQ_LLFX := $(patsubst $(EQ_SRC)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(EQ_SRC)/*.json))
+EQ_LLFX := $(patsubst $(EQ_SRC)/%.json,build/modules/pedal-effects/%.llfx,$(filter-out %.ui.json,$(wildcard $(EQ_SRC)/*.json)))
 .PHONY: equalizers equalizers-test
 equalizers: $(EQ_LLFX)
 
-$(EQ_LLFX): build/modules/pedal-effects/%.llfx: $(EQ_SRC)/%.json $(EQ_SRC)/%.c $(EQ_SRC)/equalizer.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+$(EQ_LLFX): build/modules/pedal-effects/%.llfx: $(EQ_SRC)/%.json $(EQ_SRC)/%.c $(EQ_SRC)/equalizer.h $(PEDAL_FX)/dsp.h sdk/llfx/eq_svf.h sdk/llfx/three_band_eq.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+build/modules/pedal-effects/three-band-eq.llfx: $(EQ_SRC)/three-band-eq.ui.json
 
 equalizers-test: equalizers
 	python3 tests/equalizers.py
+	python3 tests/three_band_eq.py
 
 RITMIK_SRC := $(PEDAL_FX)/ritmik-amp
 .PHONY: ritmik-amp ritmik-test

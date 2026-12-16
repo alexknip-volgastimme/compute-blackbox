@@ -744,6 +744,7 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
 
 static const char *setting_summary(const SetupItem *item,char buf[32])
 {
+    if (item->service==MASTER_EQ_SETTING) return master_eq_label(MEQ_SLOT,buf);
     if (item->service==GLOBAL_PICK) return global_label(item->field,global_value(item->field));
     if (item->service==LLP_SETTING) {
         if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
@@ -772,11 +773,36 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
 #include "ble_view.h"
 #endif
 
+static void master_eq_view(void)
+{
+    char buf[16];
+    cell(0,0,183,"Master EQ",NAME,WHT,BLK,FLAT);
+    cell(0,1,57,master_eq_label(MEQ_SLOT,buf),NAME,master_eq_field==MEQ_SLOT ? BLK : WHT,
+         master_eq_field==MEQ_SLOT ? (master_eq_edit ? YEL : WHT) : UI_CARD,FLAT);
+    unsigned first=master_eq_field>=MEQ_Q ? MEQ_FREQ : MEQ_LOW;
+    for (unsigned row=1;row<=4;++row) {
+        unsigned field=master_eq_prefs.selected ? first+row-1 : MEQ_SAVE+row-1;
+        if (field>=MEQ_FIELDS) continue;
+        int selected=master_eq_field==field;
+        if (field==MEQ_SAVE) {
+            line(row,master_eq_fields[field],MEDIUM,selected ? BLK : WHT,selected ? YEL : UI_CARD);
+        } else {
+            cell(row,0,146,master_eq_fields[field],MEDIUM,selected ? BLK : WHT,
+                 selected && !master_eq_edit ? YEL : selected ? WHT : UI_CARD,FLAT);
+            cell(row,1,94,master_eq_label(field,buf),MEDIUM,selected ? BLK : WHT,
+                 selected && master_eq_edit ? YEL : selected ? WHT : UI_CARD,FLAT);
+        }
+    }
+    line(5,llp_message ? llp_message : master_eq_edit ? "Turn: adjust   Push: done" :
+         master_eq_field==MEQ_SAVE ? "Push: save and return" : "Push: edit   2xHOME: save",SMALL,UI_DIM,BLK);
+}
+
 static __attribute__((noinline,minsize)) void settings_view(void)
 {
 #if COMPUTE_BLE
     if (page==BT_VIEW) {bt_view(); return;}
 #endif
+    if (page==MASTER_EQ_VIEW) {master_eq_view(); return;}
     int hub=page==SETTINGS_HUB, group=page==SETTINGS_GROUP, buttons=service==BUTTON_SERVICE;
     line(0,hub?"SETTINGS":setup_group==PRESET_GROUP?"PRESET SETTINGS":"GLOBAL SETTINGS",NAME,WHT,BLK);
     if (hub || page==SETTING_PICK) {
@@ -1075,7 +1101,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
     if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
+        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW || page==MASTER_EQ_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
     if (page==CPU_VIEW && cpu_diag_page) screen=13;
 #endif

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // EttoreBox RBJ peaking / shelving transfer functions at 48 kHz.
 #include "../dsp.h"
+#include "eq_svf.h"
 
 #if EQ_STUDIO
 enum { BANDS = 4, VOLUME = 14 };
@@ -20,7 +21,7 @@ typedef struct {
 #if EQ_STUDIO
     float dry_mix, low_mix;
 #endif
-    Filter left, right;
+    EqHistory left, right;
 } Section;
 typedef struct {
     Section bank[2];
@@ -68,52 +69,25 @@ INLINE void configure(Section *b, unsigned value, unsigned i)
     b->left.z1 = b->left.z2 = b->right.z1 = b->right.z2 = 0.f;
     // Positive a1 for every active section, zero marks a bypassed leg.
     if (!value) { b->a1 = 0.f; return; }
-    float db = (int)(value & 255) - 12;
-    float x = (value >> 16) * (3.14159265359f / 48000.f);
-    float x2 = x*x;
-    // Prewarp tan(pi*f/fs) on [0, 1.31], control rate only.
-    float sh = x * (1.f+x2*(-1.f/6+x2*(1.f/120+x2*(-1.f/5040+x2/362880))));
-    float ch = 1.f+x2*(-.5f+x2*(1.f/24+x2*(-1.f/720+x2*(1.f/40320-x2/3628800))));
-    float g = sh/ch;
-    float root = exp2_control(db * .0415241012f);  // 10^(dB/80)
-    float a = root*root, k;
 #if EQ_STUDIO
-    if (i == 0 || i == 3) {
-        k = 1.41421356f;
-        if (i == 0) {
-            g /= root;
-            b->dry_mix = 1.f;
-            b->band_mix = k*(a-1.f);
-            b->low_mix = a*a-1.f;
-        } else {
-            g *= root;
-            b->dry_mix = a*a;
-            b->band_mix = k*a*(1.f-a);
-            b->low_mix = 1.f-a*a;
-        }
-    } else
+    unsigned band = i == 0 ? EQ_LOW : i == 3 ? EQ_HIGH : EQ_MID;
+#else
+    unsigned band = EQ_MID;
 #endif
-    {
-        k = 10.f / (((value >> 8) & 255)*a);
-        b->band_mix = k*(a*a-1.f);
+    EqSection c = eq_section(band, value >> 16, (value >> 8) & 255, (int)(value & 255)-12);
+    b->g = c.g;
+    b->a1 = c.a1;
+    b->a2 = c.a2;
+    b->band_mix = c.band;
 #if EQ_STUDIO
-        b->dry_mix = 1.f;
-        b->low_mix = 0.f;
+    b->dry_mix = c.dry;
+    b->low_mix = c.low;
 #endif
-    }
-    b->g = g;
-    b->a1 = 1.f/(1.f+g*(g+k));
-    b->a2 = g*b->a1;
 }
 
-INLINE float tick(const Section *b, Filter *z, float x)
+INLINE float tick(const Section *b, EqHistory *z, float x)
 {
-    // Two trapezoidal integrators realize the same biquad without subtracting
-    // nearly equal direct-form coefficients at 20 Hz.
-    float band = b->a1*z->z1 + b->a2*(x-z->z2);
-    float low = z->z2 + b->g*band;
-    z->z1 = (band+band)-z->z1;
-    z->z2 = (low+low)-z->z2;
+    float low, band = eq_integrate(z, x, b->g, b->a1, b->a2, &low);
 #if EQ_STUDIO
     return b->dry_mix*x + b->band_mix*band + b->low_mix*low;
 #else
@@ -141,7 +115,7 @@ INLINE int process_band(Band *b, int32_t *pcm, unsigned frames, int mono)
     Section *old = &b->bank[b->current], *next = &b->bank[b->current ^ 1];
     mono = mono && shared_history(old) && (!b->remaining || shared_history(next));
     if (!b->remaining) {
-        Filter l = old->left, r = old->right;
+        EqHistory l = old->left, r = old->right;
         if (mono) {
             for (unsigned j = 0; j < frames; ++j, pcm += 2) {
                 write_float(pcm, tick(old, &l, read_float(pcm)));

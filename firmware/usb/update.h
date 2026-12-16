@@ -130,8 +130,55 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 #if COMPUTE_M6
 #if COMPUTE_M7
 static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
+// The final 256 bytes are outside the Bluetooth journal. Keep the legacy
+// Global word at its original address and retain both journals on compaction.
+enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d };
+typedef struct {
+    uint32_t tag;
+    MasterEqPrefs prefs;
+    uint32_t crc;
+} MasterEqRecord;
+_Static_assert(sizeof(MasterEqRecord)==24, "Global EQ record layout");
+static unsigned master_eq_flash_next;
+
+static uint32_t master_eq_crc(const MasterEqRecord *record)
+{
+    return fx_crc32((const uint8_t *)record, __builtin_offsetof(MasterEqRecord,crc));
+}
+
+static void master_eq_prefs_read(void)
+{
+    master_eq_saved=master_eq_defaults;
+    master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
+    if (!store_supported) return;
+    for (unsigned off=MASTER_EQ_FLASH_FIRST; off+sizeof(MasterEqRecord)<=PANEL_PREFS_HI;
+         off+=sizeof(MasterEqRecord)) {
+        MasterEqRecord record;
+        if (ota_fread(off,&record,sizeof record)) {
+            master_eq_flash_next=PANEL_PREFS_HI;
+            return;
+        }
+        const uint8_t *raw=(const uint8_t *)&record;
+        unsigned written=0;
+        for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
+        if (written) master_eq_flash_next=off+sizeof record;
+        if (record.tag==MASTER_EQ_TAG && master_eq_valid(&record.prefs) &&
+            record.crc==master_eq_crc(&record)) master_eq_saved=record.prefs;
+    }
+}
+
+static int master_eq_program(const MasterEqPrefs *prefs)
+{
+    MasterEqRecord record={.tag=MASTER_EQ_TAG,.prefs=*prefs}, check;
+    record.crc=master_eq_crc(&record);
+    unsigned off=master_eq_flash_next;
+    master_eq_flash_next+=sizeof record;
+    return fl_write(off,(const uint8_t *)&record,sizeof record) ||
+           ota_fread(off,&check,sizeof check) || memcmp(&check,&record,sizeof check);
+}
+
 #if COMPUTE_BLE
-enum { BT_FLASH_FIRST=PANEL_PREFS_LO+4, BT_FLASH_END=PANEL_PREFS_HI-256 };
+enum { BT_FLASH_FIRST=PANEL_PREFS_LO+4, BT_FLASH_END=MASTER_EQ_FLASH_FIRST };
 _Static_assert(sizeof(BtSettings)==40,"Bluetooth settings record");
 
 static uint32_t bt_settings_crc(const BtSettings *record)
@@ -171,19 +218,32 @@ static int bt_settings_program(unsigned offset,const BtSettings *settings)
            ota_fread(offset,&check,sizeof check) || memcmp(&check,settings,sizeof check);
 }
 
-static int prefs_rewrite(uint32_t marker,const BtSettings *settings)
+#endif
+
+static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
+#if COMPUTE_BLE
+                         ,const BtSettings *settings
+#endif
+                         )
 {
     uint32_t ticks;
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
+    master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
+#if COMPUTE_BLE
     bt.flash_next=BT_FLASH_FIRST;
+#endif
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
+    if (eq && memcmp(eq,&master_eq_defaults,sizeof *eq) && master_eq_program(eq)) return -1;
+#if COMPUTE_BLE
     if (settings) {
         bt.flash_next+=sizeof(*settings);
         if (bt_settings_program(BT_FLASH_FIRST,settings)) return -1;
     }
+#endif
     return 0;
 }
 
+#if COMPUTE_BLE
 static int bt_settings_dirty(void)
 {
     bt.settings.tag=BT_SETTINGS_TAG;
@@ -201,7 +261,7 @@ static int bt_settings_write_paused(void)
         rc=bt_settings_program(offset,&bt.settings);
     } else {
         uint32_t marker;
-        rc=prefs_read(&marker) || prefs_rewrite(marker,&bt.settings);
+        rc=prefs_read(&marker) || prefs_rewrite(marker,&master_eq_saved,&bt.settings);
     }
     if (!rc) bt.saved=bt.settings;
     return rc;
@@ -238,7 +298,7 @@ static void bt_boot(void)
 static int bt_factory_reset(void)
 {
     bt_stop();
-    if (prefs_rewrite(UINT32_MAX,0)) return -1;
+    if (prefs_rewrite(UINT32_MAX,0,0)) return -1;
     memset(&bt.saved,0,sizeof bt.saved);
     bt.settings=bt_defaults;
     bt_radio_latch(0);
@@ -247,16 +307,30 @@ static int bt_factory_reset(void)
 }
 #endif
 
-static int prefs_write(uint32_t marker)
+static int prefs_write_eq(uint32_t marker,const MasterEqPrefs *eq)
 {
 #if COMPUTE_BLE
-    return prefs_rewrite(marker,bt_settings_valid(&bt.saved) ? &bt.saved : 0);
+    return prefs_rewrite(marker,eq,bt_settings_valid(&bt.saved) ? &bt.saved : 0);
 #else
-    uint32_t ticks;
-    if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
-    return marker==UINT32_MAX ? 0 : fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker);
+    return prefs_rewrite(marker,eq);
 #endif
 }
+
+static int prefs_write(uint32_t marker)
+{
+    return prefs_write_eq(marker,&master_eq_saved);
+}
+
+// Global saves own the usual drained audio epoch. Append in the reserved
+// tail while there is room, then use the same sector rewrite as other prefs.
+static int master_eq_prefs_write(void)
+{
+    if (master_eq_flash_next+sizeof(MasterEqRecord)<=PANEL_PREFS_HI)
+        return master_eq_program(&master_eq_prefs);
+    uint32_t marker;
+    return prefs_read(&marker) || prefs_write_eq(marker,&master_eq_prefs);
+}
+
 static int llp_read(unsigned addr, void *p, unsigned n)
 {
     return FL_LLP_OK(addr,n) ? ota_fread(addr,p,n) : -1;

@@ -233,6 +233,8 @@ enum { LOGO_OFF_MARKER=0x46464f4c, LIVE_LOGO_ON=0x4c495601, LIVE_LOGO_OFF=0x4c49
 _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
 static int prefs_read(uint32_t *word);
 static int prefs_write(uint32_t word);
+static void master_eq_prefs_read(void);
+static int master_eq_prefs_write(void);
 
 enum { PANEL_PREFS_TAG=0x43540000, PREFS_CHANGE=8, PREFS_KEEP=10, PREFS_CLOCK=11, PREFS_THRU=13, PREFS_RANGE=14, PREFS_LATENCY=17, GLOBAL_LATENCY=5 };
 static const char *const preset_change_labels[]={"0 AUTO DISCARD","1 FOOT CONFIRM","2 MANUAL CONFIRM"};
@@ -288,6 +290,9 @@ static void prefs_load(void)
     uint32_t word;
     if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
     prefs_decode(word);
+    master_eq_prefs_read();
+    master_eq_prefs=master_eq_saved;
+    master_eq_publish();
 }
 
 static uint32_t prefs_word(unsigned logo,unsigned live,unsigned change,unsigned keep,unsigned clock,unsigned thru,unsigned range,unsigned override)
@@ -791,6 +796,84 @@ static void chain_panel_draw(void)
     panel_line(196,chain_message ? chain_message : "PARA select  HOME back");
 }
 
+enum { MEQ_SLOT, MEQ_LOW, MEQ_MID, MEQ_FREQ, MEQ_Q, MEQ_HIGH, MEQ_SAVE, MEQ_FIELDS };
+static const char *const master_eq_fields[]={"Master EQ","LOW","MID","MID FREQ","MID Q","HIGH","Save"};
+static const char *const master_eq_positions[]={"OFF","1","2","3"};
+static unsigned master_eq_field, master_eq_edit;
+
+static void master_eq_turn(int step)
+{
+    unsigned count=master_eq_prefs.selected ? MEQ_FIELDS : 2;
+    if (!master_eq_edit) {
+        unsigned index=master_eq_field==MEQ_SAVE ? count-1 : master_eq_field;
+        index=wrapped(index,step,count);
+        master_eq_field=index==count-1 ? MEQ_SAVE : index;
+        return;
+    }
+    if (master_eq_field==MEQ_SLOT) {
+        master_eq_prefs.selected=wrapped(master_eq_prefs.selected,step,MASTER_EQ_SLOTS+1);
+    } else {
+        ThreeBandControls *p=&master_eq_prefs.slot[master_eq_prefs.selected-1];
+        uint8_t *value;
+        int min=0, max=EQ_GAIN_MAX;
+        switch (master_eq_field) {
+        case MEQ_LOW: value=&p->low; break;
+        case MEQ_MID: value=&p->mid; break;
+        case MEQ_HIGH: value=&p->high; break;
+        case MEQ_FREQ: value=&p->freq; max=EQ_FREQ_MAX; break;
+        default: value=&p->q; min=EQ_Q_MIN; max=EQ_Q_MAX; break;
+        }
+        int next=*value+step;
+        *value=next<min ? min : next>max ? max : next;
+    }
+    llp_message=0;
+    master_eq_publish();
+}
+
+static int master_eq_save(void)
+{
+    if (!memcmp(&master_eq_prefs,&master_eq_saved,sizeof master_eq_prefs)) return 1;
+    int mode=llp_pause();
+    if (mode==-2) {llp_message="Audio busy"; return 0;}
+    int rc=master_eq_prefs_write();
+    if (!rc) master_eq_saved=master_eq_prefs;
+    if (!store_resume_audio(mode)) {llp_message=audio_stop_reason; return 0;}
+    if (rc) llp_message="Flash write failed";
+    return !rc;
+}
+
+static void master_eq_back(void)
+{
+    if (master_eq_save()) {page=SETTINGS_GROUP; llp_message=0;}
+    panel_dirty=1;
+}
+
+static void master_eq_push(void)
+{
+    if (master_eq_field==MEQ_SAVE) master_eq_back();
+    else master_eq_edit^=1;
+}
+
+static const char *master_eq_label(unsigned field,char *buf)
+{
+    if (field==MEQ_SLOT) return master_eq_positions[master_eq_prefs.selected];
+    if (field==MEQ_SAVE) return "";
+    const ThreeBandControls *p=&master_eq_prefs.slot[master_eq_prefs.selected-1];
+    if (field==MEQ_FREQ) memcpy(number(buf,eq_center(p->freq))," Hz",4);
+    else if (field==MEQ_Q) {
+        char *end=number(buf,p->q/10);
+        *end++='.';
+        *end++='0'+p->q%10;
+        *end=0;
+    } else {
+        int db=(int)(field==MEQ_LOW ? p->low : field==MEQ_MID ? p->mid : p->high)-EQ_GAIN_ZERO;
+        char *end=buf;
+        if (db) *end++=db<0 ? '-' : '+';
+        memcpy(number(end,db<0 ? -db : db)," dB",4);
+    }
+    return buf;
+}
+
 // Single-value entries open their value picker directly; composite entries
 // (Gate and button bindings) retain their field selector.
 static void setup_open_item(void)
@@ -798,6 +881,12 @@ static void setup_open_item(void)
     const SetupItem *item=setup_item(setup_cursor);
     llp_message=0;
     if (item->service==BACK_SETTING) {chain_panel_back(); return;}
+    if (item->service==MASTER_EQ_SETTING) {
+        master_eq_field=MEQ_SLOT;
+        master_eq_edit=1;
+        page=MASTER_EQ_VIEW;
+        return;
+    }
     if (item->service==GLOBAL_PICK) {
         page=SETTING_PICK;
         llp_value=global_value(item->field);
@@ -902,6 +991,7 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
     else if (page==SETTING_PICK && setup_group==BT_ENTRY) {page=BT_VIEW; panel_dirty=1;}
 #endif
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
+    else if (page==MASTER_EQ_VIEW) master_eq_back();
 #if COMPUTE_BLE
     else if (page==BT_VIEW) bt_menu_back();
 #endif

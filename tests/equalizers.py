@@ -200,6 +200,8 @@ def main():
         work = Path(tmp)
         for manifest in sorted(Path("modules/pedal-effects/eq").glob("*.json")):
             slug, spec = manifest.stem, json.loads(manifest.read_text())
+            if "parameters" not in spec or slug == "three-band-eq":
+                continue
             fields = spec["parameters"]
             defaults = [field["default"] for field in fields]
             image = Path("build/modules/pedal-effects")/(slug+".llfx")

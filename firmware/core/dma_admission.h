@@ -39,7 +39,8 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
             dma_admission.blocks=(frames-PROBE_WARM_FRAMES)/modes[mode].frames;
         fm1_irq_on();
         if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval &&
-            dma_admission.peak<=dma_admission.interval*MINIMAL_DSP_LIMIT/100)
+            dma_admission.peak+master_eq_budget(modes[mode].frames)<=
+            dma_admission.interval*MINIMAL_DSP_LIMIT/100)
             dma_admission.result=PROBE_ACCEPTED;
         stop_audio();
     }
@@ -259,10 +260,12 @@ restore:
         // These commits are owned by commit_latency after successful startup.
         fm1_irq_on();
         if (start_audio(mode)) {
+            unsigned demand=history->demand[mode]+master_eq_budget(modes[mode].frames);
+            unsigned headroom=100-100*demand/history->window[mode];
             fm1_irq_off();
             history->qualified|=passed|(1u<<mode);
             decision->mode=mode;
-            decision->headroom=100-100*history->demand[mode]/history->window[mode];
+            decision->headroom=headroom;
             decision->reason="DMA trial passed";
             dma_admission.selected=modes[mode].frames;
             return FX_OK;

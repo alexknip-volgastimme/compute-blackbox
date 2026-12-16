@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "primary": [
+    "LOW",
+    "MID",
+    "HIGH",
+    "GAIN"
+  ],
+  "setup": {
+    "fields": [
+      "MID FREQ",
+      "MID Q"
+    ]
+  }
+}

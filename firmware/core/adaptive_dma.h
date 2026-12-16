@@ -445,7 +445,13 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         }
 #endif
         d.probe_modes |= 1u<<i;
-        d.estimate=demand;
+        unsigned reserve=0;
+#if COMPUTE_M7
+        // Reserve the transition even when the measured graph was flat.
+        // Parameter edits can then publish without renegotiating DMA.
+        reserve=master_eq_budget(frames);
+#endif
+        d.estimate=demand+reserve;
         int veto=record && ((record->faults | record->budget) & (1u << i));
         if (veto && fixed < 0) {
             if (transition!=DMA_RECOVER) continue;
@@ -472,7 +478,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         // Repeated pressure from the complete route vetoes a trial above.
         if (trial_mode < 0 && pinned < 0 && !(services & (LOAD_IN | LOAD_OUT)) && trial_size(i) &&
             ((record && record->clean[i] == SHORT_PROVEN_BLOCKS) ||
-             demand <= window * SHORT_TRIAL_PERCENT / 100))
+             demand+reserve <= window * SHORT_TRIAL_PERCENT / 100))
             trial_mode = i;
         if (record && !veto && record->window[i] &&
             demand<=65535 && record->demand[i]*window > demand*record->window[i]) {
@@ -480,7 +486,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             window=record->window[i];
         }
         work.shortest_ticks[i] = window;
-        work.worst_ticks[i] = demand;
+        work.worst_ticks[i] = demand+reserve;
         work.compatible |= 1u << i;
         if (transition==DMA_PRESSURE && larger_trial < 0)
             larger_trial = i;
@@ -520,7 +526,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if COMPUTE_M7
     if ((transition==DMA_TOGGLE || transition==DMA_HOLD) && fixed<0 && active_mode>=0 &&
         (work.compatible&(1u<<active_mode)) && record && record->clean[active_mode]==SHORT_PROVEN_BLOCKS &&
-        record->demand[active_mode]<=record->window[active_mode]*MINIMAL_DSP_LIMIT/100) {
+        record->demand[active_mode]+master_eq_budget(modes[active_mode].frames)<=
+        record->window[active_mode]*MINIMAL_DSP_LIMIT/100) {
         d.mode=active_mode;
         d.reason="Measured route";
     }

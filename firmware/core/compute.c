@@ -245,6 +245,7 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_M6
 #if COMPUTE_M7
     clock_inspect();
+    master_eq_init();
     prefs_load();
     splash=logo_enabled;
     if (splash) {

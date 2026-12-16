@@ -84,7 +84,7 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
 #if COMPUTE_BLE
         if (!rc && bt_factory_reset()) rc=FX_IO;
 #else
-        if (!rc && prefs_write(UINT32_MAX)) rc=FX_IO;
+        if (!rc && prefs_write_eq(UINT32_MAX,0)) rc=FX_IO;
 #endif
         if (rc) {
             llp_mount();

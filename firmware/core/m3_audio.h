@@ -13,6 +13,7 @@ enum { LOAD_EFFECTS = 0 };
 
 #if COMPUTE_M7
 #include "llfx.h"
+#include "master_eq.h"
 #include "aux_audio.h"
 static LlfxAuxAudio aux_slice;
 static int32_t aux_pcm[2][2*EFFECT_FRAMES];
@@ -341,6 +342,8 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
+    if (!admission_frame && (master_eq_request != master_eq_applied || eq_active(&master_eq)))
+        rx=master_eq_process(rx,tx,frames,rx==raw);
 #endif
     // Fade after route selection so the physical outputs also mute during reamp.
     // Master still tracks knob movements and detects clipping on the audible signal.

@@ -4,7 +4,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW, SEQUENCE_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW, SEQUENCE_VIEW, MASTER_EQ_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -98,7 +98,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4 };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -117,7 +117,8 @@ static const SetupItem global_items[]={
     {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
-    {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"}
+    {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"},
+    {MASTER_EQ_SETTING,0,"Master EQ"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
@@ -141,6 +142,8 @@ static const SetupItem *setup_item(unsigned i)
 static void setup_open_item(void);
 static void setup_pick_turn(int step,int shifted);
 static void setup_pick_apply(void);
+static void master_eq_turn(int step);
+static void master_eq_push(void);
 static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
@@ -500,6 +503,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     if (page==ABOUT_VIEW) return;
     if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
     if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
+    if (page==MASTER_EQ_VIEW) {master_eq_turn(step); panel_dirty=1; return;}
     if ((page==SETTINGS || page==EDIT_VALUE) && service==BUTTON_SERVICE) { button_assign_turn(step); panel_dirty=1; return; }
     if (page == DIRECT_VIEW) { direct_turn(step); panel_dirty=1; return; }
     if (page == CHAIN_VIEW) { chain_panel_turn(step); panel_dirty=1; return; }
@@ -591,6 +595,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==SETTING_PICK) setup_pick_apply();
+    else if (page==MASTER_EQ_VIEW) master_eq_push();
     else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
         unsigned is_logo=service==LOGO_SERVICE;
         unsigned current=is_logo ? logo_enabled : default_live;
