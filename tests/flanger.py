@@ -15,13 +15,13 @@ SRC=ROOT/"modules/pedal-effects/flanger.c"
 SPEC=json.loads(SRC.with_suffix(".json").read_text())
 P=C.c_uint8*44
 FS=1<<23
-D=[35,80,30,135,20,50,0,0,0,180,0,12,0]
+D=[35,80,30,135,20,50,0,0,0,180,0,12,0,100]
 
 def params(**kw):
     p=D.copy()
     fields={"rate":0,"depth":1,"manual":2,"feedback":3,"damp":4,
             "mix":5,"polarity":6,"wave":7,"stereo":8,"phase":9,
-            "drift":10,"level":11,"sync":12}
+            "drift":10,"level":11,"sync":12,"width":13}
     for k,v in kw.items(): p[fields[k]]=v
     return P(*p)
 
@@ -45,8 +45,18 @@ def verify(fn,State):
     one=[v for i in range(4096) for v in (int(FS*.2*math.sin(i*.071)),0)]
     y=render(fn,State(),params(stereo=1,mix=100),one)
     assert max(map(abs,y[1::2]))==0 and max(map(abs,y[::2]))>1000
-    y=render(fn,State(),params(stereo=0,mix=100),one)
+    y=render(fn,State(),params(stereo=0,mix=100,width=0),one)
     assert y[::2]==y[1::2]
+    # One shared mono wet history, stereo from the second modulated tap.
+    p=params(stereo=0,mix=100,width=100,phase=180)
+    w=render(fn,State(),p,one)
+    assert w[::2]==y[::2] and w[::2]!=w[1::2]
+    swapped=[v for i in range(0,len(one),2) for v in (one[i+1],one[i])]
+    assert w==render(fn,State(),p,swapped)
+    m=render(fn,State(),params(stereo=0,mix=100,width=50,phase=180),one)
+    assert m[::2]==w[::2] and m[1::2]!=w[1::2] and m[1::2]!=y[1::2]
+    assert render(fn,State(),params(stereo=1,mix=100,width=0),one)==render(
+        fn,State(),params(stereo=1,mix=100,width=100),one)
     # Fractional delay, 3 ms exactly 144 samples, and the static comb.
     impulse=[FS//4]*2+[0]*2046
     p=params(depth=0,manual=30,feedback=100,damp=0,mix=100)
@@ -79,10 +89,19 @@ def verify(fn,State):
     for i in range(0,len(x),32):
         p=params(rate=100,manual=1+(i//32)%100,depth=(i//32)%101,
                  feedback=(i//32)%201,damp=(i//32)%101,polarity=(i//64)&1,
-                 wave=(i//128)%4,stereo=(i//256)&1,drift=10,sync=8)
+                 wave=(i//128)%4,stereo=(i//256)&1,drift=10,sync=8,width=(i//32)%101)
         struct.pack_into("<f",p,28,5.25)
         assert render(fn,s,p,x[i:i+32],8)==render(fn,t,p,x[i:i+32],16)
     assert bytes(s)==bytes(t)
+    s=State()
+    p=params(stereo=0,width=0,feedback=135)
+    render(fn,s,p,paired)
+    p[13]=100
+    wide=render(fn,s,p,paired)
+    assert wide[::2]!=wide[1::2]
+    p[13]=0
+    mono=render(fn,s,p,paired)
+    assert mono[-512::2]==mono[-511::2]
     # Both maximum feedback polarities oscillate but remain bounded.
     for feedback in (0,200):
         p=params(depth=0,manual=30,feedback=feedback,damp=0,mix=100)
@@ -105,19 +124,19 @@ def verify(fn,State):
     assert call(fn,s,p,[0]*16)==[0]*16
     p[16]=0
     assert render(fn,s,p,[0]*4096)==[0]*4096
-    print("FLANGER: fractional delay, dry unity, four waves, stereo, sync, damping, oscillation, live edits and reset OK",flush=True)
+    print("FLANGER: fractional delay, dry unity, four waves, mono width, true stereo, sync, damping, oscillation, live edits and reset OK",flush=True)
 
 def profile(fn,State):
-    for stereo in (0,1):
+    for stereo,width in ((0,0),(0,100),(1,100)):
         for fb in (100,200):
             peak=0
             s=State()
-            p=params(stereo=stereo,feedback=fb,rate=100,drift=10)
+            p=params(stereo=stereo,feedback=fb,rate=100,drift=10,width=width)
             for i in range(160):
                 fn.instructions.value=0
                 call(fn,s,p,[FS//4,-FS//8]*8)
                 if i>=128: peak=max(peak,fn.instructions.value)
-            print("PI32 peak instructions/8 frames",stereo,fb-100,peak,flush=True)
+            print("PI32 peak instructions/8 frames",stereo,width,fb-100,peak,flush=True)
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:

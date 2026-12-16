@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
 
-// Streaming fractional delay at 48 kHz, independent mono/stereo feedback.
+// Streaming fractional delay at 48 kHz. MONO uses one shared wet history
+// with an optional second tap; STEREO uses independent input/feedback paths.
 // 20 ms maximum delay, 1024-sample rings; no division or trig at audio rate.
 enum { RING=1024, MASK=1023, TICK=16 };
 typedef struct {
@@ -12,11 +13,11 @@ typedef struct {
     Channel ch[2];
     unsigned write, age;
     float phase, drift_phase, rate_hz, manual, depth, offset, drift;
-    float feedback, damp, dry, wet;
+    float feedback, damp, dry, wet, width;
     float fb_target, damp_target, dry_target, wet_target;
     unsigned key[3], channels, wave, tick;
 } Flanger;
-_Static_assert(sizeof(Flanger)==8316, "manifest state size");
+_Static_assert(sizeof(Flanger)==8320, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 
@@ -69,6 +70,7 @@ INLINE void configure(Flanger *s,const uint8_t *p)
         s->dry=s->dry_target; s->wet=s->wet_target;
     }
     if(structural) {
+        s->width=channels==1 ? .01f*bounded(p[13],100) : 0.f;
         s->age=s->write=0;
         reset_feedback(&s->ch[0]); reset_feedback(&s->ch[1]);
         s->tick=0;
@@ -77,11 +79,11 @@ INLINE void configure(Flanger *s,const uint8_t *p)
     }
 }
 
-INLINE void next_tick(Flanger *s,float inc)
+INLINE void next_tick(Flanger *s,float inc,unsigned second)
 {
     s->phase=wrap1(s->phase+inc);
     s->ch[0].step=(target(s,s->phase)-s->ch[0].delay)*(1.f/TICK);
-    if(s->channels==2) {
+    if(second) {
         s->drift_phase=wrap1(s->drift_phase+inc*s->drift);
         float phase=wrap1(wrap1(s->phase+s->offset)+s->drift_phase);
         s->ch[1].step=(target(s,phase)-s->ch[1].delay)*(1.f/TICK);
@@ -96,7 +98,7 @@ INLINE float slew(float value,float target)
     return value+.015625f*d;
 }
 
-INLINE float delay_sample(Channel *c,unsigned write,unsigned age,float x,float delay,float feedback,float damp)
+INLINE float read_delay(const Channel *c,unsigned write,unsigned age,float delay)
 {
     unsigned n=(unsigned)delay;
     float frac=delay-(float)n;
@@ -104,7 +106,12 @@ INLINE float delay_sample(Channel *c,unsigned write,unsigned age,float x,float d
     // Read valid history only, including after a mono/stereo change.
     float first=age>=n?c->ring[a]:0.f;
     float second=age>n?c->ring[(a-1u)&MASK]:0.f;
-    float y=first+frac*(second-first);
+    return first+frac*(second-first);
+}
+
+INLINE float delay_sample(Channel *c,unsigned write,unsigned age,float x,float delay,float feedback,float damp)
+{
+    float y=read_delay(c,write,age,delay);
     float feed=0.f;
     if(feedback!=0.f) {
         // DC blocker in the loop, then a one-pole damping filter.
@@ -129,22 +136,15 @@ INLINE float delay_sample(Channel *c,unsigned write,unsigned age,float x,float d
     return y;
 }
 
-void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
+INLINE void run(Flanger *s,int32_t *pcm,unsigned frames,float inc,unsigned wide,float width_target)
 {
-    Flanger *s=state;
-    if(p[LLFX_RESET]) {
-        s->channels=0; s->phase=s->drift_phase=0.f;
-    }
-    configure(s,p);
-    float hz=llfx_sync_hz(p,s->rate_hz);
-    if(hz>60.f) hz=60.f;
-    float inc=hz*(TICK/48000.f);
-    unsigned stereo=s->channels==2;
+    unsigned stereo=wide ? 0u : s->channels==2;
     Channel *l=&s->ch[0], *r=&s->ch[1];
     float dry=s->dry, wet=s->wet, fb=s->feedback, damp=s->damp;
     unsigned write=s->write, age=s->age;
+    float width=wide ? s->width : 0.f;
     for(unsigned i=0;i<frames;++i,pcm+=2) {
-        if(!s->tick) next_tick(s,inc);
+        if(!s->tick) next_tick(s,inc,stereo || wide);
         --s->tick;
         if(dry!=s->dry_target) dry=slew(dry,s->dry_target);
         if(wet!=s->wet_target) wet=slew(wet,s->wet_target);
@@ -157,6 +157,15 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         if(stereo) {
             r->delay+=r->step;
             right=delay_sample(r,write,age,(float)pcm[1],r->delay,fb,damp);
+        } else if(wide) {
+            if(width!=width_target) width=slew(width,width_target);
+            r->delay+=r->step;
+            if(width!=0.f) {
+                float second=read_delay(l,write,age,r->delay);
+                // Keep the primary feedback path and mono sound intact.
+                // WIDTH crossfades the right wet tap; dry L/R is untouched.
+                right=width==1.f ? second : left+width*(second-left);
+            }
         }
         write=(write+1)&MASK;
         if(age<RING) ++age;
@@ -166,5 +175,28 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         }
     }
     s->write=write; s->age=age;
-    s->dry=dry; s->wet=wet; s->feedback=fb; s->damp=damp;
+    s->dry=dry; s->wet=wet; s->feedback=fb; s->damp=damp; if(wide) s->width=width;
+}
+
+void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
+{
+    Flanger *s=state;
+    if(p[LLFX_RESET]) {
+        s->channels=0; s->phase=s->drift_phase=0.f;
+    }
+    configure(s,p);
+    float hz=llfx_sync_hz(p,s->rate_hz);
+    if(hz>60.f) hz=60.f;
+    float inc=hz*(TICK/48000.f);
+    float width_target=s->channels==2 ? 0.f : .01f*bounded(p[13],100);
+    if(s->channels==1 && (s->width!=0.f || width_target!=0.f)) {
+        // Re-enable a dormant tap at its current LFO position without
+        // clearing shared history or advancing the primary LFO.
+        if(s->width==0.f) {
+            Channel *r=&s->ch[1];
+            r->delay=target(s,wrap1(wrap1(s->phase+s->offset)+s->drift_phase));
+            r->step=0.f;
+        }
+        run(s,pcm,frames,inc,1,width_target);
+    } else run(s,pcm,frames,inc,0,0.f);
 }

@@ -16,7 +16,8 @@
     {
       "title": "STEREO",
       "fields": [
-        "STEREO",
+        "MODE",
+        "WIDTH",
         "PHASE",
         "DRIFT"
       ]
@@ -38,6 +39,9 @@
       "widget": "slider"
     },
     "LEVEL": {
+      "widget": "slider"
+    },
+    "WIDTH": {
       "widget": "slider"
     }
   }

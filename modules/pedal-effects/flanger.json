@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x464c4e47",
-  "version": 4,
+  "version": 5,
   "name": "FLANGER",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 8316,
+  "state_bytes": 8320,
   "latency_frames": 0,
   "parameters": [
     {
@@ -396,7 +396,7 @@
       ]
     },
     {
-      "name": "STEREO",
+      "name": "MODE",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -466,20 +466,22 @@
       "step": 1,
       "bits": 8,
       "unit": "sync"
+    },
+    {
+      "name": "WIDTH",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
     }
   ],
   "metadata": {
     "visible": {
-      "PHASE": [
+      "WIDTH": [
         [
-          "STEREO",
-          1
-        ]
-      ],
-      "DRIFT": [
-        [
-          "STEREO",
-          1
+          "MODE",
+          0
         ]
       ]
     }
