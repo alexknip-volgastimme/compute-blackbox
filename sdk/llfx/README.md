@@ -95,6 +95,8 @@ On COMPUTE 0.5.0-alpha-fft, an ABI 1.4 async wet module can declare `"real_fft20
 
 An ABI 1.4 async wet synthesizer with the existing DRY/WET pair can declare one packed `"unit":"duck"` control with range 0–100, default 0 and step 1. Contribute one value per wet frame through `port->envelope` when supplied. Values 0 and 65535 represent zero and unity on the common synthesis envelope. The host plays the envelope with the same returned block as the wet PCM and applies `DRY × (1 − DUCK × Envelope)`. Use the envelope that gates the synthesizer as a whole, including its attack and release. A muted WET fader restores DRY over the existing mix ramp. Bypass restores the normal direct signal while the configured wet tail can still play.
 
+The host can briefly reduce the DUCK amount when it detects an attack on the current DRY input. It ramps to the DRY fader level in 0.5 ms, starts returning to the envelope-controlled level about 20 ms after the attack and completes the return over 30 ms. The current slice supplies the input, so the contour adds zero frames of delay and works while a module holds its wet sound.
+
 Hardware FFT sets bit 7 in LMD1 metadata byte 9. The host advertises hardware real FFT2048 and DUCK in bits 4 and 5 of execution capabilities page 2. A module declaring either feature requires matching firmware for activation and installation. The experimental Hardware DSP diagnostic retains exclusive control of its FFT/Vector hardware in its own firmware profile.
 
 ### Real FFT256 for SPL1 tails

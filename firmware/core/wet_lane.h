@@ -17,6 +17,14 @@ typedef struct {
 #endif
 } WetBank;
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
+#if FX_WET_ENVELOPE
+typedef struct {
+    float fast, slow, open, open_from;
+    unsigned cooldown, remaining;
+    uint8_t armed;
+} WetDryAttack;
+#endif
+
 static struct {
     FxInstance *volatile owner; // pinned through tail playback and final worker completion
     unsigned frames, offset;
@@ -26,6 +34,7 @@ static struct {
     LlfxLevels levels;
 #if FX_WET_ENVELOPE
     float duck, duck_step;
+    WetDryAttack dry_attack;
     uint16_t duck_bit; // one-based offset into the worker parameter port
     uint8_t duck_width, duck_target, duck_ramp, fft;
 #endif
@@ -145,6 +154,9 @@ static void wet_publish(const FxSetup *g,const WetChange *c)
         if (wet.active) memcpy(wet.tail_params, wet.owner->value, fx_worker_port_bytes(wet.owner->image));
         wet.tail_params[LLFX_FOOT_HELD]=0;
         wet.active = 0;
+#if FX_WET_ENVELOPE
+        wet.dry_attack=(WetDryAttack){.armed=1};
+#endif
         return;
     }
     if (!wet.owner || wet.cut) {
@@ -162,6 +174,7 @@ static void wet_publish(const FxSetup *g,const WetChange *c)
         wet.fft=c->fft;
         wet.duck=0.f;
         wet.duck_target=wet.duck_ramp=0;
+        wet.dry_attack=(WetDryAttack){.armed=1};
 #endif
         wet.owner = inst;
     }
@@ -183,6 +196,34 @@ static int32_t wet_add(int32_t dry, int32_t echo)
 }
 
 #if FX_WET_ENVELOPE
+enum { DRY_OPEN_FRAMES=24, DRY_HOLD_FRAMES=960, DRY_RETURN_FRAMES=1440,
+       DRY_ATTACK_COOLDOWN=480 };
+
+// Listen to the current DRY signal ahead of the mix, including during HOLD.
+// Use the SDK onset detector with a 10 ms cooldown for closely spaced strokes.
+static inline float wet_dry_open(WetDryAttack *s,const int32_t *dry,unsigned target)
+{
+    if (target && llfx_attack(dry,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
+        s->armed=0;
+        s->cooldown=DRY_ATTACK_COOLDOWN;
+        s->open_from=s->open;
+        s->remaining=DRY_HOLD_FRAMES+DRY_RETURN_FRAMES;
+    }
+    if (!s->remaining) return 0.f;
+    unsigned remaining=--s->remaining;
+    unsigned age=DRY_HOLD_FRAMES+DRY_RETURN_FRAMES-remaining;
+    if (age<DRY_OPEN_FRAMES) {
+        float t=age*(1.f/DRY_OPEN_FRAMES);
+        s->open=s->open_from+(1.f-s->open_from)*t*t*(3.f-2.f*t);
+    } else if (remaining>=DRY_RETURN_FRAMES) {
+        s->open=1.f;
+    } else {
+        float t=remaining*(1.f/DRY_RETURN_FRAMES);
+        s->open=t*t*(3.f-2.f*t);
+    }
+    return s->open;
+}
+
 static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *play,unsigned n,unsigned target)
 {
     if (target!=wet.duck_target) {
@@ -197,10 +238,11 @@ static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *p
         llfx_levels_tick(&wet.levels);
         if (wet.duck_ramp)
             wet.duck=--wet.duck_ramp ? wet.duck+wet.duck_step : wet.duck_target*.01f;
+        float open=wet_dry_open(&wet.dry_attack,pcm+2*i,target);
         float dry=wet.levels.dry;
         float left=pcm[2*i], right=pcm[2*i+1];
         if (playable) {
-            dry*=1.f-wet.duck*(envelope[i]*(1.f/LLFX_ENVELOPE_FULL));
+            dry*=1.f-(wet.duck*(envelope[i]*(1.f/LLFX_ENVELOPE_FULL)))*(1.f-open);
             left=left*dry+ret[2*i]*wet.levels.wet;
             right=right*dry+ret[2*i+1]*wet.levels.wet;
         } else {
@@ -232,6 +274,7 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
         unsigned duck=wet.duck_bit && wet_value ? llfx_bits(inst->value,wet.duck_bit-1,wet.duck_width) : 0;
         if (duck || wet.duck_target || wet.duck_ramp) {
             wet_mix_duck(pcm,&wet_banks[wet.play],n,duck);
+            if (!duck && !wet.duck_ramp) wet.dry_attack=(WetDryAttack){.armed=1};
             wet.sent=1;
             return;
         }
