@@ -95,7 +95,7 @@ Edit the complete signal chain, presets, scene assignments, tempo and LLFX param
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has over 110 entries, spanning original COMPUTE designs, circuit-inspired effects and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has over 110 entries, spanning original COMPUTE designs, circuit-inspired effects and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 31 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
 ### Selected effects
 
