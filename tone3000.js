@@ -14,7 +14,11 @@ async function authorize(format,signal) {
   const client=document.querySelector('meta[name="tone3000-client-id"]').content.trim();
   if(!client) throw Error("Set the COMPUTE publishable client ID in editor.html to enable TONE3000.");
   if(!signedIn && !confirm("Sign in to TONE3000 to import community amp captures and cabinet impulses into COMPUTE.")) return;
-  const popup=window.open("about:blank","computeToneSelect","popup,width=560,height=760");
+  const {availWidth,availHeight,availLeft=0,availTop=0}=window.screen;
+  const width=Math.min(1000,availWidth), height=Math.min(800,availHeight);
+  const left=Math.round(Math.max(availLeft,Math.min(window.screenX+(window.outerWidth-width)/2,availLeft+availWidth-width)));
+  const top=Math.round(Math.max(availTop,Math.min(window.screenY+(window.outerHeight-height)/2,availTop+availHeight-height)));
+  const popup=window.open("about:blank","computeToneSelect",`popup,width=${width},height=${height},left=${left},top=${top}`);
   if(!popup) throw Error("Allow the TONE3000 popup to continue.");
   const state=crypto.randomUUID(), verifier=base64(crypto.getRandomValues(new Uint8Array(32)));
   try {
