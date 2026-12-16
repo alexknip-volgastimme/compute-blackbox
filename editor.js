@@ -1484,13 +1484,17 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       online.filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
     const query=$("add-search").value.trim().toLowerCase();
     const visible=rows.filter(([name,,category])=>(name+" "+category).toLowerCase().includes(query));
-    options($("add-module"),visible,keep ?? "");
+    const module=$("add-module");
+    options(module,visible);
+    // An unmatched value clears the selection instead of accepting the
+    // first option the browser selects when rebuilding the list.
+    module.value=keep ?? "";
     $("add-results").replaceChildren(...visible.map(([name,value,category])=>{
       const button=h("button",{type:"button",className:"add-result",onclick:()=>{
-        $("add-module").value=String(value); sourceOptions(value);
+        sourceOptions(value);
       }},h("strong",{textContent:name.split(" · ")[0]}),h("small",{textContent:category || "Other"}));
       button.style.setProperty("--category-color",categoryColor(category));
-      button.setAttribute("aria-pressed",String(String(value)===$("add-module").value));
+      button.setAttribute("aria-pressed",String(String(value)===module.value));
       const entry=source==="installed" && installed.find(item=>item.id===value);
       if (!entry) return button;
       const label="Uninstall "+entry.name+" from the pedal";
@@ -1580,9 +1584,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }
     $("add-dialog").showModal();
   }
-  $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
+  $("add-source").onchange=$("add-file").onchange=()=>sourceOptions($("add-module").value);
   $("add-search").oninput=()=>sourceOptions($("add-module").value);
-  for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
+  for (const button of $("add-tabs").children) button.onclick=()=>{
+    $("add-source").value=button.dataset.source;
+    sourceOptions($("add-module").value);
+  };
   $("add-cancel").onclick=()=>$("add-dialog").close();
   $("add-dialog").oncancel=event=>{
     if (addingNam && working) event.preventDefault();
