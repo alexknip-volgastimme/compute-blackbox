@@ -112,7 +112,7 @@ The [active catalog](web/modules/catalog.json) has over 110 entries, spanning or
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
 | [KENTAUR](modules/kentaur/) / [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
-| [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental dual-core A2-Lite capture playback. |
+| [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
 
 Compressors, EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
 
@@ -139,6 +139,8 @@ DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CP
 [Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Unified LIB4](docs/UNIFIED-INTEGRATION-STATUS.md) · [Bench measurements](docs/BENCH.md)
 
 ### Models and impulses
+
+Experimental dual-core Neural Amp Modeler (NAM) provides low-latency playback of compatible A2-Lite captures, with local import and TONE3000 integration. Shared hardware resources limit simultaneous use with certain spatial and spectral effects.
 
 Import compatible local `.nam` / `.namb` captures in the editor or use **Browse TONE3000** from a NAM or CAB IR block. NAM requires the supported 48 kHz A2-Lite architecture; arbitrary NAM models are not supported. CAB IR uses installed impulses, with a 512-tap Short mode and a Long mode of up to 8192 taps.
 
