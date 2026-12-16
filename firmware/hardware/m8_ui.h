@@ -581,7 +581,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         unsigned v=fx_display_value(inst,fx_field);
         const char *choice=fx_panel_choice(inst,fx_field,v,val);
         if (!choice) control_text(val,inst,fx_field,v,range.unit);
-        line(2,(const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
+        line(2,inst->image[33]==7 && fx_field==2 ? "Volume" : (const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
         if (!choice) {
             target[3][0].bar=1+(range.max>range.min ? 228*(v-range.min)/(range.max-range.min) : 0);
@@ -613,7 +613,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         int sel=k==fx_field;
         uint16_t bg=sel ? UI_CARD : BLK;
         uint16_t accent=sel && page==FX_EDIT ? YEL : color;
-        cell(2+i,0,122,(const char *)fx_param(inst->image,k),MEDIUM,sel?color:WHT,bg,FLAT);
+        cell(2+i,0,122,inst->image[33]==7 && k==2 ? "Volume" : (const char *)fx_param(inst->image,k),MEDIUM,sel?color:WHT,bg,FLAT);
         target[2+i][0].bar=1+(range.max>range.min ? 110*(v-range.min)/(range.max-range.min) : 0);
         target[2+i][0].bar_color=accent;
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);

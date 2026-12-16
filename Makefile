@@ -494,7 +494,7 @@ build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_S
 
 .PHONY: nam
 nam: web/modules/pedal-effects-v1/NAM-DUAL.llfx
-build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h modules/nam/module.ui.json
+build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc modules/nam/post_eq.h modules/pedal-effects/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h modules/nam/module.ui.json
 	python3 sdk/llfx/build.py modules/nam/module.json modules/nam/nam.c $@
 web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
 	node modules/nam/build.mjs $< $@

@@ -46,7 +46,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         for (unsigned i=0;i<sizeof stats/sizeof stats[0];++i,n+=4) ota_wr32(reply+n,stats[i]);
         return n;
     }
-    if ((p[0]>=ED_STATE && p[0]<=CP_ACTION) || p[0]==ED_MICRO) {
+    if ((p[0]>=ED_STATE && p[0]<=CP_ACTION) || (p[0]==ED_MICRO || p[0]==ED_NAM_MODELS)) {
         unsigned size=0;
         reply[7]=editor_exchange(p,length,reply+8,&size);
         return 8+size;
@@ -63,8 +63,8 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
         reply[7]=FX_OK;
         reply[n++]=1;
-        // SPL2, minimum DMA, UI 2, extended SETUP, real FFT2048, async DUCK, SPL1 FFT256
-        reply[n++]=15 | (FX_HARDWARE_FFT ? 16|64 : 0) | (FX_WET_ENVELOPE ? 32 : 0);
+        // SPL2, minimum DMA, UI 2, extended SETUP, FFT2048, async DUCK, FFT256, NAM models/EQ
+        reply[n++]=143 | (FX_HARDWARE_FFT ? 16|64 : 0) | (FX_WET_ENVELOPE ? 32 : 0);
         return n;
     }
 #endif

@@ -34,7 +34,7 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
         int upload=library_upload_op(op);
         int library_edit=op==FX_REMOVE || op==IR_REMOVE || op==FX_ACTIVATE;
         int allowed=op==FX_LIST || op==IR_LIST || op==FX_SLOT_COUNT ||
-                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_EVENTS ||
+                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_NAM_MODELS || op==ED_EVENTS ||
                     library_edit || upload;
         if (!allowed) reply[7]=19; // requires USB
         else if (upload || library_edit) reply[7]=wireless_library_request(p,n,generation,authorized);

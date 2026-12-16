@@ -8,6 +8,7 @@ enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_MAGIC=0x3242494c
 enum { STORE_SLOTS = STORE_SECTORS-2,
        STORE_PAYLOAD = M6_SECTOR-256, LEGACY_MAGIC = 0x3646584c,
        FX_FULL = 7, FX_IO, FX_DAMAGED };
+enum { STORE_FX, STORE_IR, STORE_MICRO };
 typedef struct {
     uint32_t id, version, generation, file_crc;
     uint16_t size;
@@ -41,6 +42,7 @@ static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c);
 static uint8_t store_names[STORE_SLOTS][20] __attribute__((section(".panel.scratch")));
 _Static_assert(STORE_SLOTS<=sizeof store_names/20,"label cache capacity");
 #define STORE_NAME(e) store_names[(e)-library.entries]
+#include "nam_models.h"
 static unsigned store_addr(unsigned s)
 {
     const unsigned moved=(M6_STORE_LO-0x40000u)/M6_SECTOR;
@@ -135,6 +137,7 @@ static unsigned store_mount(void)
 #if COMPUTE_UNIFIED
     if (directory_bank<0) return FX_DAMAGED; // unprovisioned or torn, never autoformat
     memset(store_names,0,sizeof store_names);
+    memset(nam_model_banks,0,sizeof nam_model_banks);
     for (unsigned s=2;s<STORE_SECTORS;++s) {
         if (!library.owner[s]) continue;
         unsigned i=library.owner[s]-1;
@@ -144,6 +147,10 @@ static unsigned store_mount(void)
         if (!fx_label(store_names[i],20)) {
             memcpy(store_names[i],"Damaged",8);
             store_damaged[i]=1;
+        } else if (e->kind==STORE_FX && !memcmp(store_names[i],"NAM",3)) {
+            uint8_t header[68+6*24+7*NAM_MODEL_NAME];
+            if (store_read(store_addr(s)+256*e->legacy,header,sizeof header)) return FX_IO;
+            nam_model_update(i,header,sizeof header);
         }
     }
 #else
@@ -169,7 +176,6 @@ static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
 
 // Directory kind zero is an executable module. Resource IDs are slot+1
 // within their own namespace, so slot zero remains usable.
-enum { STORE_FX, STORE_IR, STORE_MICRO };
 #if COMPUTE_M7
 enum { MICRO_USERS=48, MICRO_MAGIC=0x3155504d, MICRO2_MAGIC=0x3255504d,
        MICRO_RECORD_BYTES=56, MICRO2_RECORD_BYTES=64 };
@@ -331,6 +337,7 @@ static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned siz
     if (!rc) {
         memset(store_names[slot],0,20);
         if (file && kind!=STORE_MICRO) memcpy(store_names[slot],file+(kind==STORE_IR ? 20 : 40),20);
+        nam_model_update(slot,kind==STORE_FX ? file : NULL,size);
     }
 #endif
     if (!rc) store_damaged[slot] = 0;

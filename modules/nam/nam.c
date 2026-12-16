@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "llfx.h"
 #include "volume.h"
+#include "post_eq.h"
 
 // The editor places a 32-byte geometry header and the packed models immediately
 // before this position-independent entry. The local call saves its PC (origin+6).
@@ -42,6 +43,7 @@ typedef struct {
     uint16_t pos[LAYERS+1], age;
     uint8_t selected;
     LlfxVolume in_gain, out_gain;
+    NamEq eq;
 } Nam;
 
 // The tail is mirrored for contiguous 8-frame reads. The suffix also
@@ -52,6 +54,11 @@ static inline void copy_frames(int32_t *dst, const int32_t *src, unsigned n)
         dst[0]=src[0]; dst[1]=src[1]; dst[2]=src[2];
         dst+=3; src+=3;
     } while (--n);
+}
+
+static inline int32_t nam_clip(float y)
+{
+    return y>=8388607.f ? 8388607 : y<=-8388608.f ? -8388608 : (int32_t)y;
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -154,9 +161,25 @@ residual:
     if (!suffix) { job->storage=storage; job->weights=w; return; }
     llfx_volume_set(&s->out_gain,p[2]);
     union {int32_t word; float scale;} scale={*w};
+    int eq=p[7]!=EQ_NEUTRAL || p[8]!=EQ_NEUTRAL || p[9]!=EQ_NEUTRAL ||
+        s->eq.active;
+    if (eq) {
+        for (unsigned f=0;f<frames;++f) {
+            float x=(float)job->z[3*f];
+            __builtin_memcpy(job->z+3*f,&x,4);
+        }
+        nam_eq(&s->eq,p+7,job->z,!job->age);
+        for (unsigned f=0; f<frames; ++f) {
+            float x;
+            __builtin_memcpy(&x,job->z+3*f,4);
+            pcm[2*f]=pcm[2*f+1]=nam_clip((x*(8.f*llfx_volume_tick(&s->out_gain)))*scale.scale);
+        }
+        return;
+    }
     for (unsigned f=0; f<frames; ++f) {
-        float y=(job->z[3*f]*(8.f*llfx_volume_tick(&s->out_gain)))*scale.scale;
-        pcm[2*f]=pcm[2*f+1]= y>=8388607.f ? 8388607 : y<=-8388608.f ? -8388608 : (int32_t)y;
+        float x=(float)job->z[3*f];
+        float y=(x*(8.f*llfx_volume_tick(&s->out_gain)))*scale.scale;
+        pcm[2*f]=pcm[2*f+1]=nam_clip(y);
     }
 }
-_Static_assert(sizeof(Nam)==84556, "LLFX state reservation");
+_Static_assert(sizeof(Nam)==84708, "LLFX state reservation");

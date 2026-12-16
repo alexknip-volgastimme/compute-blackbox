@@ -3,14 +3,14 @@
 // writes the return bank. Never reuse it, the image or state before completion.
 static struct {
     FxInstance *owner, *job;
-    uint8_t params[7], split, bank, valid, reset;
+    uint8_t params[10], split, bank, valid, reset;
     const char *volatile failed;
     int32_t pcm[16];
     volatile unsigned tail_ticks, done;
     unsigned prefix_ticks, quantum_ticks, jobs, misses, balance;
 } nam_lane;
 
-static int nam_effect(const FxInstance *inst) { return inst && inst->image[33]==5; }
+static int nam_effect(const FxInstance *inst) { return inst && fx_nam(inst->image); }
 
 static FxInstance *nam_requested(const FxSetup *g)
 {
@@ -94,7 +94,8 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         }
         if (nam_lane.split<floor && !worker_busy()) nam_lane.split=floor;
         uint8_t p[]={inst->value[0],inst->value[1],inst->value[2],
-                     nam_lane.bank,nam_lane.split,0,nam_lane.reset};
+                     nam_lane.bank,nam_lane.split,0,nam_lane.reset,12,12,12};
+        if (inst->image[33]==7) memcpy(p+7,inst->value+3,3);
         inst->process(inst->state,p,block,8);
         nam_lane.prefix_ticks=fm1_ticks()-start;
         // The previous packet must be ready now. Never poll CPU1 in ALNK.

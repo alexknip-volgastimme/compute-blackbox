@@ -66,7 +66,7 @@ static unsigned usb_transfer_request(const uint8_t *p)
     if (transfer_lease.owner==TRANSFER_BLE && fx_upload.id) {
         int read=op==FX_LIST || op==IR_LIST || op==FX_SLOT_COUNT || op==SPL_STATS ||
                  (op>=ED_STATE && op<=ED_NAMES) || op==ED_CHOICES ||
-                 op==CP_STATE || op==CP_PREVIEW || op==ED_EVENTS || op==58;
+                 op==CP_STATE || op==CP_PREVIEW || op==ED_NAM_MODELS || op==ED_EVENTS || op==58;
         if (busy && !read) return 20;
         if (!read) fx_upload.id=0;
     }

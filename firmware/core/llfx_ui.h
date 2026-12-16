@@ -31,7 +31,7 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
     int tree=u[0]&UI_TREE;
     if (size<required) return FX_FORMAT;
     if (ext && (u[7]<2 || u[7]>32 || u[8]>1 ||
-        (u[8] && (!fx_state_bytes(p) || p[35] || p[33]==5)))) return FX_FORMAT;
+        (u[8] && (!fx_state_bytes(p) || p[35] || fx_nam(p))))) return FX_FORMAT;
     if (ext && u[6]) {
         if (u[6]>count) return FX_FORMAT;
         const uint8_t *len=fx_param(p,u[6]-1);

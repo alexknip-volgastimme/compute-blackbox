@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "micro_presets.h"
-enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50 };
+enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL };
 #if COMPUTE_BLE
 static unsigned editor_midi_config(unsigned clock,unsigned thru);
 #endif
@@ -70,6 +70,9 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_REMOVE && n==1) return chain_remove(a);
     FxInstance *inst=fx_live.slot[a];
     if (!inst) return FX_ORDER;
+#if COMPUTE_UNIFIED
+    if (op==ED_NAM_MODEL && n==6) return nam_select(a,fx_u32(v+1),v[5]);
+#endif
     if (op==ED_COPY_CUSTOM && n==1 && fx_seq_ref(inst,0) && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
         return fx_edit_control(inst,inst->image[32],0,1);
     }
@@ -193,6 +196,31 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             editor_active_slot()!=p[17] || llp_edit.scene!=p[18]) return FX_ORDER;
         return editor_slot_values(index,p[11],n==23 ? p+19 : NULL,out,size);
     }
+#if COMPUTE_UNIFIED
+    if (p[0]==ED_NAM_MODELS && n==11) {
+        if (!store_ready || fx_u32(p+7)!=library.revision) return FX_ORDER;
+        for (unsigned i=0;i<STORE_SLOTS && *size<7*17;++i) {
+            unsigned models=nam_model_count(i);
+            if (index>=models) {index-=models; continue;}
+            const StoreEntry *e=&library.entries[i];
+            unsigned sector=2;
+            while (sector<STORE_SECTORS && library.owner[sector]!=i+1) ++sector;
+            if (sector==STORE_SECTORS) return FX_DAMAGED;
+            unsigned label=68+24*((nam_model_banks[i]&128) ? 6 : 3);
+            do {
+                memcpy(out+*size,&e->id,4);
+                out[*size+4]=index;
+                // Single 12-byte NOR read per label, with IRQ restoration
+                // between labels. This path does not park the audio route.
+                if (store_read(store_addr(sector)+256*e->legacy+label+12*index,out+*size+5,12))
+                    return FX_IO;
+                *size+=17;
+            } while (++index<models && *size<7*17);
+            index=0;
+        }
+        return FX_OK;
+    }
+#endif
     uint32_t rev=editor_revision();
     if (p[0]==ED_STATE && (n==7 || n==12) && index<=5) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
@@ -315,13 +343,14 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         *size=21;
         if (n==13 && p[12]>=2) {
             out[(*size)++]=(fx_seq_ref(inst,0)!=0) | (fx_ui(inst->image)!=NULL ? 8 : 0) | (inst->image[35]==2 ? 16 : 0) | ((inst->image[35]==2)<<1) |
-                           ((inst->image[33]==5)<<2);
+                           (fx_nam(inst->image)<<2);
         }
         for (unsigned i=first; i<out[20] && i<first+4; ++i) {
             const uint8_t *param=fx_param(inst->image,i);
             uint8_t *d=out+*size;
             memset(d,0,22);
             memcpy(d,param,(inst->image[6]==2 || inst->image[6]==3) ? 8 : 12);
+            if (inst->image[33]==7 && i==2) memcpy(d,"Volume\0\0\0\0\0",12);
             FxControl c=n==13 && p[12]==4 ? fx_control(inst->image,i) : fx_view_control(inst,i);
             unsigned value=fx_display_value(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);

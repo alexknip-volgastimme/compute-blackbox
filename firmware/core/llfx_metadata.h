@@ -115,7 +115,7 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
             if (!fx_dma_size(d[0]) || field>=p[32] || d[2]>1) return FX_FORMAT;
             if (p[35]==2 && (field==fx_payload(p)[12] || field==fx_payload(p)[13])) return FX_FORMAT;
             const uint8_t *param=fx_param(p,field);
-            if (p[33]==5 && param[20]+param[21]>24) return FX_FORMAT;
+            if (fx_nam(p) && param[20]+param[21]>24) return FX_FORMAT;
             FxControl c=fx_control(p,field);
             if (!c.step) return FX_FORMAT;
             if (d[2]) {
@@ -149,14 +149,14 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
         for (unsigned j=1;j<=4;j+=3) {
             unsigned mask=fx_u16(d+j+1);
             if (d[j]>p[32] || (!d[j] && mask>1) || (d[j] && !mask)) return FX_FORMAT;
-            if (mask && !fx_exchange(p) && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
+            if (mask && !fx_exchange(p) && (p[35] || fx_nam(p) || fx_u16(p+62))) return FX_ABI;
         }
     }
-    if ((m[9]&META_RETAIN_BYPASS) && (p[35] || p[33]==5 || fx_state_bytes(p)<LLFX_RETAINED_STATE_BYTES)) return FX_ABI;
-    if ((m[9]&META_RAW_INPUT) && ((p[35] && !fx_phased(p)) || p[33]==5)) return FX_ABI;
+    if ((m[9]&META_RETAIN_BYPASS) && (p[35] || fx_nam(p) || fx_state_bytes(p)<LLFX_RETAINED_STATE_BYTES)) return FX_ABI;
+    if ((m[9]&META_RAW_INPUT) && ((p[35] && !fx_phased(p)) || fx_nam(p))) return FX_ABI;
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
-        if (p[33]==5 || ((d[0]&4) && p[35]!=2)) return FX_ABI;
+        if (fx_nam(p) || ((d[0]&4) && p[35]!=2)) return FX_ABI;
         if (!(d[0]&3) || d[0]>15 || ((d[0]&8) && (!(d[0]&2) || p[35])) || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
     }
     uint8_t used[256]={0}, order[256]={0};

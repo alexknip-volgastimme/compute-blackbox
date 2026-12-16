@@ -3,6 +3,9 @@
   "primary": [
     "Model",
     "Input Gain",
+    "Bass",
+    "Mid",
+    "Treble",
     "Output Lvl"
   ]
 }

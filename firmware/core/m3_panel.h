@@ -325,6 +325,9 @@ static int cpu0_percent = -1;
 #include "effect_menu.h"
 #endif
 
+#if COMPUTE_UNIFIED
+static int nam_panel_model_step(FxInstance *inst,int step);
+#endif
 static void panel_effect_open(unsigned slot)
 {
 #if COMPUTE_M7
@@ -410,6 +413,9 @@ static void panel_effect_turn(int step, int modifiers)
     }
 #endif
 #if COMPUTE_M7
+#if COMPUTE_UNIFIED
+    if (nam_panel_model_step(inst,step)) return;
+#endif
     FxControl c=fx_view_control(inst,fx_field);
     int current=fx_display_value(inst,fx_field);
     unsigned promoted=fx_meta_promoted(inst,fx_field);

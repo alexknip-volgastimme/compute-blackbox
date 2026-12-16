@@ -88,7 +88,7 @@ static unsigned micro_resource(FxInstance *inst,MicroRecord *r)
         r->resource_kind=3; // empty slot (CAB passes dry)
         return FX_OK;
     }
-    if (p[33]==5 || !memcmp(p+40,"NAM",3)) {
+    if (fx_nam(p) || !memcmp(p+40,"NAM",3)) {
         r->resource_kind=2;
         r->resource=inst->crc;
     }

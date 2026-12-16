@@ -166,3 +166,93 @@ static unsigned chain_route(unsigned parallel)
     next.parallel=parallel;
     return fx_publish_route(&next,DMA_TOPOLOGY);
 }
+
+#if COMPUTE_UNIFIED
+static unsigned nam_select(unsigned slot,uint32_t id,unsigned model)
+{
+    FxInstance *old=fx_live.slot[slot];
+    if (!nam_effect(old)) return FX_ORDER;
+    if (fx_u32(old->image+12)==id) {
+        if (model>fx_control(old->image,0).max) return FX_BOUNDS;
+        return fx_edit_control(old,0,model,0);
+    }
+    for (unsigned entry=0;entry<STORE_SLOTS && store_ready;++entry) {
+        const StoreEntry *e=&library.entries[entry];
+        if (e->id!=id || model>=nam_model_count(entry)) continue;
+        fx_upload.id=0;
+        unsigned rc=store_read_module(entry);
+        if (rc) return rc;
+        if (!fx_nam(fx_transfer) || model>fx_control(fx_transfer,0).max) return FX_ABI;
+        if (old->image[33]==7 && fx_transfer[33]==5 &&
+            (fx_get(old,3)!=12 || fx_get(old,4)!=12 || fx_get(old,5)!=12)) {
+            adaptive_notice("Upgrade NAM bank for EQ");
+            return FX_MODE;
+        }
+        // Keep the entire old route reserved until the new instance passes
+        // admission. If both cannot fit, the old route remains playable.
+        FxSetup next=fx_live;
+        unsigned enabled=next.enabled;
+        rc=fx_stage(&next,fx_transfer,e->size,slot,next.parallel);
+        if (rc) return rc;
+        FxInstance *fresh=next.slot[slot];
+        fx_put(fresh->image,fresh->value,0,model);
+        for (unsigned field=1;field<fresh->image[32] && field<old->image[32];++field)
+            fx_put(fresh->image,fresh->value,field,fx_get(old,field));
+        next.enabled=enabled;
+        rc=fx_publish_edit(&next);
+        if (!rc) {
+            llp_capture(&llp_edit);
+            panel_dirty=1;
+        }
+        return rc;
+    }
+    return FX_NOT_INSTALLED;
+}
+
+static const char *module_result(unsigned rc);
+static int nam_panel_model_step(FxInstance *inst,int step)
+{
+    if (!store_ready || !nam_effect(inst) || fx_field) return 0;
+    uint32_t id=fx_u32(inst->image+12);
+    unsigned current=fx_get(inst,0), count=0;
+    static struct {
+        const FxInstance *source;
+        uint32_t revision;
+        unsigned model;
+        int position;
+    } rejected;
+    int position=-1;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        unsigned models=nam_model_count(i);
+        if (library.entries[i].id==id && current<models) position=count+current;
+        count+=models;
+    }
+    if (!count) return 0;
+    int target=position+step;
+    if (panel_fx_notice && fm1_ticks()-panel_notice_at<1800000u*FM1_TICKS_PER_US &&
+        rejected.source==inst && rejected.revision==library.revision && rejected.model==current)
+        target=rejected.position+step;
+    rejected.source=NULL;
+    if (target<0) target=0;
+    if (target>=(int)count) target=count-1;
+    if (target==position) return 1;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        unsigned models=nam_model_count(i);
+        if ((unsigned)target<models) {
+            unsigned rc=nam_select(fx_selected,library.entries[i].id,target);
+            if (rc) {
+                rejected.source=inst;
+                rejected.revision=library.revision;
+                rejected.model=current;
+                rejected.position=target;
+                // Keep the ordinal across encoder detents following refusal.
+                for (unsigned j=0;j<i;++j) rejected.position+=nam_model_count(j);
+                panel_notice(module_result(rc));
+            } else panel_fx_notice=NULL;
+            break;
+        }
+        target-=models;
+    }
+    return 1;
+}
+#endif

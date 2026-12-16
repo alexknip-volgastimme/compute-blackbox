@@ -31,7 +31,9 @@ for (const row of modules) {
   // Authorship/provenance is independent of the installed UI capability.
   assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion===2, row.file);
-  if (splitFft256Declared(bytes))
+  if (bytes[33]===7)
+    assert.equal(row.minFirmware,"0.5.0-alpha-nam4",row.file);
+  else if (splitFft256Declared(bytes))
     assert.equal(row.minFirmware,"0.5.0-alpha-fft3",row.file);
   else if (realFft2048Declared(bytes) || asyncDuckDeclared(bytes))
     assert.equal(row.minFirmware,"0.5.0-alpha-fft",row.file);

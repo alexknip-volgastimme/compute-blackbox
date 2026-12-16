@@ -634,7 +634,7 @@ static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next
         if (rc) return rc;
         FxInstance *fresh=next->slot[i];
         unsigned bit=1u<<i;
-        if (!old || fx_has_stable(fresh->image))
+        if (!old || fx_has_stable(fresh->image) || (nam_effect(old) && nam_effect(fresh)))
             llp_restore_controls(fresh,&llp_edit,i);
         next->enabled=(next->enabled&~bit) | (llp_edit.enabled[llp_edit.scene]&bit);
         *affected|=bit;

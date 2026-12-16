@@ -25,8 +25,8 @@ class LibraryPedal(EventPedal):
         op, token, arg = struct.unpack_from("<BIH", bytes(body))
         data = b""
         if op == 9 and arg == 2:
-            # NAM DUAL v2 and later require the LLFX UI 2 execution page.
-            data = bytes([1, 4 if self.supported else 0])
+            # Advertise LLFX UI 2 and the NAM EQ execution profile.
+            data = bytes([1, 132 if self.supported else 0])
         elif op == 9:
             data = bytes([16, 255, 1, 255, 255, 255, 7 if self.supported else 3])
         elif op in (5, 12):

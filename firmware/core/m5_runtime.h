@@ -222,6 +222,9 @@ static const char *fx_physical_label(unsigned unit,unsigned value)
 
 static int fx_sequence(const uint8_t *image) { return image[33]==4 || image[33]==6; }
 enum { FX_SNAPSHOT32=64 };
+// Two versions of the fixed eight-frame NAM CPU1 contract.
+static int fx_nam(const uint8_t *image) { return image[33]==5 || image[33]==7; }
+
 static int fx_wide(const uint8_t *image) { return (image[4]&FX_SNAPSHOT32)!=0; }
 
 static __attribute__((noinline,minsize)) unsigned fx_snapshot_bytes(const uint8_t *image)
@@ -546,7 +549,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         fx_u32(p+8) != n) return FX_FORMAT;
     if (!fx_crc_ok(p,n)) return FX_CRC;
     unsigned container=p[4]&63u;
-    if (fx_wide(p) && (!COMPUTE_M7 || p[6]!=4 || p[33]==5)) return FX_ABI;
+    if (fx_wide(p) && (!COMPUTE_M7 || p[6]!=4 || fx_nam(p))) return FX_ABI;
     if ((p[4]&128) && (!COMPUTE_M7 || p[6]!=4)) return FX_ABI;
     if ((container != 1 && !(COMPUTE_M7 && container==2)) || p[5] != 1 ||
 #if COMPUTE_ADAPTIVE
@@ -559,7 +562,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || (p[34] != 1 && !(COMPUTE_M7 && p[34]==129)) ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (fx_nam(p) && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || (p[34] != 1 && !(COMPUTE_M7 && p[34]==129)) ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && fx_phased(p))) ? ((p[6]==3 && p[35]!=2) || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -1295,11 +1298,16 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
 #if COMPUTE_M7
     if (nam_effect(fresh)) {
-        uint8_t p[]={fresh->value[0],fresh->value[1],fresh->value[2],0,12,0,1};
+        uint8_t p[]={fresh->value[0],fresh->value[1],fresh->value[2],0,12,0,1,12,12,12};
         int32_t pcm[16]={0};
         memset(fresh->state,0,fx_state_bytes(fresh->image));
         unsigned peak=0;
-        for (unsigned block=0;block<8;++block) {
+        unsigned blocks=8;
+        if (fresh->image[33]==7) {
+            p[7]=p[8]=p[9]=24;
+            blocks=52; // Exercise all three filters and their serialized fades.
+        }
+        for (unsigned block=0;block<blocks;++block) {
             for (p[5]=0;p[5]<2;++p[5]) {
                 unsigned ticks=fx_time_call(fresh,p,pcm,8);
                 if (ticks>peak) peak=ticks;
@@ -1405,7 +1413,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
 #if FM1_CPU1_RECORD
-    if (file[33]==5 && (!fresh || !state || (!image && !free_bank))) {
+    if (fx_nam(file) && (!fresh || !state || (!image && !free_bank))) {
         nam_trace_attempt(file,0);
         cpu1_after=cpu1_before;
         nam_activation=!fresh ? "No free FX instance" : !state ? "No state SRAM" : "No code SRAM";
