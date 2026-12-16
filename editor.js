@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=nam-4";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-4";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -1073,6 +1073,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("live-gate").checked=!!s.gate[0];
     ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
     $("live-latency").value=String(s.latency);
+    const override=$("latency-override"), overrideNote=$("live-latency-override");
+    override.disabled=s.latencyOverride===undefined;
+    override.value=s.latencyOverride ?? 0;
+    overrideNote.hidden=!(s.latencyOverride>0);
+    overrideNote.textContent=overrideNote.hidden ? "" : "Override · "+override.selectedOptions[0]?.textContent;
     $("live-limit").value=s.limit;
     paintChain(s,slots);
     renderCatalog();
@@ -1397,6 +1402,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   };
   $("live-route").onchange=()=>send(edit.route,[Number($("live-route").value)]);
   options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
+  $("latency-override").onchange=()=>{
+    const select=$("latency-override"), value=Number(select.value);
+    select.value=state?.latencyOverride ?? 0;
+    if (state?.latencyOverride!==undefined) send(edit.latencyOverride,[value]);
+  };
   $("live-set-latency").onclick=()=>{
     const limit=$("live-limit");
     if (limit.reportValidity() && limit.value!=="") send(edit.latency,[Number($("live-latency").value),Number(limit.value)]);

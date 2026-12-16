@@ -57,6 +57,10 @@
     <pre id="bt-report" tabindex="0"></pre>
     <output id="sync-timing"></output>
   <output id="edit-timing"></output></details><fieldset id="system-controls" class="card" disabled><legend>Performance &amp; MIDI</legend>
+    <label>LATENCY OVERRIDE <select id="latency-override" disabled>
+      <option value="0">PRESET</option><option value="1">SAFE</option><option value="2">FIXED 32</option>
+      <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
+    </select></label>
     <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
     <label>Scene CC <input id="live-scene-cc" type="number" min="0" max="127" step="1"></label>
     <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
@@ -105,6 +109,7 @@
       </details><details><summary>Latency</summary>
         <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
         <button id="live-set-latency">Apply latency</button>
+        <small id="live-latency-override" hidden></small>
       </details></div>
       </section>
     </fieldset>
@@ -262,4 +267,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=nam-4"></script></body></html>
+</main><script type="module" src="editor-page.js?v=fft-4"></script></body></html>
