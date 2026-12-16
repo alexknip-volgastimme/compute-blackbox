@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=demo-1";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-4";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -249,6 +249,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }
   }
   const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>{
+    if(link.demo) {
+      report("Installing in virtual library…");
+      return Promise.resolve(link.installModule(bytes));
+    }
     if (persistent && [5,7].includes(bytes[33])) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);

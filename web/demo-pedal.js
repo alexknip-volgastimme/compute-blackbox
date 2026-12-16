@@ -3,7 +3,7 @@
 // Uses the same LLFX file validation and editor messages as the real client.
 import {checkModule} from "./module-library.js?v=nam-4";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
-import {edit} from "./llfx.js?v=demo-1";
+import {edit} from "./llfx.js?v=fft-4";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
 const empty=new Uint8Array(), freeUnits=144, unitBytes=3840;
@@ -135,7 +135,7 @@ export class DemoPedal {
     this.presets[0]=copy(this.working);this.rev++;
   }
   link() {
-    return {demo:true,uploadChunk:1024,close(){},exchange:async (header,data)=>this.exchange(header,Uint8Array.from(data))};
+    return {demo:true,installModule:bytes=>this.install(bytes),uploadChunk:1024,close(){},exchange:async (header,data)=>this.exchange(header,Uint8Array.from(data))};
   }
   mask(scene) {return this.working.slots.reduce((a,m,i)=>a|(m?.enabled[scene]?(1<<i):0),0);}
   change(dirty=true) {this.rev++;if(dirty)this.dirty=true;}

@@ -244,7 +244,7 @@ async function requireExecution(link,files) {
 export async function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
   await requireExecution(link,[file]);
   const result = await transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
-  if (persistent && !link.demo) moduleInstalled(file, options?.installed);
+  if (persistent) moduleInstalled(file, options?.installed);
   return result;
 }
 

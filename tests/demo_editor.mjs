@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,upload,removeEffect,le32,edit} from "../web/llfx.js?v=demo-1";
+import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,le32,edit} from "../web/llfx.js?v=demo-1";
 
 const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
@@ -14,15 +14,15 @@ const state=()=>editorState(link,true,true,true,true,null,true);
 const add=async (m,slot)=>editorEdit(link,(await state()).rev,edit.add,[...le32(m.id),...le32(m.generation),slot]);
 const command=async (op,data)=>editorEdit(link,(await state()).rev,op,data);
 const modules=[];
-globalThis.fetch=()=>{throw Error("Demo upload must not call network or telemetry");};
+globalThis.fetch=()=>{throw Error("Demo installation must not call network or telemetry");};
 for(const name of names) {
   const row=catalog.find(m=>m.name===name);
   assert(row,"Catalog module missing: "+name);
   const bytes=new Uint8Array(await readFile(new URL(row.file,root)));
   const definition=describeModule(bytes);
   assert.equal(definition.id,row.id);
-  // Real upload and editor read clients against the virtual peer.
-  await upload(link,bytes,1,false,true);
+  // Demo-only virtual installation; real editor read and edit clients.
+  await link.installModule(bytes);
   const m=(await installedEffects(link)).find(x=>x.id===row.id);
   assert(m);
   await add(m,0);
