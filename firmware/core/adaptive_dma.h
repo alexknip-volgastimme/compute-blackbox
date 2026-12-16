@@ -253,6 +253,12 @@ static __attribute__((noinline,minsize)) DmaMinimum dma_minimum(const FxSetup *g
 }
 #endif
 
+#if COMPUTE_WET
+static unsigned wet_dma_max(const FxSetup *graph,const FxInstance *async)
+{
+    return async ? async->image[60] : wet_retained(graph) ? wet.frames : 0;
+}
+#endif
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int transition)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
@@ -301,7 +307,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if COMPUTE_WET
     uint32_t ringing=sync_tail_plan(graph);
     FxInstance *async = wet_requested(graph);
-    unsigned wet_frames = async ? async->image[60] : wet_retained(graph) ? wet.frames : 0;
+    unsigned wet_frames = wet_dma_max(graph,async);
     if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
 #endif
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;

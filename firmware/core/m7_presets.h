@@ -710,12 +710,12 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
                   llp_has_working();
         int target_mode=effective_fixed(latency_modes[p.latency]);
         unsigned target_services=(p.bpm<=1 ? p.bpm : (p.usb_flags>>1)&1) ? LOAD_REAMP : 0;
-        FxInstance *async=target_services&LOAD_REAMP ? NULL : wet_requested(&next);
+        unsigned wet_max=latency_override!=LATENCY_PRESET && target_mode>=0 ?
+                         wet_dma_max(&next,wet_requested(&next)) : 0;
         if (FX_SPL2 && target_mode>=0 && dma_minimum(&next,target_services).frames>modes[target_mode].frames) {
             adaptive_notice("LLFX minimum DMA");
             rc=FX_MODE;
-        } else if (latency_override!=LATENCY_PRESET && target_mode>=0 && async &&
-                   modes[target_mode].frames>async->image[60]) {
+        } else if (wet_max && modes[target_mode].frames>wet_max) {
             adaptive_notice("Wet block limit");
             rc=FX_MODE;
         } else rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
