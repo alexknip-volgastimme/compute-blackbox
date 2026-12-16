@@ -27,6 +27,7 @@ GATT = """() => {
   window.listenerCount=()=>listeners.size;
   pedal.gatt={connected:false,async connect(){
     window.gattAttempts++;
+    if (window.holdConnect) await new Promise(resolve=>window.finishConnect=resolve);
     if(window.competitor) throw new DOMException("busy","NetworkError");
     this.connected=true;window.readBeforeSubscribe=false;decision=serial=0;cached=null;return this;
   },
@@ -38,7 +39,12 @@ GATT = """() => {
         return io;
       }};
     },
-    disconnect(){this.connected=false;pedal.dispatchEvent(new Event("gattserverdisconnected"));}
+    disconnect(){
+      this.connected=false;
+      const send=()=>pedal.dispatchEvent(new Event("gattserverdisconnected"));
+      if (window.delayDisconnect) window.finishDisconnect=send;
+      else send();
+    }
   };
   window.unplug=()=>pedal.gatt.disconnect();
   window.pushEditorEvent=body=>{
@@ -49,6 +55,8 @@ GATT = """() => {
   if (window.modern) {
     io.properties={read:true};
     io.readValue=async()=>{
+      if (window.refusePair) throw new DOMException("Pairing cancelled by user","NetworkError");
+      if (window.holdRead) await new Promise(resolve=>window.finishRead=resolve);
       window.readBeforeSubscribe=true;
       const v=new DataView(new ArrayBuffer(6));
       v.setUint8(0,2);v.setUint8(1,window.protectedDeny ? 2 : decision);v.setUint32(2,serial,true);
@@ -71,7 +79,16 @@ GATT = """() => {
     const next=new DataView(header.buffer,header.byteOffset).getUint32(0,true);
     if (window.modern) await new Promise(resolve=>setTimeout(resolve,25));
     if (serial!==next) {cached=window.modern && body.length===1 && body[0]===1 ? [2,decision,next&255,next>>8&255,next>>16&255,next>>>24] : await modelRequest(body);serial=next;}
-    if (window.dropStartup && window.gattAttempts===1 && body[0]===37) return;
+    if (window.dropStartup && body[0]===37) {
+      window.dropStartup=false;window.retrySerial=next;return;
+    }
+    if (window.dropIdentity && body[0]===0) {
+      window.dropIdentity=false;window.retrySerial=next;return;
+    }
+    if (window.retrySerial) {
+      if (next!==window.retrySerial) throw Error("changed replay serial");
+      window.retrySerial=0;
+    }
     if (window.dropEdit && (body[0]===38 || body[0]===42)) {
       window.droppedEdits=(window.droppedEdits||0)+1;
       return;
@@ -142,7 +159,7 @@ def run():
         expect(page.locator("#transport")).to_have_value("Bluetooth")
         page.locator("#connect").tap()
         expect(page.locator("#d-port")).to_have_text("COMPUTE-0123")
-        assert page.evaluate("[choosers,gattAttempts,listenerCount()]")==[1,2,2]
+        assert page.evaluate("[choosers,gattAttempts,listenerCount(),retrySerial]")==[1,1,2,0]
         expect(page.locator("#live-clock")).to_have_value("1")
         expect(page.locator("#live-thru")).to_be_checked()
         expect(page.locator("#live-export")).to_be_disabled()
@@ -253,17 +270,42 @@ def incremental():
         page.locator("#connect").click()
         expect(page.locator("#state")).to_contain_text("Editor access denied on pedal")
         assert page.evaluate("[gattAttempts,listenerCount()]")==[1,0]
-        page.evaluate("window.protectedDeny=false")
-        page.evaluate("window.competitor=true")
+        page.evaluate("window.protectedDeny=false;window.refusePair=true;window.delayDisconnect=true")
         page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Pairing cancelled by user")
+        assert page.evaluate("gattAttempts")==2
+        page.evaluate("window.refusePair=false;window.delayDisconnect=false;window.holdRead=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Finishing previous")
+        assert page.evaluate("gattAttempts")==2
+        page.evaluate("finishDisconnect()")
+        page.wait_for_function("!!window.finishRead")
+        page.evaluate("unplug()")
+        expect(page.locator("#state")).to_contain_text("Disconnected")
+        page.evaluate("window.holdRead=false;window.holdConnect=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Finishing previous")
+        assert page.evaluate("gattAttempts")==3
+        page.evaluate("finishRead()")
+        page.wait_for_function("!!window.finishConnect")
+        page.evaluate("unplug()")
+        expect(page.locator("#state")).to_contain_text("Disconnected")
+        page.evaluate("window.finishDisconnect=null;window.delayDisconnect=true;window.holdConnect=false")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Finishing previous")
+        page.evaluate("finishConnect()")
+        page.wait_for_function("!!window.finishDisconnect")
+        assert page.evaluate("gattAttempts")==4
+        page.evaluate("window.competitor=true;window.delayDisconnect=false;finishDisconnect()")
         expect(page.locator("#state")).to_contain_text("Connecting — NetworkError · busy")
         page.evaluate("window.competitor=false;window.failSubscribe=true")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_contain_text("Subscribing to notifications — NetworkError · CCCD write rejected")
-        page.evaluate("window.failSubscribe=false;window.failDiscovery=true")
+        page.evaluate("window.failSubscribe=false;window.failDiscovery=true;window.dropIdentity=true")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         attempts=page.evaluate("gattAttempts")
+        assert attempts==7 and page.evaluate("retrySerial")==0
         page.evaluate("decide(2)")
         expect(page.locator("#state")).to_contain_text("denied")
         assert page.evaluate("[gattAttempts,listenerCount()]")==[attempts,0]
@@ -271,6 +313,16 @@ def incremental():
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         page.evaluate("decide(1)")
         expect(page.locator("#state")).to_contain_text("Ready · Bluetooth")
+        page.locator("#tab-settings").click()
+        page.locator("#connection-log summary").click()
+        text=page.locator("#connection-text").input_value()
+        for item in ["#1 ", "Pairing cancelled by user", "NetworkError", "GATT service unavailable",
+                     "replay op 0 serial 1", "Authorization · allowed", "Synchronizing ·", "Connected"]:
+            assert item in text, item
+        page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t}})")
+        page.locator("#copy-connection").click()
+        assert page.evaluate("window.copied")==text
+        page.locator("#tab-sound").click()
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
         expect(page.locator(".package-row").first).to_be_attached()

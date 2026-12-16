@@ -339,3 +339,6 @@ footer {padding:10px 0}
 #block .params .pitch-step input[type=range] {position:relative;writing-mode:vertical-lr;direction:rtl;
   width:min(44px,100%);height:84px;touch-action:pan-x;margin:0}
 #block .params .pitch-step input[type=number] {width:100%;min-width:0;text-align:center;padding:0;appearance:textfield}
+
+#connection-log {margin-block:12px}
+#connection-text {display:block;width:100%;margin-block:8px;resize:vertical;background:var(--panel);color:var(--ink);font:13px/1.5 monospace}

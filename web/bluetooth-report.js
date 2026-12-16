@@ -40,6 +40,14 @@ export function formatBluetoothReport(d, device,scope="full") {
     "Fixed-divider VCO steps "+d.vcoSteps+" · found "+d.vcoFound+" · last band "+d.vcoBand,
     "Comparator [0x00011978] "+hex(d.comparator)
   ];
+  const byte=n=>"0x"+n.toString(16).padStart(2,"0");
+  d.links?.forEach((s,i)=>{
+    if (!s.session) return;
+    lines.push((i ? "Previous" : "Latest")+" peripheral link #"+s.session+" · disconnect "+(s.reason ? byte(s.reason) : "not recorded"),
+      "First protected ATT "+(s.op ? byte(s.op)+" handle "+s.handle : "none")+" · 0x05 requested "+s.auth+" deferred "+s.deferred+" queued "+s.admitted+" · last drained to driver "+s.drained,
+      "SMP pairing "+s.pairing+" peer failure "+byte(s.failed)+" · encrypted "+s.encrypted+
+      " · bond new "+s.newBond+" reused "+s.reused+" key missing "+s.missing+" · CCCD enabled "+s.subscribed+" restored "+s.restored);
+  });
   if (d.vcoSteps && !d.vcoFound) lines.push("Warning · VCO fixed-divider search did not find an in-range band.");
   if (d.samples === undefined) {
     lines.push("Legacy report · individual probes and baseband samples unavailable.");

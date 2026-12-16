@@ -6,7 +6,7 @@ import { nodeMidiAccess } from "./midi-node.mjs";
 
 const access = nodeMidiAccess(midi);
 try {
-  const device = await new Updater(access).find(id => id.text === "BlackBox_972");
+  const device = await new Updater(access).find(id => /^BlackBox_97[2-5]$/.test(id.text));
   if (!device) throw new Error("COMPUTE Black Box not found on USB MIDI");
   try {
     console.log(JSON.stringify(await bluetoothDiagnostic(device.link), null, 2));

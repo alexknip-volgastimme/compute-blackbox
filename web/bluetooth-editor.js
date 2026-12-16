@@ -5,7 +5,7 @@ import {decodeEditorEvent} from "./editor-events.js?v=events-1";
 
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
-export const bluetoothHelp="Web Bluetooth requires HTTPS and Chrome or Edge on Windows, or Chrome on Android.";
+export const bluetoothHelp="Web Bluetooth requires HTTPS. Try Chrome on Android or Chrome / Edge on Windows or macOS. iPhone and iPad: Bluefy or Safari with beacio are experimental.";
 const message="Disconnected — Reconnect";
 const library=new Set([1,2,4,6,7,11,14,60]);
 const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59,66]);
@@ -27,65 +27,96 @@ function within(promise,ms,reason,signal) {
   });
 }
 
-const connections=new WeakMap();
-const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// A JS timeout does not cancel the native operation. Keep the device leased
+// until both the operation and the browser's disconnect event have finished.
+const connections=new Map();
+let number=0;
 
+const detail=error=>error?.message ?? String(error);
 function describe(phase,error) {
-  const name=error.name && error.name!=="Error" ? error.name+" · " : "";
-  return new Error(phase+" — "+name+error.message,{cause:error});
+  const name=error?.name && error.name!=="Error" ? error.name+" · " : "";
+  return new Error(phase+" — "+name+detail(error),{cause:error});
 }
 
-export async function connectBluetooth(disconnected,stage=()=>{},previous=null,initialize=()=>{}) {
-  if (!navigator.bluetooth) throw new Error(bluetoothHelp);
+export async function connectBluetooth(disconnected,stage=()=>{},previous=null,initialize=()=>{},record=()=>{}) {
+  const attempt=++number, start=performance.now();
+  const log=line=>record("#"+attempt+" +"+Math.round(performance.now()-start)+" ms · "+line);
+  let phase, since;
+  function show(label) {
+    if (phase) log(phase+" · "+Math.round(performance.now()-since)+" ms");
+    phase=label;
+    since=performance.now();
+    if (label) {log(label);stage(label);}
+  }
+  log(new Date().toISOString()+" · Editor 0.5.0-blefix · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
   let pedal=previous;
-  if (!pedal) {
-    stage("Selecting pedal");
-    try {
-      pedal=await navigator.bluetooth.requestDevice({
-        filters:[{namePrefix:"COMPUTE-"},{name:"COMPUTE"}],optionalServices:[service]
-      });
-    } catch (error) {throw describe("Selecting pedal",error);}
-  }
-  for (let attempt=0;;attempt++) {
-    try {return await openEditor(pedal,disconnected,stage,initialize);}
-    catch (error) {
-      if (attempt || !error.retrySetup) throw error;
-      stage("Reconnecting");
-      await delay(350);
+  try {
+    show(previous ? "Reconnecting to selected pedal" : "Selecting pedal");
+    if (!navigator.bluetooth?.requestDevice) throw new Error(bluetoothHelp);
+    if (!pedal) pedal=await navigator.bluetooth.requestDevice({
+      filters:[{namePrefix:"COMPUTE-"},{name:"COMPUTE"}],optionalServices:[service]
+    });
+    const key=pedal.id || pedal;
+    const prior=connections.get(key);
+    if (prior) {
+      show("Finishing previous Bluetooth session");
+      await within(prior,5000,"Previous GATT operation or disconnect still pending. Wait or reload the editor.",new AbortController().signal);
     }
+    const result=await openEditor(pedal,key,disconnected,show,initialize,log);
+    show(null);
+    log("Connected");
+    return result;
+  } catch (error) {
+    const failure=describe(phase,error);
+    log(failure.message+" · "+Math.round(performance.now()-since)+" ms");
+    throw failure;
   }
 }
 
-async function openEditor(pedal,disconnected,stage,initialize) {
-  let phase;
-  function show(label) {phase=label;stage(label);}
-  let shared=connections.get(pedal);
-  if (!shared) {shared={owner:null};connections.set(pedal,shared);}
-  const owner={};
-  shared.owner=owner;
+async function openEditor(pedal,key,disconnected,show,initialize,log) {
   let io,serial=0,pending=null,closed=false,ready=false,chunk=14,modern=false,writing=null;
-  let eventListener;
+  let eventListener,active,release,connected=false,ended=false;
   const session=new AbortController();
+  if (connections.has(key)) throw new Error("Bluetooth editor busy");
+  connections.set(key,new Promise(resolve=>{release=resolve;}));
   function whileConnected(operation,ms,reason) {
     return within(operation,ms,reason,session.signal);
   }
-  function lost() {
+  function finish() {
+    if (!closed || active || (connected && !ended)) return;
+    pedal.removeEventListener("gattserverdisconnected",onDisconnect);
+    connections.delete(key);
+    release();
+  }
+  function track(operation) {
+    active=operation;
+    const settled=()=>{active=null;finish();};
+    operation.then(settled,error=>{
+      try {log("GATT · "+(error?.name || "Error")+" · "+detail(error));}
+      finally {settled();}
+    });
+    return operation;
+  }
+  function lost(reason) {
     if (closed) return;
     closed=true;
+    log("Disconnect · "+reason);
     session.abort(new Error(message));
     io?.removeEventListener("characteristicvaluechanged",receive);
     eventListener=null;
-    pedal.removeEventListener("gattserverdisconnected",onDisconnect);
     if (ready) disconnected(pedal);
+    finish();
   }
   function onDisconnect() {
-    if (!pedal.gatt.connected && shared.owner===owner) lost();
+    ended=true;
+    log("gattserverdisconnected · platform supplied no reason");
+    if (!closed) lost("remote or OS");
+    else finish();
   }
-  function disconnect() {
-    lost();
-    if (shared.owner!==owner) return;
-    shared.owner=null;
-    pedal.gatt.disconnect();
+  function disconnect(reason="requested by editor") {
+    if (closed) return;
+    lost(reason);
+    if (pedal.gatt.connected) pedal.gatt.disconnect();
   }
   function receive({target:{value}}) {
     if (value.byteLength===17 && value.getUint32(0,true)===0 &&
@@ -105,7 +136,7 @@ async function openEditor(pedal,disconnected,stage,initialize) {
     if (end===total) pending.resolve(pending.bytes.slice(0,total));
   }
   function checkConnection() {
-    if (closed || shared.owner!==owner || !pedal.gatt.connected) throw new Error(message);
+    if (closed || !pedal.gatt.connected) throw new Error(message);
   }
   async function request(body,timeout,readOnly=false) {
     checkConnection();
@@ -125,16 +156,21 @@ async function openEditor(pedal,disconnected,stage,initialize) {
           // A JS deadline cannot cancel an outstanding platform GATT operation.
           if (writing) await whileConnected(writing,1500,"Bluetooth is still finishing the previous write");
           checkConnection();
-          writing=io.writeValueWithResponse(fragment).finally(()=>{writing=null;});
+          const write=io.writeValueWithResponse || io.writeValue;
+          if (!write) throw new Error("Bluetooth writes with response are unavailable");
+          writing=track(write.call(io,fragment)).finally(()=>{writing=null;});
           await whileConnected(writing,5000,"Bluetooth write timed out");
         }
         try {return await whileConnected(response,timeout,"Bluetooth reply timed out");}
-        catch(error) {if (attempt || !ready || !readOnly || closed || !(error instanceof BluetoothTimeout)) throw error;}
+        catch(error) {
+          if (attempt || !readOnly || closed || !(error instanceof BluetoothTimeout)) throw error;
+          log("Reply timeout · replay op "+body[0]+" serial "+serial+" on same connection");
+        }
       }
     } catch(error) {
       if (!pedal.gatt.connected) {
-        lost();
-        if (error.message!==message) throw new Error(message,{cause:error});
+        lost("GATT disconnected during request");
+        if (detail(error)!==message) throw new Error(message,{cause:error});
       }
       throw error;
     }
@@ -143,18 +179,33 @@ async function openEditor(pedal,disconnected,stage,initialize) {
   try {
     show("Connecting");
     pedal.addEventListener("gattserverdisconnected",onDisconnect);
-    const connecting=pedal.gatt.connect().then(server=>{
-      // If the platform completes a timed-out connect late, leave a newer
-      // session alone and close only a connection nobody owns.
-      if (!shared.owner && server.connected) server.disconnect();
+    const connecting=track(pedal.gatt.connect().then(server=>{
+      connected=true;
+      if (closed && server.connected) {
+        // An earlier disconnect may have aborted the pending connect.
+        // This late connection needs its own disconnect event.
+        ended=false;
+        server.disconnect();
+      }
       return server;
-    });
+    }));
     const server=await whileConnected(connecting,20000,"Bluetooth connection timed out");
+    async function discover(operation,reason) {
+      for (let retry=0;;retry++) {
+        checkConnection();
+        try {return await whileConnected(track(operation()),10000,reason);}
+        catch(error) {
+          if (retry || error?.name!=="NetworkError" || !pedal.gatt.connected ||
+              /auth|pair|bond|deni|reject|cancel|permission|refus/i.test(detail(error))) throw error;
+          log("Retry discovery on same connection");
+        }
+      }
+    }
     show("Discovering services");
-    const gatt=await whileConnected(server.getPrimaryService(service),10000,"Editor service discovery timed out");
+    const gatt=await discover(()=>server.getPrimaryService(service),"Editor service discovery timed out");
     show("Discovering characteristic");
-    io=await whileConnected(gatt.getCharacteristic(characteristic),10000,"Editor characteristic discovery timed out");
-    const readable=!!io.properties?.read;
+    io=await discover(()=>gatt.getCharacteristic(characteristic),"Editor characteristic discovery timed out");
+    const readable=io.properties?.read ?? typeof io.readValue==="function";
     function parseStatus(v) {
       if (v.byteLength!==6 || v.getUint8(0)!==2 || v.getUint8(1)>2) throw new Error("Invalid editor link status");
       const decision=v.getUint8(1);
@@ -162,24 +213,28 @@ async function openEditor(pedal,disconnected,stage,initialize) {
       return {decision,serial:v.getUint32(2,true)};
     }
     async function readStatus() {
-      const v=new DataView((await request(Uint8Array.of(1),2000)).buffer);
+      const v=new DataView((await request(Uint8Array.of(1),2000,true)).buffer);
       if (v.byteLength===1) return null; // original m9-ble-editor-01
       return parseStatus(v);
     }
     // A protected read lets Windows complete pairing before it writes the CCCD.
     if (readable) {
       show("Pairing and reading editor status");
-      const v=await whileConnected(io.readValue(),30000,"Encrypted status read timed out");
+      log("Protected read · readValue");
+      checkConnection();
+      const v=await whileConnected(track(io.readValue()),30000,"Encrypted status read timed out");
       serial=parseStatus(v).serial;
-    }
+    } else log("Protected read unavailable · legacy link");
+    checkConnection();
     show("Subscribing to notifications");
     io.addEventListener("characteristicvaluechanged",receive);
-    await whileConnected(io.startNotifications(),30000,"Notification subscription timed out");
+    await whileConnected(track(io.startNotifications()),30000,"Notification subscription timed out");
     show("Identifying pedal");
-    const identity=await request(Uint8Array.of(0),2000);
+    const identity=await request(Uint8Array.of(0),2000,true);
     const id=identityFromText(new TextDecoder().decode(identity.subarray(2)));
     if (identity[0] || !id || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id.text)) throw new Error("Unexpected COMPUTE editor identity");
     chunk=Math.max(14,Math.min(80,identity[1]-6));
+    log("Identity · "+id.text);
     show("Checking editor access");
     let status=await readStatus();
     modern=!!status;
@@ -193,6 +248,7 @@ async function openEditor(pedal,disconnected,stage,initialize) {
       }
       if (status.decision!==1) throw new Error("Confirmation timed out");
     }
+    log("Authorization · "+(modern ? "allowed" : "legacy status"));
     show("Synchronizing");
     const link={
       get lost(){return closed;},close(){}, // Per-command lease, owned by this connection.
@@ -208,13 +264,13 @@ async function openEditor(pedal,disconnected,stage,initialize) {
           throw new Error("Invalid Bluetooth editor reply");
         const result=compact ? reply : reply.subarray(7);
         if (modern && result[0]===18) {
-          if (ready) disconnect();
+          if (ready) disconnect("editor access revoked");
           throw new Error("Editor access revoked — Reconnect");
         }
         return result;
       }
     };
-    const connection={pedal,device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect,
+    const connection={pedal,log,device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect,
       watchEvents(listener) {
         eventListener=listener;
         return ()=>{if (eventListener===listener) eventListener=null;};
@@ -224,9 +280,7 @@ async function openEditor(pedal,disconnected,stage,initialize) {
     ready=true;
     return connection;
   } catch(error) {
-    disconnect();
-    const failure=describe(phase,error);
-    failure.retrySetup=error.name==="NetworkError" || error.message===message || error instanceof BluetoothTimeout;
-    throw failure;
+    disconnect("setup failed · "+detail(error));
+    throw error;
   }
 }

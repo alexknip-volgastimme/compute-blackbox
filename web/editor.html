@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=add-nam-1">
+<link rel="stylesheet" href="editor.css?v=blefix-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -35,6 +35,14 @@
       <dt>Port</dt><dd id="d-port"></dd>
     </dl>  <p id="usb-note" hidden>USB required for module and resource transfers, preset files, diagnostics and firmware.</p></div><details class="card" open>
     <summary>Diagnostics</summary>
+    <details id="connection-log">
+      <summary>Bluetooth Connection Log</summary>
+      <p class="note">Local to this tab until reload. Copy before leaving the page.</p>
+      <textarea id="connection-text" rows="8" readonly aria-label="Bluetooth Connection Log" placeholder="No Bluetooth attempts yet"></textarea>
+      <button id="copy-connection" type="button" disabled>Copy log</button>
+      <span id="copy-result" role="status"></span>
+      <p class="note">Use HTTPS and Chrome on Android or Chrome / Edge on Windows or macOS. On iPhone or iPad, try <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> or enable <a href="https://beacio.com/">beacio</a> in Safari for this site. Apple devices are unverified. If a saved pairing fails after restarting the pedal, forget COMPUTE in Bluetooth settings and pair again.</p>
+    </details>
     <pre id="firmware-details"></pre>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
       <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option>
@@ -267,4 +275,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=nam-5"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=blefix-1"></script></body></html>

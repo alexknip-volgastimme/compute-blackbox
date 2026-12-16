@@ -93,6 +93,14 @@ Edit the complete signal chain, presets, scene assignments, tempo and LLFX param
 
 [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
 
+### Connecting the editor
+
+Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation and recovery. Windows and macOS expose these APIs in compatible browsers. For wireless editing, set the pedal to **Bluetooth → Device**, open the HTTPS editor, select **Bluetooth → Connect**, choose COMPUTE, accept the system pairing prompt if shown and confirm access on the pedal.
+
+- Try Chrome on Android or Chrome / Edge on Windows. The Android first-connection timeout is under investigation. Both USB and Bluetooth on macOS need hardware verification.
+- On iPhone or iPad, open the editor inside [Bluefy](https://apps.apple.com/app/id1492822055), or enable [beacio](https://beacio.com/) in Safari Extensions and grant access for this site. Reload the page and follow the same Bluetooth steps. Both routes are experimental. Safari alone lacks Web Bluetooth.
+- [Test 0.5.0-blefix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-blefix) on Legacy or Modern. The [ordinary installer](https://alexknip-volgastimme.github.io/compute-blackbox/) still offers 0.5.0-mastereq-fft. See [test procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md). Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed.
+
 ## LLFX · the effects library
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.

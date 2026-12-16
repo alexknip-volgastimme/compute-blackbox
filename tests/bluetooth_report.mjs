@@ -54,6 +54,14 @@ const full=await bluetoothDiagnostic(linkFor(page=>{
   return {words};
 }));
 assert.deepEqual(historyPages,[1,2,3,4,5,6,7,8]);
+const security=await bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,512,...extra.slice(1)]};
+  assert.equal(page,29);
+  return {bytes:[2,10,18,0,0,0,0,0,0,1,0,1,0,0,1,0, 1,10,18,1,1,1,1,0,0,0,0,0,1,0,0,8]};
+}));
+const links=formatBluetoothReport(security,device);
+assert.match(links,/Latest peripheral link #2.*[\s\S]*reused 1.*restored 1/);
+assert.match(links,/Previous peripheral link #1 · disconnect 0x08[\s\S]*deferred 1 queued 1[\s\S]*key missing 1/);
 const timed=await bluetoothDiagnostic(linkFor(page=>{
   if (page===1) return {words:[...baseline,256,...extra.slice(1)]};
   assert.equal(page,28);

@@ -17,7 +17,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
   let state=null, operating=false, pending=Promise.resolve();
   let connection="",notice="",noticeUntil=0,sceneWorking=false,queuedScene=null;
   let activeControl=null, nextGesture=null;
-  const supported=!!(navigator.requestMIDIAccess || navigator.bluetooth);
+  const supported=!!(navigator.requestMIDIAccess || navigator.bluetooth?.requestDevice);
   function report(message) {notice=message;noticeUntil=Date.now()+4000;}
   function draw() {
     const play=state?.mode==="play", tuner=!!state && !play;
@@ -64,7 +64,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
       if (pitched) $("needle").style.left=Math.max(0,Math.min(100,state.cents+50))+"%";
     }
     const problem=Date.now()<noticeUntil ? notice : "";
-    const status=!supported ? "Use Chrome or Edge with Web Bluetooth or USB MIDI support." :
+    const status=!supported ? "Web Bluetooth or USB MIDI required. See Editor Settings for connection help." :
       device && !device.copilot && !blocked ? "Install Copilot firmware." :
       problem || (state ? (device.transport==="Bluetooth" ? "Ready · Bluetooth" : "USB connected")+" · "+device.name : connection || "Waiting for USB");
     if ($("status").textContent!==status) $("status").textContent=status;
