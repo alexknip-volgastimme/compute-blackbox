@@ -8,7 +8,6 @@ import random
 import tempfile
 
 from latency_modules import call, module
-from ritmik_amp import controls as amp_controls
 
 # At 48 kHz, render a 2^21 impulse through cab_make, bq_run and cab_detail,
 # including CAB_DB. Points cover the distinct filters, rear taps and modal decay.
@@ -64,11 +63,10 @@ with tempfile.TemporaryDirectory() as tmp:
     Params = ct.c_uint8*16
     # Switch from Clean to Lead while a note is ringing. The amp and CAB
     # retain their factory controls, including Volume. The stock speaker's
-    # low-mid resonance needs room before a +6 dB Master boost. Keep 1 dB
-    # of clearance during the channel fade as well as on the held note.
+    # low-mid resonance needs room before a +6 dB Master boost.
     for size in (8, 16):
         amp_state, cab_state = Amp(), State()
-        amp_knobs = amp_controls()
+        amp_knobs = Params(0, 45, 50, 50, 50, 50, 70, 35, 0)
         cab_knobs = Params(0, 50, 50, 50, 100, 0)
         peak = 0
         for start in range(0, 8192, size):
@@ -80,11 +78,11 @@ with tempfile.TemporaryDirectory() as tmp:
             block = call(process, cab_state, cab_knobs, block)
             if start >= 2048:
                 peak = max(peak, max(map(abs, block)))
-        assert (1 << 21) < peak < (1 << 23) * 10**(-7 / 20), (size, peak)
+        assert (1 << 21) < peak < (1 << 23) * 10**(-8 / 20), (size, peak)
     # Digest of the current amp and pitch with CAB OPEN at MIX OUT off.
     # Includes SOLA searches and grain restarts.
     for size in (8,16):
-        chain = [(amp, Amp(), amp_controls(CHANNEL=3,GAIN=60)),
+        chain = [(amp, Amp(), Params(3,60,50,50,50,50,70,35,0)),
                  (process, State(), Params(0,50,50,50,100)),
                  (pitch, Pitch(), Params(75,0,100,0,0))]
         digest = hashlib.sha256()
@@ -94,5 +92,5 @@ with tempfile.TemporaryDirectory() as tmp:
             for entry, state, knobs in chain:
                 block = call(entry,state,knobs,block)
             digest.update(struct.pack("<"+"i"*len(block),*block))
-        assert digest.hexdigest() == "5a4fa6d2e124489a78d0774d0874d1e3f97a49670ba6d7e62db76bcf2951736b", digest.hexdigest()
+        assert digest.hexdigest() == "4a9b2a8980594a7d421b6ab128dfb7ce4c089f91070e9248368d29daf0c03ba9", digest.hexdigest()
 print("CAB OPEN: six reference responses, stereo DI, mute and Lead headroom passed at DMA8/16")

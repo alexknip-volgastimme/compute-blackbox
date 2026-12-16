@@ -27,7 +27,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
               'void process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
-              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, rets=0, return_pc, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
+              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     if raw_input:
@@ -50,30 +50,22 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         if byte == 'h':
             return f'((int16_t*)mem)[{addr}/2]'
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
-    returns = set()
-
-    def statement(ins, next_pc=0):
-        direct_call = re.fullmatch(r'call (-?\d+)(?: <[^>]+>)?', ins)
-        if direct_call:
-            returns.add(next_pc)
-            return f'rets = {next_pc}; goto pc_{next_pc+int(direct_call[1]):x};'
+    def statement(ins):
+        # Clang chooses the saved register range per entry. The register
+        # context of the caller is outside this model, but the stack frame
+        # must include every saved register plus the return address.
         push = re.fullmatch(r'\[--sp\] = \{rets, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\}', ins)
         if push:
             high = int(push[1])
             low = int(push[2] or push[1])
             if high < low:
                 raise ValueError(ins)
-            stores = ''.join(f'sp -= 4; mem[sp/4] = r{i}; ' for i in range(high, low-1, -1))
-            return 'sp -= 4; mem[sp/4] = rets; ' + stores
+            return f'sp -= {4 * (high - low + 2)};'
         pop = re.fullmatch(r'\{pc, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\} = \[sp\+\+\]', ins)
         if pop and int(pop[1]) < int(pop[2] or pop[1]):
             raise ValueError(ins)
-        if pop:
-            low, high = int(pop[2] or pop[1]), int(pop[1])
-            loads = ''.join(f'r{i} = mem[sp/4]; sp += 4; ' for i in range(low, high+1))
-            return loads + 'return_pc = mem[sp/4]; sp += 4; goto return_to_caller;'
-        if ins == 'rts':
-            return 'return_pc = rets; goto return_to_caller;'
+        if ins == 'rts' or pop:
+            return save
         part = re.fullmatch(r'(r\d+) = (r\d+)\.(b0|l) \(([su])\)', ins)
         if part:
             dest, source, width, sign = part.groups()
@@ -260,15 +252,12 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             parallel = [f'{dest} = tmp;']
             output.append(f'pc_{addr}: tmp = {rhs};')
             continue
-        result = statement(ins.strip(), len(decoded))
+        result = statement(ins.strip())
         output.append(f'pc_{addr}: {result}')
         if parallel:
             output.extend(parallel)
             parallel = None
     assert decoded == code and parallel is None
-    output.append('return_to_caller: switch (return_pc) {')
-    output.extend(f'case {pc}: goto pc_{pc:x};' for pc in sorted(returns))
-    output.extend(('case 0: ' + save, 'default: __builtin_trap(); }'))
     if count_instructions:
         output.insert(2, 'unsigned instruction_count;')
         output = [re.sub(r'^(pc_[0-9a-f]+: )', r'\1++instruction_count; ', line)

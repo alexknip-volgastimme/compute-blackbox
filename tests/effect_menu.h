@@ -132,26 +132,14 @@ static int test_effect_menu(int count,char **files)
         if (tree && fx_u32(fx_transfer+12)==0x5254414d) {
             fx_menu=1; fx_field=FX_BACK; // Open EQ when replacing the previous module.
             fx_menu_build(&view,inst);
-            assert(!fx_menu && fx_field==initial && view.setup==12);
-            panel_effect_turn(5,0); menu_frame("ritmik-eq");
-            assert(fx_field==2 && !strcmp(glass[5][0].text,"BASS"));
-            static const unsigned eq_fields[]={3,4,5,11,7};
-            for (unsigned k=0;k<sizeof eq_fields/sizeof *eq_fields;++k) {
+            assert(!fx_menu && fx_field==initial && view.setup==9);
+            panel_effect_turn(4,0); menu_frame("ritmik-eq");
+            assert(fx_top[0]==1 && !strcmp(glass[5][0].text,"BASS"));
+            for (unsigned k=2;k<=5;++k) {
                 panel_effect_turn(1,0);
-                menu_frame(eq_fields[k]==7 ? "ritmik-last" : NULL);
-                assert(fx_field==eq_fields[k]);
+                menu_frame(k==5 ? "ritmik-last" : NULL);
+                assert(fx_top[0]==k);
             }
-            for (unsigned mode=0;mode<3;++mode) {
-                fx_put(inst->image,inst->value,8,mode);
-                fx_menu_build(&view,inst);
-                int master=0,resonance=0;
-                for (unsigned i=0;i<view.setup;++i) {
-                    master |= view.items[i]==10;
-                    resonance |= view.items[i]==11;
-                }
-                assert(master==(mode==0) && resonance==(mode==0));
-            }
-            fx_put(inst->image,inst->value,8,0);
         }
         if (tree && fx_u32(fx_transfer+12)==0x4348454e) {
             menu_frame("chorus");

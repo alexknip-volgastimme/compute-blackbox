@@ -111,12 +111,12 @@
     },
     {
       "id": 1381253453,
-      "version": 7,
+      "version": 6,
       "name": "RITMIK AMP",
       "category": "Amp",
       "panelButton": "AMP",
       "file": "ritmik-amp.llfx",
-      "sha256": "646bcef930a03c888eb33af6b2a7d9811b5ec6a9de5963abf1984b8bf23eee74",
+      "sha256": "57b2334b6cf35dd0c46047c1126bb7a6aa904867d24316759a5f3d07123e6ba5",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"

@@ -1,52 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Unit-slope transfer with continuous first and second derivatives at the rails.
-// Integrate x - 2*x^3/3 + x^5/5 inside [-1, 1], and the constant rails outside.
-#define TRIODE_RAIL (8.f/15.f)
+// Positive half of one odd triode curve, shared by all stages and voices.
+// The ABI permits instruction immediates but no separate .rodata section.
+// Slopes and exact areas under the linear segments are built once per instance.
+typedef struct { float y, slope, area; } Segment;
+typedef struct { float input, integral; } Adaa;
 
-INLINE float curve_clip(float x)
+INLINE void init_curve(Segment *k)
 {
-    return x > 1.f ? 1.f : x < -1.f ? -1.f : x;
+    k[0].y=0.f; k[1].y=.48f; k[2].y=.76f; k[3].y=.90f;
+    k[4].y=.96f; k[5].y=.985f; k[6].y=.995f; k[7].y=1.f;
+    k[0].area=0.f;
+    for (unsigned i=0; i<7; ++i) {
+        k[i].slope=2.f*(k[i+1].y-k[i].y);
+        k[i+1].area=k[i].area+.25f*(k[i].y+k[i+1].y);
+    }
+    k[7].slope=0.f;
 }
 
-INLINE float shape(float x)
+INLINE const Segment *segment(const Segment *k, float x, float *offset)
 {
-    x = curve_clip(x);
-    float x2 = x*x;
-    return x*(1.f+x2*(-2.f/3.f+x2*.2f));
+    float a=__builtin_fabsf(x);
+    unsigned i=a>=3.5f ? 7 : (unsigned)(2.f*a);
+    *offset=a-.5f*(float)i;
+    return &k[i];
 }
 
-INLINE float adaa(float *history, float x)
+INLINE float shape(const Segment *k, float x)
 {
-#ifdef RITMIK_REFERENCE
-    (void)history;
-    return shape(x);
-#else
-    float previous = *history;
-    *history = x;
-    float a = curve_clip(previous), b = curve_clip(x);
-    if (a == b) return shape(b);
-    // Factor F(b)-F(a) before evaluating it. The divided difference has
-    // no subtraction of nearly equal areas or small-denominator fallback.
-    float a2 = a*a, b2 = b*b, sum = a2+b2;
-    float average = (a+b)*(.5f-sum*(1.f/6.f)+(sum*sum-a2*b2)*(1.f/30.f));
-    if (a == previous && b == x) return average;
-    float interior = (b-a)*average;
-    float tails = TRIODE_RAIL*(__builtin_fabsf(x-b)-__builtin_fabsf(previous-a));
-    return (interior+tails)/(x-previous);
-#endif
+    float offset;
+    const Segment *p=segment(k,x,&offset);
+    float y=p->y+offset*p->slope;
+    return x<0.f ? -y : y;
 }
 
-// A causal two-tap inverse approximation to the ADAA interval average.
-// This restores the small-signal attack and upper-mid aperture before the next
-// nonlinear stage, without inverting the zero at Nyquist.
-INLINE float restore_aperture(float current, float *previous)
+INLINE float adaa(const Segment *k, Adaa *s, float x)
 {
-#ifdef RITMIK_REFERENCE
-    (void)previous;
-    return current;
-#else
-    float y=current+.48f*(current-*previous);
-    *previous=current;
+    float offset;
+    const Segment *p=segment(k,x,&offset);
+    float integral=p->area+offset*(p->y+.5f*p->slope*offset);
+    float dx=x-s->input;
+    // Midpoint is exact within a segment and well conditioned near dx=0.
+    float y=__builtin_fabsf(dx)<.002f ? shape(k,.5f*(x+s->input)) :
+            (integral-s->integral)/dx;
+    s->input=x;
+    s->integral=integral;
     return y;
-#endif
 }

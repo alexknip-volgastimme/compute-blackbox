@@ -1,5 +1,7 @@
-# RITMIK AMP v6
+# RITMIK AMP v7
 
-The archived package is the exact LLFX from COMPUTE `ec792b6` before the DSP update. It uses module ID `0x5254414d`, ABI 1.4 and 272 bytes of state. SHA-256 `57b2334b6cf35dd0c46047c1126bb7a6aa904867d24316759a5f3d07123e6ba5`.
+The archived LLFX is the exact v7 package from COMPUTE `f7d91836da87bf2d425e1d0a2d6036bc816fda35`. The active LLFX Library and Basic Pack carry v6.
 
-To rebuild it, check out that commit, install the JieLi toolchain pinned by that checkout and run `make ritmik-amp`. Compare `build/modules/pedal-effects/ritmik-amp.llfx` against the archived package. [Source and UI](https://github.com/alexknip-volgastimme/compute-blackbox/tree/ec792b6/modules/pedal-effects/ritmik-amp)
+SHA-256 `646bcef930a03c888eb33af6b2a7d9811b5ec6a9de5963abf1984b8bf23eee74`.
+
+To rebuild v7, check out that commit, install its pinned JieLi toolchain and run `make ritmik-amp`. [Source and UI](https://github.com/alexknip-volgastimme/compute-blackbox/tree/f7d91836da87bf2d425e1d0a2d6036bc816fda35/modules/pedal-effects/ritmik-amp) · [Verification](https://github.com/alexknip-volgastimme/compute-blackbox/blob/f7d91836da87bf2d425e1d0a2d6036bc816fda35/docs/evidence/RITMIK-AMP-v7.md)

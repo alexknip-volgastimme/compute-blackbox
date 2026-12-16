@@ -12,7 +12,7 @@ Params = ct.c_uint8 * 16
 library = Path("build/modules/pedal-effects")
 files = {
     "KENTAUR": ("build/modules/KENTAUR.llfx", Params(45, 50, 50, 100)),
-    "RITMIK": ("archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx", Params(3,60,50,50,50,50,70,35,0)),
+    "RITMIK": ("build/modules/pedal-effects/ritmik-amp.llfx", Params(3,60,50,50,50,50,70,35,0)),
     "CAB": ("build/modules/cab/CAB-OPEN.llfx", Params(0,50,50,50,100)),
     "poly-pitch": (library/"poly-pitch.llfx", Params(50,0,100,0,0)),
     "poly-octave": (library/"poly-octave.llfx", Params(70,0,50,0,50)),
