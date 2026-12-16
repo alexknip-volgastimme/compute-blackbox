@@ -1,34 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "pitch-grains.h"
+#include "pitch-splice.h"
 #include "../ettorebox/math.h"
 #include "polyharm/yin.h"
 
 enum { SNAP, SPEED, GLIDE, FORMANT, MIX, ROOT, SCALE, RANGE, TOLERANCE };
 enum { GUITAR, BASS, VOCAL };
-enum { CONTROL_HOP = 8, SPLICE_FRAMES = 48, WET_FADE = 192 };
-
-typedef struct {
-    float delay, drift;
-} ReadHead;
+enum { CONTROL_HOP = 8, WET_FADE = 192 };
 
 typedef struct {
     History input;
     Yin yin;
-    ReadHead head, tail;
+    PitchSplice splice;
     float period, pending_period, inverse_period;
     float correction, wanted, transition, transition_step, increment;
-    float phase, start_delay, start_fraction, fade_step, wet, envelope;
-    unsigned age, fade, glide, clock, missed, running, voiced, active;
+    float wet, envelope;
+    unsigned glide, clock, missed, running, voiced;
     unsigned range, grid;
     int target;
 } Pitschlock;
 
 _Static_assert(sizeof(Pitschlock) == 18036, "manifest state size");
-
-INLINE float bounds(float value, float low, float high)
-{
-    return value < low ? low : value > high ? high : value;
-}
 
 INLINE unsigned pitch_classes(const uint8_t *p)
 {
@@ -128,71 +119,6 @@ INLINE void observe(Pitschlock *s, const uint8_t *p, unsigned grid, float period
     s->grid = grid;
 }
 
-// The interval between launches determines f0. A grain's read-rate determines
-// its spectral envelope. The previous anchor + one input period predicts the
-// next source anchor. Reuse or skip periods to keep the read in past history.
-INLINE void launch(Pitschlock *s, float rate, float fraction)
-{
-    float period = s->period;
-    float drift = 1.f - rate;
-    // Allow room for a faster reader through the cycle and the outgoing fade.
-    // At unity read-rate the splice can start two frames behind the writer.
-    float floor = 2.f;
-    if (drift < 0.f) {
-        floor -= drift * (1.20f / s->increment + SPLICE_FRAMES);
-        // Leave room for a full period when wrapping the anchor into history.
-        floor = bounds(floor, 2.f, RING - period - 3.f);
-    }
-    float delay = floor + 2.f;
-    if (s->active) {
-        delay = s->start_delay + s->age - period
-              + s->start_fraction - fraction * rate;
-        float cycles = (delay - floor) * s->inverse_period;
-        delay -= (int)cycles * period;
-        if (delay < floor) delay += period;
-        s->tail = s->head;
-        s->fade = (unsigned)bounds(.25f / s->increment, 4.f, SPLICE_FRAMES);
-        s->fade_step = 1.f / s->fade;
-    }
-    s->head = (ReadHead){delay, drift};
-    s->start_delay = delay;
-    s->start_fraction = fraction * rate;
-    s->age = 0;
-    s->active = 1;
-}
-
-INLINE float read_head(const History *input, unsigned w, ReadHead *head)
-{
-    // A rapid change in synthesis period can extend a grain beyond its initial
-    // guard. Clamp reads at the writer until the next grain replaces it.
-    float delay = bounds(head->delay, 0.f, RING - 2.f);
-    head->delay += head->drift;
-    return pitch_read(input, w, delay);
-}
-
-INLINE float render(Pitschlock *s, unsigned w, float rate)
-{
-    if (!s->active) {
-        s->phase = 0.f;
-        launch(s, rate, 0.f);
-    } else {
-        ++s->age;
-        s->phase += s->increment;
-        if (s->phase >= 1.f) {
-            s->phase -= 1.f;
-            launch(s, rate, s->phase / s->increment);
-        }
-    }
-    float y = read_head(&s->input, w, &s->head);
-    if (s->fade) {
-        float x = s->fade * s->fade_step;
-        float previous = read_head(&s->input, w, &s->tail);
-        y += (previous - y) * x * x * (3.f - 2.f * x);
-        --s->fade;
-    }
-    return y;
-}
-
 void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frames)
 {
     Pitschlock *s = state;
@@ -254,17 +180,18 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
 
         // Hysteresis keeps vibrato near the unity threshold from repeatedly
         // starting a splice. A steady in-tune note can return to direct dry.
-        float threshold = s->active ? .0003f : .001f;
+        float threshold = s->splice.active ? .0003f : .001f;
         int use_wet = s->voiced && s->increment > 0.f &&
                       (rate != 1.f || __builtin_fabsf(s->increment * s->period - 1.f) > threshold);
         float wanted_wet = use_wet ? mix : 0.f;
         s->wet += bounds(wanted_wet - s->wet, -1.f / WET_FADE, 1.f / WET_FADE);
         if (s->wet > 0.f) {
-            float y = render(s, w, s->voiced ? rate : 1.f - s->head.drift);
+            float y = pitch_splice_render(&s->splice, &s->input, w, s->period, s->inverse_period,
+                                          s->increment, s->voiced ? rate : 1.f - s->splice.head.drift);
             stereo[0] = pcm24(stereo[0] + s->wet * (y - stereo[0]));
             stereo[1] = pcm24(stereo[1] + s->wet * (y - stereo[1]));
         } else {
-            s->active = s->fade = 0;
+            s->splice.active = s->splice.fade = 0;
         }
     }
     s->input.write = w;

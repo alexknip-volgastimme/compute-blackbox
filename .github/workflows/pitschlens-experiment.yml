@@ -1,0 +1,58 @@
+name: Build experimental PITSCHLENS and restored PITSCHLOCK
+on:
+  push:
+    branches: [codex/pitschlens-experiment]
+    paths:
+      - '.github/workflows/pitschlens-experiment.yml'
+      - 'modules/pedal-effects/**'
+      - 'tests/pitschlens.c'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build exact restored PITSCHLOCK on its own source revision
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/pitschlock-restore" 8c0ff73f093f3ca29d9d073f6bfc1b45a88dff6e
+          make -C "$RUNNER_TEMP/pitschlock-restore" build/modules/pedal-effects/pitschlock.llfx
+          git show f4a88e171ca885d8aaf1906dec14218db43f7103:web/modules/pedal-effects-v1/pitschlock.llfx > "$RUNNER_TEMP/pitschlock-v3.llfx"
+          mkdir -p build/experiment
+          cp "$RUNNER_TEMP/pitschlock-restore/build/modules/pedal-effects/pitschlock.llfx" build/experiment/pitschlock.llfx
+          python3 - <<'PY'
+          import os, pathlib, struct
+          old=(pathlib.Path(os.environ["RUNNER_TEMP"])/"pitschlock-v3.llfx").read_bytes()
+          new=pathlib.Path("build/experiment/pitschlock.llfx").read_bytes()
+          assert struct.unpack_from("<I", old, 16)[0] == 3
+          assert struct.unpack_from("<I", new, 16)[0] == 5
+          assert old[:16]+old[20:-4] == new[:16]+new[20:-4]
+          print("PASS restored PITSCHLOCK matches v3 byte for byte except version and CRC")
+          PY
+      - name: Build PITSCHLENS and run the short vibrato probe
+        run: |
+          make build/modules/pedal-effects/pitschlens.llfx
+          cp build/modules/pedal-effects/pitschlens.llfx build/experiment/pitschlens.llfx
+          cc -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/pitschlens.c -lm -o build/experiment/lens-probe
+          build/experiment/lens-probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PITSCHLENS-v1-experiment
+          path: build/experiment/pitschlens.llfx
+          if-no-files-found: error
+      - name: Record verified package bytes
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, textwrap
+          for name in ("pitschlock","pitschlens"):
+              data=pathlib.Path(f"build/experiment/{name}.llfx").read_bytes()
+              print("LLFX_SHA256",name,hashlib.sha256(data).hexdigest(),len(data))
+              for line in textwrap.wrap(base64.b64encode(data).decode(),128):
+                  print("LLFX_B64",name,line)
+          PY

@@ -255,7 +255,8 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 
 # A sidecar changes the packed image even when no C file changed.
 $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
-build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h
+build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h $(PEDAL_FX)/pitch-splice.h
+build/modules/pedal-effects/pitschlens.llfx: $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/pitch-splice.h modules/ettorebox/math.h sdk/llfx/attack.h
 
 .PHONY: pitschlock-test
 pitschlock-test:
