@@ -254,7 +254,7 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
 #endif
-    llp_boot();
+    llp_boot_chain();
 #else
     unsigned installed_size = store_boot_read();
 #endif

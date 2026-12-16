@@ -74,7 +74,7 @@ def library_only_boot(fw, work, seed):
     out = work / "library-only-boot"
     status = run(fw, out, "--mode", "strict", "--flash-in", before, "--save-flash")
     assert status["before"]["llp_active"] == 0xffffffff
-    assert status["before"]["fx_live.enabled"] == 0 and not status["before"]["slot0.image"]
+    assert status["before"]["fx_live.enabled"] == 0 and not status["before"].get("slot0.image")
     assert (out / "physical.nor").read_bytes() == flash
     print("PASS native startup keeps the chain empty and the NOR unchanged with LLFX installed")
 

@@ -1010,15 +1010,21 @@ static int llp_boot(void)
     work_restore=work_wait=NULL;
     llp_work_quiet_limit=0;
     llp_work_reset();
-    if (!store_supported) return 0;
-    // The effect library also belongs to an empty working chain.
-    if (!store_ready) store_mount();
-    if (llp_mount()) return 0;
+    if (!store_supported || llp_mount()) return 0;
     if (keep_last_state && !llp_recover_work()) return 1;
     if (!llp_exists(llp_selected)) return 0;
     unsigned rc=llp_apply(llp_selected);
     if (rc) adaptive_notice("Preset load failed");
     return 1;
+}
+
+static int llp_boot_chain(void)
+{
+    int restored=llp_boot();
+    // Recall mounts the library when it stages a preset. With no preset
+    // to stage, mount the catalog for the empty chain.
+    if (!restored && store_supported && !store_ready) store_mount();
+    return restored;
 }
 
 static void llp_learn(unsigned slot, unsigned control)

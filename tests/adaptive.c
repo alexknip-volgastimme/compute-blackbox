@@ -330,7 +330,7 @@ int main(int argc, char **argv)
     memset(fx_transfer, 0, sizeof fx_transfer);
 #if COMPUTE_M7
     store_ready=0;
-    assert(!llp_boot() && store_ready && !fx_live.slot[0]);
+    assert(!llp_boot_chain() && store_ready && !fx_live.slot[0]);
     assert(!store_activate(library.entries[0].id,library.entries[0].generation,0,0));
 #else
     assert(store_boot_read() == n);

@@ -7,7 +7,7 @@ static void boot_with_presets(int restored)
     store_ready=0;
     unsigned writes=mutations;
     prefs_load();
-    assert(llp_boot()==restored);
+    assert(llp_boot_chain()==restored);
     if (active_mode<0) assert(!fx_publish(&fx_live));
     assert(store_ready && mutations==writes);
 }
@@ -29,7 +29,7 @@ static int test_preset_boot(const char *file)
         unsigned writes=mutations;
         usb_ms+=120000;
         llp_idle_service();
-        assert(mutations==writes);
+        assert(mutations==writes && !sound_changed() && !llp_work_quiet_limit);
     }
 
     assert(!chain_add(0,0) && fx_live.slot[0] && fx_live.enabled==1);
