@@ -13,9 +13,23 @@ GATT = """() => {
   Object.defineProperty(navigator,"requestMIDIAccess",{value:undefined});
   Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async options=>{
     if (!navigator.userActivation.isActive || options.filters[0].namePrefix!=="COMPUTE-") throw Error("chooser");
-    window.choosers=(window.choosers||0)+1;return pedal;
+    window.choosers=(window.choosers||0)+1;
+    if(window.cancelChooser) throw new DOMException("cancelled","NotFoundError");
+    return pedal;
   }}});
-  pedal.gatt={connected:false,async connect(){if(window.competitor) throw new DOMException("busy","NetworkError");this.connected=true;window.readBeforeSubscribe=false;decision=serial=0;cached=null;return this;},
+  window.gattAttempts=0;
+  const listeners=new Set();
+  for (const [target,type] of [[pedal,"gattserverdisconnected"],[io,"characteristicvaluechanged"]]) {
+    const add=target.addEventListener.bind(target), remove=target.removeEventListener.bind(target);
+    target.addEventListener=(name,fn)=>{if (name===type) listeners.add(fn);add(name,fn);};
+    target.removeEventListener=(name,fn)=>{if (name===type) listeners.delete(fn);remove(name,fn);};
+  }
+  window.listenerCount=()=>listeners.size;
+  pedal.gatt={connected:false,async connect(){
+    window.gattAttempts++;
+    if(window.competitor) throw new DOMException("busy","NetworkError");
+    this.connected=true;window.readBeforeSubscribe=false;decision=serial=0;cached=null;return this;
+  },
     async getPrimaryService(uuid){
       if(window.failDiscovery) {window.failDiscovery=false;throw new DOMException("Windows GATT service unavailable","NetworkError");}
       if(uuid!=="77cc0001-b177-4cb0-9e45-e681bd6a9c01") throw Error("service");
@@ -37,7 +51,7 @@ GATT = """() => {
     io.readValue=async()=>{
       window.readBeforeSubscribe=true;
       const v=new DataView(new ArrayBuffer(6));
-      v.setUint8(0,2);v.setUint8(1,decision);v.setUint32(2,serial,true);
+      v.setUint8(0,2);v.setUint8(1,window.protectedDeny ? 2 : decision);v.setUint32(2,serial,true);
       return v;
     };
     window.decide=n=>decision=n;
@@ -57,7 +71,11 @@ GATT = """() => {
     const next=new DataView(header.buffer,header.byteOffset).getUint32(0,true);
     if (window.modern) await new Promise(resolve=>setTimeout(resolve,25));
     if (serial!==next) {cached=window.modern && body.length===1 && body[0]===1 ? [2,decision,next&255,next>>8&255,next>>16&255,next>>>24] : await modelRequest(body);serial=next;}
-    if (window.dropEdit && (body[0]===38 || body[0]===42)) return;
+    if (window.dropStartup && window.gattAttempts===1 && body[0]===37) return;
+    if (window.dropEdit && (body[0]===38 || body[0]===42)) {
+      window.droppedEdits=(window.droppedEdits||0)+1;
+      return;
+    }
     const reply=cached;
     for(let i=0;i<reply.length;i+=14){
       header[4]=i;header[5]=reply.length;
@@ -119,11 +137,12 @@ def run():
         page.route(ORIGIN+"/**", serve)
         page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
         page.expose_function("modelRequest", request)
-        page.add_init_script("("+GATT+")()")
+        page.add_init_script("window.dropStartup=true;("+GATT+")()")
         page.goto(ORIGIN+"/editor.html")
         expect(page.locator("#transport")).to_have_value("Bluetooth")
         page.locator("#connect").tap()
         expect(page.locator("#d-port")).to_have_text("COMPUTE-0123")
+        assert page.evaluate("[choosers,gattAttempts,listenerCount()]")==[1,2,2]
         expect(page.locator("#live-clock")).to_have_value("1")
         expect(page.locator("#live-thru")).to_be_checked()
         expect(page.locator("#live-export")).to_be_disabled()
@@ -146,6 +165,7 @@ def run():
         assert 40 in unchanged
         page.evaluate("window.unplug()")
         expect(page.locator("#cp-status")).to_contain_text("Disconnected — Reconnect")
+        assert page.evaluate("listenerCount()")==0
         browser.close()
     print("PASS wireless editor and Copilot without Web MIDI, authorization, state sync, tuner and disconnect")
 
@@ -225,6 +245,15 @@ def incremental():
         page.expose_function("modelRequest", request)
         page.add_init_script("window.modern=true;("+GATT+")()")
         page.goto(ORIGIN+"/editor.html")
+        page.evaluate("window.cancelChooser=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("NotFoundError")
+        assert page.evaluate("[choosers,gattAttempts,listenerCount()]")==[1,0,0]
+        page.evaluate("window.cancelChooser=false;window.protectedDeny=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Editor access denied on pedal")
+        assert page.evaluate("[gattAttempts,listenerCount()]")==[1,0]
+        page.evaluate("window.protectedDeny=false")
         page.evaluate("window.competitor=true")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_contain_text("Connecting — NetworkError · busy")
@@ -234,8 +263,10 @@ def incremental():
         page.evaluate("window.failSubscribe=false;window.failDiscovery=true")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        attempts=page.evaluate("gattAttempts")
         page.evaluate("decide(2)")
         expect(page.locator("#state")).to_contain_text("denied")
+        assert page.evaluate("[gattAttempts,listenerCount()]")==[attempts,0]
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         page.evaluate("decide(1)")
@@ -330,6 +361,7 @@ def incremental():
         expect(page.locator("#library-status")).to_contain_text("timed out")
         expect(power).to_have_text("ON")
         assert sum(op == 2 for op, _ in writes) == 1
+        assert page.evaluate("droppedEdits")==1
         page.evaluate("window.dropEdit=false")
         page.evaluate("unplug()")
         expect(page.locator("#state")).to_have_text("Disconnected — Reconnect")
@@ -370,6 +402,7 @@ def incremental():
         page.locator("#cp-tuner").click()
         expect(page.locator("#cp-note")).to_have_text("A")
         assert sum(op == 42 for op, _, _ in requests) == 1
+        assert page.evaluate("droppedEdits")==2
         page.evaluate("unplug()")
         expect(page.locator("#cp-status")).to_have_text("Disconnected — Reconnect")
         assert not errors, errors

@@ -152,6 +152,7 @@ dialog label {display:flex;align-items:center;gap:8px;margin:10px 0}
 #add-search {flex:1;min-width:0}
 #add-dialog h2 {border-bottom:1px solid var(--line);padding-bottom:8px}
 #add-dialog .row:last-child {justify-content:flex-end}
+#add-nam {margin-inline-end:auto}
 #add-dialog #add-apply:enabled {background:var(--ink);color:var(--bg)}
 #settings .card {align-content:start}
 #settings .card>summary {margin-bottom:10px}
