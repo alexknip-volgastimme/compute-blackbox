@@ -149,6 +149,11 @@ def run(browser):
     assert pedal.stale==pedal.uploads==pedal.switches==1,(pedal.stale,pedal.uploads,pedal.switches)
     model.select_option(f"{pedal.id}/0")
     expect(model).to_have_value(f"{pedal.id}/0")
+    # A model edit on the pedal updates the same selector through an event.
+    pedal.bank=next(key for key in pedal.images if key!=pedal.id)
+    pedal.rev+=1
+    pedal.emit(page,False)
+    expect(model).to_have_value(f"{pedal.bank}/0")
     assert pedal.switches==2 and pedal.uploads==1 and not errors
     context.close()
 

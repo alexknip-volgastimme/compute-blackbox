@@ -26,6 +26,29 @@ One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB 
 
 [v3 optimization measurements, tradeoffs and reproduction](MEASUREMENTS.md)
 
+## Verification
+
+Run the following checks after building the paired firmware and LLFX. For the
+bitwise comparison, extract the v3 factory image from commit `b7ed47a`.
+
+```sh
+git show b7ed47a:web/modules/pedal-effects-v1/NAM-DUAL.llfx > build/NAM-DUAL-v3.llfx
+python3 tests/nam.py build/m12-unified/*nam4*fwsc
+python3 tests/nam_ab.py build/m12-unified/*nam4*fwsc build/NAM-DUAL-v3.llfx
+python3 tests/nam_models.py build/m12-unified/*nam4*fwsc
+python3 tests/nam_editor_browser.py
+clang -std=c11 -O2 -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/nam_eq.c -lm -o build/nam-eq-host
+build/nam-eq-host
+```
+
+Profile 7 adds 152 bytes of state per NAM instance for the filters and
+crossfade. It retains the eight-frame return, the v3 inference kernels and
+the existing CPU1 job. Model navigation keeps a 144-byte count and layout
+cache on LIB4. Label requests read one short NOR record at a time in the
+foreground. Cross-bank loads use the existing soft-mute and route admission
+path. A code SRAM rejection detected before the NOR transfer leaves the
+playing route undisturbed.
+
 ## Black Box check
 
 The figures in the measurements are emulator results. Run this check on a physical pedal before drawing conclusions about cold starts, contention, radio load or audible transitions.

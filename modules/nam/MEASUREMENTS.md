@@ -81,6 +81,8 @@ Even this lower bound omits gathering up to 1,600 bytes per layer, descriptor se
 
 ## Reproduction
 
+Use the v3 source snapshot at commit `b7ed47a` for the commands in this section.
+
 Use the repository toolchain, Node 22+, Python and Rust. Keep old images outside the active library.
 
 ```sh

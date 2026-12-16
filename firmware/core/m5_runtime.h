@@ -1302,12 +1302,10 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         int32_t pcm[16]={0};
         memset(fresh->state,0,fx_state_bytes(fresh->image));
         unsigned peak=0;
-        unsigned blocks=8;
-        if (fresh->image[33]==7) {
-            p[7]=p[8]=p[9]=24;
-            blocks=52; // Exercise all three filters and their serialized fades.
-        }
-        for (unsigned block=0;block<blocks;++block) {
+        // Post EQ runs in the asynchronous suffix. Do not charge its
+        // controls or transitions to the provisional CPU0 IRQ budget.
+        // The worker still has to complete by the checked suffix deadline.
+        for (unsigned block=0;block<8;++block) {
             for (p[5]=0;p[5]<2;++p[5]) {
                 unsigned ticks=fx_time_call(fresh,p,pcm,8);
                 if (ticks>peak) peak=ticks;

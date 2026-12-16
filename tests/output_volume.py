@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as temp:
         controls = spec["parameters"]
         if spec.get("nam_layer_split"):
             # NAM runs a capture on two cores. The Make target exercises Output Lvl on the loaded model.
-            assert [p["name"] for p in controls] == ["Model", "Input Gain", "Output Lvl"]
+            assert [p["name"] for p in controls] == ["Model", "Input Gain", "Output Lvl", "Bass", "Mid", "Treble"]
             continue
         levels = [i for i,p in enumerate(controls) if p["name"].upper() in ("LEVEL", "VOLUME")]
         assert len(levels) == 1, spec["name"]
