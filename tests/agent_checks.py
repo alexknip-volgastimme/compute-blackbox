@@ -86,6 +86,7 @@ class Selection(unittest.TestCase):
 
         self.assertEqual(groups("docs/BENCH.md"), {"audit"})
         self.assertEqual(groups("web/editor.js"), {"editor", "browser"})
+        self.assertEqual(groups("tests/usb_incremental_browser.py"), {"browser"})
         self.assertIn("distributed", groups("web/firmware/build/file.fwsc"))
         self.assertIn("system", groups("firmware/core/mode.c"))
         self.assertIn("all-modules", groups("modules/pedal-effects/polyharm/yin.h"))

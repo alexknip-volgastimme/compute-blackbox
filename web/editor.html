@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=ui-046">
+<link rel="stylesheet" href="editor.css?v=picker-uninstall-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -125,6 +125,7 @@
     <label>Search <input id="add-search" placeholder="Effect or category" type="search" autocomplete="off"></label>
     <select id="add-module" aria-label="Module" hidden></select>
     <div id="add-results" aria-label="Effects"></div>
+    <output id="add-status" role="status" aria-live="polite"></output>
     <input type="file" id="add-file" multiple accept=".llfx,.nam,.namb" aria-label="Local LLFX or NAM captures" hidden>
     <div class="row"><button id="add-apply">Add</button><button id="add-cancel">Cancel</button></div>
   </dialog>
@@ -260,4 +261,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=nam-3"></script></body></html>
+</main><script type="module" src="editor-page.js?v=picker-uninstall-1"></script></body></html>

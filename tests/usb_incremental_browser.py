@@ -9,10 +9,13 @@ def incremental():
     requests, writes = [], []
     rev, mask, value, scene = 1, 3, 10, 0
     slots = [101, 102]
+    library, reject_uninstall = 1, False
+    effects = {101: b"Effect A\0Drive", 102: b"Effect B\0Amp", 103: b"Effect C\0Cab"}
+    removals = []
     tuning = False
 
     def request(body):
-        nonlocal rev, mask, value, scene, tuning
+        nonlocal rev, mask, value, scene, tuning, library
         if body == [1]:
             return [1]
         if body == [0]:
@@ -27,13 +30,23 @@ def incremental():
                 data = bytes(16)
             elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
                 data = bytearray(132)
-                struct.pack_into("<III", data, 0, rev, 1, 1)
+                struct.pack_into("<III", data, 0, rev, 1, library)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
                 struct.pack_into("<II", data, 53, *slots)
         elif op == 5:
             data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
-                            for n, name in [(101, b"Effect A"), (102, b"Effect B")])
+                            for n, name in effects.items())
+        elif op == 6:
+            module, generation = struct.unpack("<II", bytes(body[7:15]))
+            removals.append((module, generation))
+            assert generation == 1 and module in effects
+            if reject_uninstall:
+                return [*body[:7], 8]
+            del effects[module]
+            library += 1
+            rev += 1
+            return [*body[:7], 0]
         elif op == 37:
             data = bytes(56) if index == 40 else struct.pack("<BB17s", 40, 0, b"Current")
         elif op == 36:
@@ -42,7 +55,7 @@ def incremental():
                     data = struct.pack("<IIBHHB", index + 10, value, 1, value, 99, 0)
             else:
                 assert body[12] == 4
-                data = struct.pack("<20sBB12sHHHHBBBB", b"Effect A", 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
+                data = struct.pack("<20sBB12sHHHHBBBB", effects[slots[index]].split(b"\0")[0], 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
         elif op == 38:
             # USB store_service deliberately rejects the Bluetooth quick flag.
             if index & 0x8000:
@@ -58,6 +71,11 @@ def incremental():
             elif arg == 4:
                 slots[body[11]] = 0
                 mask &= ~(1 << body[11])
+            elif arg == 5:
+                module, generation, slot = struct.unpack("<IIB", bytes(body[11:20]))
+                assert generation == 1 and module in effects and slots[slot] == 0
+                slots[slot] = module
+                mask |= 1 << slot
             else:
                 assert arg == 7
                 scene = body[-1]
@@ -167,8 +185,42 @@ def incremental():
         assert writes.count((4, 1)) == 1
         page.get_by_text("+ ADD FX", exact=True).click()
         expect(page.locator("#add-results")).to_contain_text("Effect B")
+        dialog = page.locator("#add-dialog")
+        uninstall = dialog.get_by_role("button", name="Uninstall Effect B from the pedal")
+        expect(uninstall).to_be_enabled()
+        expect(uninstall.locator("..").locator(".add-result small")).to_have_text("Amp")
+        dialog.get_by_role("button",name="Available").click()
+        expect(dialog.locator(".add-uninstall")).to_have_count(0)
+        dialog.get_by_role("button",name="Installed").click()
+        dialog.locator(".add-result").filter(has_text="Effect C").click()
+        expect(page.locator("#add-module")).to_have_value("103")
+        page.once("dialog", lambda d: d.dismiss())
+        uninstall.click()
+        expect(uninstall).to_be_enabled()
+        assert removals == []
+        reject_uninstall = True
+        page.once("dialog", lambda d: d.accept())
+        uninstall.click()
+        expect(page.locator("#add-status")).to_have_text("effect storage I/O error")
+        expect(uninstall).to_be_enabled()
+        expect(page.locator("#add-module")).to_have_value("103")
+        assert removals == [(102,1)] and 102 in effects
+        reject_uninstall = False
+        page.once("dialog", lambda d: d.accept())
+        uninstall.click()
+        expect(page.locator("#add-status")).to_have_text("Effect B uninstalled.")
+        expect(uninstall).to_have_count(0)
+        expect(dialog).to_be_visible()
+        expect(page.locator("#add-module")).to_have_value("103")
+        assert removals == [(102,1),(102,1)] and 102 not in effects
+        assert writes.count((4,1)) == 1 and slots == [101,0]
+        # An uninstall updates the device revision; a remaining module can
+        # be added from the same dialog without a stale-chain rejection.
+        page.locator("#add-apply").click()
+        expect(page.get_by_role("button", name="Remove Effect C from slot 2")).to_be_visible()
+        assert slots == [101,103]
         assert not errors, errors
-        print("PASS USB continuous gesture and quick chain removal with LLFX retained")
+        print("PASS USB continuous gesture, quick chain removal, and confirmed picker uninstall with live refresh")
         browser.close()
 
 
