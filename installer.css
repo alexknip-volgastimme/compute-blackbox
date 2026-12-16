@@ -140,7 +140,7 @@ footer a { color: var(--dim); }
 
 /* Match the editor's instrument typeface and navigation, without changing editor views. */
 body.installer-page {
-  background-image: url("./installer-matrix.png?v=2");
+  background-image: url("./installer-matrix.png?v=3");
   background-repeat: repeat;
   --compute-font: "VT323", "Terminal", monospace;
   font: 1.28rem/1.12 var(--compute-font);
