@@ -420,13 +420,48 @@ static void editor_transport_tests(void)
     bll.wr=wr;
     ed_poll();
     assert(!att_work.len && bll.ring[(wr+4)&LL_RING_MASK]==0x11);
+    _Static_assert(BLE_SMP_LEGACY && BLE_LL_ENC && !BLE_SMP_SEC_REQ, "central initiates security");
+    const uint8_t read[]={0x0a,H_EDITOR_IO,0};
+    const uint8_t error[]={5,0,L2CAP_CID_ATT,0,1,0x0a,H_EDITOR_IO,0,ATT_ERR_AUTHEN};
+    // RX servicing can load the authentication challenge before the next poll.
+    bll.rd=wr=bll.wr;
+    ble_att_rx(read,sizeof read);
+    assert(!att_work.len && bll.wr==wr+sizeof error);
+    uint8_t packet[260];
+    while (bll.ctrl_n) ble_ll_hw_tx(packet);
+    assert(ble_ll_hw_tx(packet)==2+sizeof error && !memcmp(packet+2,error,sizeof error));
+    // Full TX ring. Keep the receipt-time rejection through encryption, then
+    // release exactly one error frame (less than MTU) across the ring boundary.
+    bll.rd=0;
+    bll.wr=BLE_LL_TX_RING-4;
+    ble_att_rx(read,sizeof read);
+    bll.enc_tx=1;
+    ed_poll();
+    assert(att_work.len==sizeof read && att_work.auth_error);
+    bll.rd=5;
+    ed_poll();
+    assert(!att_work.len && bll.wr==BLE_LL_TX_RING+5);
+    for (unsigned i=0;i<sizeof error;i++)
+        assert(bll.ring[(BLE_LL_TX_RING-4+i)&LL_RING_MASK]==error[i]);
+    bll.rd=bll.wr;
+    bll.enc_tx=0;
     ble_att_rx(subscribe,sizeof subscribe);
     bll.enc_tx=1;
     ed_poll();
     assert(!ed.subscribed && batt.buf[4]==ATT_ERR_AUTHEN); // checked at receipt
     bll.enc_tx=0;
     assert(att_write(H_EDITOR_CCC,ccc,2)==ATT_ERR_AUTHEN);
+    const uint8_t pair[]={SMP_PAIR_REQ,3,0,SMP_AUTH_BOND,16,0,SMP_KD_ENC};
+    uint8_t random[]={SMP_RANDOM,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+    uint8_t confirm[17]={SMP_CONFIRM}, zero[8]={0}, stk[16];
+    ble_smp_rx(pair,sizeof pair);
+    smp_c1(random+1,confirm+1);
+    ble_smp_rx(confirm,sizeof confirm);
+    ble_smp_rx(random,sizeof random);
+    assert(ble_host_ltk(zero,0,stk) && !bt_editor_access());
     bll.enc_tx=1;
+    ble_host_encrypted();
+    assert(security[0].pairing && security[0].encrypted && security[0].new_bond && bhs_key.valid);
     assert(att_write(H_EDITOR_CCC,ccc,2)==0 && bt_editor_access()==1 && !bt_radio_ready());
     assert(att_write(H_EDITOR_IO,last,sizeof last)==ATT_ERR_OFFSET);
     assert(att_write(H_EDITOR_IO,first,sizeof first)==0);
@@ -474,17 +509,28 @@ static void editor_transport_tests(void)
     assert(!att_write(H_EDITOR_IO,first,sizeof first) && !att_write(H_EDITOR_IO,last,sizeof last));
     assert(bt_editor_take(req,&generation,&authorized)==18 && authorized);
     assert(!link.rx_write && !link.tx_write);
-    ble_att_reset();
+    ll_close(0x13);
+    connect_peer();
+    assert(security[1].reason==0x13 && security[1].deferred && security[1].admitted==3);
     bt_editor_finish(generation,reply,sizeof reply);
     assert(!ed.reply_size && !bt_editor_access());
     uint8_t actual[16];
     assert(!ble_host_ltk(rand,43,actual) && !ed.decision);
     assert(ble_host_ltk(rand,42,actual) && !memcmp(actual,key,16));
+    assert(!ed.subscribed && !ed.decision && !bt_editor_access());
+    bll.enc_tx=1;
+    ble_host_encrypted();
+    assert(security[0].reused && security[0].restored);
     assert(ed.subscribed && batt.ccc_editor && bt_editor_access()==2);
     bt_editor_revoke();
     assert(ed.decision==2 && !bt_editor_trusted());
     ble_att_reset();
     assert(ble_host_ltk(rand,42,actual) && !ed.decision);
+    bt_radio_stop();
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
+    connect_peer();
+    assert(!ble_host_ltk(rand,42,actual) && security[0].missing && !bt_editor_access());
+    assert(!ed.decision && !ed.subscribed && !bt_editor_trusted());
     bt_radio_stop();
     puts("PASS encrypted editor subscription, MTU 23, timeout, replay, MIDI isolation and link reset");
 }

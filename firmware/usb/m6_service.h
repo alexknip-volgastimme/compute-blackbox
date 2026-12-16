@@ -263,7 +263,7 @@ static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsi
 #endif
 #if COMPUTE_M7
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27 || fx_u16(p+5)==28))
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27 || fx_u16(p+5)==28 || fx_u16(p+5)==29))
         return bt_diagnostic_exchange(p);
 #endif
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {

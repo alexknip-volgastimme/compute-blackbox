@@ -261,6 +261,9 @@ BLE_API void ble_host_encrypted(void)
         return;
     }
 #endif
+#ifdef COMPUTE_ENCRYPTED
+    COMPUTE_ENCRYPTED();
+#endif
     if (bsmp.st != S_ENC)
         return;                                 /* (a returning central's LTK: nothing to do) */
     bsmp.st = S_KEYS;
@@ -327,6 +330,9 @@ BLE_API void ble_smp_rx(const uint8_t *p, uint16_t n)
     }
     switch (op) {
     case SMP_PAIR_REQ:
+#ifdef COMPUTE_PAIR_REQUEST
+        COMPUTE_PAIR_REQUEST();
+#endif
         smp_pair_req(p);
         return;
     case SMP_CONFIRM:
@@ -342,6 +348,9 @@ BLE_API void ble_smp_rx(const uint8_t *p, uint16_t n)
             smp_random(p);
         return;
     case SMP_FAILED:
+#ifdef COMPUTE_PAIR_FAILED
+        COMPUTE_PAIR_FAILED(p[1]);
+#endif
         bsmp.st = S_IDLE;
         return;
     default:                                    /* the central's keys (phase 3) */
