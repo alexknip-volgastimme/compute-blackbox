@@ -1,7 +1,8 @@
 """Demo editor regression: genuine LLFX metadata, zero hardware access."""
 from pathlib import Path
+import json
 import shutil
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.sync_api import expect, sync_playwright
 from copilot_browser import ORIGIN, WEB, serve
 
@@ -10,18 +11,58 @@ def run():
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors, external = [], []
+        tone_id = 0
+        def tone_route(route, url):
+            nonlocal tone_id
+            path = url.path.removeprefix("/api/v1/")
+            headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                       "Access-Control-Allow-Methods": "GET, POST, OPTIONS"}
+            if route.request.method == "OPTIONS":
+                return route.fulfill(status=204, headers=headers)
+            if path == "oauth/authorize":
+                query = parse_qs(url.query)
+                assert query["format"] == ["nam"] and query["architecture"] == ["2"]
+                tone_id += 1
+                callback = query["redirect_uri"][0] + "?" + urlencode({
+                    "state": query["state"][0], "code": "demo-code", "tone_id": tone_id})
+                return route.fulfill(status=302, headers={**headers, "Location": callback})
+            name = "Demo A" if tone_id == 1 else "Demo B"
+            if path == "oauth/token":
+                data = {"access_token": "demo-token"}
+            elif path.startswith("tones/"):
+                data = {"title": name, "format": "nam", "gear": "amp", "license": "test",
+                        "url": "/tones/" + str(tone_id), "user": {"username": "demo-test"}}
+            elif path == "models":
+                data = {"data": [{"name": name, "id": tone_id, "updated_at": "test",
+                                  "model_url": "/api/v1/model-file"}], "total_pages": 1}
+            elif path == "user":
+                data = {"id": 123}
+            elif path == "model-file":
+                group = [1, 3, 7, 17, 41, 101, 239]
+                dilation = group + group + [1, 13] + group
+                data = {"architecture": "WaveNet", "sample_rate": 48000, "metadata": {"name": name},
+                        "config": {"layers": [{"channels": 3, "input_size": 1, "condition_size": 1,
+                                               "dilations": dilation,
+                                               "kernel_sizes": [15 if i in (14, 15) else 6 for i in range(23)],
+                                               "head": {"kernel_size": 16, "out_channels": 1, "bias": True},
+                                               "activation": "LeakyReLU"}]}, "weights": [0]*1871}
+            else:
+                raise AssertionError("Unexpected TONE3000 request: " + path)
+            return route.fulfill(body=json.dumps(data), content_type="application/json", headers=headers)
         page.on("pageerror", lambda error: errors.append(str(error)))
         def route(request):
             url = urlparse(request.request.url)
             if request.request.url.startswith(ORIGIN+"/"):
                 return serve(request)
+            if url.hostname == "www.tone3000.com":
+                return tone_route(request, url)
             if url.hostname == "raw.githubusercontent.com" and "/web/modules/" in url.path and request.request.method == "GET":
                 path = WEB / "modules" / url.path.split("/web/modules/", 1)[1]
                 if path.is_file():
                     return request.fulfill(body=path.read_bytes(), headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json" if path.suffix==".json" else "application/octet-stream")
             external.append(request.request.url)
             request.abort()
-        page.route("**/*",route)
+        page.context.route("**/*",route)
         page.add_init_script("""window.hardwareCalls=0;
             Object.defineProperty(navigator,'requestMIDIAccess',{value:()=>{hardwareCalls++;throw Error('MIDI forbidden')}});
             Object.defineProperty(navigator,'bluetooth',{value:{requestDevice(){hardwareCalls++;throw Error('BLE forbidden')}}});
@@ -58,10 +99,33 @@ def run():
         page.locator("#tab-sound").click()
         page.locator("#live-save").click()
         expect(page.locator("#live-status")).not_to_contain_text("*")
+        # Exercise the actual popup, callback, import dialog, converter and demo storage
+        # using a synthetic API response, not real TONE3000 credentials or models.
+        page.on("dialog", lambda message: message.accept())
+        page.get_by_text("+ ADD FX",exact=True).first.click()
+        expect(page.locator("#add-nam")).to_be_visible()
+        page.locator("#add-nam").click()
+        expect(page.locator("#tone-import h3")).to_have_text("Demo A")
+        page.get_by_role("button",name="Import to demo").click()
+        expect(page.locator(".tile.on").filter(has_text="NAM Demo A")).to_have_count(1)
+        browse=page.get_by_role("button",name="Browse TONE3000")
+        expect(browse).to_be_visible()
+        browse.click()
+        expect(page.locator("#tone-import h3")).to_have_text("Demo B")
+        page.get_by_role("button",name="Import to demo").click()
+        expect(page.locator(".tile.on").filter(has_text="NAM Demo B")).to_have_count(1)
+        model=page.get_by_role("combobox",name="Model")
+        expect(model.locator("option").filter(has_text="Demo A")).to_have_count(1)
+        expect(model.locator("option").filter(has_text="Demo B")).to_have_count(1)
+        model.select_option(label="Demo A")
+        expect(page.locator(".tile.on").filter(has_text="NAM Demo A")).to_have_count(1)
+        assert page.evaluate("Object.keys(localStorage).every(k=>!k.startsWith('compute-tone-source/'))")
+        assert page.evaluate("caches.keys().then(keys=>!keys.includes('compute-tone3000-files-v1'))")
         assert page.evaluate("hardwareCalls")==0 and not errors and not external,(errors,external)
         page.reload()
         expect(page.locator("#state")).to_have_text("DEMO · Virtual pedal connected")
         expect(page.locator(".tile.on").filter(has_text="OPTO COMP")).to_have_count(0)
+        expect(page.locator(".tile.on").filter(has_text="NAM Demo A")).to_have_count(0)
         expect(page.locator(".tile.on")).to_have_count(3)
         assert page.evaluate("hardwareCalls")==0
         browser.close()

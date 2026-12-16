@@ -87,7 +87,7 @@ function sourceURL(raw) {
   return url.href;
 }
 
-export async function selectTone(format,destination,signal) {
+export async function selectTone(format,destination,signal,{cacheFiles=true}={}) {
   if(busy) return;
   busy=true;
   try {
@@ -112,7 +112,7 @@ export async function selectTone(format,destination,signal) {
     if(!model) return;
     const user=await (await get(endpoint+"user")).json();
     const key=new URL("tone-cache/"+encodeURIComponent(user.id)+"/"+model.id+"/"+encodeURIComponent(model.updated_at),redirect);
-    const cache=await window.caches?.open("compute-tone3000-files-v1").catch(()=>null);
+    const cache=cacheFiles ? await window.caches?.open("compute-tone3000-files-v1").catch(()=>null) : null;
     const cached=await cache?.match(key);
     const blob=cached ? await cached.blob() : await (await get(new URL(model.model_url,origin).href)).blob();
     if(cache && !cached) await cache.put(key,new Response(blob)).catch(()=>{});

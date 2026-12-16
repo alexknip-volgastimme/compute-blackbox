@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,le32,edit} from "../web/llfx.js?v=demo-1";
+import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
+
+import {localModule} from "../web/nam.js";
+import {encodeCab} from "../web/cab-wav.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
@@ -69,5 +72,32 @@ assert(!(await installedEffects(link)).some(m=>m.id===b.id));
 assert.equal((await state()).ids[1],0);
 const usage=await storageRequest(link,5,0,[1]);
 assert.equal(usage[4],144);assert(usage[5]<usage[4]);
+// Use the real capture converter and the same virtual upload/edit path as TONE3000.
+const template=await readFile(new URL("pedal-effects-v1/NAM-DUAL.llfx",root));
+globalThis.fetch=async url=>{
+  assert.equal(String(url),String(new URL("pedal-effects-v1/NAM-DUAL.llfx",root)));
+  return new Response(template);
+};
+const group=[1,3,7,17,41,101,239], dilations=[...group,...group,1,13,...group];
+const capture=name=>new File([JSON.stringify({architecture:"WaveNet",sample_rate:48000,
+  metadata:{name},config:{layers:[{channels:3,input_size:1,condition_size:1,dilations,
+    kernel_sizes:dilations.map((_,i)=>i===14||i===15?15:6),head:{kernel_size:16,out_channels:1,bias:true},
+    activation:"LeakyReLU"}]},weights:Array(1871).fill(0)})],name+".nam");
+const captures=[];
+for(const name of ["Demo A","Demo B"]){
+  const bytes=await localModule([capture(name)]);
+  const entry=await link.installModule(bytes);
+  captures.push(entry);
+}
+await add(captures[0],2);
+const models=await editorNamModels(link,(await state()).library);
+for(const [i,name] of ["Demo A","Demo B"].entries())
+  assert(models.some(m=>m.id===captures[i].id&&m.name===name));
+await command(edit.namModel,[2,...le32(captures[1].id),0]);
+assert.equal((await state()).ids[2],captures[1].id);
+await uploadImpulse(link,encodeCab(Float64Array.of(1,.1),3,"Demo cabinet"));
+const cab=(await installedEffects(link,true,12)).find(m=>m.id===3);
+assert.equal(cab.name,"Demo cabinet");
 assert.equal((new DemoPedal()).modules.size,0);
+assert.equal((new DemoPedal()).impulses.size,0);
 console.log("PASS virtual transport, actual LLFX descriptors ("+names.length+"), upload, add/remove/move, controls, scenes, save/recall, uninstall, memory and isolated session");
