@@ -69,20 +69,42 @@ INLINE void configure(Section *b, unsigned value, unsigned i)
     b->left.z1 = b->left.z2 = b->right.z1 = b->right.z2 = 0.f;
     // Positive a1 for every active section, zero marks a bypassed leg.
     if (!value) { b->a1 = 0.f; return; }
+    float db = (int)(value & 255) - 12;
+    float x = (value >> 16) * (3.14159265359f / 48000.f);
+    float x2 = x*x;
+    // Prewarp tan(pi*f/fs) on [0, 1.31], control rate only.
+    float sh = x * (1.f+x2*(-1.f/6+x2*(1.f/120+x2*(-1.f/5040+x2/362880))));
+    float ch = 1.f+x2*(-.5f+x2*(1.f/24+x2*(-1.f/720+x2*(1.f/40320-x2/3628800))));
+    float g = sh/ch;
+    float root = exp2_control(db * .0415241012f);  // 10^(dB/80)
+    float a = root*root, k;
 #if EQ_STUDIO
-    unsigned band = i == 0 ? EQ_LOW : i == 3 ? EQ_HIGH : EQ_MID;
-#else
-    unsigned band = EQ_MID;
+    if (i == 0 || i == 3) {
+        k = 1.41421356f;
+        if (i == 0) {
+            g /= root;
+            b->dry_mix = 1.f;
+            b->band_mix = k*(a-1.f);
+            b->low_mix = a*a-1.f;
+        } else {
+            g *= root;
+            b->dry_mix = a*a;
+            b->band_mix = k*a*(1.f-a);
+            b->low_mix = 1.f-a*a;
+        }
+    } else
 #endif
-    EqSection c = eq_section(band, value >> 16, (value >> 8) & 255, (int)(value & 255)-12);
-    b->g = c.g;
-    b->a1 = c.a1;
-    b->a2 = c.a2;
-    b->band_mix = c.band;
+    {
+        k = 10.f / (((value >> 8) & 255)*a);
+        b->band_mix = k*(a*a-1.f);
 #if EQ_STUDIO
-    b->dry_mix = c.dry;
-    b->low_mix = c.low;
+        b->dry_mix = 1.f;
+        b->low_mix = 0.f;
 #endif
+    }
+    b->g = g;
+    b->a1 = 1.f/(1.f+g*(g+k));
+    b->a2 = g*b->a1;
 }
 
 INLINE float tick(const Section *b, EqHistory *z, float x)

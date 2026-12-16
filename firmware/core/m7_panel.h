@@ -233,6 +233,9 @@ enum { LOGO_OFF_MARKER=0x46464f4c, LIVE_LOGO_ON=0x4c495601, LIVE_LOGO_OFF=0x4c49
 _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
 static int prefs_read(uint32_t *word);
 static int prefs_write(uint32_t word);
+#if !COMPUTE_BLE
+static int prefs_write_eq(uint32_t marker,const MasterEqPrefs *eq);
+#endif
 static void master_eq_prefs_read(void);
 static int master_eq_prefs_write(void);
 

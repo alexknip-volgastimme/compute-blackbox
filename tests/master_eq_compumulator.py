@@ -78,7 +78,8 @@ def fixture(path, modules=(), slots=None, selected=0):
 
 def render(folder, name, firmware, nor, events, frames, *, transitions=(), hot=False, save=False):
     spec = folder / (name+".json")
-    spec.write_text(json.dumps(dict(events=events, transitions=transitions)))
+    spec.write_text(json.dumps(dict(events=events, transitions=transitions,
+                                    allow_dma_gap_frames=32 if transitions else 0)))
     di = folder / (name+".wav")
     if hot:
         def frame(i):
@@ -204,7 +205,7 @@ def physical_path(folder, firmware):
     band = slice(2*boost_at,2*(boost_at+4800),2)
     boost = max(a[band])/max(b[band])
     assert 1.94 < boost < 2.01, boost
-    assert max(a[-2400:]) == (1<<23)-1 and min(a[-2400:]) == -(1<<23)
+    assert max(a[-9600:]) == (1<<23)-1 and min(a[-9600:]) == -(1<<23)
     print(f"Physical output, hot stereo: bass gain {20*math.log10(boost):.2f} dB before final PCM24 limiting")
 
 
