@@ -5,7 +5,6 @@
 
 enum { SNAP, SPEED, GLIDE, FORMANT, MIX, ROOT, SCALE, RANGE, TOLERANCE };
 enum { GUITAR, BASS, VOCAL };
-enum { SNAP_CENTER = 100 };
 enum { CONTROL_HOP = 8, SPLICE_FRAMES = 48, WET_FADE = 192 };
 
 typedef struct {
@@ -59,7 +58,7 @@ INLINE int closest_note(float note, unsigned grid)
 
 INLINE void update_note(Pitschlock *s, const uint8_t *p, unsigned grid)
 {
-    if (!grid) {
+    if (!p[SNAP]) {
         s->target = 0;
         s->correction = s->wanted = s->transition = 0.f;
         s->glide = 0;
@@ -197,8 +196,7 @@ INLINE float render(Pitschlock *s, unsigned w, float rate)
 void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frames)
 {
     Pitschlock *s = state;
-    int snap_amount = (int)p[SNAP] - SNAP_CENTER;
-    int enabled = p[MIX] && (snap_amount || p[FORMANT] != 50);
+    int enabled = p[MIX] && (p[SNAP] || p[FORMANT] != 50);
     if (!enabled && !s->wet) {
         s->running = 0;
         return;
@@ -211,12 +209,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
         s->pending_period = s->envelope = 0.f;
     }
 
-    unsigned grid = snap_amount ? pitch_classes(p) : 0;
+    unsigned grid = p[SNAP] ? pitch_classes(p) : 0;
     if (s->voiced && s->grid != grid) {
         update_note(s, p, grid);
         s->grid = grid;
     }
-    float snap = snap_amount * .01f;
+    float snap = p[SNAP] * .01f;
     float speed = p[SPEED] ? 1.f / (p[SPEED] * (48.f / CONTROL_HOP)) : 1.f;
     float formant = (int)p[FORMANT] - 50;
     float octaves = formant * .005f;
@@ -244,7 +242,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
 
         if (s->voiced && !(s->clock & (CONTROL_HOP - 1))) {
             float ratio = 1.f;
-            if (snap_amount) {
+            if (p[SNAP]) {
                 s->correction += (s->wanted - s->correction) * speed;
                 if (s->glide) s->transition = --s->glide ? s->transition + s->transition_step : 0.f;
                 float semitones = bounds(snap * (s->correction + s->transition), -3.f, 3.f);
