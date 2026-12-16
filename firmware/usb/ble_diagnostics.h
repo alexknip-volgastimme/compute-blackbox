@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Keep the frozen report and its stack frame out of unrelated USB commands.
-static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
+static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange(const uint8_t *p)
 {
     uint8_t reply[8+34*4];
     memcpy(reply,p,7);

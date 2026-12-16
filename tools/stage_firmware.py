@@ -16,12 +16,17 @@ semver = rf"{number}\.{number}\.{number}(?:-{identifier}(?:\.{identifier})*)?(?:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare fresh builds to the staged release")
-    parser.add_argument("--hardware-dsp", action="store_true", help="stage the link-only Hardware DSP pair")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--experiment", action="store_true", help="publish this prerelease by explicit link only")
+    kind.add_argument("--hardware-dsp", action="store_true", help="stage the link-only Hardware DSP pair")
     args = parser.parse_args()
     check = args.check
+    experimental = args.hardware_dsp or args.experiment
     version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
     if args.hardware_dsp:
         version += ".hwdsp.1"
+    if args.experiment and "-" not in version.split("+")[0]:
+        raise SystemExit("Expected a prerelease version")
     if not re.fullmatch(semver, version):
         raise SystemExit("Invalid COMPUTE SemVer")
     dest = Path("web/firmware") / version
@@ -54,32 +59,31 @@ def main():
     catalog = Path("web/catalog.js")
     source = catalog.read_text()
     row = f'  release("{version}", "{digest}"),'
-    marker = "const builds = [\n"
+    marker = "const experiments = [\n" if experimental else "const builds = [\n"
     if args.hardware_dsp:
         row = (f'  {{...release("{version}", "{digest}"), '
                'displayLabel:"COMPUTE · Hardware DSP diagnostic"},')
-        marker = "const experiments = [\n"
     archive = Path("web/firmware-archive.js")
     history = archive.read_text()
     start = source.index(marker) + len(marker)
     end = source.index("];", start)
     if check:
-        selected = row in source[start:end].splitlines() if args.hardware_dsp else source[start:end] == row + "\n"
+        selected = row in source[start:end].splitlines() if experimental else source[start:end] == row + "\n"
         if not selected or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
     else:
         if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")
         previous = source[start:end]
-        if not args.hardware_dsp and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
+        if not experimental and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
             raise SystemExit("Expected one active firmware pair")
         split = history.index("=> [\n") + 5
         dest.mkdir()
         for name, data in files.items():
             (dest / name).write_bytes(data)
-        if not args.hardware_dsp:
+        if not experimental:
             archive.write_text(history[:split] + previous + history[split:])
-        catalog.write_text(source[:start] + row + "\n" + (previous if args.hardware_dsp else "") + source[end:])
+        catalog.write_text(source[:start] + row + "\n" + (previous if experimental else "") + source[end:])
     print(f"COMPUTE {version} · {common['build']} · manifest SHA-256 {digest}")
 
 

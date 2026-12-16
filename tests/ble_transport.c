@@ -425,11 +425,11 @@ static void editor_transport_tests(void)
     const uint8_t error[]={5,0,L2CAP_CID_ATT,0,1,0x0a,H_EDITOR_IO,0,ATT_ERR_AUTHEN};
     // RX servicing can load the authentication challenge before the next poll.
     bll.rd=wr=bll.wr;
-    ble_att_rx(read,sizeof read);
-    assert(!att_work.len && bll.wr==wr+sizeof error);
-    uint8_t packet[260];
-    while (bll.ctrl_n) ble_ll_hw_tx(packet);
-    assert(ble_ll_hw_tx(packet)==2+sizeof error && !memcmp(packet+2,error,sizeof error));
+    const uint8_t input[]={3,0,L2CAP_CID_ATT,0,0x0a,H_EDITOR_IO,0};
+    unsigned tx=CB->txtog&1;
+    peer_packet(2,input,sizeof input);
+    assert(!att_work.len && bll.wr==wr+sizeof error && bll.rd==bll.wr);
+    assert(drv.tx_rec[tx] && !memcmp(bb.tx[tx].buf+HW_SWHDR,error,sizeof error));
     // Full TX ring. Keep the receipt-time rejection through encryption, then
     // release exactly one error frame (less than MTU) across the ring boundary.
     bll.rd=0;
@@ -459,8 +459,17 @@ static void editor_transport_tests(void)
     ble_smp_rx(confirm,sizeof confirm);
     ble_smp_rx(random,sizeof random);
     assert(ble_host_ltk(zero,0,stk) && !bt_editor_access());
-    bll.enc_tx=1;
-    ble_host_encrypted();
+    uint8_t enc[23]={LL_ENC_REQ}, start[]={LL_START_ENC_RSP};
+    ll_rx_ctrl(enc,sizeof enc);
+    assert(bll.rproc==P_ENC && !bll.enc_tx);
+    bll.last_evt=5;
+    unsigned controls=bll.ctrl_n;
+    ll_start_procs(ble_hw_time_us());
+    assert(bll.lproc==P_NONE && bll.ctrl_n==controls);
+    ll_rx_ctrl(start,sizeof start);
+    assert(bll.enc_tx && bll.rproc==P_NONE);
+    ll_start_procs(ble_hw_time_us());
+    assert(bll.lproc==P_LEN);
     assert(security[0].pairing && security[0].encrypted && security[0].new_bond && bhs_key.valid);
     assert(att_write(H_EDITOR_CCC,ccc,2)==0 && bt_editor_access()==1 && !bt_radio_ready());
     assert(att_write(H_EDITOR_IO,last,sizeof last)==ATT_ERR_OFFSET);
