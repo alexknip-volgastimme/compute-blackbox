@@ -142,14 +142,18 @@ static unsigned store_mount(void)
         if (!library.owner[s]) continue;
         unsigned i=library.owner[s]-1;
         StoreEntry *e=library.entries+i;
-        if (e->kind==2 || store_names[i][0]) continue; // first page, also for fragmented files
-        if (store_read(store_addr(s)+256*e->legacy+(e->kind ? 20 : 40),store_names[i],20)) return FX_IO;
+        if (e->kind==STORE_MICRO || store_names[i][0]) continue;
+        unsigned addr=store_addr(s)+256*e->legacy;
+        uint8_t header[68+6*24+7*NAM_MODEL_NAME];
+        if (e->kind==STORE_FX) {
+            if (store_read(addr,header,60)) return FX_IO;
+            memcpy(store_names[i],header+40,20);
+        } else if (store_read(addr+20,store_names[i],20)) return FX_IO;
         if (!fx_label(store_names[i],20)) {
             memcpy(store_names[i],"Damaged",8);
             store_damaged[i]=1;
-        } else if (e->kind==STORE_FX && !memcmp(store_names[i],"NAM",3)) {
-            uint8_t header[68+6*24+7*NAM_MODEL_NAME];
-            if (store_read(store_addr(s)+256*e->legacy,header,sizeof header)) return FX_IO;
+        } else if (e->kind==STORE_FX && fx_nam(header)) {
+            if (store_read(addr+60,header+60,sizeof header-60)) return FX_IO;
             nam_model_update(i,header,sizeof header);
         }
     }

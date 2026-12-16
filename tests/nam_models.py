@@ -31,34 +31,35 @@ def main():
     assert len(set(ids))==3
     with wave.open(str(work/"di.wav"),"wb") as w:
         w.setparams((1,2,48000,0,"NONE",""))
-        w.writeframes(struct.pack("<h",6000)*16384)
+        w.writeframes(struct.pack("<h",6000)*32768)
 
     def simulate(name,events):
         out=work/name
         config={"dma":8,"modules":[str(stock)],"library_modules":[str(small),str(large)],"overclock":"off",
-                "scenes":[1,0,1,1],"parameters":{"0":{"Input Gain":57,"Output Lvl":63,"Bass":15}},
+                "scenes":[1,0,1,1],"presets":[{"index":1}],"parameters":{"0":{"Input Gain":57,"Output Lvl":63,"Bass":15}},
                 "events":events,"require_cpu1_jobs":True,"allow_dma_gap_frames":320,
                 "transitions":[{"start":a,"end":b,"allow":["amp","masked"]} for a,b in
-                               [(3000,6000),(9000,12500)]]}
+                               [(3000,6000),(14500,18500),(19000,23000),(24000,30000)]]}
         spec=out.with_suffix(".json")
         spec.write_text(json.dumps(config))
         subprocess.run([ROOT/"tools/compumulator.sh","run","--mode","strict","--firmware",args.firmware.resolve(),
                         "--scenario",spec,"--input",work/"di.wav","--out",out,"--warmup-ms","700"],check=True)
         report=json.loads((out/"report.json").read_text())
         assert report["last_dma_frames"]==8 and report["after"]["nam_lane.misses"]==0
-        return report["usb"]["midi_received"]
+        return report
 
     def choose(frame,rev,bank,model):
         return editor(frame,38,28,rev+struct.pack("<BIB",0,ids[bank],model))
 
     start=editor(1000,35,0)
-    state,=simulate("revision",[start])
+    state,=simulate("revision",[start])["usb"]["midi_received"]
     assert status(state)==0
     data=reply(state)
     rev,library=data[:4],data[8:12]
     edits=[start,editor(1500,66,0,library),editor(2000,66,7,library),choose(3000,rev,1,1),
            dict(frame=7000,expect={"slot0.crc":crcs[1],"fx_live.enabled":1}),editor(7200,35,0)]
-    state,first,second,ack,after=simulate("select",edits)
+    selected=simulate("select",edits)
+    state,first,second,ack,after=selected["usb"]["midi_received"]
     assert list(map(status,(first,second,ack,after)))==[0]*4
     models=[(struct.unpack_from("<I",data,i)[0],data[i+4]) for data,num in
             ((reply(first),7),(reply(second),3)) for i in range(0,num*17,17)]
@@ -71,11 +72,20 @@ def main():
     edits.extend([editor(13000,36,0,rev+bytes([0,3])),
                   editor(13400,66,0,bytes(x^255 for x in library)),
                   choose(13800,rev,0,0)])
-    result=simulate("rollback",edits)
-    assert list(map(status,result[-5:]))==[11,0,5,5,5]
-    values=[struct.unpack_from("<H",reply(result[-4]),9+5*i)[0] for i in range(6)]
+    edits.extend([editor(14500,38,10,next_rev+bytes([0])),
+                  dict(frame=19000,preset=1),dict(frame=23300,expect={"llp_active":1,"slot0.crc":crcs[0]}),
+                  dict(frame=24000,preset=0),dict(frame=31000,expect={"llp_active":0,"slot0.crc":crcs[1]})])
+    report=simulate("rollback-and-recall",edits)
+    result=report["usb"]["midi_received"]
+    assert list(map(status,result[-6:]))==[11,0,5,5,5,0]
+    # Before save/recall, the rejected large bank must introduce no masking.
+    def masked_before(name):
+        blocks=(work/name/"blocks.jsonl").read_text().splitlines()
+        return max(b["masked"] for b in map(json.loads,blocks) if b["end"]<14500)
+    assert masked_before("rollback-and-recall")==masked_before("select")
+    values=[struct.unpack_from("<H",reply(result[-5]),9+5*i)[0] for i in range(6)]
     assert values==[1,57,63,15,12,12],values
-    print("PASS installed model pagination, cross-bank selection, controls and admission rollback",work)
+    print("PASS installed model pagination, cross-bank selection, controls and admission rollback and preset recall",work)
 
 
 if __name__=="__main__":
