@@ -418,6 +418,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1162949442,
+      "version": 1,
+      "name": "3 BAND EQ",
+      "category": "EQ",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/three-band-eq.llfx",
+      "sha256": "fd6fbb773cd55f02e5d2978d8372d39b293979d5ebb42073c526fd8899fc3044",
+      "packageBytes": 5954,
+      "stateBytes": 280,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1161955072,
       "version": 1,
       "name": "5 BAND",
