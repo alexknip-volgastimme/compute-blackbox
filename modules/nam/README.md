@@ -1,40 +1,34 @@
-# NAM — experimental A2-Lite layer split
+# NAM DUAL v3
 
-> **Hardware diagnostic status:** `m8-nam-diag-01` is the current diagnostic package. A physical pedal can reject some captures with **NAM needs CPU1**, including in an empty preset after a cold start. The results below are software/emulator evidence, not proof that every compatible capture runs on hardware. Use the [CPU1 diagnostic procedure](#cpu1-diagnostic-build) to collect the failure rather than bypassing admission checks.
+Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. The 29 effects in Basic Pack are unchanged.
 
-NAM runs mono A2-Lite captures at 48 kHz on COMPUTE firmware m8-nam-01 and later. Install the supplied module through the Amp library, or choose **Add FX → Local LLFX / NAM** and select one to seven `.nam` or `.namb` files together. The library's local install button accepts the same files. In a combined JSON capture the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz, directly or through its container. [Installable NAM with reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx)
+Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Browse TONE3000**. Select one to seven compatible `.nam` or `.namb` captures in the desired order. For combined JSON files the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz directly or through its container. **Model** selects the capture. **Input Gain** and **Output Level** are linear, with 0 for silence, 50 for unity and 100 for twice the amplitude. Add a short CAB after NAM for captures that need a cabinet.
 
-**Model** selects a named capture in the installed bank. **Input Gain** and **Output Level** use COMPUTE's linear gain scale, with 0 for zero gain, 50 for unity and 100 for twice the amplitude. The pedal abbreviates Output Level to “Output Lvl”. Add CAB after NAM when the capture needs a cabinet. Each imported bank gets an ID based on its models, names and order, so installing another bank preserves preset references.
+## Upgrade existing banks
 
-## Layer split
+Every imported bank contains its own engine. **Update All** can replace the factory module only. A plain LLFX replacement changes the file CRC that Micro Presets use to identify a capture. To preserve those links, do the following **before** updating or reimporting NAM.
 
-CPU0 runs the input and a prefix of the 23 residual layers. CPU1 finishes the preceding block and the output head. Each layer has one history ring. Two packets hold the input, skip sum and boundary activations. The split starts after layer 12 and moves one layer at a time according to measured suffix time and the cost of the CPU0 audio route. Only a completed suffix releases a layer to CPU0. The return adds 8 samples (0.167 ms) inside NAM. The bypass path has zero additional buffering.
+1. Save your changes and make a full COMPUTE backup in the installer. Keep this original for rollback.
+2. In Editor choose **Library → Import LLFX / NAM → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
+3. Review the number of banks. **Restore in the installer replaces all pedal data.** Restore the new copy to the same pedal before making any more edits. Check a saved preset, each model and its Micro Presets. To roll back, restore the original backup.
 
-The LLFX 1.4 image uses execution profile 5 and declares its latency in the header. Each entry handles eight stereo frames. The first three parameter bytes hold the model and gains. Bytes 3–6 carry packet index, prefix layer count, suffix flag and history reset. The same Q20 history, Q24 weights and assembly kernels run on both cores. State per instance occupies 89,452 bytes (+216 versus Legacy). The single-model image occupies 17,002 bytes. [EttoreBox v40.5 Layer Split](https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c)
+The converter recognizes the released v1/v2 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
 
-One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB can run with it subject to the route budget. A second active NAM, a wet worker or ringing wet tail, Long CAB and USB audio streaming compete for that reservation. A late worker cannot overwrite the next packet. A missed deadline latches bypass and the foreground reports the failure. Disable and re-enable NAM after correcting the load.
+## Execution
 
-**Existing presets.** Legacy's factory ID and imported bank IDs remain valid. New firmware advertises the dual-core execution capability. Update All never migrates an installed Legacy bank. To migrate a preset, save a copy, add the new NAM, then import the original captures through Local or Browse TONE3000. [Legacy sources and reproducible binary](../../archive/nam-legacy/)
+LLFX 1.4, ID `0x4e414d44`, execution profile 5. Each call processes eight stereo frames. The first three parameter bytes hold the model and gains. Bytes 3–6 carry packet index, prefix length, suffix flag and history reset. Each core uses the same Q20 history, Q24 weights and signed MACs. See [NOTICE](../../NOTICE.md) for the OpenPocket and EttoreBox sources.
 
-## Verification
+CPU0 runs the input and a prefix of 23 residual layers. CPU1 finishes the preceding quantum and the head. Two packets carry the input, skip sum and boundary activations. The pipeline adds eight samples (0.167 ms), bypass adds none. The split starts at 12 for DMA8. DMA16 and larger start at 14 and keep that floor because consecutive quanta have less time for overlap. Every 16 quanta the host charges the rest of the route to CPU0 and can move the boundary by one layer. It only takes a layer back from CPU1 after completion. A busy worker pins its state. A miss latches bypass. Correct the load before re-enabling NAM.
 
-Run `make nam-test` for PCM against NAMCore, model changes, both gains and bypass. Run `python3 tests/nam_compare.py build/m8-nam-01/*fwsc` for Legacy/Layer Split at DMA8 and DMA16, 360 and 396 MHz. The latter compares time-aligned codec output for each clean Legacy run. Reports retain the actual clock, route state, IRQ duty, worker samples and late blocks. [COMPUMULATOR](../../docs/COMPUMULATOR.md)
+One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB can run within the route budget. A second NAM, wet worker or ringing wet tail, Long CAB and USB Audio streaming compete for that reservation. No hardware accelerator or new admission exception is required.
 
-On the 4,608-frame comparison fixture, COMPUMULATOR measured the following percentages of capture time. CPU0 includes the whole audio IRQ. CPU1 is sampled time outside its dispatcher.
+[Measurements, tradeoffs and reproduction](MEASUREMENTS.md)
 
-| DMA | MHz | Legacy CPU0 | Layer Split CPU0 | Layer Split CPU1 | Late blocks, Legacy / Layer Split |
-| --- | --- | --- | --- | --- | --- |
-| 8 | 360 | 90.6% | 46.0% | 46.7% | 3 / 0 |
-| 8 | 396 | 82.2% | 41.8% | 42.4% | 0 / 0 |
-| 16 | 360 | 81.8% | 46.7% | 46.4% | 0 / 0 |
-| 16 | 396 | 74.3% | 42.5% | 42.2% | 0 / 0 |
+## Black Box check
 
-Aligned output matched Legacy sample for sample in its three clean runs. The separate NAMCore reference test measured −92.63 dB error-to-signal ratio. The live-add test starts from an empty MINIMAL preset at 360 MHz, activates the factory model over USB MIDI and checks that DMA8 continues with zero NAM misses after the library read.
+The figures in the measurements are emulator results. Run this check on a physical pedal before drawing conclusions about cold starts, contention, radio load or audible transitions.
 
-On a physical Black Box use an empty preset with Overclock Off. Select MINIMAL, add NAM while audio is running and confirm the actual DMA. Play the same DI with NAM active and bypassed. In CPU Usage record the DSP peak, free time, Run err, NAM C1 (last suffix as a percentage of eight sample periods) and miss count. Repeat at fixed DMA8/16 and with Overclock On after saving and recalling the preset. Switch model, toggle bypass, recall the saved preset and repeat with short CAB. Verify the CPU1 reservation by attempting Long CAB and USB audio in both activation orders. Keep the pedal and its clock setting with each hardware result.
-
-### CPU1 diagnostic build
-
-On `m8-nam-diag-01`, open **Global Settings → CPU usage** and turn PARA. BOOT captures the CPU1 handshake before the audio engine starts. BEFORE and AFTER show the latest NAM route attempt, including its admission result and mailbox request/completion numbers. RUN FAULT and FAULT TIMING retain the last runtime failure until the next fault or reboot. LIVE shows the worker stack high-water mark. EXCEPTION shows the taking core, its PC and SP, and CPU1's EMU status. RETIRE preserves the outstanding mailbox numbers before fallback releases the job.
-
-To compare captures on the Black Box, cold-start with USB disconnected, MINIMAL and Overclock Off. Try the factory and imported models in the same empty preset. For each attempt record BOOT, AFTER and SRAM (image CRC and model index). For a runtime failure also record RUN FAULT, EXCEPTION, RETIRE and FAULT TIMING before restarting. Layer timings use a 24 MHz timer, with 4,000 ticks per eight-frame quantum.
+1. Cold boot with USB disconnected, empty saved preset, 48 kHz, MINIMAL, Overclock Off. Play a continuous DI. Add factory NAM and repeat from cold with a user bank. Record firmware build, bank CRC, model, actual DMA and the exact message on refusal.
+2. In **Global Settings → CPU usage** record peak, free time, Run err, NAM C1 and misses. If available, turn PARA and photograph BOOT, BEFORE, AFTER and SRAM. On failure also capture RUN FAULT, EXCEPTION, RETIRE and FAULT TIMING before restarting. Include the mailbox request and completion counters. A quantum spans 4,000 ticks at 24 MHz.
+3. At fixed DMA8 play for at least 6 min 1 s without changing models or bypass. This covers the common history wrap at 353.34 s. Repeat the transitions at DMA16. Capture line out during add, model changes, bypass, scene and preset recall, reorder and removal. Listen for gaps or clicks. Compare a reamped impulse with bypass, allowing for the eight-frame pipeline.
+4. Repeat with short CAB and MIDI control over USB and BLE. Try Long CAB, DIGITAL DELAY and USB Audio in both activation orders. Confirm safe refusal, continued sound on the previous route and recovery after removing the conflicting resource. Repeat a saved preset at 396 MHz. Stop on any miss, worker trip or repeated recovery.

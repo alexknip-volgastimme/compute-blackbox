@@ -1,13 +1,13 @@
 {
   "id": "0x4e414d44",
-  "version": 2,
+  "version": 3,
   "name": "NAM",
   "category": "AMP",
   "abi_minor": 4,
   "sample_rate": 48000,
   "nam_layer_split": true,
   "latency_frames": 8,
-  "state_bytes": 89452,
+  "state_bytes": 84556,
   "parameters": [
     {"name":"Model", "min":0, "max":0, "default":0, "step":1, "bits":8, "choices":["Model"]},
     {"name":"Input Gain", "min":0, "max":100, "default":50, "step":1, "bits":8},

@@ -9,30 +9,25 @@ __asm__(".text\n.balign 4\n.local nam_origin\nnam_origin:\n"
 extern const uint8_t *nam_origin(void);
 #include "kernels.inc"
 
-enum { BLOCK=16, LAYERS=23, MODEL_WORDS=1872 };
+enum { QUANTUM=8, LAYERS=23, MODEL_WORDS=1872 };
 typedef struct {
     const int32_t *weights, *const *taps;
-    int k;
     const int32_t *input;
     int32_t *result;
-    int rows, groups;
-    const int32_t *end;
-    int wrap_bytes;
 } Dot;
 typedef struct {
     const int32_t *z, *x;
-    int stride;
-    const int32_t *unused;
     int32_t *sum, *out;
-    int n;
     const int32_t *residual;
 } Post;
+_Static_assert(sizeof(Dot)==16 && sizeof(Post)==20,"PI32 kernel argument layout");
 extern void pxn_rdm6_asm(Dot *), pxn_rdm15_asm(Dot *), pxn_rdl16_asm(Dot *);
+extern void pxn_first6_asm(const int32_t *, const int32_t *, const int32_t *, int32_t *);
 extern void pxn_post5_asm(const Post *);
 
 // Layer hand-off adapted from EttoreBox v40.5 pxn_lp_a/pxn_lp_b.
 // The boundary layer writes q instead of touching the next core's ring.
-enum { QUANTUM=8 };
+
 typedef struct {
     int32_t input[QUANTUM], z[3*QUANTUM], sum[3*QUANTUM], q[3*QUANTUM];
     unsigned age;
@@ -40,12 +35,24 @@ typedef struct {
     const int32_t *weights;
 } Job;
 typedef struct {
-    int32_t history[22176];
+    // Sum of round_up((k-1)*dilation + 8, 8) over 23 layers and head.
+    // Per ring: 8 permanent zeros, aligned history, 7 guard frames.
+    int32_t history[3*(6624+(LAYERS+1)*(2*QUANTUM-1))];
     Job job[2];
     uint16_t pos[LAYERS+1], age;
     uint8_t selected;
     LlfxVolume in_gain, out_gain;
 } Nam;
+
+// The tail is mirrored for contiguous 8-frame reads. The suffix also
+// copies its boundary packet here. Copy one three-channel frame per step.
+static inline void copy_frames(int32_t *dst, const int32_t *src, unsigned n)
+{
+    do {
+        dst[0]=src[0]; dst[1]=src[1]; dst[2]=src[2];
+        dst+=3; src+=3;
+    } while (--n);
+}
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
@@ -62,7 +69,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         job->age=s->age;
         if (s->age<1200) s->age+=frames;
         storage=s->history;
-        x=storage+3*(BLOCK+(job->age ? s->pos[0] : 0));
+        x=storage+3*(QUANTUM+(job->age ? s->pos[0] : 0));
         w=(const int32_t *)geometry-MODEL_WORDS*(model+1);
         llfx_volume_set(&s->in_gain,p[1]);
         for (unsigned f=0;f<frames;++f) {
@@ -77,53 +84,66 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     } else {
         storage=job->storage;
         w=job->weights;
-        x=storage+3*(BLOCK+(job->age ? s->pos[split] : 0));
-        for (unsigned i=0;i<3*frames;++i) x[i]=job->q[i];
+        x=storage+3*(QUANTUM+(job->age ? s->pos[split] : 0));
+        copy_frames(x,job->q,QUANTUM);
     }
     for (int l=suffix ? (int)split : 0; l<(suffix ? LAYERS+1 : (int)split); ++l) {
         int head=l==LAYERS;
         int k=head ? 16 : (l==14 || l==15 ? 15 : 6);
         int dilation=geometry[l], look=(k-1)*dilation;
-        int len=(look+BLOCK+7)&~7;
-        // A zero prefix masks pre-switch history, including taps crossing frame
-        // zero. The mirror keeps each input/output block physically contiguous.
-        int32_t *ring=storage+3*BLOCK;
-        int at=job->age ? s->pos[l] : 0, end=at+(int)frames;
-        int32_t *next=ring+3*(len+8);
-        if (end>len) {
-            for (int i=0; i<3*(end-len); ++i) ring[i]=ring[3*len+i];
+        int len=(look+QUANTUM+7)&~7;
+        // A quantum never straddles the write boundary. A delayed read
+        // can cross by at most seven frames, and only after the first lap.
+        int32_t *ring=storage+3*QUANTUM;
+        const int age=job->age;
+        int at=age ? s->pos[l] : 0, end=at+QUANTUM;
+        int32_t *next=ring+3*(len+QUANTUM-1);
+        if (!at && age) {
+            copy_frames(ring+3*len,ring,QUANTUM-1);
         }
-        if (at<3) {
-            for (int i=0; i<9; ++i) ring[3*len+i]=ring[i];
-        }
-        s->pos[l]=end>=len ? end-len : end;
+        s->pos[l]=end==len ? 0 : end;
         const int32_t *tap[16];
-        for (int i=0, delay=look; i<k; ++i, delay-=dilation) {
-            int t=at-delay;
-            if (delay>job->age) {
-                t=(int)job->age-delay;
-                if (t < -BLOCK) t=-BLOCK;
-            } else if (t<0) t+=len;
-            tap[i]=ring+3*t;
+        if (age>=look) {
+            tap[k-1]=x;
+            int t=at;
+            for (int i=k-2; i>=0; --i) {
+                t-=dilation;
+                if (t<0) t+=len;
+                tap[i]=ring+3*t;
+            }
+        } else {
+            // The first prefix has no preceding suffix to overlap. On a
+            // model change in a running pipeline keep that overlap intact.
+            // At reset these rows have only the current tap, mix and bias.
+            if (!age && k==6 && dilation>=QUANTUM && (suffix || p[6])) {
+                pxn_first6_asm(w,job->input,x,job->z);
+                goto residual;
+            }
+            // Before the first lap, negative offsets read the zero guard
+            // and then the beginning of this model, never stale history.
+            for (int i=0,t=age-look; i<k; ++i,t+=dilation)
+                tap[i]=ring+3*(t < -QUANTUM ? -QUANTUM : t);
         }
-        Dot j={w,tap,k,job->input,job->z,head ? 1 : 3,(int)frames/4,ring+3*len,-12*len};
+        Dot j={w,tap,job->input,job->z};
         if (head) {
             pxn_rdl16_asm(&j);
             w+=2+3*k;
         } else {
             if (k==6) pxn_rdm6_asm(&j);
             else pxn_rdm15_asm(&j);
+residual:
             w+=3*(2+3*k);
-            int32_t *out=(!suffix && l+1==(int)split) ? job->q : next+3*(BLOCK+(job->age ? s->pos[l+1] : 0));
+            int32_t *out=(!suffix && l+1==(int)split) ? job->q : next+3*(QUANTUM+(job->age ? s->pos[l+1] : 0));
             if (l==LAYERS-1) {
                 // Only the accumulated head feeds the output convolution.
                 for (unsigned i=0; i<3*frames; ++i) {
                     int32_t z=job->z[i];
-                    int32_t a=z<0 ? (int32_t)(((int64_t)z*42949673)>>32) : z;
+                    int32_t leak=(int32_t)(((int64_t)z*42949673)>>32);
+                    int32_t a=z<leak ? leak : z;
                     out[i]=(uint32_t)job->sum[i]+(uint32_t)a;
                 }
             } else {
-                Post post={job->z,x,12,0,job->sum,out,(int)frames,w};
+                Post post={job->z,x,job->sum,out,w};
                 pxn_post5_asm(&post);
             }
             w+=12;
@@ -139,4 +159,4 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         pcm[2*f]=pcm[2*f+1]= y>=8388607.f ? 8388607 : y<=-8388608.f ? -8388608 : (int32_t)y;
     }
 }
-_Static_assert(sizeof(Nam)==89452, "LLFX state reservation");
+_Static_assert(sizeof(Nam)==84556, "LLFX state reservation");

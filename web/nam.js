@@ -9,7 +9,7 @@ const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
 const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
   "activation_post","layer1x1_post","head1x1_post"];
 const WORDS=1871, STRIDE=1872*4;
-const FACTORY_HASH="9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8";
+const FACTORY_HASH="5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29";
 const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
 const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
 const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
@@ -29,7 +29,7 @@ function isLite(m) {
     FILM.every(key=>{const f=l[key+"_film"]; return f==null || f===false || f.active===false;});
 }
 
-function crc32(bytes,skipChecksum=false) {
+export function crc32(bytes,skipChecksum=false) {
   let crc=-1;
   for (let i=0;i<bytes.length;i++) {
     if (skipChecksum && i>=24 && i<28) continue;
@@ -119,6 +119,10 @@ function packWeights(weights,v,offset) {
 }
 
 export function packNamBank(template,models,{factory=false}={}) {
+  return assembleBank(template,models,factory);
+}
+
+function assembleBank(template,models,factory,packed) {
   checkModule(template);
   const header=new DataView(template.buffer,template.byteOffset,template.byteLength);
   // The factory compiler supplies bare code. The downloadable factory LLFX
@@ -145,8 +149,9 @@ export function packNamBank(template,models,{factory=false}={}) {
   v.setUint16(68+14,count-1,true);
   models.forEach(({name,weights},i)=>{
     out.set(new TextEncoder().encode(name),labelStart+12*i);
-    packWeights(weights,v,payload+STRIDE*(count-1-i));
+    if (!packed) packWeights(weights,v,payload+STRIDE*(count-1-i));
   });
+  if (packed) out.set(packed,payload);
   out.set([...D,1,count],payload+STRIDE*count);
   out.set(code,payload+prefix);
   if (!factory) {
@@ -170,11 +175,57 @@ export async function localModule(files) {
   }
   if (!files.length || files.length>7 || !files.every(f=>/\.namb?$/i.test(f.name)))
     throw new Error("Select one LLFX file or up to seven NAM captures.");
-  const response=await fetch(new URL("./modules/pedal-effects-v1/NAM-DUAL.llfx",import.meta.url));
-  if (!response.ok) throw new Error("Could not load the NAM A2-Lite engine.");
-  const template=new Uint8Array(await response.arrayBuffer());
-  if (await sha256hex(template)!==FACTORY_HASH) throw new Error("NAM engine checksum mismatch.");
+  const template=await namTemplate();
   const models=[];
   for (const file of files) models.push(readCapture(new Uint8Array(await file.arrayBuffer()),file.name));
   return packNamBank(template,models);
+}
+
+export async function namTemplate() {
+  const response=await fetch(new URL("./modules/pedal-effects-v1/NAM-DUAL.llfx",import.meta.url),{cache:"no-store"});
+  if (!response.ok) throw new Error("Could not load the NAM A2-Lite engine.");
+  const template=new Uint8Array(await response.arrayBuffer());
+  if (await sha256hex(template)!==FACTORY_HASH) throw new Error("NAM engine checksum mismatch.");
+  return template;
+}
+
+// Both shipped DUAL engines use identical code and geometry. Accept only
+// those images, and never reconstruct a capture from quantized floats.
+const DUAL_ID=0x4e414d44;
+const OLD_DSP="eb3b8d64164d3f80ec69f35470baacb1fc5035740c841c3153a4c4d98a240d6f";
+const OLD_FACTORY=["","1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01",
+  "9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8"];
+
+export async function upgradeNamBank(old,template) {
+  const {id,version}=checkModule(old);
+  if (old[33]!==5 || ![1,2].includes(version) || (id!==DUAL_ID && id>>>28!==3)) return null;
+  const fail=()=>{throw Error("Unrecognized NAM DUAL bank. Original backup unchanged.");};
+  if (id===DUAL_ID) {
+    if (await sha256hex(old)!==OLD_FACTORY[version]) fail();
+    return template;
+  }
+  const v=new DataView(old.buffer,old.byteOffset,old.byteLength);
+  const count=v.getUint16(82,true)+1, labelStart=140, code=v.getUint16(28,true);
+  const start=old.length-code-4, end=start+STRIDE*count;
+  if (count>7 || old[4]!==(version===1 ? 1 : 129) || old[32]!==3 || old[34]!==1 ||
+      v.getUint16(26,true)+65536*v.getUint16(38,true)!==89452 ||
+      ![5,6,7,20,21,22,23,24,25,35,36,37].every(i=>old[i]===template[i]) ||
+      code!==STRIDE*count+32+9318 ||
+      v.getUint16(30,true)!==STRIDE*count+32+7972 ||
+      v.getUint32(64,true)!==12*count+(version===1 ? 0 : 84) ||
+      ![...D,1,count,0,0,0,0,0,0,0].every((x,i)=>old[end+i]===x) ||
+      await sha256hex(old.subarray(end+32,-4))!==OLD_DSP) fail();
+  const names=Array.from({length:count},(_,i)=>{
+    const at=labelStart+i*12;
+    const name=new TextDecoder().decode(old.subarray(at,at+12)).split("\0")[0];
+    if (!/^[ -~]{1,11}$/.test(name) || !Number.isFinite(v.getFloat32(start+(i+1)*STRIDE-4,true))) fail();
+    return {name};
+  });
+  const result=assembleBank(template,names,false,old.subarray(start,end));
+  // Stable ID covers the ordered labels, zero padding, geometry and weights.
+  // Also compare all controls and all bytes of the names, including padding.
+  const limit=labelStart+12*count+(version===1 ? 0 : 84);
+  if (checkModule(result).id!==id || !old.subarray(40,64).every((x,i)=>result[40+i]===x) ||
+      !old.subarray(68,limit).every((x,i)=>result[68+i]===x)) fail();
+  return result;
 }

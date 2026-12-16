@@ -24,7 +24,10 @@ class LibraryPedal(EventPedal):
             return super().request(body)
         op, token, arg = struct.unpack_from("<BIH", bytes(body))
         data = b""
-        if op == 9:
+        if op == 9 and arg == 2:
+            # NAM DUAL v2 and later require the LLFX UI 2 execution page.
+            data = bytes([1, 4 if self.supported else 0])
+        elif op == 9:
             data = bytes([16, 255, 1, 255, 255, 255, 7 if self.supported else 3])
         elif op in (5, 12):
             table = self.modules if op == 5 else self.ir
@@ -111,7 +114,26 @@ def run(browser, supported):
     page.locator("#library-local").click()
     page.wait_for_function("document.querySelector('#library-local').disabled")
     expect(page.locator("#library-local")).to_be_enabled(timeout=20000)
-    assert len(pedal.modules)==1
+    nam, = pedal.modules
+    current = pedal.modules[nam]
+    nam_row = next(row for row in json.loads(catalog)["modules"] if row["name"]=="NAM")
+    assert (nam, current[0]) == (nam_row["id"], nam_row["version"])
+    # Replacing an old bank in place would break its Micro Preset CRCs.
+    pedal.modules[nam] = (2, *current[1:])
+    pedal.rev += 1
+    expect(page.locator("#library-update-all")).to_have_text("Update all (1)")
+    warnings = []
+    def cancel(dialog):
+        warnings.append(dialog.message)
+        dialog.dismiss()
+    page.once("dialog", cancel)
+    page.locator("#library-file").set_input_files(WEB/"modules/pedal-effects-v1/NAM-DUAL.llfx")
+    page.locator("#library-local").click()
+    expect(page.locator("#library-status")).to_contain_text("NAM replacement cancelled")
+    assert "Micro Presets" in warnings[0] and pedal.modules[nam][0] == 2 and pedal.pending is None
+    pedal.modules[nam] = current
+    pedal.rev += 1
+    expect(page.locator("#library-update-all")).not_to_have_text("Update all (1)")
     page.locator("#library-search").fill("KENTAUR")
     row=page.locator(".package-row:visible").filter(has_text="KENTAUR")
     row.get_by_role("button", name="Install", exact=True).click()

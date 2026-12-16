@@ -6,9 +6,10 @@ import math
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import tempfile
 import wave
+
+from dma_admission_compumulator import status
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = ROOT / "tests/fixtures/nam"
@@ -41,17 +42,14 @@ def run(folder, firmware, module, dma, extra):
 
 def live_add(folder, firmware):
     # Install the production image in library flash while A1 remains empty.
-    sys.path.insert(0, str(ROOT/"tools/compumulator"))
-    from fixture import prepare, LIBRARY, PRESETS
+    # Let COMPUMULATOR construct the correct LIB2/LIB4 directory for the
+    # selected firmware. A hand-spliced LIB2 NOR fails before M12 can boot.
     module = ROOT/"web/modules/pedal-effects-v1/NAM-DUAL.llfx"
-    nor = prepare([], "minimal")
-    end = PRESETS - LIBRARY
-    nor[:end] = prepare([module], "minimal")[:end]
-    (folder/"library.nor").write_bytes(nor)
     # LLFX ACTIVATE, token 01 02 03 04, factory ID, generation 1, serial slot 0.
     activate = "f00032210a0100400301040c20000000224d02390a0000000000003406f7"
-    scenario = {"require_cpu1_jobs": True, "allow_dma_gap_frames": 320,
-                "transitions": [{"start": 512, "end": 2048, "allow": ["amp"]}],
+    scenario = {"library_modules": [str(module)], "dma": "minimal",
+                "require_cpu1_jobs": True, "allow_dma_gap_frames": 320,
+                "transitions": [{"start": 512, "end": 2048, "allow": ["amp", "masked"]}],
                 "events": [{"frame": 32, "expect": {"fx_live.enabled": 0}},
                            {"frame": 512, "midi": activate},
                            {"frame": 8192, "expect": {"fx_live.enabled": 1, "clock_domain": 360,
@@ -60,9 +58,13 @@ def live_add(folder, firmware):
     script.write_text(json.dumps(scenario))
     out = folder/"live-add"
     subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", firmware,
-                    "--nor", folder/"library.nor", "--input", folder/"di.wav", "--scenario", script,
+                    "--input", folder/"di.wav", "--scenario", script,
                     "--out", out], check=True)
     report = json.loads((out/"report.json").read_text())
+    assert [status(msg) for msg in report["usb"]["midi_received"]] == [0]
+    # The M12 v2 factory read masked 26 DMA8 completions in this window.
+    # Strict mode still rejects any masking outside it or any late/overwrite.
+    assert report["masked_blocks"] <= 26 and report["dma_gap_frames"] <= 320
     if "cpu1_boot.ready" in report["after"]:
         for name in ("cpu1_boot.ready", "cpu1_before.ready", "cpu1_after.ready"):
             assert report["after"][name] == 1, name

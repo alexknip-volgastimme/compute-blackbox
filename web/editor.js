@@ -8,7 +8,7 @@ import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,cat
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=fft-3";
+import {localModule} from "./nam.js?v=nam-3";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -216,8 +216,16 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }});
     } finally {clearInterval(slow); cancel.hidden=true; cancel.onclick=null;}
   }
-  const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>
-    sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
+  const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>{
+    if (persistent && bytes[33]===5) {
+      const {id,version}=checkModule(bytes);
+      const old=(options.installed ?? installed).find(e=>e.id===id);
+      if (old && old.version!==version && !confirm(
+        "Replacing this NAM engine can break its Micro Presets. To keep them, cancel and make a full backup first. Use Library → Upgrade NAM in backup… before replacing the module. Continue anyway?"
+      )) throw Error("NAM replacement cancelled.");
+    }
+    return sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
+  };
   const sendImpulse=(link,bytes,destinationSlot)=>sendLibraryFile(link,opts=>uploadImpulse(link,bytes,{...opts,destinationSlot}));
   function controls() {
     const wireless=selectedDevice?.transport==="Bluetooth";
@@ -1548,6 +1556,24 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       status("Checking GitHub and installed modules…");
       return updateInstalled(link,await refresh(),device,status,sendModule);
     });
+  };
+  $("nam-upgrade").onclick=()=>$("nam-backup").click();
+  $("nam-backup").onchange=async event=>{
+    const file=event.target.files[0];
+    if (!file) return;
+    event.target.value="";
+    const result=$("nam-upgrade-result");
+    result.hidden=false;
+    result.textContent="Checking backup and NAM engines…";
+    $("nam-upgrade").disabled=true;
+    try {
+      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-3");
+      const {copy,count}=await upgradeNamBackup(file);
+      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v3.compute-backup");
+      result.textContent=`Updated ${count} NAM bank(s) in the downloaded copy. Keep the original. Restore in the installer replaces all pedal data.`;
+    } catch (error) {
+      result.textContent=error.message;
+    } finally { $("nam-upgrade").disabled=false; }
   };
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
