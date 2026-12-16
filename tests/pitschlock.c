@@ -88,7 +88,7 @@ static void correction_controls(uint8_t *p)
 
 int main(void)
 {
-    uint8_t p[] = {100, 2, 6, 50, 100, 0, 0, GUITAR, 20};
+    uint8_t p[] = {SNAP_CENTER + 100, 2, 6, 50, 100, 0, 0, GUITAR, 20};
 
     correction_controls(p);
 
@@ -99,11 +99,23 @@ int main(void)
     process(p, 16);
     assert(!memcmp(reference, output, sizeof output));
 
-    p[SNAP] = 50;
+    p[SNAP] = SNAP_CENTER + 50;
     process(p, 8);
     assert(state.wet == 1.f && fabsf(state.increment * LLFX_SAMPLE_RATE - 222.73f) < .3f);
 
-    p[SNAP] = 0;
+    p[SNAP] = SNAP_CENTER - 100;
+    process(p, 8);
+    assert(power(231.14f) > 15 * power(225.5f));
+    memcpy(reference, output, sizeof output);
+    process(p, 16);
+    assert(!memcmp(reference, output, sizeof output));
+
+    tone(214.6f, 0);
+    p[SNAP] = SNAP_CENTER - 50;
+    process(p, 8);
+    assert(state.wet == 1.f && fabsf(state.increment * LLFX_SAMPLE_RATE - 211.95f) < .3f);
+
+    p[SNAP] = SNAP_CENTER;
     process(p, 8);
     assert(!memcmp(input, output, sizeof output));
     tone(110.3f, 1);
@@ -122,7 +134,7 @@ int main(void)
     assert(!memcmp(input, output, sizeof output));
     p[MIX] = 100;
     p[FORMANT] = 50;
-    p[SNAP] = 100;
+    p[SNAP] = SNAP_CENTER + 100;
     p[RANGE] = BASS;
     tone(31.55f, 0);
     process(p, 8);
@@ -137,5 +149,5 @@ int main(void)
     assert(!state.voiced && !state.wet);
     process(p, 8);
     assert(!state.voiced && !memcmp(input, output, sizeof output));
-    puts("PASS PITSCHLOCK hard tune, half SNAP, independent FORMANT, DMA partition, dry and low bass");
+    puts("PASS PITSCHLOCK bipolar SNAP, independent FORMANT, DMA partition, dry and low bass");
 }
