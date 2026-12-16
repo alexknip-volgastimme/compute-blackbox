@@ -1,6 +1,6 @@
 # NAM DUAL v5
 
-Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. NAM DUAL v5 is included in the 31-effect Basic Pack and requires the COMPUTE NAM4 firmware.
+Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. NAM DUAL v5 is available as an optional Library install and requires the COMPUTE NAM4 firmware.
 
 Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Browse TONE3000**. Select one to seven compatible `.nam` or `.namb` captures in the desired order. For combined JSON files the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz directly or through its container. **Model** lists captures from all compatible installed NAM DUAL banks on the pedal and in Editor. Selecting a different bank stages it in the current slot and applies the same bypass state and controls. The hardware needs room for both banks during the switch. If there is insufficient SRAM or the route fails admission, the pedal keeps playing the previous bank. Upgrading a profile 5 bank enables it to receive non-neutral EQ settings from a profile 7 bank.
 
