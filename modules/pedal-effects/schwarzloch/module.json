@@ -1,18 +1,14 @@
 {
   "audio_headroom": true,
   "id": "0x5343485a",
-  "version": 9,
+  "version": 10,
   "name": "SCHWARZLOCH",
   "category": "REV",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 65732,
+  "state_bytes": 64820,
   "latency_frames": 0,
-  "async_wet": {
-    "block_frames": 32,
-    "return_blocks": 2,
-    "tail_quiet_ms": 600
-  },
+  "sync_tail_ms": 600,
   "parameters": [
     {
       "name": "MODE",

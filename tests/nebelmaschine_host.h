@@ -214,6 +214,7 @@ static int test_nebelmaschine_host(char **files)
     n = read_file(files[4],ir,sizeof ir);
     assert(!persist_ir(ir,n,17));
     n = read_file(files[3],cab,sizeof cab);
+    schwarzloch_software_cab(cab,n);
     assert(!fx_install(cab,n,2,0));
     schwarzloch_size = read_file(files[5],schwarzloch_file,sizeof schwarzloch_file);
     assert(!fx_install(schwarzloch_file,schwarzloch_size,3,0));
@@ -224,7 +225,7 @@ static int test_nebelmaschine_host(char **files)
     fx_put(pitch_image,fx_live.slot[1]->value,0,75);
     fx_put(cab,fx_live.slot[2]->value,3,1);
     split_service();
-    assert(wet.owner==fx_live.slot[3] && wet.owner->process==schwarzloch_process);
+    assert(!wet.owner && fx_live.slot[3]->process==schwarzloch_process);
     assert(fx_live.enabled==15 && spl.long_on && spl.state);
     for (unsigned size=8; size<=16; size*=2) {
         assert(!set_latency(size==8 ? DMA48_8 : DMA48_16,80));
@@ -242,7 +243,7 @@ static int test_nebelmaschine_host(char **files)
         assert(completed>jobs && faults==dma.stats->faults && misses==wet.misses && waits==foreground_waits);
         no_events=0;
         next_event=clock_ticks+period;
-        usb_dma_trial(size,48000,LOAD_IN|LOAD_OUT,1);
+        usb_dma_trial(size,48000,LOAD_IN|LOAD_OUT,0);
         assert(spl.long_on && !spl.late_phases);
     }
     puts("PASS NEBEL: LCD edits for 24 fields, Flash preset recall, MIDI learn, BPM and web editor");

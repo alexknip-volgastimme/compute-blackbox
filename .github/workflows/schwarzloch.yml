@@ -24,7 +24,7 @@ jobs:
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make schwarzloch
-      - run: python3 tests/schwarzloch.py --acoustics --baseline 6cd35430a0c4d06751a8d4bc6624234225f6e4f5
+      - run: python3 tests/schwarzloch.py --acoustics --baseline cb332b31871c9ffeb8c9c6fbdd8c5712dd4a0f0e
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 7

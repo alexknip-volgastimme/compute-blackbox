@@ -1,4 +1,4 @@
-"""Exercise the actual wet entry. --acoustics also measures band-limited impulse responses."""
+"""Exercise the synchronous entry. --acoustics also measures band-limited impulse responses."""
 import argparse
 import ctypes as ct
 import json
@@ -31,7 +31,8 @@ return_ceiling = math.ceil(7460000 * return_gain) + 2
 
 def packaged_entry(work):
     b = package.read_bytes()
-    assert b[6] == 4 and b[32] == len(spec["parameters"]) + 1 and b[35] == 1 and b[60:62] == bytes((32, 2))
+    assert b[6] == 4 and b[32] == len(spec["parameters"]) + 1 and b[35] == 0
+    assert b[60:62] == bytes(2) and int.from_bytes(b[62:64], "little") == 600
     option = 68 + 24*tails["index"]
     assert b[option:option+6] == b"TAILS\0" and b[option+19:option+22] == bytes((4,72,1))
     assert b[option+16] == int(tails["default"])
@@ -59,15 +60,18 @@ def compare(native, host):
                 knobs[0] = (mode + 1) % 3
             knobs[16] = int(job in (0, 2799))
             pcm = [rng.randint(-7000000, 7000000) for _ in zero]
-            counter.value = 0
-            wet = call(native.process, package_state, knobs, pcm)
             ref = call(host, host_state, knobs, pcm)
-            assert all(abs(x-y) <= 1 for x, y in zip(wet, ref)), (mode, job)
-            assert max(map(abs, wet)) <= return_ceiling
             index = 2 if knobs[16] else int(job >= 1400)
-            peaks[index] = max(peaks[index], counter.value)
-        assert max(peaks) < 16000
-        print(name, "PI32 instructions per 32 frames (steady / edits / reset)", *peaks)
+            actual = []
+            for at in range(0, 64, 16):
+                counter.value = 0
+                actual.extend(call(native.process, package_state, knobs, pcm[at:at+16]))
+                peaks[index] = max(peaks[index], counter.value)
+                knobs[16] = 0
+            assert actual == ref, (mode, job)
+            assert all(-(1 << 26) <= x < (1 << 26) for x in actual)
+        assert max(peaks) < 6000
+        print(name, "PI32 instructions per DMA8 (steady / edits / reset)", *peaks)
         # Dirty ring, changed geometry, then more than two whole rotations of silence.
         knobs[16] = 1
         for j in range(2200):
@@ -78,6 +82,7 @@ def compare(native, host):
 def impulse(host, mode, left, right, pre=0, depth=65):
     knobs = Params(*defaults)
     knobs[0], knobs[3], knobs[4], knobs[6] = mode, 140, depth, pre
+    knobs[7], knobs[8] = 61, 0
     state = State()
     out = []
     for j in range(750):
@@ -97,10 +102,10 @@ def stereo_and_predelay(host):
             assert min(a,b) > .12*max(a,b) > 0
             assert abs(sum(x*y for x,y in zip(l,r))) < .4*math.sqrt(a*b)
         assert left != impulse(host, mode, 4000000, 0, depth=0)
-        pred = impulse(host, mode, 4000000, 0, pre=125)
-        # Two 32-frame jobs of transport, plus at most the 2x converter phase.
-        onset = next(i//2 for i,x in enumerate(pred) if x) + 64
-        assert 6000 <= onset <= 6002, onset
+        for ms in (0, 1, 2, 12, 125):
+            pred = impulse(host, mode, 4000000, 0, pre=ms)
+            onset = next(i//2 for i, x in enumerate(pred) if x)
+            assert 0 <= onset - 48*ms <= 2, (mode, ms, onset)
         dense = left[24000:28800]
         rms = math.sqrt(sum(x*x for x in dense)/len(dense))
         assert .24 < sum(abs(x)>rms for x in dense)/len(dense) < .40
@@ -120,15 +125,35 @@ def automation(host):
         changed = Params.from_buffer_copy(knobs)
         changed[i] = param["max"] if i < 9 else (param["max"] << 1) | (knobs[9] & 1)
         y = call(host, probe, changed, signal)
-        assert max(abs(a-b) for a,b in zip(y[:2], ref[:2])) < 4000, param["name"]
+        if i not in (7, 8):
+            assert max(abs(a-b) for a,b in zip(y[:2], ref[:2])) < 4000, param["name"]
     # CPU0 owns the output faders. Automating them must leave the tank intact.
     assert any(ref)
     for dry, wet in ((0, 0), (67, 0), (0, 67), (67, 67)):
         probe = State.from_buffer_copy(state)
         changed = Params.from_buffer_copy(knobs)
         changed[8], changed[7] = dry, wet
-        assert call(host, probe, changed, signal) == ref
-        assert bytes(probe) == bytes(plain)
+        assert call(host, probe, changed, signal) != ref
+        for _ in range(2):
+            end = call(host, probe, changed, signal)
+        if dry == wet == 0:
+            assert not any(end)
+        # Once the faders return, no history should be lost, even after mute.
+        for _ in range(3):
+            end = call(host, probe, knobs, signal)
+        expected = State.from_buffer_copy(plain)
+        for _ in range(5):
+            ref_end = call(host, expected, knobs, signal)
+        assert end == ref_end
+
+    dry = Params(*defaults)
+    dry[7] = 0
+    assert call(host, State(), dry, signal) == signal
+    state = State()
+    call(host, state, dry, signal)
+    dry[8] = 0
+    fade = sum((call(host, state, dry, [64000, -64000]*8) for _ in range(8)), [])
+    assert fade == [x for i in range(63, -1, -1) for x in (1000*i, -1000*i)]
 
 
 def acoustics(host):
@@ -178,7 +203,7 @@ def acoustics(host):
         fractions = []
         for depth in (0, 65, 100):
             x = np.column_stack((held, held))
-            render(x, Params(mode, 65, 62, 140, depth, 32, 12, 100, 80))
+            render(x, Params(mode, 65, 62, 140, depth, 32, 12, 61, 0))
             tail = x[-6*48000:]
             power = (np.abs(np.fft.rfft(tail*np.hanning(len(tail))[:,None], axis=0))**2).sum(axis=1)
             offset = np.abs(np.fft.rfftfreq(len(tail), 1/48000)-440)
@@ -220,42 +245,64 @@ def acoustics(host):
 
 
 def compare_baseline(host, old):
-    # Keep every old damping value bit-identical with its new positive
-    # equivalent, including the new factory default (old zero).
+    # At zero pre-delay the v9 worker returns exactly what was played
+    # 64 frames later. Compare before transport, including the host mix.
     rng = random.Random(712)
-    assert defaults[3] == 100
     for mode in range(3):
-        for damping in (0, 1, 40, 100):
-            state, legacy_state = State(), State()
-            knobs = Params(*defaults)
-            knobs[0], knobs[3] = mode, damping + 100
-            legacy = Params.from_buffer_copy(knobs)
-            legacy[3] = damping
-            for _ in range(800):
-                pcm = [rng.randint(-4000000, 4000000) for _ in zero]
-                assert call(host, state, knobs, pcm) == call(old, legacy_state, legacy, pcm), (mode, damping)
-    print("PASS v6 Damping 0..100 matches v7 Damping 0..+100")
+        knobs = Params(*defaults)
+        knobs[0], knobs[6] = mode, 0
+        state, legacy = State(), (ct.c_uint32 * ((65732+32)//4))()
+        for job in range(3600):
+            if job >= 1000 and not job % 83:
+                for i in (0, 1, 2, 3, 4, 5, 7, 8):
+                    knobs[i] = rng.randint(0, spec["parameters"][i]["max"])
+            if job == 1670:
+                ct.c_float.from_buffer(knobs, 28).value = 2.7  # tempo sync
+            pcm = [rng.randint(-4000000, 4000000) for _ in zero]
+            ref = call(old, legacy, knobs, pcm)
+            # A change in live DMA can split a control period unevenly.
+            got = []
+            for a, b in ((0,16), (16,48), (48,64)):
+                got.extend(call(host, state, knobs, pcm[a:b]))
+            assert got == ref, (mode, job)
+    print("PASS exact v9 PCM before transport, stereo automation, sync and level ramps")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--acoustics", action="store_true", help="requires NumPy and SciPy")
-    cli.add_argument("--baseline", help="git revision containing the v6 source")
+    cli.add_argument("--baseline", help="git revision containing the v9 source")
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-ffp-contract=off",
                         "-fPIC", "-shared", "-Isdk/llfx", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1",
-                        "-DLLFX_WET_FRAMES=32", src/"schwarzloch.c", "-o", work/"host.so"], check=True)
+                        src/"schwarzloch.c", "-o", work/"host.so"], check=True)
         host = ct.CDLL(str(work/"host.so")).llfx_process
         if args.baseline:
-            old_source = work/"v6.c"
-            old_source.write_bytes(subprocess.check_output(["git", "show", args.baseline+":"+str(src/"schwarzloch.c")]))
+            old_source = work/"v9.c"
+            source = subprocess.check_output(["git", "show", args.baseline+":"+str(src/"schwarzloch.c")], text=True)
+            old_source.write_text('#include "levels.h"\n#define llfx_process worker\n' + source + """
+#undef llfx_process
+typedef struct { Reverb rev; LlfxLevels levels; } Reference;
+_Static_assert(sizeof(Reference) == 65732+32, "v9 reference");
+void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames) {
+    Reference *r = state;
+    int32_t wet[64];
+    __builtin_memcpy(wet, pcm, sizeof wet);
+    worker(&r->rev, p, wet, frames);
+    llfx_levels_set(&r->levels, p[8], p[7]);
+    for (unsigned i = 0; i < frames * 2; ++i) {
+        if (!(i & 1)) llfx_levels_tick(&r->levels);
+        pcm[i] = llfx_bus_sample(pcm[i]*r->levels.dry + wet[i]*r->levels.wet);
+    }
+}
+""")
             subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-ffp-contract=off",
                             "-fPIC", "-shared", "-Isdk/llfx", "-I"+str(src),
                             "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_WET_FRAMES=32",
-                            old_source, "-o", work/"v6.so"], check=True)
-            compare_baseline(host, ct.CDLL(str(work/"v6.so")).llfx_process)
+                            old_source, "-o", work/"v9.so"], check=True)
+            compare_baseline(host, ct.CDLL(str(work/"v9.so")).llfx_process)
         compare(packaged_entry(work), host)
         stereo_and_predelay(host)
         automation(host)

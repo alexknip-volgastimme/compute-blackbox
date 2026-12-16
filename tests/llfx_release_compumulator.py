@@ -74,9 +74,9 @@ def main():
             remove(2),(7,0,"quadramaschine",0)]),
         ("two-bypassed",["nebelmaschine"]*2,0,[remove(0),remove(1),(7,0,"quadramaschine",0)]),
         ("sync-tail",["reverse-delay"],1,[remove(0),(7,0,"quadramaschine",0)]),
-        ("worker",["schwarzloch"],1,[(7,1,"DIGITAL-DELAY-TEMPO",6),remove(0),
-            (7,0,"DIGITAL-DELAY-TEMPO",0),(7,0,"schwarzloch",0),remove(0),
-            (7,0,"DIGITAL-DELAY-TEMPO",0),(7,0,"schwarzloch",0)]),
+        ("worker",["hall"],1,[(7,1,"DIGITAL-DELAY-TEMPO",6),remove(0),
+            (7,0,"DIGITAL-DELAY-TEMPO",0),(7,0,"hall",0),remove(0),
+            (7,0,"DIGITAL-DELAY-TEMPO",0),(7,0,"hall",0)]),
     ]
     with ThreadPoolExecutor(4) as pool:
         jobs=[pool.submit(exercise,args.firmware.resolve(),work,mode,*case)

@@ -140,10 +140,10 @@ def main():
         assert usb["usb"]["packets"] > 0 and (dest / "usb/usb.wav").is_file()
         # Keep the guitar route active while EP4 IN and OUT both stream.
         library = ROOT / "web/modules/pedal-effects-v1"
-        for with_wet in (False, True):
+        for reverb in (None, "hall", "schwarzloch"):
             modules = [library / "CAB-IR.llfx"]
-            if with_wet:
-                modules.append(library / "schwarzloch.llfx")
+            if reverb:
+                modules.append(library / (reverb + ".llfx"))
             scenario = dest / "cab-duplex.json"
             scenario.write_text(json.dumps({
                 "modules": [str(path) for path in modules],
@@ -153,13 +153,13 @@ def main():
             }))
             for frames in (8, 16):
                 for mhz in (360, 396):
-                    r = run(dest / f"cab-{with_wet}-{frames}-{mhz}", "--scenario", scenario,
+                    r = run(dest / f"cab-{reverb}-{frames}-{mhz}", "--scenario", scenario,
                             "--usb-capture", "--usb-playback", "--mode", "strict",
                             "--dma", frames, "--mhz", mhz)
                     before, after = r["before"], r["after"]
                     assert before["spl.long_on"] == after["spl.long_on"] == after["spl.bound"] == 1
                     assert after["spl.sequence"] > before["spl.sequence"]
-                    assert (after["wet.submitted"] > before["wet.submitted"]) == with_wet
+                    assert (after["wet.submitted"] > before["wet.submitted"]) == (reverb == "hall")
                     assert after["clock_actual_mhz"] == mhz and r["last_dma_frames"] == frames
                     assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
                     assert r["minimum_slack_us"] > 0
@@ -167,6 +167,9 @@ def main():
                         assert after[counter] == before[counter], counter
                     worker = {row["function"] for row in r["profile"][1]}
                     assert "LLFX/CAB-IR.llfx" in worker
+                    if reverb == "schwarzloch":
+                        assert "LLFX/schwarzloch.llfx" not in worker
+                        assert any(row["function"] == "LLFX/schwarzloch.llfx" for row in r["profile"][0])
                     assert worker.isdisjoint({"usb_render_batch", "usb_filter_block", "filter_stereo"})
         heavy = dest / "six-duplex.json"
         heavy.write_text(json.dumps(dsp_scenario("full-pitch", "minimal")))

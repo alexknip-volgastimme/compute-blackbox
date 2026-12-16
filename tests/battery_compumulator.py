@@ -16,7 +16,7 @@ def exercise(firmware, work, mode, baseline=False):
     name = f"{'before' if baseline else 'after'}-{mode}"
     dest = work / name
     spec = dest.with_suffix(".json")
-    files = ("KENTAUR", "ritmik-amp", "schwarzloch")
+    files = ("KENTAUR", "ritmik-amp", "hall")
     events = [dict(frame=1000, battery_adc=620), dict(frame=20000, master_adc=870)]
     for i, frame in enumerate((22000, 23600, 25700, 119000, 122000), 1):
         events.append(dict(frame=frame, midi=service_frame(0x48, [9,i,0,0,0,0,0]).hex()))

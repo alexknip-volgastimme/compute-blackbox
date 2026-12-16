@@ -107,7 +107,7 @@ The [active catalog](web/modules/catalog.json) has over 110 entries, spanning or
 | [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / [STUTTER](modules/pedal-effects/stutter/) | Glitch, freeze and stutter for live rhythmic audio processing. |
 | [REPEAT](modules/pedal-effects/repeat.md) | Foot-controlled stereo repetition, grid variation, pitch, decay and automatic or momentary triggering. |
 | [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four pitch-delay voices with individual intervals, feedback, timing and pan. |
-| [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on the CPU1 wet worker. |
+| [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on CPU0. Use MINIMAL with NAM and CAB IR Short. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
