@@ -4,7 +4,7 @@
 
 DUCK appears alongside ATTACK and RELEASE on the pedal and in the editor.
 
-Firmware with attack protection briefly opens DRY on each detected guitar stroke, including repeated notes over a frozen spectrum in PEDAL HOLD. DRY reaches its fader level in about 0.5 ms. The synth envelope resumes control with a smooth 30 ms return starting about 20 ms after the stroke. The frozen spectrum keeps sounding throughout.
+Starting with COMPUTE 0.5.0-mastereq-fft, the firmware briefly opens DRY on each detected guitar stroke, including repeated notes over a frozen spectrum in PEDAL HOLD. DRY reaches its fader level in about 0.5 ms. The synth envelope resumes control with a smooth 30 ms return starting about 20 ms after the stroke. The frozen spectrum keeps sounding throughout.
 
 ## v12 · Hardware FFT and DUCK
 
