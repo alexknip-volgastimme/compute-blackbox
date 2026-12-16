@@ -1,8 +1,10 @@
-# NAM DUAL v3
+# NAM DUAL v4
 
-Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. The 29 effects in Basic Pack are unchanged.
+Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. NAM DUAL v4 is included in the 30-effect Basic Pack and requires the COMPUTE NAM4 firmware.
 
-Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Browse TONE3000**. Select one to seven compatible `.nam` or `.namb` captures in the desired order. For combined JSON files the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz directly or through its container. **Model** selects the capture. **Input Gain** and **Output Level** are linear, with 0 for silence, 50 for unity and 100 for twice the amplitude. Add a short CAB after NAM for captures that need a cabinet.
+Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Browse TONE3000**. Select one to seven compatible `.nam` or `.namb` captures in the desired order. For combined JSON files the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz directly or through its container. **Model** lists captures from all compatible installed NAM DUAL banks on the pedal and in Editor. Selecting a different bank stages it in the current slot and applies the same bypass state and controls. The hardware needs room for both banks during the switch. If there is insufficient SRAM or the route fails admission, the pedal keeps playing the previous bank. Upgrading a profile 5 bank enables it to receive non-neutral EQ settings from a profile 7 bank.
+
+**Input Gain** and **Volume** are linear, with 0 for silence, 50 for unity and 100 for twice the amplitude. **Bass**, **Mid** and **Treble** shape the model output ahead of Volume and final PCM limiting. Bass is a 120 Hz low shelf, Mid is an 800 Hz bell with Q 0.7, and Treble is a 4 kHz high shelf. Each ranges from −12 to +12 dB in 1 dB steps and defaults to 0 dB. The DSP bypasses settled neutral bands and crossfades changes over 128 frames. Add a short CAB after NAM for captures that need a cabinet.
 
 ## Upgrade existing banks
 
@@ -12,17 +14,17 @@ Every imported bank contains its own engine. **Update All** can replace the fact
 2. In Editor choose **Library → Import LLFX / NAM → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
 3. Review the number of banks. **Restore in the installer replaces all pedal data.** Restore the new copy to the same pedal before making any more edits. Check a saved preset, each model and its Micro Presets. To roll back, restore the original backup.
 
-The converter recognizes the released v1/v2 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
+The converter recognizes the released v1–v3 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
 
 ## Execution
 
-LLFX 1.4, ID `0x4e414d44`, execution profile 5. Each call processes eight stereo frames. The first three parameter bytes hold the model and gains. Bytes 3–6 carry packet index, prefix length, suffix flag and history reset. Each core uses the same Q20 history, Q24 weights and signed MACs. See [NOTICE](../../NOTICE.md) for the OpenPocket and EttoreBox sources.
+LLFX 1.4, ID `0x4e414d44`, execution profile 7. Each call processes eight stereo frames. The first three parameter bytes hold the model and gains. Bytes 3–6 carry packet index, prefix length, suffix flag and history reset. Profile 7 copies EQ controls into bytes 7–9. Older profile 5 banks keep their original three controls until upgraded. Each core uses the same Q20 history, Q24 weights and signed MACs. See [NOTICE](../../NOTICE.md) for the OpenPocket and EttoreBox sources.
 
 CPU0 runs the input and a prefix of 23 residual layers. CPU1 finishes the preceding quantum and the head. Two packets carry the input, skip sum and boundary activations. The pipeline adds eight samples (0.167 ms), bypass adds none. The split starts at 12 for DMA8. DMA16 and larger start at 14 and keep that floor because consecutive quanta have less time for overlap. Every 16 quanta the host charges the rest of the route to CPU0 and can move the boundary by one layer. It only takes a layer back from CPU1 after completion. A busy worker pins its state. A miss latches bypass. Correct the load before re-enabling NAM.
 
 One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB can run within the route budget. A second NAM, wet worker or ringing wet tail, Long CAB and USB Audio streaming compete for that reservation. No hardware accelerator or new admission exception is required.
 
-[Measurements, tradeoffs and reproduction](MEASUREMENTS.md)
+[v3 optimization measurements, tradeoffs and reproduction](MEASUREMENTS.md)
 
 ## Black Box check
 

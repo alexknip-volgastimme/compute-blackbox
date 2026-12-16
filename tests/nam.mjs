@@ -54,4 +54,7 @@ const bank=await localModule([binary,second]);
 assert.notEqual(checkModule(bank).id,checkModule(single).id);
 assert.equal(new DataView(bank.buffer).getUint16(82,true),1);
 if (process.argv[2]) await writeFile(process.argv[2],bank);
+if (process.argv[3])
+  await writeFile(process.argv[3],await localModule(Array.from({length:7},(_,i)=>
+    new File([input],"Test "+i+".namb"))));
 console.log("PASS NAM import, binary/JSON equivalence, Lite selection and bank packaging");

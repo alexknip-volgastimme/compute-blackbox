@@ -144,7 +144,7 @@ Experimental dual-core Neural Amp Modeler (NAM) provides low-latency playback of
 
 Import compatible local `.nam` / `.namb` captures in the editor or use **Browse TONE3000** from a NAM or CAB IR block. NAM requires the supported 48 kHz A2-Lite architecture; arbitrary NAM models are not supported. CAB IR uses installed impulses, with a 512-tap Short mode and a Long mode of up to 8192 taps.
 
-Each imported NAM bank contains its own engine. Before replacing NAM DUAL v1 or v2, [upgrade a full backup](modules/nam/README.md#upgrade-existing-banks) to keep captures, bank IDs and Micro Preset links.
+Each imported NAM bank contains its own engine. Before replacing NAM DUAL v1–v3, [upgrade a full backup](modules/nam/README.md#upgrade-existing-banks) to keep captures, bank IDs and Micro Preset links.
 
 TONE3000 downloads require its authorization flow. Imported resources and saved presets can be recalled offline. Powered by [TONE3000](https://www.tone3000.com). [API and integration terms](https://www.tone3000.com/api).
 

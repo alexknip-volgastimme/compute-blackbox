@@ -19,13 +19,12 @@ def reply(message):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware",type=Path)
-    parser.add_argument("large_bank",type=Path,help="A seven-capture NAM bank with a distinct ID")
     args=parser.parse_args()
     work=Path(tempfile.mkdtemp(prefix="nam-models-",dir=ROOT/"build"))
     stock=MODULES/"NAM-DUAL.llfx"
     small=work/"test-bank.llfx"
-    subprocess.run(["node",ROOT/"tests/nam.mjs",small],check=True)
-    large=args.large_bank.resolve()
+    large=work/"seven.llfx"
+    subprocess.run(["node",ROOT/"tests/nam.mjs",small,large],check=True)
     paths=[stock,small,large]
     ids=[struct.unpack_from("<I",p.read_bytes(),12)[0] for p in paths]
     crcs=[struct.unpack_from("<I",p.read_bytes(),p.stat().st_size-4)[0] for p in paths]
@@ -69,9 +68,12 @@ def main():
     # must leave the previous NAM in the original slot, enabled and playable.
     edits.extend([choose(9000,next_rev,2,0),dict(frame=12400,expect={"slot0.crc":crcs[1],"fx_live.enabled":1}),
                   editor(12600,36,0,next_rev+bytes([0,3]))])
+    edits.extend([editor(13000,36,0,rev+bytes([0,3])),
+                  editor(13400,66,0,bytes(x^255 for x in library)),
+                  choose(13800,rev,0,0)])
     result=simulate("rollback",edits)
-    assert status(result[-2])==11 and status(result[-1])==0
-    values=[struct.unpack_from("<H",reply(result[-1]),9+5*i)[0] for i in range(6)]
+    assert list(map(status,result[-5:]))==[11,0,5,5,5]
+    values=[struct.unpack_from("<H",reply(result[-4]),9+5*i)[0] for i in range(6)]
     assert values==[1,57,63,15,12,12],values
     print("PASS installed model pagination, cross-bank selection, controls and admission rollback",work)
 

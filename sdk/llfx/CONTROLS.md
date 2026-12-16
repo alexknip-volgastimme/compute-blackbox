@@ -235,3 +235,18 @@ applies to the combined record. The SDK keeps the compact legacy spelling
 stable. Hosts with Sync label support resolve these records from the current
 native Sync value on display. Older hosts display the combined text.
 The stored index and its interpretation by the DSP stay unchanged.
+
+### NAM worker port
+
+NAM profile 5 copies Model, Input Gain and Volume into bytes 0–2. Bank, split,
+suffix and reset occupy bytes 3–6. Profile 7 extends the runtime port with
+Bass, Mid and Treble in bytes 7–9. The stored packed snapshot appends those
+three controls at bytes 3–5. It retains the existing LLP tag, ID and control
+indices. Firmware with profile 5 support alone rejects profile 7. The
+execution capability page (op 9, index 2) advertises bit 7 for the new host.
+
+The editor reads installed models using op 66. Its request carries the
+library revision and a zero-based list offset. Each response page contains up
+to seven records with u32 bank ID, u8 model index and a 12-byte label. ED_EDIT
+action 28 selects a model with a revision-checked slot, u32 bank ID and model
+index. Presets store the selected bank ID and its local model index.

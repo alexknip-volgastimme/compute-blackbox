@@ -179,15 +179,25 @@ static unsigned nam_select(unsigned slot,uint32_t id,unsigned model)
     for (unsigned entry=0;entry<STORE_SLOTS && store_ready;++entry) {
         const StoreEntry *e=&library.entries[entry];
         if (e->id!=id || model>=nam_model_count(entry)) continue;
-        fx_upload.id=0;
-        unsigned rc=store_read_module(entry);
-        if (rc) return rc;
-        if (!fx_nam(fx_transfer) || model>fx_control(fx_transfer,0).max) return FX_ABI;
-        if (old->image[33]==7 && fx_transfer[33]==5 &&
+        if (old->image[33]==7 && !(nam_model_banks[entry]&128) &&
             (fx_get(old,3)!=12 || fx_get(old,4)!=12 || fx_get(old,5)!=12)) {
             adaptive_notice("Upgrade NAM bank for EQ");
             return FX_MODE;
         }
+        // Reject a known SRAM failure before parking the working route.
+        if (!fx_room(&fx_live,e->size,0)) {
+            unsigned shared=0;
+            for (unsigned j=0;j<FX_SLOTS && !shared;++j) {
+                FxInstance *inst=fx_live.slot[j];
+                shared=inst && inst->crc==e->file_crc &&
+                    fx_u32(inst->image+12)==e->id && fx_u32(inst->image+8)==e->size;
+            }
+            if (!shared) return FX_CODE_RAM;
+        }
+        fx_upload.id=0;
+        unsigned rc=store_read_module(entry);
+        if (rc) return rc;
+        if (!fx_nam(fx_transfer) || model>fx_control(fx_transfer,0).max) return FX_ABI;
         // Keep the entire old route reserved until the new instance passes
         // admission. If both cannot fit, the old route remains playable.
         FxSetup next=fx_live;
