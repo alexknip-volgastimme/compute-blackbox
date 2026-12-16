@@ -1,6 +1,6 @@
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=fft-3";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=nam-4";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -54,7 +54,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61,65].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61,65,66].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -206,14 +206,18 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
 
 // Read only for modules needing this extension. Older firmware may
 // reject the optional page. Fail before opening a transfer in that case.
-export async function executionCapabilities(link) {
+export async function executionCapabilities(link,strict=false) {
   let flags=0;
   try {
     const page=await storageRequest(link,9,2,[],1);
     if (page.length===2 && page[0]===1) flags=page[1];
-  } catch { /* Older firmware may omit the page. */ }
+  } catch (error) {
+    // Older firmware can reject this optional page. A lost or interrupted
+    // request must not be cached as an absent capability.
+    if (strict && ![1,2,3,5,19].includes(error.pedalStatus)) throw error;
+  }
   return {spl2:!!(flags&1),minimumDma:!!(flags&2),menuUI:!!(flags&4),panelUI:!!(flags&8),
-    realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64)};
+    realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64),namModels:!!(flags&128)};
 }
 
 async function requireExecution(link,files) {
@@ -223,8 +227,10 @@ async function requireExecution(link,files) {
   const fft=files.some(realFft2048Declared);
   const splitFft=files.some(splitFft256Declared);
   const duck=files.some(asyncDuckDeclared);
-  if (!spl2 && !minimumDma && !menuUI && !fft && !splitFft && !duck) return;
+  const namEq=files.some(file=>file[33]===7);
+  if (!spl2 && !minimumDma && !menuUI && !fft && !splitFft && !duck && !namEq) return;
   const capabilities=await executionCapabilities(link);
+  if (namEq && !capabilities.namModels) throw Error("Update COMPUTE for NAM Post EQ.");
   if (fft && !capabilities.realFft2048) throw Error("Module requires firmware with hardware real FFT2048 support.");
   if (splitFft && !capabilities.splitFft256) throw Error("Module requires firmware with SPL1 real FFT256 support.");
   if (duck && !capabilities.asyncDuck) throw Error("Module requires firmware with async DUCK support.");
@@ -515,7 +521,7 @@ export async function validatePreset(link,file) {
   return storageRequest(link,46,0,file);
 }
 
-export const edit = Object.freeze({param:1, enable:2, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
+export const edit = Object.freeze({param:1, enable:2, namModel:28, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
   scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25});
 
 export function le32(n) {
@@ -565,6 +571,22 @@ export function syncChoice(label, synced) {
   const match=/^([0-9.]+)(?: (?=1\/)|ms (?=GRID\/))(.+)$/.exec(label);
   if (!match) return label;
   return synced ? match[2] : (match[1].startsWith(".") ? "0" : "")+match[1]+" ms";
+}
+
+export async function editorNamModels(link,revision) {
+  const models=[];
+  for (;;) {
+    const page=await exchange(link,transaction()(66,models.length),le32(revision));
+    if (page.length%17 || page.length>7*17 || models.length+page.length/17>80)
+      throw Error("Invalid NAM model page");
+    const v=new DataView(page.buffer,page.byteOffset,page.byteLength);
+    for (let at=0;at<page.length;at+=17) {
+      const id=v.getUint32(at,true), index=page[at+4], name=stringAt(page.subarray(at+5,at+17));
+      if (!id || index>=7 || !name) throw Error("Invalid installed NAM model");
+      models.push({id,index,name});
+    }
+    if (page.length<7*17) return models;
+  }
 }
 
 export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {

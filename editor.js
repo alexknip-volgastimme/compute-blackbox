@@ -3,12 +3,12 @@ import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-3";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=fft-3";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=nam-4";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=nam-3";
+import {localModule} from "./nam.js?v=nam-4";
 import {startMemory} from "./memory.js?v=unified-3";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -85,6 +85,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
+  let namModels=null, namModelsRevision=null, namModelsDevice=null;
   const definitions=new Map(), samples=new Map(), intents=new Map();
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
@@ -228,7 +229,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     } finally {clearInterval(slow); cancel.hidden=true; cancel.onclick=null;}
   }
   const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>{
-    if (persistent && bytes[33]===5) {
+    if (persistent && [5,7].includes(bytes[33])) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
@@ -652,6 +653,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const tree=layout?.version===2;
     const widgets=params.map((p,k)=>{
       if (!tree && p.hidden) return null;
+      if (nam && !k && namModelsDevice===selectedDevice && namModels?.length) {
+        const pick=h("select",{ariaLabel:"Model"});
+        const key=(id,index)=>id+"/"+index;
+        const entries=namModels.map(({id,index,name})=>[name,key(id,index)]);
+        const current=n=>key(s.ids[i],n);
+        if (!entries.some(([,v])=>v===current(p.value)))
+          entries.unshift([p.choices?.[p.value] || "Current model",current(p.value)]);
+        options(pick,entries,current(p.value));
+        pick.onchange=()=>{
+          const model=namModels.find(({id,index})=>key(id,index)===pick.value);
+          pick.value=current(p.value);
+          if (!model || state!==s || working || locked) return;
+          transact(link=>editorEdit(link,s.rev,edit.namModel,[i,...le32(model.id),model.index]));
+        };
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=current(n);}},
+          h("span",{textContent:"Model"}),pick);
+      }
       const style=layout?.fields[k].widget;
       // TALK descriptors encode AUTO as one choice alongside OFF and durations.
       // Keep that wire value and expose the manual choices as a separate range.
@@ -708,7 +726,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }
       const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
       const choiceText=label=>paired ? syncChoice(label,synced) : label;
-      const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
+      const numericChoices=!(nam && !k) && p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)?(?: ?(?:ms|s|Hz|kHz|ct|ST|dBFS|dB|%))?)$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
         // The metadata promotion changes presentation order only. USB edits
@@ -835,7 +853,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
               if(current.active!==s.active || current.scene!==s.scene || current.parallel!==s.parallel ||
                  (current.ids[i]!==id && current.ids[i]!==s.ids[i]))
                 throw Error("Installed in library. The selected slot changed.");
-              if(current.ids[i]!==id) await activateEffect(link,entry,i+1,s.parallel);
+              if(current.ids[i]!==id) {
+                if (bytes[33]===7)
+                  await editorEdit(link,current.rev,edit.namModel,[i,...le32(id),0]);
+                else await activateEffect(link,entry,i+1,s.parallel);
+              }
             }
             const t=picked.tone;
             if(entry) localStorage.setItem(sourceKey(entry.id,entry.generation),JSON.stringify({
@@ -1103,6 +1125,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (definitions.size>=64) definitions.delete(definitions.keys().next().value);
       definitions.set(sample.crc,schema);
     }
+    let modelsChanged=false;
+    if (schema.features&4 && (device!==namModelsDevice || namModelsRevision!==s.library)) {
+      const capabilities=await executionCapabilities(link,true);
+      const models=capabilities.namModels ? await editorNamModels(link,s.library) : null;
+      if (selectedDevice!==device || i!==focusSlot || s!==state) return;
+      namModels=models; namModelsDevice=device; namModelsRevision=s.library;
+      modelsChanged=true;
+    }
     if (schema.params.length!==sample.values.length) throw Error("Module definition changed");
     samples.set(i,Object.assign(sample,{id:s.ids[i]}));
     const params=schema.params.map((p,k)=>({...p,...sample.values[k],
@@ -1110,7 +1140,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const tree=schema.layout?.version===2;
     const shape=p=>JSON.stringify({...p,value:undefined,...(tree ? {hidden:undefined} : {})});
     const previous=row.params;
-    const updateInPlace=old && old.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
+    const updateInPlace=!modelsChanged && old && old.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
       previous.every((p,k)=>shape(p)===shape(params[k]));
     Object.assign(row,schema,{loading:false,params});
     detailDue=false;
@@ -1136,8 +1166,22 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }
     }
   }
+  const readState=(link,device,previous)=>editorState(link,device.presetColors,device.overclock,
+    device.longTapMute,device.presetMidi,previous,device.globalMidi,device.editorEvents);
   async function sync(link,device,fast=false) {
-    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);
+    let snapshot=await readState(link,device,state);
+    for (let retry=0;;++retry) {
+      try { return await applySnapshot(link,device,snapshot,fast); }
+      catch (error) {
+        if (error.pedalStatus!==5 || retry>=2 || selectedDevice!==device) throw error;
+        const current=await readState(link,device,null);
+        if (current.rev===snapshot.rev && current.dma===snapshot.dma) throw error;
+        snapshot=current;
+        detailDue=true;
+      }
+    }
+  }
+  async function applySnapshot(link,device,s,fast) {
     if (selectedDevice!==device) return;
     await memory.sync(link,device,s,interrupted);
     if (selectedDevice!==device) return;
@@ -1268,10 +1312,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (!fromEvent && stream===eventStream && stream) await maintainEvents(background,stream);
     },true).catch(e=>{
       if (e===interrupted || device!==selectedDevice) return;
-      if (device.incremental && e.pedalStatus===5) {
-        detailDue=true;
-        return;
-      }
       retryDelay=1000;
       if (!device.incremental) state=null;
       controls();
@@ -1638,9 +1678,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     result.textContent="Checking backup and NAM engines…";
     $("nam-upgrade").disabled=true;
     try {
-      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-3");
+      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-4");
       const {copy,count}=await upgradeNamBackup(file);
-      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v3.compute-backup");
+      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v4.compute-backup");
       result.textContent=`Updated ${count} NAM bank(s) in the downloaded copy. Keep the original. Restore in the installer replaces all pedal data.`;
     } catch (error) {
       result.textContent=error.message;

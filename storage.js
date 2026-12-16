@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=fft-3";
-import {downloadModule,checkModule} from "./module-library.js?v=fft-3";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=nam-4";
+import {downloadModule,checkModule} from "./module-library.js?v=nam-4";
 import {crc16,sha256hex} from "./pxpkg.js?v=native-5";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
@@ -222,7 +222,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="a7c7a9dd122722b7bb1da238756a8bf5b61de714d4bc975ab8dd3e40323b5f54";
+const basicManifestSHA256="7374e0513594f55e8f4d02dc4a7e9b47413e2734341a2f5b825f3c8c94747dcd";
 export async function basicFiles() {
   const dir=new URL("./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A2-Lite shape and row layout adapted from OpenPocket (see NOTICE.md).
-import {checkModule} from "./module-library.js?v=fft-3";
+import {checkModule} from "./module-library.js?v=nam-4";
 import {sha256hex} from "./pxpkg.js";
 
 const GROUP=[1,3,7,17,41,101,239];
@@ -9,7 +9,7 @@ const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
 const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
   "activation_post","layer1x1_post","head1x1_post"];
 const WORDS=1871, STRIDE=1872*4;
-const FACTORY_HASH="5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29";
+const FACTORY_HASH="09e10a2eef1c64a9f68b159baec0a537c94278b4d99cb8c9490d44bd0b146c09";
 const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
 const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
 const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
@@ -130,7 +130,7 @@ function assembleBank(template,models,factory,packed) {
   const codeBytes=header.getUint16(28,true)-(factory ? 0 : STRIDE+32);
   const code=template.subarray(-4-codeBytes,-4);
   const entry=header.getUint16(30,true)-(factory ? 0 : STRIDE+32);
-  const labelStart=68+3*24, count=models.length;
+  const labelStart=68+template[32]*24, count=models.length;
   // LMD1 follows the original Model label. Keep the executable aligned
   // and exclude the UI from the bank identity used by existing presets.
   const meta=template.subarray(labelStart+12,labelStart+header.getUint32(64,true));
@@ -146,6 +146,10 @@ function assembleBank(template,models,factory,packed) {
   v.setUint16(30,prefix+entry,true);
   v.setUint32(64,labels,true);
   out.set(meta,labelStart+12*count);
+  for (let field=1;field<template[32];++field) {
+    const at=68+24*field+22, offset=v.getUint16(at,true);
+    if (offset>12) v.setUint16(at,offset+12*(count-1),true);
+  }
   v.setUint16(68+14,count-1,true);
   models.forEach(({name,weights},i)=>{
     out.set(new TextEncoder().encode(name),labelStart+12*i);
@@ -157,7 +161,7 @@ function assembleBank(template,models,factory,packed) {
   if (!factory) {
     // Stable per ordered bank. Installing another capture leaves saved presets
     // attached to the bank and model indices they were created with.
-    const identity=new Uint8Array(Math.ceil((labelStart+12*count)/16)*16-labelStart+prefix);
+    const identity=new Uint8Array(Math.ceil((140+12*count)/16)*16-140+prefix);
     identity.set(out.subarray(labelStart,labelStart+12*count));
     identity.set(out.subarray(payload,payload+prefix),identity.length-prefix);
     v.setUint32(12,(crc32(identity) & 0x0fffffff) | 0x30000000,true);
@@ -189,16 +193,17 @@ export async function namTemplate() {
   return template;
 }
 
-// Both shipped DUAL engines use identical code and geometry. Accept only
-// those images, and never reconstruct a capture from quantized floats.
+// Accept released engines and preserve their quantized weights verbatim.
 const DUAL_ID=0x4e414d44;
 const OLD_DSP="eb3b8d64164d3f80ec69f35470baacb1fc5035740c841c3153a4c4d98a240d6f";
+const V3_DSP="5b2c5d159bfcc0b73ccb80d4f2bcbe51ae127e266f8f0f97e442f383415f99c8";
 const OLD_FACTORY=["","1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01",
-  "9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8"];
+  "9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8",
+  "5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29"];
 
 export async function upgradeNamBank(old,template) {
   const {id,version}=checkModule(old);
-  if (old[33]!==5 || ![1,2].includes(version) || (id!==DUAL_ID && id>>>28!==3)) return null;
+  if (old[33]!==5 || ![1,2,3].includes(version) || (id!==DUAL_ID && id>>>28!==3)) return null;
   const fail=()=>{throw Error("Unrecognized NAM DUAL bank. Original backup unchanged.");};
   if (id===DUAL_ID) {
     if (await sha256hex(old)!==OLD_FACTORY[version]) fail();
@@ -208,13 +213,13 @@ export async function upgradeNamBank(old,template) {
   const count=v.getUint16(82,true)+1, labelStart=140, code=v.getUint16(28,true);
   const start=old.length-code-4, end=start+STRIDE*count;
   if (count>7 || old[4]!==(version===1 ? 1 : 129) || old[32]!==3 || old[34]!==1 ||
-      v.getUint16(26,true)+65536*v.getUint16(38,true)!==89452 ||
+      v.getUint16(26,true)+65536*v.getUint16(38,true)!==(version===3 ? 84556 : 89452) ||
       ![5,6,7,20,21,22,23,24,25,35,36,37].every(i=>old[i]===template[i]) ||
-      code!==STRIDE*count+32+9318 ||
-      v.getUint16(30,true)!==STRIDE*count+32+7972 ||
+      code!==STRIDE*count+32+(version===3 ? 9190 : 9318) ||
+      v.getUint16(30,true)!==STRIDE*count+32+(version===3 ? 7764 : 7972) ||
       v.getUint32(64,true)!==12*count+(version===1 ? 0 : 84) ||
       ![...D,1,count,0,0,0,0,0,0,0].every((x,i)=>old[end+i]===x) ||
-      await sha256hex(old.subarray(end+32,-4))!==OLD_DSP) fail();
+      await sha256hex(old.subarray(end+32,-4))!==(version===3 ? V3_DSP : OLD_DSP)) fail();
   const names=Array.from({length:count},(_,i)=>{
     const at=labelStart+i*12;
     const name=new TextDecoder().decode(old.subarray(at,at+12)).split("\0")[0];
@@ -224,8 +229,9 @@ export async function upgradeNamBank(old,template) {
   const result=assembleBank(template,names,false,old.subarray(start,end));
   // Stable ID covers the ordered labels, zero padding, geometry and weights.
   // Also compare all controls and all bytes of the names, including padding.
-  const limit=labelStart+12*count+(version===1 ? 0 : 84);
+  const namesStart=68+24*result[32];
   if (checkModule(result).id!==id || !old.subarray(40,64).every((x,i)=>result[40+i]===x) ||
-      !old.subarray(68,limit).every((x,i)=>result[68+i]===x)) fail();
+      !old.subarray(68,labelStart).every((x,i)=>result[68+i]===x) ||
+      !old.subarray(labelStart,labelStart+12*count).every((x,i)=>result[namesStart+i]===x)) fail();
   return result;
 }
