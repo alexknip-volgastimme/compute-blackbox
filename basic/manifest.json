@@ -122,18 +122,6 @@
       "minFirmware": "0.4.6"
     },
     {
-      "id": 1312902468,
-      "version": 5,
-      "name": "NAM",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "NAM-DUAL.llfx",
-      "sha256": "9c2dcd0b6d65d8144c82d77e3d4188cbbfbf9a9253fb3cd5b9fea7f8fd83663a",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.5.0-alpha-nam4"
-    },
-    {
       "id": 1128353616,
       "version": 1,
       "name": "CAB OPEN",
