@@ -279,6 +279,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     paintIrSlots();
     $("ir-install").disabled=!libraryWritable || !ready || !selectedDevice?.split;
     memory.controls(libraryWritable && !locked && !working);
+    if ($("add-dialog").open) addControls();
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
@@ -1133,6 +1134,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       installed=entries;
       libraryRevision=s.library;
       renderCatalog();
+      if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
     if (!fast && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
@@ -1397,10 +1399,62 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }},h("strong",{textContent:name.split(" · ")[0]}),h("small",{textContent:category || "Other"}));
       button.style.setProperty("--category-color",categoryColor(category));
       button.setAttribute("aria-pressed",String(String(value)===$("add-module").value));
-      return button;
+      const entry=source==="installed" && installed.find(item=>item.id===value);
+      if (!entry) return button;
+      const label="Uninstall "+entry.name+" from the pedal";
+      const remove=h("button",{type:"button",className:"add-uninstall",textContent:"×",title:label,
+        onclick:()=>uninstallInPicker(entry)});
+      remove.setAttribute("aria-label",label);
+      return h("div",{className:"add-result-row"},button,remove);
     }));
-    $("add-apply").disabled=local ? !$("add-file").files[0] : !visible.some(([,value])=>String(value)===$("add-module").value);
+    addControls();
     $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
+  }
+  function addControls() {
+    const ready=!!state && !!selectedDevice && !locked && !working;
+    $("add-apply").disabled=!ready || (addSource()==="local" ? !$("add-file").files[0] : !$("add-module").value);
+    for (const button of $("add-results").querySelectorAll(".add-uninstall"))
+      button.disabled=!ready || !canWriteLibrary(selectedDevice) || libraryRevision===null;
+  }
+  async function uninstallInPicker(entry) {
+    if (!state || !canWriteLibrary(selectedDevice) || locked || working || libraryRevision===null) return;
+    if (!confirm("Uninstall "+entry.name+" from the pedal? Presets using it may no longer work.")) return;
+    const device=selectedDevice, snapshot=addState;
+    const report=message=>{
+      status(message);
+      if ($("add-dialog").open && addState===snapshot) $("add-status").textContent=message;
+    };
+    report("Uninstalling "+entry.name+"…");
+    let removed=false;
+    await transact(async link=>{
+      const current=(await installedEffects(link)).find(item=>item.id===entry.id);
+      if (current && current.generation!==entry.generation)
+        throw Error("The installed module changed. Select it again.");
+      if (current) await removeEffect(link,current);
+      const entries=await installedEffects(link);
+      if (entries.some(item=>item.id===entry.id)) throw Error("The pedal did not confirm the library change.");
+      if (device===selectedDevice) {
+        installed=entries;
+        renderCatalog();
+      }
+      removed=true;
+      return entry.name+" uninstalled.";
+    },report);
+    if (device!==selectedDevice || !$("add-dialog").open || addState!==snapshot) return;
+    // The uninstall can advance the chain revision. Retain the dialog only
+    // for the same preset/chain; don't carry a stale slot to another preset.
+    if (removed && state) {
+      const pos=Number($("add-position").value);
+      if (state.active!==snapshot.active || state.bank!==snapshot.bank || state.parallel!==snapshot.parallel ||
+          state.ids.some((id,i)=>id!==snapshot.ids[i] && !(snapshot.ids[i]===entry.id && !id)) ||
+          (replacing ? !state.ids[pos] : !!state.ids[pos])) {
+        $("add-dialog").close();
+        status(entry.name+" uninstalled. Chain changed. Select the slot again.");
+        return;
+      }
+      addState=state;
+    }
+    sourceOptions($("add-module").value);
   }
   async function openAdd(s,first,replace=false,preferred) {
     try {
@@ -1421,6 +1475,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("add-source").value="installed";
     $("add-search").value="";
     $("add-file").value="";
+    $("add-status").textContent="";
     sourceOptions(preferred);
     if (preferred!==undefined && $("add-module").value!==String(preferred)) {
       status("This module is unavailable for the current chain.");
@@ -1433,6 +1488,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
   $("add-cancel").onclick=()=>$("add-dialog").close();
   $("add-apply").onclick=()=>{
+    if (working || locked || !selectedDevice || !state) return;
     const slot=Number($("add-position").value), source=addSource(), s=addState;
     const op=replacing ? edit.replace : edit.add;
     const selection=$("add-module").value, files=Array.from($("add-file").files);
