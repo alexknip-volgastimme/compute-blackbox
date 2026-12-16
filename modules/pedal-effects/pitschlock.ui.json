@@ -4,8 +4,5 @@
     "SNAP", "SPEED", "GLIDE", "FORMANT", "MIX",
     {"title": "MORE", "fields": ["ROOT", "SCALE", "RANGE", "TOLERANCE"]}
   ],
-  "controls": {
-    "SNAP": {"widget": "slider"},
-    "ROOT": {"visible": ["SCALE", [1, 2, 3, 4]]}
-  }
+  "controls": {"ROOT": {"visible": ["SCALE", [1, 2, 3, 4]]}}
 }
