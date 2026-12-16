@@ -1,10 +1,10 @@
-# NAM DUAL v4
+# NAM DUAL v5
 
-Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. NAM DUAL v4 is included in the 30-effect Basic Pack and requires the COMPUTE NAM4 firmware.
+Mono A2-Lite at 48 kHz. Install [NAM with its reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx) from the Amp category in LLFX Library. NAM DUAL v5 is included in the 30-effect Basic Pack and requires the COMPUTE NAM4 firmware.
 
 Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Browse TONE3000**. Select one to seven compatible `.nam` or `.namb` captures in the desired order. For combined JSON files the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz directly or through its container. **Model** lists captures from all compatible installed NAM DUAL banks on the pedal and in Editor. Selecting a different bank stages it in the current slot and applies the same bypass state and controls. The hardware needs room for both banks during the switch. If there is insufficient SRAM or the route fails admission, the pedal keeps playing the previous bank. Upgrading a profile 5 bank enables it to receive non-neutral EQ settings from a profile 7 bank.
 
-**Input Gain** and **Volume** are linear, with 0 for silence, 50 for unity and 100 for twice the amplitude. **Bass**, **Mid** and **Treble** shape the model output ahead of Volume and final PCM limiting. Bass is a 120 Hz low shelf, Mid is an 800 Hz bell with Q 0.7, and Treble is a 4 kHz high shelf. Each ranges from −12 to +12 dB in 1 dB steps and defaults to 0 dB. The DSP bypasses settled neutral bands and crossfades changes over 128 frames. Add a short CAB after NAM for captures that need a cabinet.
+**Input Gain** rises linearly from silence at 0 to unity at 50, then linearly to 8× (+18.06 dB) at 100. Changes ramp over 64 frames. Above unity, peak limiting before the fixed-point model protects its internal sums. At settled boosts the model input ceiling is ±0.875, so at 100 the full 8× applies up to an input peak of about −19.2 dBFS. **Saved values above 50 drive the model harder after upgrading.** Start at 50 and readjust by ear. **Volume** retains the original linear range from silence through unity at 50 to 2× at 100. **Bass**, **Mid** and **Treble** shape the model output ahead of Volume and final PCM limiting. Bass is a 120 Hz low shelf, Mid is an 800 Hz bell with Q 0.7, and Treble is a 4 kHz high shelf. Each ranges from −12 to +12 dB in 1 dB steps and defaults to 0 dB. The DSP bypasses settled neutral bands and crossfades changes over 128 frames. Add a short CAB after NAM for captures that need a cabinet.
 
 ## Upgrade existing banks
 
@@ -14,7 +14,7 @@ Every imported bank contains its own engine. **Update All** can replace the fact
 2. In Editor choose **Library → Import LLFX / NAM → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
 3. Review the number of banks. **Restore in the installer replaces all pedal data.** Restore the new copy to the same pedal before making any more edits. Check a saved preset, each model and its Micro Presets. To roll back, restore the original backup.
 
-The converter recognizes the released v1–v3 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
+The converter recognizes the released v1–v4 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
 
 ## Execution
 
@@ -28,14 +28,20 @@ One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB 
 
 ## Verification
 
-Run the following checks after building the paired firmware and LLFX. For the
-bitwise comparison, extract the v3 factory image from commit `b7ed47a`.
+After building the paired firmware and LLFX, run the focused Legacy checks from the repository root. Each output directory must be new.
 
 ```sh
-git show b7ed47a:web/modules/pedal-effects-v1/NAM-DUAL.llfx > build/NAM-DUAL-v3.llfx
-python3 tests/nam.py build/m12-unified/*nam4*fwsc
-python3 tests/nam_ab.py build/m12-unified/*nam4*fwsc build/NAM-DUAL-v3.llfx
-python3 tests/nam_models.py build/m12-unified/*nam4*fwsc
+fw=build/m12-unified/COMPUTE-0.5.0-fft7-Legacy-BlackBox.fwsc
+python3 tests/nam_gate.py "$fw" build/nam-gate
+python3 tests/nam_gate.py "$fw" build/nam-gate-cab --cab
+python3 tests/nam_gain.py "$fw" build/nam-trim
+for rev in bcee25c da1e427 b7ed47a 2646ac0; do
+    git show "$rev":web/modules/pedal-effects-v1/NAM-DUAL.llfx > "build/$rev.llfx"
+done
+node tests/nam_upgrade.mjs build/bcee25c.llfx build/da1e427.llfx build/b7ed47a.llfx build/2646ac0.llfx
+python3 tests/nam.py "$fw"
+python3 tests/nam_ab.py "$fw" build/2646ac0.llfx
+python3 tests/nam_models.py "$fw"
 python3 tests/nam_editor_browser.py
 clang -std=c11 -O2 -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/nam_eq.c -lm -o build/nam-eq-host
 build/nam-eq-host

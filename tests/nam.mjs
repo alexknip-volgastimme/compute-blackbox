@@ -33,7 +33,8 @@ const damaged=Buffer.from(input); damaged[500]^=1;
 assert.throws(()=>readCapture(damaged,"x.namb"),/checksum/);
 assert.throws(()=>readCapture(input.subarray(0,-4),"x.namb"));
 await assert.rejects(localModule(Array(8).fill(binary)));
-assert.doesNotThrow(()=>checkModule(stock));
+assert.equal(checkModule(stock).version,5);
+assert.equal(checkModule(single).version,5);
 assert.throws(()=>checkModule(stock,true,true,true,true,true,true,true,true,true,true,false),/profile/);
 assert.equal(stock.readUInt16LE(36),8);
 const archived=await readFile(new URL("../archive/nam-legacy/NAM.llfx",import.meta.url));
@@ -57,4 +58,11 @@ if (process.argv[2]) await writeFile(process.argv[2],bank);
 if (process.argv[3])
   await writeFile(process.argv[3],await localModule(Array.from({length:7},(_,i)=>
     new File([input],"Test "+i+".namb"))));
+if (process.argv[4]) {
+  // Leave the full boosted range observable without output clipping.
+  affine[3+54+3]=1/32;
+  affine[1869]=-.5;
+  const probe=new File([JSON.stringify({...lite,sample_rate:48000,weights:affine})],"Gain.nam");
+  await writeFile(process.argv[4],await localModule([probe]));
+}
 console.log("PASS NAM import, binary/JSON equivalence, Lite selection and bank packaging");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Arguments are the released v1, v2 and v3 LLFX files. See modules/nam/README.md.
+// Arguments are the released v1, v2, v3 and v4 LLFX files. See modules/nam/README.md.
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {compileDevPreset} from "../web/dev-preset.js";
@@ -28,17 +28,19 @@ async function backup(files) {
   return new Blob([JSON.stringify({content,sha256:await sha256hex(Buffer.from(JSON.stringify(content)))})]);
 }
 // Same packed control schema as firmware/core/micro_presets.h.
-function schema(b,n) {
+function schema(b,n,count) {
   let hash=2166136261;
   function feed(bytes) { for (const x of bytes) hash=Math.imul(hash^x,16777619)>>>0; }
   feed([b[6]]);
-  for (let p=68;p<140;p+=24) {
+  for (let p=68;p<68+24*count;p+=24) {
     feed(b.subarray(p,p+16)); feed(b.subarray(p+18,p+22));
-    if (p===68) feed(b.subarray(68+24*b[32],68+24*b[32]+12*n));
+    const offset=new DataView(b.buffer,b.byteOffset).getUint16(p+22,true);
+    const start=68+24*b[32]+offset-1;
+    if (offset) feed(b.subarray(start,start+12*(p===68 ? n : 25)));
   }
   return hash;
 }
-for (const version of [1,2,3]) {
+for (const version of [1,2,3,4]) {
   const prev=await readFile(process.argv[version+1]);
   assert.equal(checkModule(prev).version,version);
   for (const n of [1,2,7]) {
@@ -58,21 +60,22 @@ for (const version of [1,2,3]) {
       await assert.rejects(upgradeNamBank(seal(b),current),/Unrecognized/);
     }
     const presetFor=(image,version)=>compileDevPreset({format:1,name:"NAM",
-      chain:[{id,version,values:{0:n-1,1:34,2:57},scenes:"BD"}]},new Map([[id,image]]));
+      chain:[{id,version,values:{0:n-1,1:84,2:57},scenes:"BD"}]},new Map([[id,image]]));
     const preset=presetFor(bank,version);
-    const presetV4=presetFor(next,4);
-    assert.deepEqual(preset.slice(40,47),presetV4.slice(40,47));
-    assert.equal(presetV4[60],6);
-    assert.equal(schema(bank,n),schema(next,n));
+    const presetV5=presetFor(next,5);
+    assert.deepEqual(preset.slice(40,47),presetV5.slice(40,47));
+    assert.equal(presetV5[60],6);
+    const fields=bank[32];
+    assert.equal(schema(bank,n,fields),schema(next,n,fields));
     const wide=version>1;
     const micro=Buffer.alloc(12+56+(wide ? 64 : 56));
     micro.writeUInt32LE(wide ? 0x3255504d : 0x3155504d); micro.writeUInt32LE(2,4);
     for (const p of [8,64]) {
       micro.writeUInt32LE(id,p); micro.writeUInt32LE(crc(bank),p+8);
-      micro.writeUInt32LE(schema(bank,n),p+4);
+      micro.writeUInt32LE(schema(bank,n,fields),p+4);
       micro.write("Test "+p,p+16);
       micro.set(preset.subarray(44,60),p+32);
-      micro[p+12]=3; micro[p+13]=2;
+      micro[p+12]=fields; micro[p+13]=2;
     }
     micro[64+15]=Number(wide); micro[64+8]^=1; // unrelated old resource
     const files=[await entry("fx",id,version,bank),await entry("fx",checkModule(prev).id,version,prev),
@@ -94,4 +97,4 @@ for (const version of [1,2,3]) {
     await assert.rejects(upgradeNamBackup(await backup(files)),/CRC/);
   }
 }
-console.log("PASS offline NAM DUAL upgrade, v1/v2/v3, 1/2/7 captures, original IDs, presets, micro links and CRC rejection");
+console.log("PASS offline NAM DUAL upgrade, v1/v2/v3/v4, 1/2/7 captures, original IDs, presets, micro links and CRC rejection");

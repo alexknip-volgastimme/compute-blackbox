@@ -36,7 +36,7 @@ class NamPedal(EventPedal):
             data=bytes([16,255,1,255,255,255,1])
         elif op==5:
             rows=list(self.images.items())[arg:arg+4]
-            data=b"".join(struct.pack("<IIIB20s",i,4,1,0,b[40:60]) for i,b in rows)
+            data=b"".join(struct.pack("<IIIB20s",i,struct.unpack_from("<I",b,16)[0],1,0,b[40:60]) for i,b in rows)
         elif op==35 and arg==6:
             data=bytes(16)
         elif op==35 and arg==7:
@@ -63,6 +63,7 @@ class NamPedal(EventPedal):
                 self.staged.extend(body[7:])
             else:
                 assert arg==len(self.staged)
+                assert struct.unpack_from("<I",self.staged,16)[0]==5
                 self.images[struct.unpack_from("<I",self.staged,12)[0]]=bytes(self.staged)
                 self.library+=1
                 self.rev+=1

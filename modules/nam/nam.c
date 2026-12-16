@@ -78,9 +78,20 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         storage=s->history;
         x=storage+3*(QUANTUM+(job->age ? s->pos[0] : 0));
         w=(const int32_t *)geometry-MODEL_WORDS*(model+1);
-        llfx_volume_set(&s->in_gain,p[1]);
+        // Preserve the original lower half. Above unity, ramp to 8x
+        // using the same 64-frame dezipper.
+        unsigned trim=p[1];
+        llfx_volume_set(&s->in_gain,trim<=50 ? trim : 50+7*(trim-50));
         for (unsigned f=0;f<frames;++f) {
-            int32_t u=(int32_t)(llfx_mono(pcm+2*f)*(.125f*llfx_volume_tick(&s->in_gain)));
+            float gain=llfx_volume_tick(&s->in_gain);
+            // PCM24 * 8 / 8 fits int32, but the factory skip sums do
+            // not have 18 dB spare. Limit boosted Q20 before all taps.
+            // Ease the ceiling down with the ramp, preserving 0..50.
+            int32_t u=(int32_t)(llfx_mono(pcm+2*f)*(.125f*gain));
+            if (gain>1.f) {
+                int limit=gain>=1.125f ? 917504 : (int)((2.f-gain)*1048576.f);
+                u=u>limit ? limit : u < -limit ? -limit : u;
+            }
             job->input[f]=u;
             for (int c=0;c<3;++c) {
                 job->sum[3*f+c]=0;

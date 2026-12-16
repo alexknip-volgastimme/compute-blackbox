@@ -108,3 +108,19 @@ node tests/agent_llfx.mjs
 Factory SHA-256 v2 `9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8`
 
 Factory SHA-256 v3 `5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29`
+
+## NAM v5 and Smart Gate, COMPUTE 0.5.0-fft7
+
+COMPUMULATOR strict, Legacy, 48 kHz, MINIMAL, AUTO clock, factory NAM at unity, repeated NAM input fixture. The panel test opens Smart Gate and toggles it on and off 20 times. CAB Short uses Atlanta. CPU0 is IRQ duty and CPU1 is scheduled time. Fault counts are changes during capture, excluding two pre-existing startup counts.
+
+| Build and chain | MHz | DMA | CPU0 | CPU1 | Peak IRQ µs | Min slack µs | New DMA faults | NAM misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| a843e6180a61, v4 | 360 | 8 | 46.31% | 45.86% | 109.11 | −12.76 | 3 | 0 |
+| 86c16f7317f0, v5 | 360 | 8 | 45.04% | 47.20% | 109.27 | 56.98 | 0 | 0 |
+| 86c16f7317f0, v5 → CAB Short | 396 | 8 | 47.90% | 49.56% | 111.52 | 40.74 | 0 | 0 |
+
+An independent instruction trace at the first OFF → ON measured 296860 ticks between CLI and STI on fft5 and 41 ticks on fft7 (2.88 GHz model timebase, about 103.08 and 0.014 µs). The old admission walk delayed ALNK and two IRQs ran before foreground resumed. The worker must complete its previous suffix by the end of the next prefix. The model reproduced the DMA deadline failure. The owner's reported suffix timeout itself still requires a board retest. Service publication, worker check and recovery policy are unchanged.
+
+The LLFX image grew by 116 bytes to 19208. Instance state remains 84708 bytes. Both firmware profiles retain the same SRAM section sizes and 251780-byte application. The linear probe measured 24 codec frames including two DMA8 banks and the eight-frame NAM return.
+
+In a wide-intermediate host check, an unrestricted 8× full-scale 82 Hz sine exceeded the factory Q20 skip sum range. At 100, limiting the boosted input to ±0.875 kept the factory sum within range on full-scale 41, 82 and 440 Hz, DC and polarity reversal probes. Strict v5 on a full-scale 82 Hz sine followed by positive and negative rails matched v4 at unity fed the bounded boosted samples bit-for-bit over 15360 frames. These tests cover the factory capture. Third-party weights can have different internal headroom.

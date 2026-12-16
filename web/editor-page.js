@@ -5,7 +5,7 @@ import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapa
 import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=identity-1";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=demo-tone-1";
+import { startEditor } from "./editor.js?v=nam-5";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";

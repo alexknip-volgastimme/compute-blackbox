@@ -9,7 +9,7 @@ const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
 const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
   "activation_post","layer1x1_post","head1x1_post"];
 const WORDS=1871, STRIDE=1872*4;
-const FACTORY_HASH="09e10a2eef1c64a9f68b159baec0a537c94278b4d99cb8c9490d44bd0b146c09";
+const FACTORY_HASH="9c2dcd0b6d65d8144c82d77e3d4188cbbfbf9a9253fb3cd5b9fea7f8fd83663a";
 const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
 const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
 const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
@@ -197,29 +197,35 @@ export async function namTemplate() {
 const DUAL_ID=0x4e414d44;
 const OLD_DSP="eb3b8d64164d3f80ec69f35470baacb1fc5035740c841c3153a4c4d98a240d6f";
 const V3_DSP="5b2c5d159bfcc0b73ccb80d4f2bcbe51ae127e266f8f0f97e442f383415f99c8";
+const V4_DSP="bdfabe860c600482737f49479d64bb1140945be0ff96b67cb21b1af58a0bd33f";
 const OLD_FACTORY=["","1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01",
   "9339e2aa7544251787615cb1101b727a7302acbabacfbce7060d490b6a950fd8",
-  "5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29"];
+  "5e42cbbca880171369bac373e89979162809aaf66ac16d879e3341d1515c6f29",
+  "09e10a2eef1c64a9f68b159baec0a537c94278b4d99cb8c9490d44bd0b146c09"];
 
 export async function upgradeNamBank(old,template) {
   const {id,version}=checkModule(old);
-  if (old[33]!==5 || ![1,2,3].includes(version) || (id!==DUAL_ID && id>>>28!==3)) return null;
+  const eq=version===4;
+  if (old[33]!==(eq ? 7 : 5) || ![1,2,3,4].includes(version) || (id!==DUAL_ID && id>>>28!==3)) return null;
   const fail=()=>{throw Error("Unrecognized NAM DUAL bank. Original backup unchanged.");};
   if (id===DUAL_ID) {
     if (await sha256hex(old)!==OLD_FACTORY[version]) fail();
     return template;
   }
   const v=new DataView(old.buffer,old.byteOffset,old.byteLength);
-  const count=v.getUint16(82,true)+1, labelStart=140, code=v.getUint16(28,true);
+  const count=v.getUint16(82,true)+1, labelStart=68+24*old[32], code=v.getUint16(28,true);
+  // Only accept the exact published engine for this layout.
+  const [state,size,entry,meta,dsp]=eq ? [84708,10304,8676,1032,V4_DSP] :
+    version===3 ? [84556,9190,7764,84,V3_DSP] : [89452,9318,7972,version===1 ? 0 : 84,OLD_DSP];
   const start=old.length-code-4, end=start+STRIDE*count;
-  if (count>7 || old[4]!==(version===1 ? 1 : 129) || old[32]!==3 || old[34]!==1 ||
-      v.getUint16(26,true)+65536*v.getUint16(38,true)!==(version===3 ? 84556 : 89452) ||
+  if (count>7 || old[4]!==(version===1 ? 1 : 129) || old[32]!==(eq ? 6 : 3) || old[34]!==1 ||
+      v.getUint16(26,true)+65536*v.getUint16(38,true)!==state ||
       ![5,6,7,20,21,22,23,24,25,35,36,37].every(i=>old[i]===template[i]) ||
-      code!==STRIDE*count+32+(version===3 ? 9190 : 9318) ||
-      v.getUint16(30,true)!==STRIDE*count+32+(version===3 ? 7764 : 7972) ||
-      v.getUint32(64,true)!==12*count+(version===1 ? 0 : 84) ||
+      code!==STRIDE*count+32+size ||
+      v.getUint16(30,true)!==STRIDE*count+32+entry ||
+      v.getUint32(64,true)!==12*count+meta ||
       ![...D,1,count,0,0,0,0,0,0,0].every((x,i)=>old[end+i]===x) ||
-      await sha256hex(old.subarray(end+32,-4))!==(version===3 ? V3_DSP : OLD_DSP)) fail();
+      await sha256hex(old.subarray(end+32,-4))!==dsp) fail();
   const names=Array.from({length:count},(_,i)=>{
     const at=labelStart+i*12;
     const name=new TextDecoder().decode(old.subarray(at,at+12)).split("\0")[0];
@@ -230,6 +236,9 @@ export async function upgradeNamBank(old,template) {
   // Stable ID covers the ordered labels, zero padding, geometry and weights.
   // Also compare all controls and all bytes of the names, including padding.
   const namesStart=68+24*result[32];
+  // v4 and v5 share the complete parameter, EQ table and UI layout.
+  if (eq && (start!==Math.ceil((labelStart+12*count+meta)/16)*16 ||
+      !old.subarray(64,start).every((x,i)=>result[64+i]===x))) fail();
   if (checkModule(result).id!==id || !old.subarray(40,64).every((x,i)=>result[40+i]===x) ||
       !old.subarray(68,labelStart).every((x,i)=>result[68+i]===x) ||
       !old.subarray(labelStart,labelStart+12*count).every((x,i)=>result[namesStart+i]===x)) fail();
