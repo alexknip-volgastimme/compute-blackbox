@@ -1,0 +1,32 @@
+{
+  "version": "0.5.0-dryduck",
+  "label": "COMPUTE 0.5.0-dryduck",
+  "product": "COMPUTE",
+  "build": "e7700f21d8fa",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.0-dryduck-Legacy-BlackBox.fwsc",
+      "size": 303713,
+      "sha256": "b6b963001d0c0e29249c056411982d936d953c32623048afbfb10c6e45082a48",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS3",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.0-dryduck-Modern-BlackBox.fwsc",
+      "size": 303715,
+      "sha256": "215a9b346d47b92450151cec0b80652f485ccc07f067241baba6d97264daca55",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS4",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}
