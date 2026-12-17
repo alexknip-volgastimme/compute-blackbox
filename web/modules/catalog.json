@@ -552,6 +552,21 @@
       "minFirmware": "0.4.6"
     },
     {
+      "id": 1346980942,
+      "version": 1,
+      "name": "PITSCHLENS",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/pitschlens.llfx",
+      "sha256": "57630e498bf1a1fa3f1f37e23bd50e2fd6ba9a7f7a22274b5100fc989196e411",
+      "packageBytes": 3250,
+      "stateBytes": 18432,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1346982988,
       "version": 5,
       "name": "PITSCHLOCK",
