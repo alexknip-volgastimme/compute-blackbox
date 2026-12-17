@@ -16,9 +16,10 @@ typedef struct {
     int32_t spectrum[LLFX_REAL_FFT_WORDS];
     float sine[N/4+1], hist[8];
     Peak peaks[V]; Voice voice[V];
-    float fast, slow, env, left, right, in0, output_env;
+    // Retain the former sideband fields to preserve the instance layout.
+    float fast, slow, env, left, right, in0, reserved_output_env;
     unsigned init, table_at, phase, hist_at, tick, seed, stage;
-    unsigned pos, wait, sum, count, since, have, sounding, fft_shift, transforms;
+    unsigned pos, wait, sum, count, since, have, reserved_sounding, fft_shift, transforms;
     unsigned input_active, pending, sustain, held, cancel, cancel_block;
     float edge_fast, edge_slow;
     unsigned onset_armed, onset_cooldown, onset_age;
@@ -42,10 +43,10 @@ INL int32_t pcm(float x){return (int32_t)clamp(x*PCM,-8.f*PCM,8.f*PCM-8.f);}
 static void reset(State*s){
     // Capture overwrites the FFT input only after DMA has released it.
     s->init=1;s->table_at=0;s->phase=s->hist_at=s->tick=0;s->seed=271;s->stage=IDLE;
-    s->pos=s->wait=s->sum=s->count=s->have=s->sounding=s->fft_shift=s->transforms=s->oscillators=0;
+    s->pos=s->wait=s->sum=s->count=s->have=s->fft_shift=s->transforms=s->oscillators=0;
     s->atom_mask=s->atom_available=s->atom_limit=0;s->atom_seed=0x5e9f23a1u;s->atom_phase=0.f;
     s->edge_fast=s->edge_slow=0.f;s->onset_armed=1;s->onset_cooldown=0;s->onset_age=24000;
-    s->input_active=s->pending=s->sustain=s->held=s->cancel=s->cancel_block=0;s->since=24000;s->fast=s->slow=s->env=s->left=s->right=s->in0=s->output_env=0.f;
+    s->input_active=s->pending=s->sustain=s->held=s->cancel=s->cancel_block=0;s->since=24000;s->fast=s->slow=s->env=s->left=s->right=s->in0=0.f;
     for(unsigned i=0;i<8;++i)s->hist[i]=0;
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->f=v->a=v->want_f=v->want_a=0;v->x=1;v->y=0;v->c=1;v->s=0;v->phase=unit(&s->seed);v->panphase=unit(&s->seed);v->rate=unit(&s->seed);v->panrate=unit(&s->seed);v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->atom_gain=0.f;v->detune_phase=wrap(v->phase+v->panphase);}
 }
@@ -149,7 +150,7 @@ static void apply(State*s,unsigned glide_ticks){
 }
 static void forget_voices(State*s){
     for(unsigned i=0;i<V;++i){Voice*v=&s->voice[i];v->a=v->want_a=v->f=v->want_f=v->gl=v->gr=v->dl=v->dr=v->f_step=0;v->glide_left=0;v->x=1;v->y=0;}
-    s->have=s->sounding=s->oscillators=0;s->left=s->right=0;
+    s->have=s->oscillators=0;s->left=s->right=0;
     s->atom_mask=s->atom_available=s->atom_limit=0;s->atom_phase=0.f;
     for(unsigned i=0;i<V;++i)s->voice[i].atom_gain=0.f;
 }
@@ -264,7 +265,10 @@ static void motion_tick(State*s,const uint8_t*p){
 void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     State*s=state;if(!s->init||p[LLFX_RESET])reset(s);
     const LlfxWetPort *port=llfx_wet_port(p);
-    uint16_t *envelope=port ? port->envelope : 0;
+    // The host opens DRY on input attacks. Supply a constant sustain
+    // sideband, including while the wet synthesizer is silent.
+    if(port && port->envelope)
+        for(unsigned i=0;i<frames;++i) port->envelope[i]=LLFX_ENVELOPE_FULL;
     unsigned fft_status=llfx_real_fft2048(port,0);
     unsigned mode=p[0]==2?2:1,attack=u16(p,1),release=u16(p,3);
     unsigned glide_ticks=(u16(p,11)*3u+4u)/8u;
@@ -287,7 +291,6 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     float rise=attack?1.f/(24.f*attack):1.f,fall=release?1.f/(24.f*release):1.f;
     if(s->table_at<N/4+1)table_chunk(s);
     unsigned ready=s->table_at==N/4+1;
-    float output_env=s->output_env;
     for(unsigned i=0;i<frames;++i){float l=s->left,r=s->right;
         if(!s->held){
             float input=((float)io[2*i]+(float)io[2*i+1])*(.5f/PCM);
@@ -325,19 +328,14 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
             if(s->stage==WAIT&&s->wait&&!--s->wait){s->pos=s->sum=s->fft_shift=0;s->stage=CAPTURE;}
             if(s->stage==CAPTURE)capture_sample(s,x);
             }
-            if(ready&&s->have){if(!s->tick){motion_tick(s,p);s->sounding=s->oscillators!=0;}s->tick=(s->tick+1)&(CTRL-1);
+            if(ready&&s->have){if(!s->tick)motion_tick(s,p);s->tick=(s->tick+1)&(CTRL-1);
                 float ll=0,rr=0;for(unsigned j=0;j<s->oscillators;++j){Voice*v=&s->voice[s->oscillator[j]];float xx=v->x*v->c-v->y*v->s,yy=v->x*v->s+v->y*v->c;v->x=xx;v->y=yy;v->gl+=v->dl;v->gr+=v->dr;ll+=yy*v->gl;rr+=yy*v->gr;}
                 if(!s->held&&!s->input_active)s->sustain=0;
                 s->env=clamp(s->env+(s->sustain?rise:-fall),0.f,1.f);
                 float e=s->env*s->env, nl=ll*e,nr=rr*e;l=.5f*(s->left+nl);r=.5f*(s->right+nr);s->left=nl;s->right=nr;
-                output_env=.5f*(s->output_env+(s->sounding ? e : 0.f));
-                s->output_env=s->sounding ? e : 0.f;
                 if(!s->sustain&&s->env==0.f)forget_voices(s);
             }
-        }else{
-            output_env=s->output_env;
         }s->phase^=1;io[2*i]=pcm(l);io[2*i+1]=pcm(r);
-        if(envelope)envelope[i]=(uint16_t)(output_env*LLFX_ENVELOPE_FULL+.5f);
     }
     if(!s->held){
         if(s->stage==FFT_READY)fft_submit(s,port);

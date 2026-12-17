@@ -1,5 +1,13 @@
 # SPEKTRALMASCHINE — additive motion alpha
 
+## v15 · DRY sustain shaping on 0.5.0-blefix
+
+The module supplies a constant full-scale DUCK sideband, including while its synth is silent. The host uses its stereo-linked DRY onset detector and the DUCK control to set the gain. At 0% DRY stays at its fader level, at 50% the settled sustain is −6.02 dB, and at 100% the settled sustain is silent.
+
+Use COMPUTE 0.5.0-blefix for this behavior. Its detected attacks open DRY over 24 samples (0.5 ms), hold through about 20 ms after onset, then close smoothly over 30 ms. The earliest part of a sharp attack can remain attenuated at high DUCK. The host applies DUCK with WET enabled and a valid wet return. Earlier FFT-capable firmware without the DRY onset detector applies the sustain depth throughout its wet return.
+
+COMPUMULATOR strict on the released Legacy and Modern packages preserved DMA8 and bit-exact PCM at DUCK 0%. The isolated WET signal also matched v14 sample for sample. The tested repeated stroke 24.65 ms after the preceding one reopened DRY. At 100% the isolated strikes retained 30% RMS over the first 0.5 ms and returned to full DRY during the attack. The peak IRQ was 27.18 µs and the minimum deadline margin was 138.27 µs. [Timing test input](../../tests/spektralmaschine_duck_compumulator.py)
+
 ## v14 · DRY transient shaping
 
 With COMPUTE 0.5.0-dryduck, DUCK preserves the DRY attack and reduces sustain. At 50% the settled DRY level is −6 dB. At 100% DRY opens on detected strokes and fades back to silence. The contour follows the incoming stereo signal even with WET muted or HOLD engaged. The ENVELOPE controls and spectral synthesis retain their behavior. The same LLFX can run on older compatible firmware with that host's original DUCK behavior.

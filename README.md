@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.0-blefix**](web/firmware/0.5.0-blefix/manifest.json) is the default for both supported 1 MiB Black Box layouts. For the new SPEKTRALMASCHINE DUCK behavior, open the [0.5.0-dryduck installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-dryduck). The browser selects the compatible firmware profile. See [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
+[**COMPUTE 0.5.0-blefix**](web/firmware/0.5.0-blefix/manifest.json) is the default for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. See [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
 
-With 0.5.0-dryduck, [SPEKTRALMASCHINE v14](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes the DRY sustain independently of WET. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.
+[SPEKTRALMASCHINE v15](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes DRY sustain using the attack protection in 0.5.0-blefix. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.
 
 Recent milestones:
 

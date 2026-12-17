@@ -267,6 +267,10 @@ if __name__=="__main__":
         subprocess.run(["cc","-std=c11","-O3","-Wall","-Wextra","-Werror","-ffp-contract=off","-shared","-fPIC","-DHOST_TEST","-I",ROOT/"sdk/llfx",str(SRC),ROOT/"tests/fixtures/spektralmaschine_fft.c","-lm","-o",str(lib)],check=True)
         host=C.CDLL(str(lib))
         assert host.state_size()==STATE
+        # The host must receive a full sustain depth before the synth has a spectrum.
+        returned=(C.c_uint16*B).in_dll(host,"returned_envelope")
+        host.process_with_fft(C.create_string_buffer(STATE),(C.c_uint8*44)(),(C.c_int32*(2*B))(),B)
+        assert all(value==65535 for value in returned)
         for rate in (28,60,100): run(host.process_with_fft,rate)
         run(host.process_with_fft,silence=True)
         regression(host.process_with_fft,host)
