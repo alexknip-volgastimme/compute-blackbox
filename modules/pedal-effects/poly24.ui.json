@@ -9,9 +9,7 @@
       "fields": [
         "LOWER",
         "UPPER",
-        "SPREAD",
-        "DECOUPLE",
-        "WIDTH"
+        "SPREAD"
       ]
     },
     {
@@ -40,7 +38,9 @@
       "fields": [
         "FILTER",
         "CUTOFF",
-        "RESONANCE"
+        "RESONANCE",
+        "DECOUPLE",
+        "WIDTH"
       ]
     },
     {

@@ -35,20 +35,23 @@ def fixture(path):
         stream.writeframes(audio)
 
 
-def run(work, name, firmware, duck):
+def run(work, name, firmware, module, duck, wet_level=61):
     script = work / (name + ".json")
     out = work / name
+    events = [{"frame": 7000, "button": "up", "action": "hold", "duration": 18000},
+              {"frame": 10000, "expect": {"fx_live.enabled": 1, "slot0.held": 1}},
+              {"frame": 24900, "expect": {"fx_live.enabled": 1, "slot0.held": 1}}]
+    if wet_level == 0:
+        events.extend([{"frame": 25100, "scene": 1},
+                       {"frame": 25700, "expect": {"fx_live.enabled": 0}}])
     script.write_text(json.dumps(dict(
-        dma=8, overclock="off",
+        dma=8, overclock="off", scenes=[1, 0, 1, 1],
         parameters={"0": {"WIDTH": 0, "MOTION": 0, "ATTACK": 0, "RELEASE": 150,
-                          "DRY": 59, "WET": 61, "DUCK": duck, "PEDAL HOLD": 1}},
-        events=[{"frame": 7000, "button": "up", "action": "hold", "duration": 18500},
-                {"frame": 10000, "expect": {"fx_live.enabled": 1, "slot0.held": 1}},
-                {"frame": 24900, "expect": {"fx_live.enabled": 1, "slot0.held": 1}}],
-        require_execution=["spektralmaschine.llfx"], require_cpu1_jobs=True
+                          "DRY": 59, "WET": wet_level, "DUCK": duck, "PEDAL HOLD": 1}},
+        events=events, require_execution=[module.name], require_cpu1_jobs=True
     ), indent=2))
     subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict",
-                    "--firmware", firmware, "--module", MODULES/"spektralmaschine.llfx",
+                    "--firmware", firmware, "--module", module,
                     "--input", work/"input.wav", "--scenario", script, "--out", out], check=True)
     report = json.loads((out/"report.json").read_text())
     assert report["last_dma_frames"] == report["peak_dma_frames"] == 8
@@ -70,61 +73,83 @@ def rms(x):
 
 
 def compare(results):
-    dry0, wet0, _ = results["new0"]
-    dry, wet, _ = results["new100"]
-    old_dry = results["old100"][0]
-    assert rms(wet[11000:24900]) > 10000
-    # Stereo subtraction leaves at most a few PCM24 counts of rounding.
-    assert max(abs(a-b) for a,b in zip(wet0[11000:24900],wet[11000:24900])) <= 3
-    assert max(abs(a-b) for a,b in zip(dry0,results["old0"][0])) <= 3
+    dry0, wet0, old0 = results["old0"]
+    flat, flat_wet, new0 = results["new0"]
+    half, half_wet, _ = results["new50"]
+    full, full_wet, new100 = results["new100"]
+    muted, muted_wet, _ = results["new-muted"]
+    old100 = results["old100"][2]
+    # Matching sum and difference imply matching signed L/R samples.
+    assert flat == dry0 and flat_wet == wet0, "DUCK 0% changed PCM"
+    assert rms(full_wet[11000:24900]) > 10000
+    for wet in (half_wet, full_wet):
+        assert max(abs(a-b) for a,b in zip(wet0,wet)) <= 4, "DUCK leaked into WET"
+    assert max(map(abs,muted_wet[11000:24900])) <= 2
+    assert max(abs(a-b) for a,b in zip(full[:24900],muted[:24900])) <= 2, "WET=0 changed DUCK"
+
+    # Check −6 dB / full suppression once the envelopes settle.
+    for start, end in [(11200, 13200), (HITS[-1]+DELAY+2400, 24900)]:
+        assert all(abs(2*x-y)<=3 for x,y in zip(half[start:end],flat[start:end]))
+        assert not any(full[start:end]) and not any(muted[start:end])
+    # After the normal scene dezipper, bypass passes the reference (DRY=−2 dB).
+    gain = rms(muted[25700:25900])/rms(flat[25700:25900])
+    assert abs(gain-10**(.1))<.003, gain
 
     def gain(i):
-        return dry[i]/dry0[i]
+        return full[i]/flat[i]
 
     for hit in HITS:
         at = hit + DELAY
-        assert all(abs(dry0[i]) < 3000 for i in range(at-8, at))
-        assert dry0[at] > 100000
-        assert abs(dry[at]-dry[at-1]) > 300  # first transient sample, same as DUCK 0%
-        assert rms(old_dry[at:at+144]) < 3
-        early = rms(dry[at:at+24])/rms(dry0[at:at+24])
-        opened = rms(dry[at+27:at+144])/rms(dry0[at+27:at+144])
-        assert early > .28 and abs(opened-1) < .001
+        assert flat[at] > 100000 and abs(full[at]-full[at-1]) > 1000
+        early = rms(full[at:at+24])/rms(flat[at:at+24])
+        opened = rms(full[at+20:at+144])/rms(flat[at+20:at+144])
+        assert early > .48 and abs(opened-1) < .001
         assert abs(gain(at+950)-1) < .002
-        # Normalize by the DUCK 0% capture to measure the envelope independently of
-        # the sharp input waveform. Skip samples too small for division.
-        open_step = max(abs(gain(i)-gain(i-1)) for i in range(at, at+27)
-                        if min(abs(dry0[i]), abs(dry0[i-1])) > 300)
-        assert open_step < .064
+        # Normalize by DUCK 0% so the input onset itself is not a gain step.
+        open_step = max(abs(gain(i)-gain(i-1)) for i in range(at, at+20)
+                        if min(abs(flat[i]), abs(flat[i-1])) > 300)
+        assert open_step < .096
         if hit != HITS[1]:  # the next hit interrupts this release
             assert .48 < gain(at+1680) < .52
-            release_step = max(abs(gain(i)-gain(i-1)) for i in range(at+959, at+2410))
+            release_step = max(abs(gain(i)-gain(i-1)) for i in range(at+959, at+2410)
+                               if abs(flat[i])>300 and abs(flat[i-1])>300)
             assert release_step < .0025
-            assert max(abs(dry[i]-old_dry[i]) for i in range(at+2404,at+2470)) <= 3
+            assert not any(full[at+2404:at+2470])
         else:
             assert .9 < gain(HITS[2]+DELAY-1) < .97
         print(f"Hit {hit}: DRY RMS ratio {early:.3f} over 0–0.5 ms, {opened:.3f} over "
-              f"0.56–3 ms, max opening step {open_step:.5f}")
+              f"0.42–3 ms, max opening step {open_step:.5f}")
+
+    for before, after in ((old0, new0), (old100, new100)):
+        assert after["cpu0_irq_percent"] <= before["cpu0_irq_percent"], "CPU0 IRQ duty increased"
+        assert after["irq_peak_us"] <= before["irq_peak_us"], "IRQ peak increased"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--before-module", type=Path, default=MODULES/"spektralmaschine.llfx")
+    parser.add_argument("--after-module", type=Path, default=MODULES/"spektralmaschine.llfx")
     args = parser.parse_args()
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
     fixture(work/"input.wav")
     with ThreadPoolExecutor(4) as pool:
-        jobs = {name: pool.submit(run, work, name, image.resolve(), duck)
-                for name, image, duck in (("old0",args.before,0), ("old100",args.before,100),
-                                           ("new0",args.after,0), ("new100",args.after,100))}
+        jobs = {}
+        for case, duck in (("old0", 0), ("old100", 100), ("new0", 0),
+                           ("new50", 50), ("new100", 100), ("new-muted", 100)):
+            old = case.startswith("old")
+            firmware = args.before if old else args.after
+            module = args.before_module if old else args.after_module
+            jobs[case] = pool.submit(run, work, case, firmware.resolve(), module.resolve(),
+                                     duck, 0 if case=="new-muted" else 61)
         results = {name: job.result() for name,job in jobs.items()}
     for name, (dry,wet,report) in results.items():
         print(name, "IRQ", round(report["irq_peak_us"], 2), "µs, CPU0",
               round(report["cpu0_irq_percent"], 2), "%, wet RMS during HOLD", round(rms(wet[11000:24900]), 3))
     compare(results)
-    print("PASS HOLD spectrum, same-frame onset, smooth DRY transitions, DMA faults and wet misses")
+    print("PASS exact DUCK 0%, WET isolation, repeated attacks, −6 dB at 50%, WET=0, bypass, DMA8")
 
 
 if __name__ == "__main__":

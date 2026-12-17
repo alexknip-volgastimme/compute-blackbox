@@ -12,10 +12,10 @@ P=C.c_uint8*PORT_BYTES
 RAW_DEFAULT=object()
 S=C.c_uint8*CAP
 # Freeze earlier PCM regression settings independently of the factory preset.
-BASELINE_DEFAULTS=dict(fundamental=0,lower=0,upper=0,q=14,flatten=0,transrelease=12,width=100)
+BASELINE_DEFAULTS=dict(fundamental=0,lower=0,upper=0,q=14,flatten=0,transrelease=12,width=100,env_mode=0)
 FACTORY_DEFAULTS=dict(drive=60,fundamental=80,lower=70,upper=70,q=40,flatten=80,
     attack=0,release=0,takeover=0,resynth_gain=24,transrelease=24,transtime=0,
-    spread=0,drift=0,drift_rate=42,unstable=0,drift_wave=0,filter=0,width=0,dry=0,wet=49)
+    spread=0,drift=0,drift_rate=42,unstable=0,drift_wave=0,filter=0,width=0,dry=0,wet=49,env_mode=1)
 def params(factory=False,**kw):
     p=P()
     n=0

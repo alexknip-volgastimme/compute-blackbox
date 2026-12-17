@@ -4,6 +4,10 @@
 
 Physical qualification remains outstanding. The filter is a TPT SVF/cascade, not a component-accurate Moog model.
 
+## v16 · FILTER controls and envelope default
+
+FILTER contains DECOUPLE and WIDTH on the pedal and in the Sound Editor. A new instance starts with ENV MODE set to FOLLOW. Saved AD and FOLLOW values keep their existing coordinates and recall normally.
+
 ## v2: stronger filter envelope
 
 ENV SENS 0 to +36 dB (default +24 dB) scales only the raw input peak detector at its 1.5 kHz control rate. Clamp before attack/decay smoothing and use the clamped target to choose the time constant. ENV AMOUNT +/-100% now corresponds to +/-6 octaves at full envelope. PRE/POST and LFO remain independent. ENV AMOUNT=0% is neutral at all sensitivity settings.

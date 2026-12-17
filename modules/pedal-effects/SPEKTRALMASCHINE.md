@@ -1,5 +1,9 @@
 # SPEKTRALMASCHINE — additive motion alpha
 
+## v14 · DRY transient shaping
+
+With COMPUTE 0.5.0-dryduck, DUCK preserves the DRY attack and reduces sustain. At 50% the settled DRY level is −6 dB. At 100% DRY opens on detected strokes and fades back to silence. The contour follows the incoming stereo signal even with WET muted or HOLD engaged. The ENVELOPE controls and spectral synthesis retain their behavior. The same LLFX can run on older compatible firmware with that host's original DUCK behavior.
+
 ## v13 · DUCK in ENVELOPE
 
 DUCK appears alongside ATTACK and RELEASE on the pedal and in the editor.

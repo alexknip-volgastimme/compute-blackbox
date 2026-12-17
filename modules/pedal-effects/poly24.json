@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 15,
+  "version": 16,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
@@ -924,7 +924,7 @@
       "name": "ENV MODE",
       "min": 0,
       "max": 1,
-      "default": 0,
+      "default": 1,
       "step": 1,
       "bits": 1,
       "choices": [

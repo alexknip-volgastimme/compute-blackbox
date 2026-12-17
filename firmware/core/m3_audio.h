@@ -214,6 +214,10 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 #if COMPUTE_BLE
 __attribute__((noinline))
 #endif
+#if COMPUTE_UNIFIED
+// The DMA observer and route run every IRQ. Avoid competing XIP fetches.
+__attribute__((section(".ram_text.m3_slice")))
+#endif
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;

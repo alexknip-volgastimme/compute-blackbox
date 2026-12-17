@@ -591,6 +591,10 @@ static struct {
 } dma_admission;
 #endif
 
+#if COMPUTE_UNIFIED
+// Service the DMA deadline without contending with the route in the XIP cache.
+__attribute__((section(".ram_text.adaptive_observe")))
+#endif
 static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paired, int fault)
 {
     unsigned service=dma_meter.previous_service, window=dma_meter.block_window;
