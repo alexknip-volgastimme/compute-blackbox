@@ -537,6 +537,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1346978372,
+      "version": 1,
+      "name": "PITSCHBEND",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/pitschbend.llfx",
+      "sha256": "02ca0ca3f97b4eecdb7129239f8a1757a3ad3bee73a025b6ee6eacd67e1ca9cb",
+      "packageBytes": 4346,
+      "stateBytes": 18384,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1346982988,
       "version": 5,
       "name": "PITSCHLOCK",
