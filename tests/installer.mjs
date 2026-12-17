@@ -17,15 +17,9 @@ const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"u
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild=experimentalVersion("0.5.0-alpha.hwdsp.1");
-const blefix=experimentalVersion("0.5.0-blefix");
-assert.equal(blefix,"0.5.0-blefix");
-assert.notEqual(defaultBuild,blefix);
-for (const modern of [false,true]) {
-  const pkg=await loadBuild(blefix,modern);
-  assert.equal(pkg.product,modern ? "BlackBox_975" : "BlackBox_974");
-}
-assert.equal(defaultBuild,candidate);
-assert.deepEqual(installerChoices().map(build=>build.version),[candidate]);
+const linkedCandidate=experimentalVersion(candidate);
+assert.equal(linkedCandidate ?? defaultBuild,candidate);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -277,7 +271,8 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["?version="+blefix,blefix], ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
+  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
+  ...(linkedCandidate ? [["?version="+linkedCandidate,linkedCandidate]] : []),
   ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],

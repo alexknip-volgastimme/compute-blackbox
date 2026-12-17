@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.0-mastereq-fft**](web/firmware/0.5.0-mastereq-fft/manifest.json) is available for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. The project remains in active development; see [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
+[**COMPUTE 0.5.0-blefix**](web/firmware/0.5.0-blefix/manifest.json) is the default for both supported 1 MiB Black Box layouts. For the new SPEKTRALMASCHINE DUCK behavior, open the [0.5.0-dryduck installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-dryduck). The browser selects the compatible firmware profile. See [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
 
-With [SPEKTRALMASCHINE v13](modules/pedal-effects/SPEKTRALMASCHINE.md), DUCK now lets each guitar attack through even during HOLD. Updating the firmware enables this behavior with the existing module in the LLFX Library and Basic Pack.
+With 0.5.0-dryduck, [SPEKTRALMASCHINE v14](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes the DRY sustain independently of WET. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.
 
 Recent milestones:
 
@@ -99,7 +99,7 @@ Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation a
 
 - Try Chrome on Android or Chrome / Edge on Windows. The Android first-connection timeout is under investigation. Both USB and Bluetooth on macOS need hardware verification.
 - On iPhone or iPad, open the editor inside [Bluefy](https://apps.apple.com/app/id1492822055), or enable [beacio](https://beacio.com/) in Safari Extensions and grant access for this site. Reload the page and follow the same Bluetooth steps. Both routes are experimental. Safari alone lacks Web Bluetooth.
-- [Test 0.5.0-blefix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-blefix) on Legacy or Modern. The [ordinary installer](https://alexknip-volgastimme.github.io/compute-blackbox/) still offers 0.5.0-mastereq-fft. See [test procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md). Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed.
+- The regular installer offers 0.5.0-blefix on Legacy and Modern. See the [Bluetooth procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md). Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed.
 
 ## LLFX · the effects library
 

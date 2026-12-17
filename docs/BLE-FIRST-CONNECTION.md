@@ -1,8 +1,8 @@
 # Bluetooth first connection · 0.5.0-blefix
 
-[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-blefix) · [Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Regular installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Firmware source](https://github.com/alexknip-volgastimme/compute-blackbox/tree/27c3c0123f5bb46a39abbe9e3390a986e1b67d63)
+[Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Regular installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Firmware source](https://github.com/alexknip-volgastimme/compute-blackbox/tree/27c3c0123f5bb46a39abbe9e3390a986e1b67d63)
 
-The regular pair remains 0.5.0-mastereq-fft. Check the offered version before installing over USB. Use the regular installer to go back. Both pairs use LIB4, LLFX ABI 1.4 and the existing 974/975 protocols. The new editor can also be tested first with the regular firmware.
+The regular installer offers 0.5.0-blefix for Legacy and Modern. Both profiles use LIB4, LLFX ABI 1.4 and the existing 974/975 protocols.
 
 ## Pedal acceptance
 

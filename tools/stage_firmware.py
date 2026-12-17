@@ -64,7 +64,8 @@ def main():
     start = source.index(marker) + len(marker)
     end = source.index("];", start)
     if check:
-        selected = row in source[start:end].splitlines() if args.hardware_dsp else source[start:end] == row + "\n"
+        # Both the regular release and link-only builds are installable.
+        selected = row in source.splitlines()
         if not selected or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
     else:
