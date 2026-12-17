@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "primary": ["SHIFT", "THRESHOLD", "GLIDE", "MIX"],
+  "setup": {"fields": ["MODE"]},
+  "controls": {
+    "SHIFT": {"widget": "semitones"},
+    "THRESHOLD": {"widget": "slider"},
+    "GLIDE": {"widget": "slider"},
+    "MIX": {"widget": "slider"}
+  }
+}

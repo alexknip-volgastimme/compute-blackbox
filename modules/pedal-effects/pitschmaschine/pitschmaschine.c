@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../pitch-grains.h"
+#include "../pitch-ramp.h"
 #include "attack.h"
 
 enum { STATIC, ALTERNATE, SEQUENCE, RANDOM };
 enum { FORWARD, REVERSE, PENDULUM, SHUFFLE };
-
-typedef struct {
-    float value, target, step;
-    unsigned left;
-} Ramp;
 
 // A momentary release invalidates the feedback history in constant time.
 // During refill, an interpolated head can straddle the last valid sample.
@@ -38,24 +34,6 @@ typedef struct {
     uint8_t presses, retrig, cancel;
 } Machine;
 _Static_assert(sizeof(Machine)<=18568, "state budget");
-
-INLINE void ramp_to(Ramp *r,float target,unsigned samples)
-{
-    if (r->target==target && (samples || !r->left)) return;
-    r->target=target;
-    r->left=samples;
-    if (samples) r->step=(target-r->value)/samples;
-    else r->value=target;
-}
-
-INLINE float tick(Ramp *r)
-{
-    if (r->left) {
-        if (--r->left) r->value+=r->step;
-        else r->value=r->target;
-    }
-    return r->value;
-}
 
 INLINE unsigned draw(Machine *s,unsigned count)
 {

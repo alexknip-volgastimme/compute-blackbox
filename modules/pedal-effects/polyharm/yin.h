@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine harm_period, split at lag boundaries. The mirrored history
 // holds the analysis window and the oldest lag until the next hop arrives.
-#ifdef YIN_CLASSIC_RANGE
+#ifdef YIN_BEND_RANGE
+enum { YIN_WINDOW=32, YIN_HOP=600, FAST_MAX_LAG=120, BASS_MAX_LAG=76,
+       YIN_SPAN=YIN_WINDOW+FAST_MAX_LAG, DEC_RING=YIN_SPAN+YIN_HOP/8 };
+#elif defined(YIN_CLASSIC_RANGE)
 enum { YIN_WINDOW=32, YIN_HOP=600, FAST_MAX_LAG=144, BASS_MAX_LAG=76,
        YIN_SPAN=YIN_WINDOW+FAST_MAX_LAG, DEC_RING=YIN_SPAN+YIN_HOP/12 };
 #else
@@ -31,7 +34,11 @@ INLINE float yin_energy(const float *x)
 // Negative means an estimate is still pending. Zero is a completed unvoiced hop.
 INLINE float yin_feed(Yin *y,float sample,int bass)
 {
-#ifdef YIN_CLASSIC_RANGE
+#ifdef YIN_BEND_RANGE
+    // Keep at least three decimated samples per period on the upper guitar
+    // frets. A short startup lag lets the first note establish an anchor.
+    unsigned dec=8, minimum=3, maximum=FAST_MAX_LAG, startup=minimum+2;
+#elif defined(YIN_CLASSIC_RANGE)
     unsigned dec=12, minimum=2, maximum=FAST_MAX_LAG, startup=minimum+2;
 #else
     unsigned dec=bass ? 24 : 8, minimum=bass ? 3 : 4, maximum=bass ? BASS_MAX_LAG : FAST_MAX_LAG;
@@ -96,7 +103,12 @@ INLINE float yin_feed(Yin *y,float sample,int bass)
         // At 48 kHz a bass period can fall between integer lags while two
         // periods nearly coincide with one. Score that fractional lag before
         // letting a later minimum replace the fundamental.
-        if (bass && error>y->energy*.004f && __builtin_fabsf(frac)>.025f) {
+#ifdef YIN_BEND_RANGE
+        int fractional_check=bass || lag<=8;
+#else
+        int fractional_check=bass;
+#endif
+        if (fractional_check && error>y->energy*.004f && __builtin_fabsf(frac)>.025f) {
             const float *center=past+1, *adjacent=frac>0.f ? past : past+2;
             float norm=1.e-12f, dot=0.f, blend=__builtin_fabsf(frac);
             for (unsigned i=0;i<YIN_WINDOW;++i) {
