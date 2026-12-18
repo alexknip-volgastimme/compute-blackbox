@@ -259,59 +259,125 @@ static unsigned micro_validate_bank(const uint8_t *p,unsigned n)
     if (offset!=n-4) return FX_FORMAT;
     return fx_crc_ok(p,n) ? FX_OK : FX_CRC;
 }
-static unsigned lir_validate(const uint8_t *p,unsigned n)
+static unsigned lir_header(const uint8_t *p,unsigned n,unsigned *head)
 {
     if (n<172 || n>LIR_MAX || memcmp(p,"LIR1",4) || fx_u16(p+4)!=1 ||
         fx_u16(p+6)>=32 || fx_u32(p+8)!=n || fx_u32(p+12)!=48000 ||
         !fx_label(p+20,20)) return FX_FORMAT;
     unsigned taps=fx_u32(p+16);
     if (!taps || taps>8192) return FX_BOUNDS;
-    unsigned small=((taps<512?taps:512)-1)/32;
+    *head=split_ir_head_bytes(taps);
     unsigned large=taps>512 ? (taps-512+127)/128 : 0;
-    if (n!=172+132*small+516*large) return FX_BOUNDS;
+    return n==*head+516*large ? FX_OK : FX_BOUNDS;
+}
+
+static int lir_taps_valid(const uint8_t *p)
+{
     for (unsigned i=40;i<168;i+=4)
-        if ((fx_u32(p+i)&0x7fffffffu)>0x41800000u) return FX_FORMAT;
+        if ((fx_u32(p+i)&0x7fffffffu)>0x41800000u) return 0;
+    return 1;
+}
+
+static unsigned lir_validate(const uint8_t *p,unsigned n)
+{
+    unsigned head, rc=lir_header(p,n,&head);
+    if (rc) return rc;
+    if (!lir_taps_valid(p)) return FX_FORMAT;
     unsigned off=168;
-    for (unsigned i=0;i<small+large;++i) {
+    while (off<n-4) {
         if (fx_u32(p+off)>0x41800000u) return FX_FORMAT;
-        off+=i<small ? 132 : 516;
+        off+=off<head-4 ? 132 : 516;
     }
     return fx_crc_ok(p,n) ? FX_OK : FX_CRC;
+}
+#endif
+
+// Walk the full extents in directory order, then the shared tail in LIB5.
+static STORE_COLD unsigned store_span(unsigned slot,unsigned pos,unsigned *sector,unsigned *address)
+{
+    const StoreEntry *e=&library.entries[slot];
+    if (pos>=e->size) return 0;
+    while (*sector<STORE_SECTORS) {
+        unsigned s=(*sector)++;
+        if (library.owner[s]!=slot+1) continue;
+        unsigned n=STORE_PAYLOAD;
+        *address=store_addr(s);
+#if COMPUTE_UNIFIED
+        if (n>e->size-pos) return 0;
+#else
+        unsigned skip=e->legacy && !pos ? 256 : 0;
+        *address+=skip;
+        n-=skip;
+        if (n>e->size-pos) n=e->size-pos;
+#endif
+        return n;
+    }
+#if COMPUTE_UNIFIED
+    unsigned tail=store_tail_bytes(e);
+    if (tail && pos+tail==e->size) {
+        *address=store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
+        return tail;
+    }
+#endif
+    return 0;
+}
+
+#if COMPUTE_M7
+// Verify the entire object, including late scales and both recorded CRCs,
+// before publishing the private CAB head view. The on-flash file is unchanged.
+static STORE_COLD unsigned store_ir_head(unsigned slot,uint8_t *head)
+{
+    const StoreEntry *e=&library.entries[slot];
+    if (e->kind!=STORE_IR || e->size<172 || e->size>LIR_MAX || e->size%4) return FX_DAMAGED;
+    uint8_t page[256];
+    unsigned pos=0, sector=2, addr, span, head_bytes=0, scale=168;
+    uint32_t crc=~0u, footer=0;
+    while ((span=store_span(slot,pos,&sector,&addr))) {
+        while (span) {
+            unsigned n=span<sizeof page ? span : sizeof page;
+            if (store_read(addr,page,n)) return FX_IO;
+            if (!pos) {
+                if (n<168) return FX_DAMAGED;
+                if (lir_header(page,e->size,&head_bytes) || !lir_taps_valid(page) ||
+                    1+fx_u16(page+6)!=e->id) return FX_DAMAGED;
+            }
+            unsigned payload=n;
+            if (pos+n==e->size) {
+                payload-=4;
+                footer=fx_u32(page+payload);
+            }
+            crc=fx_crc_update(crc,page,payload);
+            while (scale<pos+payload) {
+                if (fx_u32(page+scale-pos)>0x41800000u) return FX_DAMAGED;
+                scale+=scale<head_bytes-4 ? 132 : 516;
+            }
+            if (pos<head_bytes-4) {
+                unsigned keep=head_bytes-4-pos;
+                memcpy(head+pos,page,payload<keep ? payload : keep);
+            }
+            pos+=n;
+            span-=n;
+            addr+=n;
+        }
+    }
+    if (pos!=e->size || footer!=e->file_crc || footer!=~crc) return FX_DAMAGED;
+    split_compact_ir(head,head_bytes,footer);
+    return FX_OK;
 }
 #endif
 
 static STORE_COLD unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
 {
     const StoreEntry *e = &library.entries[slot];
-    unsigned pos = 0;
+    unsigned pos=0, sector=2, addr,n;
     if (!e->id || (e->kind==STORE_IR && e->size>33112) || e->size < 68 || e->size > FX_CAPACITY) return FX_DAMAGED;
-    for (unsigned s = 2; s < STORE_SECTORS && pos < e->size; ++s) {
-        if (library.owner[s] != slot+1) continue;
-        unsigned addr=store_addr(s), n=STORE_PAYLOAD;
-#if !COMPUTE_UNIFIED
-        unsigned skip=e->legacy && !pos ? 256 : 0;
-        addr+=skip;
-        n-=skip;
-        if (n>e->size-pos) n=e->size-pos;
-#endif
+    while ((n=store_span(slot,pos,&sector,&addr))) {
         if (compare) {
             unsigned rc=store_verify(addr,compare+pos,n);
             if (rc) return rc;
         } else if (store_read(addr,dest+pos,n)) return FX_IO;
         pos+=n;
     }
-#if COMPUTE_UNIFIED
-    unsigned tail=store_tail_bytes(e);
-    if (tail) {
-        if (pos+tail!=e->size) return FX_DAMAGED;
-        unsigned addr=store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
-        if (compare) {
-            unsigned rc=store_verify(addr,compare+pos,tail);
-            if (rc) return rc;
-        } else if (store_read(addr,dest+pos,tail)) return FX_IO;
-        pos+=tail;
-    }
-#endif
     if (pos != e->size) return FX_DAMAGED;
     int crc_matches=1;
     if (!compare) crc_matches=fx_u32(dest+pos-4)==e->file_crc;

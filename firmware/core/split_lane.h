@@ -4,20 +4,26 @@
 // A single phased lane shares the mailbox with the ordinary wet lane. CPU0
 // owns the queue. Once submitted, the worker's arguments stay immutable until
 // done (including when a foreground edit invalidates their generation).
-enum { SPL_MAX=128, SPL_RETURNS=9, LIR_MAX=33112 };
+enum { SPL_MAX=128, SPL_RETURNS=9, LIR_MAX=33112, LIR_HEAD_MAX=172+15*132 };
+enum { SPL_RESIDENT=1, SPL_FULL_IR=2, SPL_NAM=4 };
 typedef struct {
     int32_t input[2][2*SPL_MAX];
     float output[SPL_RETURNS][2*SPL_MAX];
+} SplitWork;
+typedef struct {
     uint8_t ir[LIR_MAX];
 } SplitBuffers;
 
 typedef struct {
     FxInstance *owner, *job_owner;
     SplitBuffers *buffers;
+    SplitWork *work;
+    uint8_t *ir;
     uint8_t *state;
     uint16_t candidates; // enabled SPL2 slots, in graph order
     uint16_t resident;
-    unsigned state_size, ir_slot, ir_generation, bound, long_on;
+    unsigned state_size, ir_generation;
+    uint8_t ir_slot, bound, long_on; // Validated SPL modes fit in eight bits.
     unsigned epoch, sequence, offset, head_reset, tail_reset, playing;
     uint8_t capture, write_bank, work_bank;
     unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
@@ -32,6 +38,25 @@ static SplitLane spl __attribute__((section(".fx_states")));
 
 static const uint8_t *split_desc(const FxInstance *i) { return fx_payload(i->image); }
 static int split_effect(const FxInstance *i) { return i && fx_phased(i->image); }
+static unsigned split_residency(const FxInstance *i)
+{
+    // The shipped CAB IR v8 head reads the early partitions and the original
+    // CRC at resource->bytes-4. Other SPL1 images get the whole LIR1 resource.
+    if (i->crc!=0xbdccbc8bu || fx_u32(i->image+8)!=5364 ||
+        fx_u32(i->image+12)!=0x43414231 || fx_u32(i->image+16)!=8)
+        return SPL_RESIDENT|SPL_FULL_IR;
+    return SPL_RESIDENT;
+}
+static int split_full_ir(void) { return spl.buffers && spl.ir==spl.buffers->ir; }
+static unsigned split_ir_head_bytes(unsigned taps)
+{
+    return 172+132*(((taps<512 ? taps : 512)-1)/32);
+}
+static void split_compact_ir(uint8_t *ir,unsigned bytes,uint32_t crc)
+{
+    memcpy(ir+8,&bytes,4);
+    memcpy(ir+bytes-4,&crc,4);
+}
 static const uint8_t *split_constants(const FxInstance *i)
 {
     return split_desc(i)+16+fx_u16(i->image+28);
@@ -66,8 +91,10 @@ static void split_commit(FxInstance *next,unsigned resident,int restart)
     spl.resident=resident;
     if (!resident) {
         spl.bound=0;
-        if (!spl.running) spl.buffers=0;
+        if (!spl.running) { spl.buffers=0; spl.ir=0; }
     }
+    if (next && (resident&SPL_FULL_IR) && !split_full_ir() && !fx_exchange(next->image))
+        spl.bound=0;
     if (restart || next!=spl.owner) {
         split_reset();
         if (next!=spl.owner) {
@@ -117,11 +144,12 @@ static void split_reap(void)
 static __attribute__((noinline,minsize)) void split_collect(void)
 {
     split_reap();
-    if (!spl.resident && !spl.running) spl.buffers=0;
-    if (!spl.long_on && !spl.running) {
-        spl.state=0;
-        spl.state_size=0;
-    }
+    if (spl.running) return;
+    if (!spl.resident) { spl.buffers=0; spl.ir=0; }
+    if (spl.long_on) return;
+    spl.state=0;
+    spl.state_size=0;
+    spl.work=0;
 }
 
 static int split_offer(unsigned quantum, int with_wet)
@@ -212,10 +240,10 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             if (spl.playing) ret=(const float *)(replies+bank*16*d[15]);
             resource=&capture;
         } else if (!exchange) {
-            resource=spl.buffers->ir;
+            resource=spl.ir;
             if (attached) {
-                input=spl.buffers->input[spl.capture];
-                if (spl.playing) ret=spl.buffers->output[bank]+2*spl.offset;
+                input=spl.work->input[spl.capture];
+                if (spl.playing) ret=spl.work->output[bank]+2*spl.offset;
             }
         }
         if (input) memcpy(input+2*spl.offset,pcm,2*n*sizeof *pcm);
@@ -261,7 +289,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             if (spl.tail_reset) inst->midi_reset=midi_reset_generation-2;
             midi_job_begin(&midi_split_job,inst,spl.first_frame,block,spl.params);
         }
-        float *output=exchange ? (float *)(replies+bank*16*d[15]) : spl.buffers->output[bank];
+        float *output=exchange ? (float *)(replies+bank*16*d[15]) : spl.work->output[bank];
         spl.job=(LlfxTailJob){spl.params,exchange ? capture.send : resource,ctx.constants,
                               input,output,0,0,spl.tail_reset};
         spl.capture^=1;

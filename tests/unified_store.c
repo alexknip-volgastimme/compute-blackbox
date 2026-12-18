@@ -163,6 +163,17 @@ int main(int argc,char **argv)
     unsigned cuts=cut_operation(id,bytes,n,0,STORE_FX);
     StoreEntry nam=library.entries[1], ir=library.entries[2];
     assert(nam.tail_sector && ir.tail_sector);
+    uint8_t head[LIR_HEAD_MAX];
+    assert(!store_file(2,fx_transfer,NULL) && !store_ir_head(2,head));
+    unsigned head_bytes=split_ir_head_bytes(fx_u32(fx_transfer+16));
+    assert(fx_u32(head+8)==head_bytes && fx_u32(head+head_bytes-4)==ir.file_crc);
+    assert(!memcmp(head,fx_transfer,8) && !memcmp(head+12,fx_transfer+12,head_bytes-16));
+    // Damage outside the retained prefix must still reject the object.
+    unsigned tail=store_addr(ir.tail_sector)+ir.tail_offset*STORE_TAIL_ALIGN;
+    nor[tail]^=1;
+    assert(store_ir_head(2,head)==FX_DAMAGED);
+    nor[tail]^=1;
+    assert(!store_ir_head(2,head));
     // Deletion on a shared page retires only its own entry.
     cuts+=cut_operation(nam.id,NULL,0,nam.generation,STORE_FX);
     assert(!store_file(2,fx_transfer,NULL));
