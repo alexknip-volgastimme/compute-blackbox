@@ -344,6 +344,12 @@ def verify_memory(browser, bluetooth):
     free = tiles.and_(page.locator('[data-kind="free"]'))
     expect(free).to_have_css("background-color", "rgb(222, 222, 222)")
     expect(free.locator("span")).to_have_css("color", "rgb(41, 41, 41)")
+    assert tiles.evaluate_all("""tiles => {
+      const area = tile => tile.offsetWidth * tile.offsetHeight;
+      return tiles.every((tile, i) => i === 0 || area(tiles[i - 1]) > area(tile));
+    }""")
+    font_size = "tile => parseFloat(getComputedStyle(tile.querySelector('span')).fontSize)"
+    assert free.evaluate(font_size) > tiles.last.evaluate(font_size)
     assert page.locator('#memory-map [data-kind="llfx"]').evaluate("""async tile => {
       const {categoryColor}=await import('./module-library.js');
       return tile.style.getPropertyValue('--memory-color')===categoryColor('Drive');
