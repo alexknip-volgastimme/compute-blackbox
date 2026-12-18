@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Exercise the deployed catalog and the browser's connect/install boundary offline.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion, linkedInstallVersion, rollbackVersion } from "../web/catalog.js";
-import { Updater, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
+import { Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
+import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
+import { crc32 } from "../web/stock-assets.js?v=native-5";
+import { expandLibrary, readDirectory } from "../web/unified.js?v=lib5-1";
+import { lib5Writer } from "../web/stock-plan.js?v=lib5-1";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
@@ -160,13 +166,111 @@ assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 assert.equal(el("clean-install").checked,true);
 assert.equal(el("clean-install").disabled,true);
 assert.equal(el("lib-format-warning").hidden,false);
+// Clean LIB4 → LIB5 with a USB loss after the transaction is bound.
+{
+  const lib4=await loadBuild(rollbackVersion);
+  const app=ufwEntries(lib4.image).find(entry=>entry.type===0);
+  const fixture=spawn("python3",["-c", "import sys; sys.path.insert(0,'tests'); from rom_recovery import fixture; sys.stdout.buffer.write(fixture())"]);
+  const exited=once(fixture,"exit");
+  const chunks=[];
+  for await (const chunk of fixture.stdout) chunks.push(chunk);
+  assert.equal((await exited)[0],0);
+  const raw=Buffer.concat(chunks);
+  raw.set(lib4.image.subarray(app.off+0x4000,app.off+app.len),0x4000);
+  raw.set(expandLibrary(raw,false,true));
+  const bytes=new DataView(raw.buffer);
+  const put16=(offset,value)=>bytes.setUint16(offset,value,true);
+  const put32=(offset,value)=>bytes.setUint32(offset,value,true);
+  const ascii=new TextEncoder();
+  const mac=[1,2,3,4,5,6];
+  raw.set([crc16(mac)&255,102,96,0,...mac],0xbe000);
+
+  const send=output.send, serve=Updater.prototype.serve, write=Updater.prototype.write;
+  const timing={...TIMING};
+  TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
+  window.showDirectoryPicker=()=>{ throw Error("Unexpected folder request"); };
+  globalThis.requestAnimationFrame=callback=>callback();
+  let confirms=0, attempt;
+  globalThis.confirm=message=>{ assert.match(message,/^Clean Install deletes/); confirms++; return true; };
+  output.send=frame=>{
+    if (frame.join()===UPGRADE.join()) return;
+    if (frame.length===10 && frame[7]===0x40) return send(frame);
+    const data=unpack7(frame.slice(1,-1)), h=data.slice(6,13), page=h[5]+256*h[6];
+    let payload;
+    if (h[0]===9 && h[5]===0) payload=[16,0,0,0,0,0,identified.id.text===lib5Writer ? 64 : 192];
+    else if (h[0]===61 && page===65535) payload=[20,96,133,0,0,0,16,0,4];
+    else if (h[0]===61 && page===65534) payload=[];
+    else if (h[0]===61 && page>=2048) {
+      const offset=(page-2048)*4096;
+      const crc=crc32(raw.subarray(offset,offset+4096));
+      payload=[crc&255,(crc>>>8)&255,(crc>>>16)&255,crc>>>24];
+    } else if (h[0]===61) payload=raw.subarray(page*512,page*512+512);
+    else return send(frame);
+    const body=[...h,0,...payload];
+    input.onmidimessage({data:[240,...pack7([0,89,73,body.length&255,body.length>>8,0,...body,
+      ~body.reduce((sum,value)=>sum+value,0)&255]),247]});
+  };
+  Updater.prototype.serve=async (_,ufw)=>{
+    const stage=0xe0000, request=0xe4f00;
+    raw.set(ufw.subarray(1024),stage);
+    raw.fill(0,stage,stage+32);
+    put16(stage+2,65535);
+    put32(stage+4,stage);
+    put32(stage+8,ufw.length-1024);
+    raw.set([65,255,255,255],stage+12);
+    raw.set(ascii.encode("LOADER.BIN"),stage+16);
+    put16(stage,crc16(raw.subarray(stage+2,stage+32)));
+    raw.fill(0,request,request+112);
+    put16(request+2,0x5a0d);
+    put16(request+4,0x5a01);
+    put16(request+6,0x5441);
+    raw.set(ascii.encode("ota-FM-1_015"),request+8);
+    put32(request+72,stage);
+    put16(request,crc16(raw.subarray(request+2,request+80)));
+    identified.id={text:lib5Writer,model:"ota-COMPUTE-Backup"};
+    return {finished:true};
+  };
+  Updater.prototype.write=async (_,transfer)=>{
+    assert.equal(readDirectory(transfer,true,true,true).files.size,0);
+    if (!attempt) {
+      attempt=transfer;
+      const pin=transfer.subarray(0x100420,0x100440);
+      raw.set(pin,0xe3d00);
+      raw.set(pin.map(value=>255-value),0xe3d20);
+      return {finished:false};
+    }
+    assert.deepEqual(transfer,attempt);
+    identified.id={text:current.product,model:"BlackBox",version:974};
+    identity=`COMPUTE|${current.version}|Legacy|LIB5|1.4|${current.build}`;
+    return {finished:true};
+  };
+  try {
+    assert.equal(el("basic-modules").checked,false);
+    await el("install").onclick();
+    assert.match(el("msg").textContent,/Keep this tab open, reconnect and use Resume/);
+    assert.ok(attempt);
+    assert.equal(el("resume").disabled,false);
+    await el("resume").onclick();
+    assert.match(el("msg").textContent,/Completed · Package sent/);
+    assert.ok(el("msg").textContent.includes(current.version));
+    assert.equal(confirms,1);
+  } finally {
+    output.send=send;
+    Updater.prototype.serve=serve;
+    Updater.prototype.write=write;
+    Object.assign(TIMING,timing);
+    delete window.showDirectoryPicker;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.confirm;
+  }
+}
 identity="COMPUTE|0.5.1-sram|Legacy|LIB5|1.4|feed1234beef";
 el("basic-modules").checked=true;
 await el("connect").onclick();
 assert.equal(el("clean-install").checked,false);
 assert.equal(el("lib-format-warning").hidden,true);
 assert.equal(el("basic-modules").checked,false);
-assert(frames.every(frame=>frame[6]===9));
+assert(frames.every(frame=>[9,61].includes(frame[6])));
 frames.length=0;
 assert.equal(el("action-full").disabled,false);
 assert.equal(el("action-stock").textContent,"Restore Stock");

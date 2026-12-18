@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-a39898e27997";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-9bb788c6a01b";
 import * as midi from "./stock-midi.js?v=lib5-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=universal-9";
@@ -33,6 +33,7 @@ function progress(kind, n) {
 
 let updater, device, build, renderStock;
 let writing = false, probing = false, selection = 0;
+const cleanSessions=new Set();
 
 function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
@@ -80,10 +81,12 @@ function render() {
   $("clean-install").checked=clean || $("install-mode").value==="clean";
   $("lib-format-warning").hidden=!clean && (build?.layout!=="LIB5" || !!device);
   $("install").textContent=$("clean-install").checked ? "Clean install" : "Install COMPUTE";
-  $("backup-note").hidden=!migration(device,build);
+  $("clean-install-note").hidden=!migration(device,build) || (!loader && !$("clean-install").checked && build?.layout!=="LIB5");
   $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(device,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader || layoutServices.includes(id?.text);
   $("resume").disabled = writing || probing || !build || !loader || !(migration(device,build) || matchingLoader(id, build?.product));
+  $("resume-with-backup").hidden=!migrationServices.includes(id?.text) || !build;
+  $("resume-with-backup").disabled=$("resume").disabled;
   if (device) {
     $("d-fw").textContent = installedLabel(device);
     $("firmware-details").textContent=firmwareDetails(device);
@@ -127,7 +130,8 @@ async function connect(manual) {
       return selected;
     });
     if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
-    if (device?.firmwareInfo?.layout==="LIB5" && build?.layout==="LIB5")
+    if (device && !IS_OTA(device.id) &&
+        (cleanRequired(device,build) || (device.firmwareInfo?.layout==="LIB5" && build?.layout==="LIB5")))
       $("basic-modules").checked=false;
     $("connect").textContent=device ? "Reconnect" : "Connect";
     $("state").textContent=device ? "Connected" : "Choose MIDI ports";
@@ -140,7 +144,7 @@ async function connect(manual) {
     render();
   }
 }
-async function install(resume) {
+async function install(resume,withBackup=false) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
   const migrate=migration(selected,build);
@@ -154,9 +158,9 @@ async function install(resume) {
   $("state").textContent = "Updating";
   progress("start");
   try {
-    if (migrate && !window.showDirectoryPicker) throw Error("Use desktop Chrome or Edge to save the backup.");
-    if (migrate) $("msg").textContent="Select a folder for your device backup.";
-    const folder=migrate ? await chooseBackupFolder() : null;
+    const needsFolder=migrate && (withBackup || (!resume && !reset && build.layout!=="LIB5"));
+    if (needsFolder) $("msg").textContent="Select the folder for your device backup.";
+    const folder=needsFolder ? await chooseBackupFolder(withBackup) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);
@@ -171,7 +175,7 @@ async function install(resume) {
           progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
           $("bar").style.width=pct+"%";
           $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
-        },reset,log);
+        },reset,log,{cleanSessions,resumeFromBackup:withBackup});
         build=returned.build;
         $("pkgver").textContent=build.displayLabel;
         progress("done");
@@ -190,7 +194,7 @@ async function install(resume) {
           throw Error("Cannot verify the original pedal after restart.");
         const link=await midi.selectedLink({...back,input:updater.access.inputs.get(back.inputId),output:updater.access.outputs.get(back.outputId)});
         try {
-          const choice=await confirmStorage("Install basic modules?",
+          const choice=returned?.clean || await confirmStorage("Install basic modules?",
             "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
           if (choice) {
             if (choice.save) await saveBackup(link);
@@ -203,7 +207,9 @@ async function install(resume) {
     $("install-mode").value="keep";
     $("msg").textContent = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
   } catch (error) {
-    $("msg").textContent = error.name==="AbortError" ? "Folder selection cancelled. Nothing written." : (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
+    $("msg").textContent = error.name==="AbortError" ?
+      (resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
+      (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {
     log($("msg").textContent);
     $("install-progress").hidden=true;
@@ -379,6 +385,7 @@ $("connect").onclick = ()=>connect();
 
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
+$("resume-with-backup").onclick = () => install(true,true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const query=new URLSearchParams(window.location.search);
 const experimentalStock=query.get("restore")==="experimental";
@@ -389,6 +396,7 @@ if (!$("advanced").hidden) $("advanced-options").open=true;
 $("install-mode").onchange=render;
 $("clean-install").onchange=()=>{
   $("install-mode").value=$("clean-install").checked ? "clean" : "keep";
+  if ($("clean-install").checked) $("basic-modules").checked=false;
   render();
 };
 bindTelemetryPreference($("installation-statistics"));

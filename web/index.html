@@ -58,13 +58,14 @@
         <option value="keep">Install / Update · Keep compatible data</option>
         <option value="clean">Clean Install · Reset user data</option>
       </select>
-      <p class="note">By default, compatible user data is kept. Clean install removes user modules, presets and settings after backup and confirmation.</p>
+      <p class="note">Compatible updates keep user data. Clean Install erases user modules, presets and settings after confirmation.</p>
     </details>
     <p class="note" id="lib-format-warning" hidden>Switching between LIB5 and earlier storage formats requires Clean Install. It deletes user modules, NAM captures, IRs, LLP presets, and Micro Presets.</p>
-    <p class="note" id="backup-note" hidden>Select a private folder when prompted. Keep the backup for Resume. A staged backup includes the temporary service.</p>
+    <p class="note" id="clean-install-note" hidden>Keep this tab open without reloading until the installation finishes. If the update is interrupted, reconnect and choose Resume in this tab.</p>
     <div class="row install-actions">
       <button class="go" id="install" disabled>Install COMPUTE</button>
       <button class="go" id="resume" hidden>Resume update</button>
+      <button class="alt" id="resume-with-backup" hidden>Resume from backup</button>
       <span class="note" id="install-warning">Do not disconnect USB during the update.</span>
     </div>
     <div id="install-progress" hidden>
@@ -182,4 +183,4 @@
   <footer><span class="revision">Installer · compact-2</span><nav aria-label="Information"><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=installer-59875e3f68cd"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-8366791ae696"></script></body></html>
