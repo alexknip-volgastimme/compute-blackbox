@@ -9,7 +9,6 @@ const builds = [
   release("0.5.0-blefix", "4366701195ebab2640da102b1d11ad7a9552c4dd53150b0f7f0885650030aac6"),
 ];
 const experiments = [
-  release("0.5.0-dryduck", "484254d2b53e5ae5c1cf544d851fbf62ad42eb45854e01c40f87e9ae174d5336"),
   {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;
