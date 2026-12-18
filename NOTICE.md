@@ -63,6 +63,10 @@ GLITSCHMASCHINE adapts the loop point and wrapping read phase from Emilie Gillet
 
 Triangle Muff is an independent, reduced-circuit DSP implementation. Component references follow the Aion FX Halo schematic and the “Triangle Standard” column in its versions table. The model uses a 10 kΩ input-stage collector resistor, 10 kΩ and 15 kΩ clipping-stage collector resistors, 470 kΩ / 500 pF feedback, and the stock 33 kΩ / 10 nF and 33 kΩ / 4 nF tone branches. Transistor gain, available headroom and silicon diode slopes are approximations. The nonlinear stages run at 96 kHz inside each 48 kHz stereo frame. [Halo schematic, page 7](https://aionfx.com/app/files/docs/halo_documentation.pdf#page=7) · [Big Muff versions table](https://docs.google.com/spreadsheets/d/1w3P91n2c6XolAe49RRIlzV8doR-R-MnS5foYAaRC8VA/edit)
 
+## OP AMP MUFF
+
+OP AMP MUFF adapts the op-amp and tone transfer functions and the clipping curve from Dave Mollen's GPL-3.0 dm-BigMuff v0.0.9. The COMPUTE implementation follows the upstream circuit model's high-pass input stage and uses the 2× MUFF PRO resampler. Its binary and corresponding source use GPL-3.0-only. [Upstream source and license](https://github.com/davemollen/dm-BigMuff/tree/v0.0.9) · [COMPUTE source](modules/pedal-effects/opamp-muff.c) · [License](LICENSE)
+
 ## NEBELMASCHINE
 
 NEBELMASCHINE adapts `firmware/apps/nebula/gx_engine.c` and `gx_engine.h` from NEBULA by the NEBULA and OpenPocket contributors. Both upstream files carry GPL-3.0-only. The November 2026 COMPUTE port changes history, polyphony, envelopes, timing, routing and control handling. The module uses the repository’s LLFX SDK and pedal-effects DSP helpers. The binary and its corresponding source are distributed under GPL-3.0-only. [Upstream revision](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [Corresponding source and build instructions](modules/pedal-effects/nebelmaschine/) · [License](LICENSE)

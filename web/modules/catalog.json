@@ -172,6 +172,22 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1330662726,
+      "version": 1,
+      "name": "OP AMP MUFF",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/opamp-muff.llfx",
+      "sha256": "a9e4b1700cf16046492f164c709de21157bf0ed9cf76e28f5512153236177b0b",
+      "packageBytes": 1900,
+      "stateBytes": 128,
+      "splitStateBytes": 0,
+      "variant": "Experimental",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1346720323,
       "version": 2,
       "name": "PERCOLATOR",

@@ -1,0 +1,16 @@
+{
+  "id": "0x4f504d46",
+  "version": 1,
+  "name": "OP AMP MUFF",
+  "category": "DRV",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 128,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SUSTAIN", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 16},
+    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 16},
+    {"name": "VOLUME", "min": 0, "max": 100, "default": 65, "step": 1, "bits": 16}
+  ]
+}
