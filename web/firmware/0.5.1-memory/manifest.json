@@ -1,0 +1,32 @@
+{
+  "version": "0.5.1-memory",
+  "label": "COMPUTE 0.5.1-memory",
+  "product": "COMPUTE",
+  "build": "ce9acdaeee37",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.1-memory-Legacy-BlackBox.fwsc",
+      "size": 303941,
+      "sha256": "93a6d764450b1c19dbb6405034aecb8061b423a259b83012eeecd95e77ebca34",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS5",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.1-memory-Modern-BlackBox.fwsc",
+      "size": 303940,
+      "sha256": "7f76b427cce930e93499092a8fc76bcbe85a6c66acd6b70a9f52342e35c63c6c",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS6",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}

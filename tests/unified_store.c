@@ -73,10 +73,65 @@ static int catalog_space(int argc,char **argv)
     return 0;
 }
 
+static void make_micro_fixture(uint8_t *file,unsigned count,uint32_t module)
+{
+    put32(file,MICRO_MAGIC);
+    put32(file+4,count);
+    for (unsigned i=0;i<count;++i) {
+        uint8_t *record=file+8+i*MICRO_RECORD_BYTES;
+        put32(record,module);
+        memcpy(record+16,"Test preset",12);
+    }
+    unsigned end=8+count*MICRO_RECORD_BYTES;
+    put32(file+end,fx_crc32(file,end));
+    assert(!micro_validate_bank(file,end+4));
+}
+
+static int near_full_micro(const char *module_path)
+{
+    uint8_t original[12+MICRO_RECORD_BYTES]={0};
+    uint8_t expanded[12+20*MICRO_RECORD_BYTES]={0};
+    memset(nor,255,sizeof nor);
+    store_supported=1;
+    StoreDirectory dir={.revision=1};
+    assert(!store_commit(&dir));
+    const unsigned size=read_file(module_path,bytes,sizeof bytes);
+    const uint32_t id=fx_u32(bytes+12);
+    make_micro_fixture(original,1,id);
+    make_micro_fixture(expanded,20,id);
+    assert(!store_change_kind(1,original,sizeof original,0,STORE_MICRO));
+    assert(!store_change(id,bytes,size,0));
+    unsigned shared=library.entries[0].tail_sector;
+    assert(shared && library.entries[1].tail_sector==shared);
+    for (unsigned i=0;store_free_sectors(&library)>STORE_RESERVE && i<STORE_SLOTS-2;++i) {
+        put32(bytes+12,0x77010000+i);
+        put32(bytes+size-4,fx_crc32(bytes,size-4));
+        assert(!store_change(fx_u32(bytes+12),bytes,size,0));
+    }
+    assert(store_free_sectors(&library)==STORE_RESERVE);
+    assert(read_file(module_path,bytes,sizeof bytes)==size);
+    memcpy(initial,nor,sizeof nor);
+    mutations=0;
+    assert(store_change_kind(1,expanded,sizeof expanded,0,STORE_MICRO)==FX_FULL);
+    assert(!mutations && !memcmp(nor,initial,sizeof nor));
+    assert(!store_mount());
+    assert(!store_file(0,fx_transfer,NULL) && !memcmp(fx_transfer,original,sizeof original));
+    assert(!store_file(1,NULL,bytes));
+
+    assert(!store_change(library.entries[2].id,NULL,0,library.entries[2].generation));
+    assert(!store_change_kind(1,expanded,sizeof expanded,0,STORE_MICRO));
+    assert(!store_mount() && store_free_sectors(&library)==STORE_RESERVE);
+    assert(!store_file(0,fx_transfer,NULL) && !memcmp(fx_transfer,expanded,sizeof expanded));
+    assert(!store_file(1,NULL,bytes));
+    puts("PASS shared micro bank growth refuses without mutations and succeeds after one sector is freed");
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc>2 && !strcmp(argv[1],"--catalog")) return catalog_space(argc-2,argv+2);
+    if (argc==3 && !strcmp(argv[1],"--near-full")) return near_full_micro(argv[2]);
     assert(argc==5);
     store_supported=1;
     memset(nor,0xff,sizeof nor);
@@ -168,4 +223,5 @@ int main(int argc,char **argv)
     for (unsigned i=0;i<256;i++) if (!seen[i])
         for (unsigned n=0;n<4096;++n) assert(nor[4096*i+n]==255);
     printf("PASS LIB5: 144 objects, fragmented NAM/IR, reserve exhaustion, %u torn changes, protected sectors\n",cuts);
+    return near_full_micro(argv[1]);
 }
