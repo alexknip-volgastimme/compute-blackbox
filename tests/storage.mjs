@@ -8,6 +8,7 @@ import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,rest
 import {upload,installedEffects,uploadImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
+import {crc32} from "../web/stock-assets.js";
 
 const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
@@ -46,9 +47,14 @@ const snapshot=async()=>parseBackup(await makeBackup(link,status));
 const signature=b=>[b.active,b.prefs,...b.files.map(f=>[f.kind,f.id,f.sha256].join("/")).sort()];
 try {
   const nam=packNamBank(await bytes("modules/pedal-effects-v1/NAM-DUAL.llfx"),
-    [{name:"Test",weights:new Array(1871).fill(0)}]);
+    Array.from({length:7},(_,i)=>({name:"Test "+i,weights:new Array(1871).fill(0)})));
+  assert(nam.length>16*3840);
   const ir=await bytes("modules/pedal-effects-v1/ir/Atlanta.llir");
   await upload(link,nam,1,false,true);
+  const newer=nam.slice(), namHeader=new DataView(newer.buffer);
+  namHeader.setUint32(16,namHeader.getUint32(16,true)+1,true);
+  namHeader.setUint32(newer.length-4,crc32(newer.subarray(0,-4)),true);
+  await upload(link,newer,1,false,true);
   await uploadImpulse(link,ir,{destinationSlot:7});
   const kentaur=kit.find(m=>m.name==="KENTAUR");
   await upload(link,kentaur.bytes,1,false,true);

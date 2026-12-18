@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m6_layout.h"
+// Keep foreground NOR transactions outside the hot audio and USB XIP code.
+#if COMPUTE_UNIFIED
+#define STORE_COLD __attribute__((noinline,minsize,section(".xip_cold")))
+#else
+#define STORE_COLD
+#endif
 #if COMPUTE_UNIFIED
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3542494c };
 #else
@@ -109,7 +115,7 @@ static int store_import(void)
 }
 
 #else
-static int store_valid(const StoreDirectory *d)
+static STORE_COLD int store_valid(const StoreDirectory *d)
 {
     uint8_t count[STORE_SLOTS]={0}, shared[STORE_SECTORS]={0};
     if (d->owner[0] || d->owner[1]) return 0;
@@ -149,7 +155,7 @@ static int store_valid(const StoreDirectory *d)
 }
 
 // A file begins at its lowest dedicated page, or in a shared page if small.
-static unsigned store_first_addr(unsigned slot)
+static STORE_COLD unsigned store_first_addr(unsigned slot)
 {
     const StoreEntry *e=library.entries+slot;
     if (e->size<STORE_PAYLOAD) return store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
@@ -165,7 +171,7 @@ static unsigned store_free_sectors(const StoreDirectory *d)
     return free;
 }
 #endif
-static unsigned store_mount(void)
+static STORE_COLD unsigned store_mount(void)
 {
     store_ready = 0;
     directory_bank = -1;
@@ -274,7 +280,7 @@ static unsigned lir_validate(const uint8_t *p,unsigned n)
 }
 #endif
 
-static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
+static STORE_COLD unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
 {
     const StoreEntry *e = &library.entries[slot];
     unsigned pos = 0;
@@ -329,7 +335,7 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
 }
 
 // Program the inactive directory body and read it back before sealing its magic.
-static unsigned store_commit(StoreDirectory *next)
+static STORE_COLD unsigned store_commit(StoreDirectory *next)
 {
     unsigned bank = directory_bank == 0 ? 1 : 0;
     unsigned addr = store_addr(bank);
@@ -361,7 +367,7 @@ static unsigned store_allocate(const StoreDirectory *next,unsigned start,const u
     return 0;
 }
 
-static unsigned store_pack_tail(StoreDirectory *next,unsigned slot,const uint8_t *tail)
+static STORE_COLD unsigned store_pack_tail(StoreDirectory *next,unsigned slot,const uint8_t *tail)
 {
     StoreEntry *e=next->entries+slot;
     unsigned n=store_tail_bytes(e), packed=store_align_tail(n);
@@ -393,7 +399,7 @@ static unsigned store_pack_tail(StoreDirectory *next,unsigned slot,const uint8_t
     return off;
 }
 
-static unsigned store_write_tail(const StoreDirectory *next,unsigned slot,const uint8_t *file,unsigned end)
+static STORE_COLD unsigned store_write_tail(const StoreDirectory *next,unsigned slot,const uint8_t *file,unsigned end)
 {
     const StoreEntry *e=next->entries+slot;
     unsigned addr=store_addr(e->tail_sector);
@@ -422,7 +428,7 @@ static unsigned store_write_tail(const StoreDirectory *next,unsigned slot,const 
 }
 #endif
 
-static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation, unsigned kind)
+static STORE_COLD unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation, unsigned kind)
 {
     if (!store_ready || !id) return FX_IO;
     unsigned slot = STORE_SLOTS;
@@ -517,3 +523,5 @@ static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, ui
 {
     return store_change_kind(id,file,size,generation,STORE_FX);
 }
+
+#undef STORE_COLD

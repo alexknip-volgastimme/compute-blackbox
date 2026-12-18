@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare fresh builds to the staged release")
     parser.add_argument("--hardware-dsp", action="store_true", help="stage the link-only Hardware DSP pair")
-    parser.add_argument("--experimental", action="store_true", help="stage a link-only pair")
+    parser.add_argument("--experimental", "--experiment", action="store_true", help="stage a link-only pair")
     args = parser.parse_args()
     experimental = args.experimental or args.hardware_dsp
     check = args.check
