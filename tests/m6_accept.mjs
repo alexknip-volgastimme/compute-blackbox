@@ -68,7 +68,7 @@ try {
   assert.deepEqual(await installedEffects(link), []);
   assert.equal(await command("cold"), 0);
   assert(await command("raw"));
-  const muff = readFileSync("web/modules/pedal-effects-v1/muff-pro.llfx");
+  const muff = readFileSync("archive/llfx/muff-pro/MUFF-PRO-v4.llfx");
   assert(muff.length > 4096);
   await upload(link, file, 1, false, true);
   await upload(link, muff, 1, false, true);

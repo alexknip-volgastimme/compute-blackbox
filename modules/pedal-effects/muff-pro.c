@@ -8,7 +8,7 @@ typedef struct {
 } Diode;
 typedef struct {
     float input_lp, mid, tone;
-    float up[8], down[8];
+    float up[6], down[6];
     Diode diode[2];
 } Channel;
 typedef struct {
@@ -16,7 +16,7 @@ typedef struct {
     unsigned controls;
     float gain, level, dry_level, mid_k, tone_k, blend;
 } Muff;
-_Static_assert(sizeof(Muff) == 120, "manifest state size");
+_Static_assert(sizeof(Muff) == 104, "manifest state size");
 
 // First-order ADAA: integral of the rational tanh, linear past saturation.
 INLINE float primitive(float x)
@@ -53,7 +53,7 @@ INLINE float diode(Diode *s, float x)
 }
 
 // Transposed allpass uses one state word per section of the donor's
-// 4x polyphase oversampler. No interleaved scratch or per-block copies.
+// 2x polyphase oversampler. No interleaved scratch or per-block copies.
 INLINE float allpass(float *z, float x, float a)
 {
     float y = a * x + *z;
@@ -68,19 +68,13 @@ INLINE float odd3(float *z, float x)
 {
     return allpass(z + 2, allpass(z + 1, allpass(z, x, .224015205f), .616864442f), .927573355f);
 }
-INLINE float clip4(Channel *c, const Muff *s, float x)
+INLINE float clip2(Channel *c, const Muff *s, float x)
 {
     float a = .65f * diode(c->diode, x * (1.f / .65f));
     c->mid += s->mid_k * (a - c->mid);
     float b = .65f * diode(c->diode + 1, c->mid * (3.3f / .65f));
     c->tone += s->tone_k * (b - c->tone);
     return c->tone;
-}
-INLINE float second_stage(Channel *c, const Muff *s, float x)
-{
-    float even = clip4(c, s, allpass(c->up + 6, x, .132097462f));
-    float odd = clip4(c, s, allpass(c->up + 7, x, .574998436f));
-    return .5f * (allpass(c->down + 6, odd, .132097462f) + allpass(c->down + 7, even, .574998436f));
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -97,9 +91,9 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->level = 2.f * level * exp2_control((trim + 14.f + boost) * .1660964f);
         float pot = 1.f - p[2] * .01f;
         float resistance = 1500.f + 1250.f * (exp2_control(6.33985f * pot) - 1.f);
-        s->tone_k = 1.f - exp2_control(-1.442695f / (192000.f * resistance * 3.3e-9f));
+        s->tone_k = 1.f - exp2_control(-1.442695f / (2.f * LLFX_SAMPLE_RATE * resistance * 3.3e-9f));
         float bright = pot < .4f ? (.4f - pot) * 2.5f : 0.f;
-        s->mid_k = 1.f - exp2_control(-(1.f + 4.f * bright * bright) * (1.442695f / 45.12f));
+        s->mid_k = 1.f - exp2_control(-(1.f + 4.f * bright * bright) * (1.442695f / 22.56f));
     }
     float blend = p[6] * .01f;
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
@@ -109,8 +103,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float input = llfx_mono(pcm) * (1.f / 8388608.f);
         c->input_lp += .00261457f * (input - c->input_lp);
         float x = (input - c->input_lp) * s->gain;
-        float even = second_stage(c, s, even3(c->up, x));
-        float odd = second_stage(c, s, odd3(c->up + 3, x));
+        float even = clip2(c, s, even3(c->up, x));
+        float odd = clip2(c, s, odd3(c->up + 3, x));
         float wet = .5f * (even3(c->down, odd) + odd3(c->down + 3, even)) * s->level;
         for (unsigned ch = 0; ch < 2; ++ch) {
             float dry = pcm[ch] * (s->dry_level / 8388608.f);

@@ -99,7 +99,7 @@ m6-accept: m6-dev m5-accept
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation
 	build/host/m6-activation
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/m6_store.c -lz -lm -o build/host/m6-store
-	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin web/modules/pedal-effects-v1/muff-pro.llfx
+	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin archive/llfx/muff-pro/MUFF-PRO-v4.llfx
 	$(CC) $(M6_MODEL) -shared -fPIC $(M6_AUDIO) tests/m5_pedal.c -lm -o build/host/m6-pedal.so
 	PEDAL_MODEL=build/host/m6-pedal.so node tests/m6_accept.mjs
 	node tests/recovery.mjs --working-baseline build/m6-store-02

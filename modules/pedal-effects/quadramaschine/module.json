@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x51554144",
-  "version": 13,
+  "version": 14,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
@@ -10,7 +10,7 @@
   "optimize": "speed",
   "host_controls": true,
   "raw_input": true,
-  "state_bytes": 160916,
+  "state_bytes": 160884,
   "latency_frames": 0,
   "parameters": [
     {

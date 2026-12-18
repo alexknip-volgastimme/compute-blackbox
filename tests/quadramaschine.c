@@ -68,6 +68,23 @@ static void check_shift(int poly)
         assert(hypotf(shifted[k],shifted_q[k])>4.f*hypotf(unshifted[k],unshifted_q[k]));
 }
 
+static void check_delay_stopband(void)
+{
+    const unsigned delays[]={24000,48000};
+    const unsigned frequencies[]={15000,7800};
+    for (unsigned rate=0;rate<2;++rate) {
+        LlfxMultirateDelay delay={0};
+        llfx_delay_time(&delay,delays[rate]);
+        double energy=0;
+        for (unsigned n=0;n<delays[rate]+5800;++n) {
+            float output=voice_tap(&delay).past;
+            store_tap(&delay,.5f*sinf(n*(6.283185307f*frequencies[rate]/48000)));
+            if (n>=delays[rate]+1000) energy+=(double)output*output;
+        }
+        assert(energy<4800*.125*1.e-5); // At least 50 dB suppression.
+    }
+}
+
 static void check_alias_and_glide(void)
 {
     reset();
@@ -243,6 +260,7 @@ int main(void)
     check_shift(0);
     check_shift(1);
     check_alias_and_glide();
+    check_delay_stopband();
     check_unrelated_edit();
     check_volume_steps();
     check_wet();

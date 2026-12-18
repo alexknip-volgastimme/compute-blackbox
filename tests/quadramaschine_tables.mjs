@@ -5,7 +5,8 @@ import { decodeModuleUI } from "../web/module-ui.js";
 import { checkModule } from "../web/module-library.js";
 
 const bytes=await readFile(new URL("../web/modules/pedal-effects-v1/quadramaschine.llfx",import.meta.url));
-assert.equal(checkModule(bytes).version,12);
+const manifest=JSON.parse(await readFile(new URL("../modules/pedal-effects/quadramaschine/module.json",import.meta.url)));
+assert.equal(checkModule(bytes).version,manifest.version);
 const count=bytes[32], labels=68+24*count, end=labels+bytes.readUInt32LE(64);
 const meta=end-bytes.readUInt16LE(end-2);
 const uiSize=bytes.readUInt16LE(end-4);

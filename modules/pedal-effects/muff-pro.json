@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x4d554650",
-  "version": 4,
+  "version": 5,
   "name": "MUFF PRO",
   "category": "DRV",
   "abi_minor": 4,
-  "state_bytes": 120,
+  "state_bytes": 104,
   "latency_frames": 0,
   "parameters": [
     {

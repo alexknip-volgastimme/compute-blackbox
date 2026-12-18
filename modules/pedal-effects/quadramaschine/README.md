@@ -23,7 +23,7 @@ Voice A at −3 dB and +7 ST. B, C and D start at OFF.
 Tracking reads RAW INPUT in MONO and DIATONIC. It holds the last confirmed note
 during releases. POLY CHROMATIC skips the detector. Unison with zero detune
 bypasses both grain heads and the pitch FIR after the transition. Clean
-downward shifts use shared input history. Upward shifts retain the 25-tap
+downward shifts use shared input history. Upward shifts use a 21-tap
 anti-alias filter. Filtered signals and feedback use per-voice history.
 
 Each voice owns a PCM16 line with automatic 48/24/12 kHz storage. When TIME

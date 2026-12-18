@@ -7,7 +7,7 @@
 #include "../polyharm/yin.h"
 
 enum { VOICES=4, INPUT_RING=3104, FIR_RADIUS=12, PITCH_RING=2816, FIR_RING=32,
-       CONTROL_HOP=48, VOICE_BITS=48, FIRST_VOICE=17 };
+       PITCH_FILTER_RADIUS=10, CONTROL_HOP=48, VOICE_BITS=48, FIRST_VOICE=17 };
 enum { ALGO=0, MODE=1, KEY=2, SCALE=6, DRY=10, SYNC=16, DRIVE=209, WET=216 };
 enum { VOL=0, PITCH=6, DEGREE=12, DETUNE=17, TIME_MS=24, TIME_DIV=32, FB=37, PAN=44 };
 
@@ -23,7 +23,7 @@ typedef struct {
     float glide_step, inc_width, inc_ratio, phase_inc;
     // Store the filtered slot signal plus this voice's return once, before
     // either head reads it. Clean downward voices read the shared input.
-    float fir[FIR_RING*2], kernel[FIR_RADIUS+1];
+    float fir[FIR_RING*2], kernel[PITCH_FILTER_RADIUS+1];
     LlfxMultirateDelay delay;
     float history[PITCH_RING+WINDOW];
 } Voice;
@@ -42,7 +42,7 @@ typedef struct {
     float input[INPUT_RING+WINDOW];
     Voice voice[VOICES];
 } Quad;
-_Static_assert(sizeof(Quad)==160916,"manifest state size");
+_Static_assert(sizeof(Quad)==160884,"manifest state size");
 
 INLINE float smooth(float a,float b,float step) { return a+(b-a)*step; }
 INLINE float gain_db(unsigned value,unsigned unity)
@@ -231,7 +231,8 @@ static __attribute__((noinline)) void update_voice(Quad *s,Voice *v)
     }
 }
 
-// A normalized 25-tap Blackman-windowed sinc before upward resampling.
+// A normalized 21-tap Hamming-windowed sinc before upward resampling.
+// Keep the 12-frame center used by the shared/private history crossfade.
 // Generate only on a bandwidth change. sin(k*x) uses one trig pair and
 // the two-term recurrence. The window constants fold into the LLFX text.
 static __attribute__((noinline)) void set_cutoff(Voice *v,float ratio)
@@ -246,21 +247,19 @@ static __attribute__((noinline)) void set_cutoff(Voice *v,float ratio)
     v->kernel[k]=sn*(window_over_pi_k); sum+=2.f*v->kernel[k]; \
     float next=cs*sn-prev; prev=sn; sn=next; \
 } while (0)
-    TAP(1,0.3107682944f);
-    TAP(2,0.1445402528f);
-    TAP(3,0.0852962597f);
-    TAP(4,0.0537676313f);
-    TAP(5,0.0342133206f);
-    TAP(6,0.0213582217f);
-    TAP(7,0.0128259019f);
-    TAP(8,0.0072740452f);
-    TAP(9,0.0038055445f);
-    TAP(10,0.0017630408f);
-    TAP(11,0.0006573726f);
-    TAP(12,0.0001423263f);
+    TAP(1,0.3111434566f);
+    TAP(2,0.1451728340f);
+    TAP(3,0.0859841175f);
+    TAP(4,0.0542835985f);
+    TAP(5,0.0343774677f);
+    TAP(6,0.0211067138f);
+    TAP(7,0.0122603321f);
+    TAP(8,0.0066786261f);
+    TAP(9,0.0036256912f);
+    TAP(10,0.0025464791f);
 #undef TAP
     float norm=1.f/sum;
-    for (unsigned i=0;i<=FIR_RADIUS;++i) v->kernel[i]*=norm;
+    for (unsigned i=0;i<=PITCH_FILTER_RADIUS;++i) v->kernel[i]*=norm;
 }
 
 INLINE float cubic(float a,float b,float c,float d,float t)
@@ -282,7 +281,7 @@ INLINE float filtered_input(Voice *v,unsigned w,float x,int retune)
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
-    for (int k=1;k<=FIR_RADIUS;++k) y+=v->kernel[k]*(center[-k]+center[k]);
+    for (int k=1;k<=PITCH_FILTER_RADIUS;++k) y+=v->kernel[k]*(center[-k]+center[k]);
     return y;
 }
 
@@ -302,14 +301,96 @@ INLINE float injection(float feedback)
     return feedback>.5f ? 2.f*(1.f-feedback) : 1.f;
 }
 
+// 27-tap halfband, with unity DC and a minimax stopband from 0.30 Fs.
+// The 4:1 quarter phase is the cascade of the same filter at both rates.
+// Both integer synthesis phases are Q15 and fit a signed 32-bit accumulator.
+INLINE float delay_decimate(float *ring,unsigned t,float value)
+{
+    unsigned i=t&31;
+    ring[i]=ring[i+32]=value;
+    if (t&1) return 0.f;
+    const float *p=ring+i+32;
+    return .5f*p[-13]+.0036454420f*(p[0]+p[-26])-.0080595292f*(p[-2]+p[-24])
+        +.0152878213f*(p[-4]+p[-22])-.0283282710f*(p[-6]+p[-20])
+        +.0499631002f*(p[-8]+p[-18])-.0976889301f*(p[-10]+p[-16])
+        +.3151803668f*(p[-12]+p[-14]);
+}
+
+INLINE int32_t delay_quarter(const int16_t *p,int step)
+{
+    return -4*p[-9*step]-5*p[-8*step]-33*p[-7*step]+227*p[-6*step]
+        -452*p[-5*step]+866*p[-4*step]-1456*p[-3*step]+2655*p[-2*step]
+        -5586*p[-step]+29397*p[0]+9606*p[step]-3794*p[2*step]+1993*p[3*step]
+        -1058*p[4*step]+589*p[5*step]-312*p[6*step]+115*p[7*step]
+        +15*p[8*step]+3*p[9*step]+2*p[10*step];
+}
+
+static __attribute__((noinline)) LlfxDelayTap delay_tap(const LlfxMultirateDelay *d,unsigned frames)
+{
+    if (frames>d->age+90) return (LlfxDelayTap){0,0};
+    float gain=1.f;
+    if (d->reset_history) {
+        unsigned start=frames+(frames ? 90 : 0);
+        if (d->age<=start) return (LlfxDelayTap){0,0};
+        if (d->age<start+MRD_FADE) gain=(d->age-start)*(1.f/MRD_FADE);
+    }
+    if (!frames) return (LlfxDelayTap){0,gain};
+    unsigned factor=1u<<d->shift;
+    // Cancel the analysis delay of 13 frames per halfband stage.
+    unsigned distance=frames-13*(factor-1)-(d->clock&(factor-1));
+    unsigned lag=distance>>d->shift, phase=distance&(factor-1);
+    unsigned at=(d->cursor<lag ? d->cursor+MRD_CAPACITY : d->cursor)-lag;
+    float sample=d->pcm[at];
+    if (phase) {
+        unsigned end=at+10;
+        if (end>=MRD_CAPACITY) end-=MRD_CAPACITY;
+        const int16_t *p=d->pcm+(end<MRD_MIRROR ? end+MRD_CAPACITY : end)-10;
+        int32_t sum;
+        if (2*phase==factor)
+            sum=239*(p[6]+p[-7])-528*(p[5]+p[-6])+1002*(p[4]+p[-5])
+                -1857*(p[3]+p[-4])+3274*(p[2]+p[-3])-6402*(p[1]+p[-2])
+                +20656*(p[0]+p[-1]);
+        else sum=phase==1 ? delay_quarter(p,-1) : delay_quarter(p-1,1);
+        sample=sum*(1.f/32768.f);
+    }
+    return (LlfxDelayTap){sample*(gain/16384.f),0};
+}
+
 static __attribute__((noinline)) LlfxDelayTap voice_tap(LlfxMultirateDelay *d)
 {
-    return llfx_delay_read(d);
+    if (d->fade==MRD_FADE+1) {
+        if (d->switching) llfx_delay_discard(d);
+        else { d->current=d->target; d->fade=0; }
+    }
+    if (!d->fade && (d->request!=d->current || d->shift!=d->requested_shift)) {
+        d->target=d->request;
+        d->switching=d->shift!=d->requested_shift;
+        d->fade=1;
+    }
+    LlfxDelayTap a=delay_tap(d,d->current);
+    if (!d->fade) return a;
+    LlfxDelayTap b=d->switching ? (LlfxDelayTap){0,0} : delay_tap(d,d->target);
+    float t=d->fade++*(1.f/MRD_FADE);
+    return (LlfxDelayTap){a.past+(b.past-a.past)*t,a.direct+(b.direct-a.direct)*t};
 }
 
 static __attribute__((noinline)) void store_tap(LlfxMultirateDelay *d,float value)
 {
-    llfx_delay_write(d,soft_knee(value,1.8f,2.f));
+    float x=soft_knee(value,1.8f,2.f);
+    if (!d->age && !d->reset_history && x==0.f) return;
+    unsigned shift=d->shift, t=d->clock++, mask=(1u<<shift)-1;
+    if (shift) {
+        x=delay_decimate(d->down[0],t,x);
+        if (shift==2 && !(t&1)) x=delay_decimate(d->down[1],t>>1,x);
+    }
+    if (!(t&mask)) {
+        float scaled=x*16384.f;
+        int16_t sample=(int16_t)(scaled>32767.f ? 32767.f : scaled< -32768.f ? -32768.f : scaled);
+        d->pcm[d->cursor]=sample;
+        if (d->cursor<MRD_MIRROR) d->pcm[d->cursor+MRD_CAPACITY]=sample;
+    }
+    if ((t&mask)==mask && ++d->cursor==MRD_CAPACITY) d->cursor=0;
+    if (d->age<MRD_MAX+90+MRD_FADE) ++d->age;
 }
 
 INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune,unsigned moving)
