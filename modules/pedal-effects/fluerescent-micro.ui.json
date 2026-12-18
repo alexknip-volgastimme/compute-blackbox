@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "primary": [
+    "PATTERN", "START/STOP", "SWING", "LEVEL",
+    {"title": "SOUND", "fields": ["BD PITCH", "BD DECAY", "SD PITCH", "SD DECAY"]}
+  ],
+  "setup": {"fields": ["BUTTON"]},
+  "controls": {
+    "SWING": {"widget": "slider"},
+    "LEVEL": {"widget": "slider"},
+    "BD DECAY": {"widget": "slider"},
+    "SD DECAY": {"widget": "slider"}
+  }
+}

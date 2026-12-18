@@ -1542,6 +1542,22 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1179405635,
+      "version": 1,
+      "name": "FLÜRESCENT MICRO",
+      "category": "Other",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/fluerescent-micro.llfx",
+      "sha256": "842e3559ec733f69a04eab3187e1fd330fe57952588e26a7221b1cdaf1fb8abb",
+      "packageBytes": 13616,
+      "stateBytes": 480,
+      "splitStateBytes": 0,
+      "variant": "Experimental",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1431519821,
       "version": 2,
       "name": "USBMASCHINE",
