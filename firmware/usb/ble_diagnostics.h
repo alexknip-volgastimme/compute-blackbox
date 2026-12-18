@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Keep the frozen report and its stack frame out of unrelated USB commands.
-static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
+static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange(const uint8_t *p)
 {
     uint8_t reply[8+34*4];
     memcpy(reply,p,7);
@@ -13,6 +13,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
         struct { BtIrqTiming irq; uint32_t audio[AF_COUNT+5]; } timing;
         DmaReport dma;
         BtRunDiagnostic run;
+        BtLinkDiagnostic links[2];
         BtTrace live, prior;
         BtCrash crash;
         BtRollback boot;
@@ -34,7 +35,11 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
             size=sizeof report.scale;
         } else
 #endif
-        if (page_id==28) {
+        if (page_id==29) {
+            data=report.links;
+            size=sizeof report.links;
+            _Static_assert(sizeof report.links==32,"BLE link page");
+        } else if (page_id==28) {
             data=&report.timing;
             size=sizeof report.timing;
             _Static_assert(sizeof report.timing<=sizeof reply-8,"timing page");
@@ -101,7 +106,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     }
     BtDiagnostic d;
     if (fx_u16(p+5)==1) {
-        bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot);
+        bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot,report.links);
         bt_irq_timing_read(&report.timing.irq);
         _Static_assert(sizeof audio_faults==sizeof report.timing.audio,"DMA cause counters");
         fm1_irq_off();
@@ -164,7 +169,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.bands[0],d.bands[1],d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");

@@ -9,7 +9,7 @@ enum { LLFX_FFT_READY, LLFX_FFT_PENDING, LLFX_FFT_BUSY, LLFX_FFT_UNAVAILABLE };
 enum { LLFX_WET_PORT_OFFSET = LLFX_MIDI_PORT_BYTES, LLFX_ENVELOPE_FULL = 65535 };
 
 typedef struct {
-    // Optional on older hosts. When supplied, write every frame (zero for silence).
+    // When non-null, write every frame, including zero for silence.
     uint16_t *envelope; // 0..65535 maps to 0..1
     int32_t *fft_buffer; // aligned 2050-word wet prefix or host-owned 258-word SPL1 scratch
     unsigned (*fft)(int32_t *, unsigned submit);

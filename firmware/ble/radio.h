@@ -36,8 +36,13 @@ typedef struct {
     uint32_t valid, ownership, boot_head, boot_middle, boot_tail;
     uint32_t after_ownership, after_head, after_middle, after_tail;
 } BtRollback;
+// Op 58, page 29. Current and preceding peripheral links. No key material.
+typedef struct {
+    uint8_t session, first_op, first_handle, deferred, auth, admitted, drained, pairing;
+    uint8_t failed, encrypted, new_bond, reused, missing, subscribed, restored, reason;
+} BtLinkDiagnostic;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
-                             BtTrace *prior,BtRollback *rollback);
+                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2]);
 typedef struct {
     uint32_t wall, audio, timer, own_max, vector, state;
 } BtIrqTiming;

@@ -98,6 +98,9 @@ BLE_API void ble_host_connected(void)
 
 BLE_API void ble_host_disconnected(uint8_t reason)
 {
+#ifdef COMPUTE_LINK_DOWN
+    COMPUTE_LINK_DOWN(reason);
+#endif
     (void)reason;
     bhs.have = bhs.need = bhs.skip = 0;
     ble_att_reset();
@@ -311,8 +314,12 @@ BLE_API int ble_host_ltk(const uint8_t rand[8], uint16_t ediv, uint8_t ltk[16])
         return 1;
     }
 #endif
-    if (!bhs_key.valid || ediv != bhs_key.ediv || !ble_eq(rand, bhs_key.rand, 8))
+    if (!bhs_key.valid || ediv != bhs_key.ediv || !ble_eq(rand, bhs_key.rand, 8)) {
+#ifdef COMPUTE_KEY_MISSING
+        COMPUTE_KEY_MISSING();
+#endif
         return 0;
+    }
 #ifdef COMPUTE_EDITOR_KEY_USED
     COMPUTE_EDITOR_KEY_USED(1);
 #endif

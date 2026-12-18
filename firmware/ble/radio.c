@@ -49,7 +49,16 @@ static void bt_adv_started(void);
 #define FM1_EXTRA_CAL() bt_calibrate()
 #define FM1_CAL_WAIT(us) bt_cal_wait(us)
 #define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
+static BtLinkDiagnostic security[2] __attribute__((section(".ble.report")));
+static uint32_t auth_end;
 static void editor_key_used(int bonded);
+static void editor_encrypted(void);
+static void editor_disconnected(uint8_t reason);
+#define COMPUTE_LINK_DOWN(reason) editor_disconnected(reason)
+#define COMPUTE_PAIR_REQUEST() (++security[0].pairing)
+#define COMPUTE_PAIR_FAILED(code) (security[0].failed=(code))
+#define COMPUTE_KEY_MISSING() (++security[0].missing)
+#define COMPUTE_ENCRYPTED() editor_encrypted()
 #define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
 #define COMPUTE_EDITOR_GATT 1
 #define BLE_CCM_CACHE_ROUNDS 1
@@ -59,10 +68,32 @@ static uint8_t trusted_editor; // Names and BLE addresses do not identify a trus
 static void editor_key_used(int bonded)
 {
     ed.bonded=bonded;
+    // A matching key identifier alone is not proof of encryption.
+    batt.ccc_editor=ed.subscribed=ed.decision=0;
+}
+static void editor_encrypted(void)
+{
+    int bonded=ed.bonded;
+    ++security[0].encrypted;
+    if (bonded) ++security[0].reused;
     // Windows can keep its CCCD registration when reconnecting with the same LTK.
     // All editor data paths still require an encrypted connection.
     batt.ccc_editor=ed.subscribed=bonded ? bonded_editor_ccc : 0;
+    security[0].restored=ed.subscribed;
     ed.decision=bonded && trusted_editor ? 1 : 0;
+}
+// Sample the TX cursor only at disconnect or USB capture. P_TERM discards
+// queued frames. Drained means handed to the driver, not peer confirmation.
+static void editor_tx_snapshot(void)
+{
+    if (security[0].admitted && bll.lproc!=P_TERM && (int32_t)(bll.rd-auth_end)>=0)
+        security[0].drained=1;
+}
+static void editor_disconnected(uint8_t reason)
+{
+    if (bll.central) return;
+    editor_tx_snapshot();
+    security[0].reason=reason;
 }
 void bt_editor_status(uint8_t *out)
 {
@@ -296,13 +327,16 @@ static void bt_radio_history(BtTrace *live,BtCrash *crash,BtTrace *prior,BtRollb
 }
 
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
-                             BtTrace *prior,BtRollback *rollback)
+                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2])
 {
     int active=radio.owned==RADIO_BASEBAND && !radio.run.fault;
     if (active) {
         fm1_ble_irqs_hold(1);
         radio.run.conn_events=ble_hw_stat.events;
     }
+    if (active && ble_connected() && !ble_ll_central()) editor_tx_snapshot();
+    links[0]=security[0];
+    links[1]=security[1];
     *startup=radio.diag;
     *out=radio.run;
     bt_radio_history(live,crash,prior,rollback);
@@ -390,6 +424,10 @@ static void bt_stream_reset(void)
 BLE_API void ble_app_state(void)
 {
     unsigned connected=ble_connected(), ready=ble_midi_ready();
+    if (connected && !link.connected && !ble_ll_central()) {
+        security[1]=security[0];
+        security[0]=(BtLinkDiagnostic){.session=security[1].session==255 ? 1 : security[1].session+1};
+    }
     if (connected!=link.connected || (link.ready && !ready)) bt_stream_reset();
     trace.connected=connected;
     trace.ready=ready;
@@ -402,6 +440,7 @@ BLE_API void ble_app_state(void)
 BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
 {
     // The host retains its active bond in RAM for this radio session.
+    ++security[0].new_bond;
     ed.bonded=1;
     trusted_editor=ed.decision==1;
     bonded_editor_ccc=ed.subscribed;
@@ -779,6 +818,7 @@ void bt_radio_stop(void)
 
 unsigned bt_radio_boot(int interrupted)
 {
+    security[0]=security[1]=(BtLinkDiagnostic){0};
     irq_timing=(BtIrqTiming){0};
     ble_hw_wl82_attach(); // boot only, install masked vectors before global IRQ enable
     if (interrupted) {
@@ -954,12 +994,14 @@ static void ed_poll(void)
 {
     if (!att_work.len && !(att_work.credit && ed.subscribed && ed.sent<ed.reply_size)) return;
     fm1_ble_irqs_hold(1);
-    if (!radio.run.fault && att_work.len && ble_ll_tx_room()>=batt.mtu) {
+    if (!radio.run.fault && att_work.len && att_work.auth_error) {
+        if (ble_ll_tx_room()>=5 && ed_auth_error(att_work.pdu[0],ble_rd16(att_work.pdu+1)))
+            att_work.len=0;
+    } else if (!radio.run.fault && att_work.len && ble_ll_tx_room()>=batt.mtu) {
         unsigned op=att_work.pdu[0];
         if (op==0x04 || op==0x06 || op==0x08 || op==0x10) ed_discover(att_work.len);
         else {
-            if (att_work.auth_error) att_error(op,ble_rd16(att_work.pdu+1),ATT_ERR_AUTHEN);
-            else att_dispatch(att_work.pdu,att_work.len);
+            att_dispatch(att_work.pdu,att_work.len);
             att_work.len=0;
         }
     }
