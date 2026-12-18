@@ -189,12 +189,14 @@ dialog::backdrop {background:#000b}
 }
 #editor-view .memory-tile:hover {background:color-mix(in srgb,var(--memory-color) 30%,var(--surface))}
 #editor-view .memory-tile:focus-visible {z-index:1;outline-offset:-3px}
-.memory-tile span {display:-webkit-box;flex-shrink:0;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;font:normal 1.2rem/.9 var(--compute-font)}
-.memory-tile span.compact {font-size:.9rem}
+.memory-tile>span {display:-webkit-box;flex-shrink:0;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;font:normal 1.2rem/.9 var(--compute-font)}
+.memory-tile>span.compact {font-size:.9rem}
 #editor-view .memory-tile small {color:var(--dim);font-size:.75rem;font-variant-numeric:tabular-nums}
-#editor-view .memory-tile[data-kind=llfx] {color:#121212;background:var(--memory-color);border-color:var(--memory-color)}
+#editor-view .memory-tile[data-kind=llfx] {color:var(--paper);background:color-mix(in srgb,var(--memory-color) 39%,var(--surface))}
 #editor-view .memory-tile[data-kind=llfx]:hover {box-shadow:inset 0 0 0 1px currentColor}
-#editor-view .memory-tile[data-kind=llfx] small {color:inherit}
+.memory-tile[data-kind=llfx]>span {max-width:100%;overflow-wrap:normal;text-overflow:ellipsis}
+.memory-tile[data-kind=llfx]>span>span {display:inline-block;white-space:nowrap}
+#editor-view .memory-tile[data-kind=llfx] small {color:#e0e4eb}
 #editor-view .memory-tile[data-kind=free] {--memory-color:#b8b8b8;color:#292929;background:#dedede}
 #editor-view .memory-tile[data-kind=free]:hover {background:#ededed}
 #editor-view .memory-tile[data-kind=free] small {color:inherit}

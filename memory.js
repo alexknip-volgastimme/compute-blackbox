@@ -146,10 +146,17 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     const height=Math.max(320,Math.ceil(entries.length/Math.floor(width/minWidth))*minHeight);
     map.style.height=height+"px";
     place(entries,0,0,width,height,minWidth,minHeight);
-    const labels=entries.map(({tile})=>tile.firstElementChild);
+    const labels=entries.filter(e=>e.kind!=="llfx").map(({tile})=>tile.firstElementChild);
     for (const label of labels) label.classList.remove("compact");
     const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
     for (const label of clipped) label.classList.add("compact");
+    let names=entries.filter(e=>e.kind==="llfx").map(({tile})=>tile.firstElementChild);
+    for (const name of names) name.style.fontSize="";
+    for (const size of [1.05,.9,.75,.625,.5]) {
+      names=names.filter(name=>name.scrollWidth>name.clientWidth || name.scrollHeight>name.clientHeight);
+      if (!names.length) break;
+      for (const name of names) name.style.fontSize=size+"rem";
+    }
   }
   function paint(snapshot) {
     usage=snapshot;
@@ -173,7 +180,17 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
       button.onclick=()=>{select(e);details.showModal();};
-      name.textContent=e.name;
+      if (e.kind==="llfx") {
+        for (const part of e.name.split(/(\s+)/)) {
+          if (!part.trim()) {
+            name.append(part);
+            continue;
+          }
+          const word=document.createElement("span");
+          word.textContent=part;
+          name.append(word);
+        }
+      } else name.textContent=e.name;
       size.textContent=kb(e.allocated);
       button.append(name,size);
       e.tile=button;
