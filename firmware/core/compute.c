@@ -395,9 +395,14 @@ static __attribute__((minsize)) void run(void)
 #endif
 #if COMPUTE_M6
         if (store_audio_restarted) {
+#if COMPUTE_M7
+            audible=store_audio_restarted==STORE_AUDIO_AUDIBLE;
+#else
+            audible=0;
+#endif
             store_audio_restarted = 0;
             started = now = usb_ms;
-            seen_audio = audible = 0;
+            seen_audio = 0;
             last_block = 0;
         }
 #endif
