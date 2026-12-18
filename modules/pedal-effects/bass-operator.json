@@ -5,7 +5,7 @@
   "category": "MOD",
   "abi_minor": 4,
   "audio_headroom": true,
-  "state_bytes": 1772,
+  "state_bytes": 1780,
   "latency_frames": 0,
   "parameters": [
     {

@@ -11,10 +11,10 @@ typedef struct {
     Yin yin;
     float period, pending, rate, phase1, phase2, wet, env, index;
     float ratio1, ratio2, gain, mix, wanted_rate;
-    float dc_x[2], dc_y[2];
+    float detector_lp[2], dc_x[2], dc_y[2];
     unsigned voiced, missed, quiet, running, initialized;
 } BassOperator;
-_Static_assert(sizeof(BassOperator)==1772, "manifest state size");
+_Static_assert(sizeof(BassOperator)==1780, "manifest state size");
 
 INLINE float bound(float x,float lo,float hi)
 {
@@ -28,6 +28,7 @@ INLINE float sine(float phase)
 INLINE void capture_reset(BassOperator *s)
 {
     yin_reset(&s->yin);
+    s->detector_lp[0]=s->detector_lp[1]=0.f;
     s->voiced=s->missed=0;
     s->pending=0.f;
 }
@@ -38,7 +39,7 @@ INLINE void miss(BassOperator *s)
 }
 INLINE void observe(BassOperator *s,float period)
 {
-    if(period<34.f || period>1720.f || s->yin.error>.27f*s->yin.energy) {
+    if(period<96.f || period>FAST_MAX_LAG*12.f || s->yin.error>.27f*s->yin.energy) {
         s->pending=0.f;
         miss(s);
         return;
@@ -84,7 +85,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 capture_reset(s);
                 s->running=1;
             }
-            float measured=yin_feed(&s->yin,x,0);
+            // Attenuate upper harmonics before normalized bass scoring.
+            // The make-up gain keeps upper frets above YIN's energy floor.
+            s->detector_lp[0]+=(x-s->detector_lp[0])*.006f;
+            s->detector_lp[1]+=(s->detector_lp[0]-s->detector_lp[1])*.006f;
+            float measured=yin_feed(&s->yin,8.f*s->detector_lp[1],1);
             if(measured>=0.f) observe(s,measured);
         } else if(s->quiet<QUIET_FRAMES) {
             if(++s->quiet==QUIET_FRAMES) {
@@ -109,13 +114,13 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // Keep both phases continuous across note changes and dropout.
         s->phase1=wrap1(s->phase1+s->rate*s->ratio1);
         s->phase2=wrap1(s->phase2+s->rate*s->ratio2);
-        // Softly restrict oscillator PM bandwidth on high notes. This is
-        // a guard, not an oversampled anti-aliasing filter for the input.
+        // Bound the main PM sidebands with room for the first three input
+        // harmonics, which shift the spectrum again in the ring multiplication.
         float safe_index=s->index;
         float inc2=s->rate*s->ratio2;
-        if(safe_index>0.f && inc2>0.f &&
-           s->rate*s->ratio1+(safe_index+2.f)*inc2>.42f)
-            safe_index=bound((.42f-s->rate*s->ratio1)/inc2-2.f,0.f,safe_index);
+        float bandwidth=.42f-s->rate*(s->ratio1+3.f);
+        if(safe_index>0.f && (safe_index+2.f)*inc2>bandwidth)
+            safe_index=bound(bandwidth/inc2-2.f,0.f,safe_index);
         float mod=sine(s->phase1+safe_index*.159154943f*sine(s->phase2));
         float w=s->wet*s->mix;
         for(unsigned ch=0;ch<2;++ch) {
