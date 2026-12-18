@@ -20,7 +20,7 @@ static __attribute__((noinline,minsize)) unsigned chain_remove(unsigned slot)
     FxSetup next=fx_live;
     next.slot[slot]=0;
     next.enabled &= ~(1u<<slot);
-    unsigned rc=fx_live.slot[slot] ? fx_publish_edit(&next) : FX_OK;
+    unsigned rc=fx_live.slot[slot] ? fx_publish_loaded(&next) : FX_OK;
     if (!rc) {
         llp_forget(slot);
         if (page==FX_VIEW || page==FX_EDIT) panel_select_remaining();
@@ -98,7 +98,7 @@ static unsigned chain_add(unsigned entry,unsigned slot)
 
 // Replace is destructive only after the installed file passes the Flash and
 // ABI checks. Publish the surviving graph before its former storage is reused.
-static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,unsigned slot,int enable)
+static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned entry,unsigned slot,int enable)
 {
     if (!store_ready) return FX_IO;
     if (slot>=(fx_live.parallel ? 2 : FX_SLOTS) ||
@@ -157,6 +157,13 @@ static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,u
     llp_capture(&llp_edit);
     panel_effect_open(slot);
     return FX_OK;
+}
+
+static unsigned chain_replace(unsigned entry,unsigned slot,int enable)
+{
+    unsigned rc=chain_replace_muted(entry,slot,enable);
+    fade_from_silence();
+    return rc;
 }
 
 static unsigned chain_route(unsigned parallel)

@@ -18,17 +18,24 @@ def main():
     parser.add_argument("--check", action="store_true", help="compare fresh builds to the staged release")
     parser.add_argument("--hardware-dsp", action="store_true", help="stage the link-only Hardware DSP pair")
     parser.add_argument("--experimental", "--experiment", action="store_true", help="stage a link-only pair")
+    parser.add_argument("--refresh-build", action="store_true", help="publish a new build of the current version with new package filenames")
     args = parser.parse_args()
     experimental = args.experimental or args.hardware_dsp
     check = args.check
+    refresh = args.refresh_build
+    if refresh and (check or experimental):
+        parser.error("--refresh-build applies only to the current release")
     version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
     if args.hardware_dsp:
         version += ".hwdsp.1"
     if not re.fullmatch(semver, version):
         raise SystemExit("Invalid COMPUTE SemVer")
     dest = Path("web/firmware") / version
-    if not check and dest.exists():
+    if not check and not refresh and dest.exists():
         raise SystemExit(f"{dest} already exists. Bump COMPUTE_VERSION before publishing.")
+    current_manifest = dest / "manifest.json"
+    prior = current_manifest.read_bytes() if (refresh or check) else None
+    prior_meta = json.loads(prior) if prior else None
     if not check and subprocess.check_output(["git", "status", "--porcelain", "--", "firmware", "sdk", "tools", "third_party"]):
         raise SystemExit("Commit build inputs before staging a release.")
     files = {}
@@ -45,10 +52,12 @@ def main():
                 not re.fullmatch("[0-9a-f]{12,40}", meta["build"]) or (packages and meta != common)):
             raise SystemExit("Inconsistent build identities")
         common = meta
-        packages.append(entry)
         data = (folder / entry["file"]).read_bytes()
         if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise SystemExit("Damaged package")
+        if refresh or (check and all(prior_meta["build"] in pkg["file"] for pkg in prior_meta["packages"])):
+            entry["file"] = f'{Path(entry["file"]).stem}-{common["build"]}.fwsc'
+        packages.append(entry)
         files[entry["file"]] = data
     manifest = (json.dumps(dict(common, packages=packages), indent=2) + "\n").encode()
     files["manifest.json"] = manifest
@@ -71,6 +80,18 @@ def main():
         selected = row in source.splitlines()
         if not selected or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
+    elif refresh:
+        old_digest = hashlib.sha256(prior).hexdigest()
+        if source[start:end] != f'  release("{version}", "{old_digest}"),\n':
+            raise SystemExit("The current catalog does not match the previous manifest")
+        archived_manifest = dest / f'manifest-{prior_meta["build"]}.json'
+        if prior_meta["build"] == common["build"] or archived_manifest.exists() or any(
+                (dest / name).exists() for name in files if name != "manifest.json"):
+            raise SystemExit("Expected a new build with unused package filenames")
+        archived_manifest.write_bytes(prior)
+        for name, data in files.items():
+            (dest / name).write_bytes(data)
+        catalog.write_text(source[:start] + row + "\n" + source[end:])
     else:
         if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")

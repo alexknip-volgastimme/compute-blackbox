@@ -72,12 +72,21 @@ static __attribute__((noinline,minsize)) unsigned store_edit(uint32_t id, uint8_
         unsigned rc = fx_validate(file, size);
         if (rc) return rc;
     }
+#if COMPUTE_M7
+    int mode = park_preset_audio();
+#else
     int mode = store_pause_audio();
+#endif
     if (mode == -2) return FX_AUDIO_BUSY;
     unsigned rc = store_ready ? FX_OK : store_mount();
     if (!rc) rc = store_change(id, file, size, generation);
     if (!store_resume_audio(mode)) return FX_MODE;
-    if (rc) return rc;
+    if (rc) {
+#if COMPUTE_M7
+        fade_from_silence();
+#endif
+        return rc;
+    }
     if (file) {
 #if !COMPUTE_M7
         // M8 keeps library changes independent of the working chain.
@@ -97,6 +106,9 @@ static __attribute__((noinline,minsize)) unsigned store_edit(uint32_t id, uint8_
         }
     }
     rc=fx_publish_edit(&next);
+#if COMPUTE_M7
+    fade_from_silence();
+#endif
     if (!rc) panel_select_remaining();
     return rc;
 }
@@ -130,6 +142,9 @@ static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, 
         if (e->kind || !id || e->id!=id || e->generation!=generation) continue;
         unsigned rc=store_read_module(i);
         if (!rc) rc=fx_install(fx_transfer,e->size,slot,parallel);
+#if COMPUTE_M7
+        if (rc) fade_from_silence();
+#endif
         if (!rc) {
             panel_effect_open(slot);
         }

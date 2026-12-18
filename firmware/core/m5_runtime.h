@@ -1092,6 +1092,19 @@ static unsigned fx_publish_edit(FxSetup *next)
     return fx_publish_retiring(next,DMA_TOPOLOGY);
 }
 
+static unsigned fx_publish_loaded(FxSetup *next)
+{
+#if COMPUTE_M7
+    unsigned rc=FX_AUDIO_BUSY;
+    if (active_mode<0 || (!master.gain && !master.target) || fade_to_silence())
+        rc=fx_publish_edit(next);
+    fade_from_silence();
+    return rc;
+#else
+    return fx_publish_edit(next);
+#endif
+}
+
 // Deduplicate immutable images. The extra code bank and instance are never
 // referenced by the old route while a replacement is being prepared.
 #if COMPUTE_ADAPTIVE
@@ -1646,7 +1659,7 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
 {
     FxSetup next = fx_live;
     unsigned rc = fx_stage(&next, file, len, slot, parallel);
-    return rc ? rc : fx_publish_edit(&next);
+    return rc ? rc : fx_publish_loaded(&next);
 }
 
 #if COMPUTE_ADAPTIVE
@@ -1664,7 +1677,7 @@ static unsigned fx_serial(const uint8_t *data, unsigned size)
         data += len;
         size -= len;
     }
-    return slot ? fx_publish_edit(&next) : FX_FORMAT;
+    return slot ? fx_publish_loaded(&next) : FX_FORMAT;
 }
 #endif
 

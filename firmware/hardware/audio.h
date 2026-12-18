@@ -505,6 +505,15 @@ cancel:
 }
 
 static int park_preset_audio(void) { return park_audio(0); }
+
+static void fade_from_silence(void)
+{
+    if (active_mode>=0 && amp_state==AMP_READY && !master.target) {
+        fm1_irq_off();
+        master_ramp(&master,master.position);
+        fm1_irq_on();
+    }
+}
 #endif
 
 static int store_pause_audio(void)

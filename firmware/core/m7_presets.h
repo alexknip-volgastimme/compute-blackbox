@@ -306,11 +306,7 @@ static void llp_idle_service(void)
 static unsigned preset_resume(int mode,unsigned result)
 {
     if (!store_resume_audio(mode)) return FX_MODE;
-    if (mode>=0 && amp_state==AMP_READY) {
-        fm1_irq_off();
-        master_ramp(&master,master.position);
-        fm1_irq_on();
-    }
+    if (mode>=0) fade_from_silence();
     return result;
 }
 
@@ -664,14 +660,14 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
         adaptive_notice("LLFX minimum DMA");
         return FX_MODE;
     }
-    int mode=store_pause_audio();
+    int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     rc=store_ready ? FX_OK : store_mount();
     if (!rc) rc=store_change(fx_u32(file+12),file,size,0);
     if (!store_resume_audio(mode)) return FX_MODE;
+    if (!rc && affected) rc=fx_publish_edit(&next) ? FX_UPDATE_PENDING : FX_OK;
+    fade_from_silence();
     if (rc || !affected) return rc;
-    rc=fx_publish_edit(&next);
-    if (rc) return FX_UPDATE_PENDING;
     llp_missing &= ~affected;
     llp_capture(&llp_edit);
     ++preset_epoch;
