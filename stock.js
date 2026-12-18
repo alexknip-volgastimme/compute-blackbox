@@ -95,7 +95,11 @@ export function originals($) {
 
 
 let backupFolder;
-export async function chooseBackupFolder() {
+export async function chooseBackupFolder(resume=false) {
+  if (resume) {
+    check(window.showDirectoryPicker,"Use desktop Chrome or Edge to open the backup folder.");
+    return window.showDirectoryPicker({mode:"read",id:"compute-backups"});
+  }
   const options={mode:"readwrite"};
   if (backupFolder && (!backupFolder.queryPermission ||
       await backupFolder.queryPermission(options)==="granted")) return backupFolder;
@@ -733,7 +737,7 @@ export function stockUI($,run) {
     if (factoryMigration) {
       $("stock-go").disabled=true;
       $("stock-compatibility").hidden=false;
-      $("stock-compatibility").textContent="Open Install COMPUTE and select the folder used for the interrupted operation. Return is possible only before writing starts.";
+      $("stock-compatibility").textContent="Continue in the original installer tab. If you have a backup folder from the interrupted operation, use Resume from backup.";
     }
     $("image-files").hidden=stock || full || !contextual;
     const showHash=()=>{ $("raw-check").hidden=$("image-file").files[0]?.size!==0x100000; };
@@ -748,10 +752,9 @@ export function stockUI($,run) {
   };
 }
 
-// Called under the same USB lock as Install firmware. Resume reconstructs
-// the plan from the file verified before the first destructive write.
+// Resume reconstructs the plan from the verified source used before writing.
 export async function installUnified(updater,selected,build,folder,progress,reset=false,log=()=>{},
-  {serviceFor=fetchService,buildFor=loadBuild,confirmClean=approve}={}) {
+  {serviceFor=fetchService,buildFor=loadBuild,confirmClean=approve,cleanSessions,resumeFromBackup=false}={}) {
   const connected=migrationServices.includes(selected.id.text);
   const route=connected ? "writer" : await operationRoute(selected);
   const factory=factoryServices.includes(selected.id.text) || ["verify","factory"].includes(route);
@@ -765,7 +768,8 @@ export async function installUnified(updater,selected,build,folder,progress,rese
   const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
   const file=ext=>folder.getFileHandle(base+"."+ext,{create:true});
   const direct=route==="nor";
-  let safety,writing=false,started=false;
+  const saveCopy=folder && !resumeFromBackup;
+  let safety,pending,writing=false,started=false,clean=false;
   try {
     if (!connected) {
       check(factory || direct || ["store","legacy","editor"].includes(route),
@@ -780,7 +784,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
           selected={...selected,route:"store",storageOnly:true};
         }
         if (snapshot) {
-          safety=await save(await file("compute-device"),snapshot);
+          safety=saveCopy ? await save(await file("compute-device"),snapshot) : snapshot;
           id=writerFor(nativeStart(await verifiedArchive(safety))===0x6000);
           ufw=await serviceFor(id);
           await migrationSource(safety,ufw,false);
@@ -791,7 +795,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     if (!connected) await startService(updater,selected,ufw,progress,state,id);
     const service=state.service;
     const copies=[];
-    if (connected) {
+    if (connected && folder) {
       for await (const [name,handle] of folder.entries()) {
         if (handle.kind==="file" && name.endsWith(".compute-device")) {
           const saved=await handle.getFile();
@@ -806,7 +810,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       try { await verifiedArchive(bytes); previous=bytes; } catch { /* skip damaged copy */ }
     }
     const live=await capture(service,p=>progress(27+12*p,previous ?
-      "Comparing sector checksums…" : "Reading and verifying the staged backup…"),previous);
+      "Comparing sector checksums…" : "Reading and verifying the device…"),previous);
     const raw=await verifiedArchive(live);
     started=migrationStarted(raw,factory);
     // Product IDs guide prefetch only. JLFS selects the actual package.
@@ -816,21 +820,35 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     let plan;
     if (started) {
       check(connected,"Unexpected active migration. Reconnect and use Resume.");
+      for (const session of cleanSessions || []) {
+        if (session.id!==id || session.sha256!==build.sha256) continue;
+        try {
+          plan=await migrationPlan(session.source,live,ufw,build,factory,true);
+          pending=session;
+          clean=true;
+          break;
+        } catch { /* The transaction pin can belong to a different pedal. */ }
+      }
       for (const saved of copies) {
+        if (plan) break;
         const bytes=new Uint8Array(await saved.arrayBuffer());
-        for (const clean of [false,true]) {
-          try { plan=await migrationPlan(bytes,live,ufw,build,factory,clean); break; }
+        for (const resetOnResume of [false,true]) {
+          try {
+            plan=await migrationPlan(bytes,live,ufw,build,factory,resetOnResume);
+            clean=factory || resetOnResume;
+            break;
+          }
           catch { /* Different device, operation or folder. */ }
         }
         if (plan) break;
       }
-      check(plan,"Choose Resume with the original backup folder and build. For a backup restore, use Backup & Restore.");
+      check(plan,"Use Resume in the original installer tab, or Resume from backup if you saved the original files.");
     } else {
       if (!safety) safety=previous && same(previous,live) ? previous :
-        await save(await file("staged.compute-device"),live);
+        saveCopy ? await save(await file("staged.compute-device"),live) : live;
       const prefs=new DataView(raw.buffer,raw.byteOffset).getUint32(0x9a000,true);
       if (!factory && !validPrefs(prefs)) log("Panel word 0x"+prefs.toString(16).padStart(8,"0")+
-        " ("+prefs+") saved in the device backup. Using firmware defaults.");
+        " ("+prefs+") is invalid. Using firmware defaults.");
       let reason="";
       try { plan=await migrationPlan(safety,live,ufw,build,factory,reset); }
       catch (error) {
@@ -840,8 +858,9 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         reset=true;
         plan=await migrationPlan(safety,live,ufw,build,false,true);
       }
-      if ((reset || factory) && !await confirmClean(progress,reason+
-          "Backup verified. Clean Install deletes all user modules, presets, sounds and panel settings. Continue?"))
+      clean=reset || factory;
+      if (clean && !await confirmClean(progress,reason+(saveCopy ? "Backup verified. " : "")+
+          "Clean Install deletes all user modules, presets, sounds and panel settings. Continue?"))
         throw Error("Clean Install cancelled.");
     }
     const next=handoff(updater,service);
@@ -849,10 +868,17 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     try {
       check(await capabilities(link,service.id)==="writer","Migration service changed.");
       writing=true;
+      if (!started && clean && !saveCopy && cleanSessions) {
+        pending={id,sha256:build.sha256,source:safety};
+        cleanSessions.add(pending);
+      }
       const total=(factory ? 3878 : 3798)-(modern ? 32 : 0);
       const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
         progress(40+Math.min(54,n*54/total),n<=total/2?"Verifying sectors…":"Writing and checking Unified…"));
-      if (result.refused && result.refused<=6 && !started) writing=false;
+      if (result.refused && result.refused<=6 && !started) {
+        writing=false;
+        cleanSessions?.delete(pending);
+      }
       check(result.finished,(errors[result.refused] || "Migration interrupted")+".");
     } finally { link.close(); }
     progress(96,"Waiting for Unified…");
@@ -866,9 +892,11 @@ export async function installUnified(updater,selected,build,folder,progress,rese
           (!build.build || info.build===build.build),"The restarted pedal did not confirm the requested LIB5 build.");
       } finally { confirmed.close(); }
     }
-    return {...back,build};
+    cleanSessions?.delete(pending);
+    return {...back,build,clean};
   } catch (error) {
-    if (writing || started) throw Error(error.message+" Reconnect and use Resume with the same folder.");
+    if (writing || started) throw Error(error.message+(folder ? " Reconnect and resume with the same folder." :
+      " Keep this tab open, reconnect and use Resume."));
     if (!state.service && state.starting) state.service=await state.findService().catch(()=>null);
     if (!state.service && !state.starting) throw Error(error.message+" No firmware was written.");
     try {
