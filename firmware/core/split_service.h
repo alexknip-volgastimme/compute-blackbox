@@ -45,6 +45,16 @@ static void split_shrink_ir(void)
     fm1_irq_on();
 }
 
+static int split_reclaim_ir(const FxSetup *next)
+{
+    // Keep an eligible Long IR resident until either arena needs its space.
+    // A route with NAM cannot use Long; the published Short head is unchanged.
+    if (!split_full_ir() || spl.running || spl.long_on || (spl.resident&SPL_FULL_IR) ||
+        (!(spl.resident&SPL_NAM) && !nam_requested(next))) return 0;
+    split_shrink_ir();
+    return 1;
+}
+
 // Audio is parked and CPU1 idle. An unfinished read never replaces the
 // last validated response.
 static unsigned split_load_ir(unsigned i,unsigned slot,SplitBuffers *buffers,uint8_t *stage)
@@ -109,16 +119,11 @@ static void split_service(void)
         }
     }
     int nam_active=(spl.resident&SPL_NAM)!=0;
-    if (!inst && !spl.state && !spl.job_owner &&
-        (!spl.buffers || !nam_active || (spl.resident&SPL_FULL_IR))) { target=0; return; }
+    if (!inst && !spl.state && !spl.job_owner && (spl.resident || !spl.buffers)) { target=0; return; }
 
     fm1_irq_off();
     split_collect();
     fm1_irq_on();
-    // Keep an eligible Long IR resident so a mode toggle needs no NOR read.
-    // NAM already excludes Long and only needs the compact CAB head.
-    if (split_full_ir() && !spl.running && !spl.long_on &&
-        !(spl.resident&SPL_FULL_IR) && nam_active) split_shrink_ir();
     if (!inst) { target=0; return; }
 
     const uint8_t *d=split_desc(inst);

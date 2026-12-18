@@ -883,6 +883,7 @@ static unsigned fx_publish(const FxSetup *next);
 
 #if COMPUTE_M7
 static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
+static int split_reclaim_ir(const FxSetup *next);
 #endif
 
 #if COMPUTE_M7
@@ -975,11 +976,15 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
     // all CAB instances, including bypassed ones, before publishing it.
     int claim=resident && (!spl.ir || ((resident&SPL_FULL_IR) && !spl.buffers));
     uint8_t *previous_ir=spl.ir;
-    int full=claim && ((resident&SPL_FULL_IR) || !nam_requested(next));
+    int full=claim;
     if (claim) {
-        unsigned bytes=full ? sizeof(SplitBuffers) : LIR_HEAD_MAX;
-        uint8_t *room=fx_find_room(next,bytes,1,1);
-        if (!room) room=fx_find_room(next,bytes,0,1);
+        uint8_t *room=fx_find_room(next,sizeof(SplitBuffers),1,1);
+        if (!room) room=fx_find_room(next,sizeof(SplitBuffers),0,1);
+        if (!room && !(resident&SPL_FULL_IR) && nam_requested(next)) {
+            full=0;
+            room=fx_find_room(next,LIR_HEAD_MAX,1,1);
+            if (!room) room=fx_find_room(next,LIR_HEAD_MAX,0,1);
+        }
         if (!room) return FX_STATE_RAM;
         if (full) spl.buffers=(SplitBuffers *)room;
         if (!spl.ir) spl.ir=full ? spl.buffers->ir : room;
@@ -1431,6 +1436,12 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
+#if COMPUTE_M7
+    if (fresh && (!state || (!image && !free_bank)) && split_reclaim_ir(next)) {
+        if (!state) state=fx_room(next,fx_state_bytes(file),1);
+        if (!image && !free_bank) free_bank=fx_room(next,len,0);
+    }
+#endif
 #if FM1_CPU1_RECORD
     if (fx_nam(file) && (!fresh || !state || (!image && !free_bank))) {
         nam_trace_attempt(file,0);
