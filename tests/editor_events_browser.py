@@ -342,7 +342,7 @@ def verify_memory(browser, bluetooth):
     expect(page.locator(".memory-totals dt")).to_have_text(["Available", "Used"])
     expect(page.locator("#memory-legend")).to_have_count(0)
     free = tiles.and_(page.locator('[data-kind="free"]'))
-    expect(free).to_have_css("background-color", "rgb(222, 222, 222)")
+    expect(free).to_have_css("background-color", "rgb(210, 210, 210)")
     expect(free.locator("span")).to_have_css("color", "rgb(41, 41, 41)")
     llfx = tiles.and_(page.locator('[data-kind="llfx"]'))
     expect(llfx.locator(":scope > span")).to_have_css("color", "rgb(241, 243, 245)")

@@ -197,8 +197,8 @@ dialog::backdrop {background:#000b}
 .memory-tile[data-kind=llfx]>span {max-width:100%;overflow-wrap:normal;text-overflow:ellipsis}
 .memory-tile[data-kind=llfx]>span>span {display:inline-block;white-space:nowrap}
 #editor-view .memory-tile[data-kind=llfx] small {color:#e0e4eb}
-#editor-view .memory-tile[data-kind=free] {--memory-color:#b8b8b8;color:#292929;background:#dedede}
-#editor-view .memory-tile[data-kind=free]:hover {background:#ededed}
+#editor-view .memory-tile[data-kind=free] {--memory-color:#b8b8b8;color:#292929;background:#d2d2d2}
+#editor-view .memory-tile[data-kind=free]:hover {background:#e1e1e1}
 #editor-view .memory-tile[data-kind=free] small {color:inherit}
 #memory-name {margin:0;overflow-wrap:anywhere;font:normal 1.65rem/1 var(--compute-font)}
 #memory-description {color:var(--dim)}
