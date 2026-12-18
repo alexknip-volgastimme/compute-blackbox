@@ -46,7 +46,7 @@ static int ota_wire_send(const uint8_t *p,uint32_t n)
     uint32_t a=ota_rd32(msg+7), len=ota_rd24(msg+11);
     if (++requests==drop) return -1;
     assert(len<=512);
-    if (a==0xe0000000 || a==0xf0000000) {
+    if (a==0xe0000000 || a==0xf0000000 || (a&0xffffff00u)==0xf1000000u) {
         assert(len==8);
         memcpy(msg+14,"success",8);
     } else {
@@ -218,6 +218,16 @@ int main(int argc,char **argv) {
     if (web) {
         assert(!session());
     } else if (!strcmp(argv[3],"bridge")) {
+#if COMPUTE_UNIFIED
+        if (getenv("STOCK_REJECT_LIB")) {
+            memcpy(seed,nor,sizeof nor);
+            assert(ldr_session()==LDR_REFUSED-6);
+            assert(!memcmp(seed,nor,OTA_AREA));
+            assert(!memcmp(seed+OTA_AREA+OTA_AREA_LEN,nor+OTA_AREA+OTA_AREA_LEN,sizeof nor-OTA_AREA-OTA_AREA_LEN));
+            puts("PASS missing LIB5 directory, only staged OTA records retired");
+            return 0;
+        }
+#endif
         assert(!ldr_session());
         ota_boot_cleanup();
     } else {

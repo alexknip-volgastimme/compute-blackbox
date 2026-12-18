@@ -2,10 +2,10 @@
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
   upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=fft-4";
 import {downloadModule,checkModule} from "./module-library.js?v=nam-4";
-import {crc16,sha256hex} from "./pxpkg.js?v=native-5";
+import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
-import {readUsage} from "./memory.js?v=lib5";
+import {readUsage} from "./memory.js?v=lib5-1";
 import {planPacked} from "./lib5-space.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();

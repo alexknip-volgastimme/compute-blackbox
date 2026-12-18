@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {crc16,enc,logicalImage,productOf,sha256hex,ufwEntries} from "./pxpkg.js?v=native-5";
-import {verifiedArchive} from "./recovery.js?v=native-5";
+import {crc16,enc,logicalImage,productOf,sha256hex,ufwEntries} from "./pxpkg.js?v=lib5-1";
+import {verifiedArchive} from "./recovery.js?v=lib5-1";
 import {crc32} from "./stock-assets.js?v=native-5";
 
-import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=native-5";
+import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=lib5-1";
 export const unifiedID="ota-COMPUTE-Backup_003", factoryID="ota-COMPUTE-From20_003",
   rollbackID="ota-COMPUTE-V20_003";
 export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_004",

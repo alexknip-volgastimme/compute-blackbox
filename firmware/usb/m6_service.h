@@ -99,11 +99,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #if COMPUTE_NOR_DUMP
         reply[n++] = 127 | (COMPUTE_UNIFIED ? 128 : 0); // NOR reader, firmware identity
 #else
-        reply[n++] = 63;
+        reply[n++] = 63 | (COMPUTE_UNIFIED ? 128 : 0);
 #endif
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
-        reply[n++] = 59; // Editor events, sequence UI, shared tables, Master Range, retained bypass state.
+        reply[n++] = 59 | (COMPUTE_UNIFIED ? 128 : 0); // Editor events, sequence UI, shared tables, Master Range, retained bypass state.
 #endif
 #endif
 #endif

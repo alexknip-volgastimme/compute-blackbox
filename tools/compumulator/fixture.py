@@ -282,8 +282,10 @@ def pack_fixture(data, flash, directory):
     free = list(range(2,len(pages)))
     shared = {}
 
-    def allocate(head):
+    def allocate(head, start=2):
         for i, index in enumerate(free):
+            if index < start:
+                continue
             page = pages[index]
             if head != b"\x55\xaa\xaa\x55" or not (0xa3<=page<0xbe or page in (0xe7,0xe8)):
                 return free.pop(i)
@@ -296,9 +298,10 @@ def pack_fixture(data, flash, directory):
             continue
         file = b"".join(data[s*SECTOR:s*SECTOR+PAYLOAD] for s, owner in enumerate(owners) if owner==i+1)[:size]
         full, tail = divmod(size,PAYLOAD)
+        page = 1
         for j in range(full):
             block = file[j*PAYLOAD:(j+1)*PAYLOAD]
-            page = allocate(block[:4])
+            page = allocate(block[:4],page+1)
             at = pages[page]*SECTOR
             flash[at:at+PAYLOAD] = block
             directory[2892+page] = i+1

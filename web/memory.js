@@ -102,7 +102,7 @@ function place(entries,x,y,width,height,minWidth,minHeight) {
 export function startMemory({refresh,remove,canAdd,add,library}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
-  let device, attempt, unsupported, entries=[], selected, observer, canWrite=false, width=0;
+  let device, attempt, unsupported, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
   function report(message="",retryable=false) {
     status.textContent=message;
@@ -139,6 +139,8 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
       !entry.id && ["free","slack","reserve"].includes(entry.kind) ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
+      usage?.packed && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
+        `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
       ["","Damaged","Incompatible"][entry.status],
     ].filter(Boolean).join(" · ");
     const module=entry.kind==="llfx" || entry.kind==="nam";
@@ -158,6 +160,7 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     place(entries,0,0,width,height,minWidth,minHeight);
   }
   function paint(snapshot) {
+    usage=snapshot;
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
     entries=snapshot ? [...snapshot.entries] : [];

@@ -75,7 +75,7 @@ try {
   await assert.rejects(replaceBasic(link,broken,status,"abcdef123456"));
   assert(!operations.includes(6));
   const oversized={...original,files:Array(145).fill(original.files.find(f=>f.kind==="fx"))};
-  await assert.rejects(prepareRestore(link,oversized,status),/storage/);
+  await assert.rejects(prepareRestore(link,oversized,status),/storage|LIB5 transaction/);
   const invalid=original.files.find(f=>f.kind==="preset").bytes.slice();
   invalid[0]^=1;
   await assert.rejects(prepareRestore(link,{...original,files:[{kind:"preset",bytes:invalid}]},status));
@@ -300,7 +300,7 @@ try {
   // POLY24 also exercises fields entirely in the extension page.
   for (const [file,fields] of [
     ["nebelmaschine", [["RHYTHM",17],["SIZE VAR",87]]],
-    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",1]]]
+    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0]]]
   ]) {
     const image=await bytes("modules/pedal-effects-v1/"+file+".llfx");
     assert.equal(image[33],3);

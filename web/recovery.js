@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js?v=native-5";
+import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js?v=lib5-1";
 import {dumpNor, effectCapabilities} from "./llfx.js?v=native-5";
 
 const size = 1 << 20;

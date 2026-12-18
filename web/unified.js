@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LIB2/LIB3 → LIB4 transformation from Unified v2.1 (83e016a).
-import {crc16} from "./pxpkg.js?v=native-5";
+import {crc16} from "./pxpkg.js?v=lib5-1";
 import {crc32} from "./stock-assets.js?v=native-5";
 const u32=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint32(offset,true);
 const u16=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint16(offset,true);

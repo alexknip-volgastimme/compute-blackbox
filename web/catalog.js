@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { sha256hex, verifyPackage } from "./pxpkg.js?v=identity-1";
+import { sha256hex, verifyPackage } from "./pxpkg.js?v=lib5-1";
 
 // Publish the newest build first.
 const archivedModern = "m12-modern-01";
