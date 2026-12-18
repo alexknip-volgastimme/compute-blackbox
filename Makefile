@@ -258,6 +258,13 @@ $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effect
 build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h
 build/modules/pedal-effects/pitschbend.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h sdk/llfx/attack.h
 build/modules/pedal-effects/pitschlens.llfx: $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/pitch-splice.h modules/ettorebox/math.h sdk/llfx/attack.h
+build/modules/pedal-effects/bass-operator.llfx: $(PEDAL_FX)/polyharm/yin.h
+
+.PHONY: bass-operator-test
+bass-operator-test: build/modules/pedal-effects/bass-operator.llfx
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/bass_operator.c -lm -o build/host/bass-operator
+	build/host/bass-operator
 
 .PHONY: pitschlock-test pitschbend-test
 pitschlock-test:
