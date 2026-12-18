@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-ead99a5409b3";
-import {directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=universal-9";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-2b627139eae6";
+import {lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=lib5-1";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
-import {sha256hex} from "./pxpkg.js?v=native-5";
-import {verifiedArchive,backupDevice} from "./recovery.js?v=identity-1";
+import {sha256hex} from "./pxpkg.js?v=lib5-1";
+import {verifiedArchive,backupDevice} from "./recovery.js?v=lib5-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=universal-9";
-import {LibraryError} from "./unified.js?v=native-5";
-import {validPrefs} from "./storage.js?v=dist-ead99a5409b3";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=lib5-1";
+import {LibraryError} from "./unified.js?v=lib5-1";
+import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
+import {validPrefs} from "./storage.js?v=dist-2b627139eae6";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -24,9 +25,9 @@ async function approve(progress,message) {
   return confirm(message);
 }
 
-const modernIDs=["BlackBox_975","BlackBox_023","BlackBox_022",modernStock,modernWriter,"ota-OpenPocket_905"];
+const modernIDs=["BlackBox_975","BlackBox_023","BlackBox_022",modernStock,modernWriter,lib5ModernStock,lib5ModernWriter,"ota-OpenPocket_905"];
 export const modernHint=id=>modernIDs.includes(id?.text);
-const stockService=id=>modernHint(id)?modernStock:id.text==="BlackBox_974"?stockWriterID:readerID;
+const stockService=id=>modernHint(id)?lib5ModernStock:id.text==="BlackBox_974"?lib5Stock:readerID;
 
 async function source(file,version) {
   const profile=targetFor(version);
@@ -104,7 +105,7 @@ export async function chooseBackupFolder() {
 }
 
 const serviceCache=new Map();
-async function fetchService(service) {
+export async function fetchService(service) {
   if (!serviceCache.has(service)) serviceCache.set(service,downloadService(service).catch(error=>{
     serviceCache.delete(service);
     throw error;
@@ -112,9 +113,11 @@ async function fetchService(service) {
   return serviceCache.get(service);
 }
 
-const servicePaths={[layoutFactory]:"layout-factory-v9.bin",[factory7]:"layout-factory-v7.bin",[layoutModern]:"layout-modern-v8.bin",[layoutLegacy]:"layout-v8.bin",
+export const servicePaths={[layoutFactory]:"layout-factory-v9.bin",[factory7]:"layout-factory-v7.bin",[layoutModern]:"layout-modern-v8.bin",[layoutLegacy]:"layout-v8.bin",
     [modern7]:"layout-modern-v7.bin",[legacy7]:"layout-v7.bin",
     [previousFactory]:"layout-factory.bin",[previousModern]:"layout-modern.bin",[previousLegacy]:"layout.bin",
+    [lib5Factory]:"factory-lib5-modern.bin",[lib5Writer]:"unified-lib5-v4.bin",[lib5ModernWriter]:"unified-lib5-modern.bin",
+    [lib5Stock]:"rollback-lib5-v4.bin",[lib5ModernStock]:"rollback-lib5-modern.bin",
     [nativeFactory]:"factory-v5.bin",[modernWriter]:"unified-v5.bin",[modernStock]:"rollback-v5.bin",
     [writerID]:"unified-v4.bin",[familyID]:"factory-v4.bin",[readerID]:"usb-v4.bin",
     [stockWriterID]:"rollback-v4.bin",[unifiedID]:"unified-v3.bin",[factoryID]:"factory-v3.bin",[rollbackID]:"rollback-v3.bin",[backupID]:"backup-usb-v2.bin",[previousBackup]:"backup-usb.bin",
@@ -389,7 +392,7 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
     hash=(await checksum.text()).trim().split(/\s+/)[0];
   }
   check(!factoryServices.includes(selected.id.text),"Resume Unified via Install firmware.");
-  const ids=[backupID,previousBackup,usbID,previousUSB,unifiedID,rollbackID,writerID,stockWriterID,readerID,modernWriter,modernStock];
+  const ids=[backupID,previousBackup,usbID,previousUSB,unifiedID,rollbackID,writerID,stockWriterID,readerID,modernWriter,modernStock,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock];
   const services=await Promise.all(ids.map(fetchService));
   const snapshot=await readSnapshot(new Uint8Array(await image.arrayBuffer()),hash,services);
   const version=nativeStart(snapshot.raw)===0x6000 ? 23 : 20;
@@ -399,10 +402,12 @@ async function restoreBackup({selected,updater,file,progress,image,checksum,stat
   const native=current ? (nativeStart(await verifiedArchive(current))===0x6000 ? 23 : 20) :
     modernHint(selected.id) ? 23 : 20;
   if (layoutResume || factory || (!connected && version!==native)) {
+    check(snapshot.layout!=="LIB5","Clean Install the native LIB5 firmware before restoring this backup.");
     check(snapshot.jedec && snapshot.expanded && !snapshot.staged,"Select a direct COMPUTE LIB4 .compute-device archive.");
     return restore({selected,updater,file,progress,state,backup,version,snapshot,captured:current});
   }
-  const id=connected ? selected.id.text : nativeStart(snapshot.raw)===0x6000 ? modernWriter : writerID;
+  const id=connected ? selected.id.text : nativeStart(snapshot.raw)===0x6000 ?
+    (snapshot.layout==="LIB5" ? lib5ModernWriter : modernWriter) : (snapshot.layout==="LIB5" ? lib5Writer : writerID);
   const writer=services[ids.indexOf(id)];
   let service=selected, before, plan;
   if (!connected) {
@@ -590,7 +595,7 @@ export function stockUI($,run) {
         selected={...selected,route};
       }
       const saved=interrupted?.serviceID===selected.id.text ? interrupted : null;
-      const backup=(layoutResume || stock && (route==="usb" || route==="resume") || route==="writer" && [unifiedID,writerID,modernWriter].includes(selected.id.text)) ? $("stock-backup").files[0] || (saved && new Blob([saved.archive])) : null;
+      const backup=(layoutResume || stock && (route==="usb" || route==="resume") || route==="writer" && [unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter].includes(selected.id.text)) ? $("stock-backup").files[0] || (saved && new Blob([saved.archive])) : null;
       if (layoutResume) {
         state.writing=!!backup || !layoutFactories.includes(selected.id.text);
         check(!state.writing || backup?.size===0x10002c,"Select the original safety copy to resume.");
@@ -720,7 +725,7 @@ export function stockUI($,run) {
     const continuing=interrupted?.serviceID===device?.id.text && !!interrupted;
     $("stock-go").textContent=full ? "Full Backup" : !stock ? (writer ? "Resume restore" : "Restore selected backup") :
       resume ? (layoutResume && !continuing ? "Continue restore" : "Resume restore") : "Restore Stock";
-    const needsSafety=layoutResume || writer && [unifiedID,writerID,modernWriter].includes(device.id.text);
+    const needsSafety=layoutResume || writer && [unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter].includes(device.id.text);
     const factoryMigration=writer && factoryServices.includes(device.id.text);
     $("stock-files").hidden=(!stock && !needsSafety) || !contextual;
     show(version);
@@ -745,11 +750,16 @@ export function stockUI($,run) {
 
 // Called under the same USB lock as Install firmware. Resume reconstructs
 // the plan from the file verified before the first destructive write.
-export async function installUnified(updater,selected,build,folder,progress,reset=false,log=()=>{}) {
+export async function installUnified(updater,selected,build,folder,progress,reset=false,log=()=>{},
+  {serviceFor=fetchService,buildFor=loadBuild,confirmClean=approve}={}) {
   const connected=migrationServices.includes(selected.id.text);
   const route=connected ? "writer" : await operationRoute(selected);
   const factory=factoryServices.includes(selected.id.text) || ["verify","factory"].includes(route);
-  let id=connected ? selected.id.text : factory ? nativeFactory : modernHint(selected.id) ? modernWriter : writerID;
+  const packed=build.layout==="LIB5";
+  if (packed) reset=true;
+  const writerFor=modern=>packed || selected.firmwareInfo?.layout==="LIB5" ?
+    (modern ? lib5ModernWriter : lib5Writer) : (modern ? modernWriter : writerID);
+  let id=connected ? selected.id.text : factory ? (packed ? lib5Factory : nativeFactory) : writerFor(modernHint(selected.id));
   let ufw;
   const state={service:connected ? selected : null};
   const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
@@ -771,13 +781,13 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         }
         if (snapshot) {
           safety=await save(await file("compute-device"),snapshot);
-          id=nativeStart(await verifiedArchive(safety))===0x6000 ? modernWriter : writerID;
-          ufw=await fetchService(id);
+          id=writerFor(nativeStart(await verifiedArchive(safety))===0x6000);
+          ufw=await serviceFor(id);
           await migrationSource(safety,ufw,false);
         }
       }
     }
-    ufw??=await fetchService(id);
+    ufw??=await serviceFor(id);
     if (!connected) await startService(updater,selected,ufw,progress,state,id);
     const service=state.service;
     const copies=[];
@@ -801,7 +811,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     started=migrationStarted(raw,factory);
     // Product IDs guide prefetch only. JLFS selects the actual package.
     const modern=nativeStart(raw)===0x6000;
-    if (modern!==(build.product==="BlackBox_975")) build=await loadBuild(build.selection ?? defaultVersion, modern);
+    if (modern!==(build.product==="BlackBox_975")) build=await buildFor(build.selection ?? defaultVersion, modern);
     log("Native app at "+(modern?"0x6000":"0x4000")+" · "+build.displayLabel);
     let plan;
     if (started) {
@@ -830,7 +840,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         reset=true;
         plan=await migrationPlan(safety,live,ufw,build,false,true);
       }
-      if ((reset || factory) && !await approve(progress,reason+
+      if ((reset || factory) && !await confirmClean(progress,reason+
           "Backup verified. Clean Install deletes all user modules, presets, sounds and panel settings. Continue?"))
         throw Error("Clean Install cancelled.");
     }
@@ -847,7 +857,16 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     } finally { link.close(); }
     progress(96,"Waiting for Unified…");
     await wait(updater.t.afterWrite);
-    return {...await next(build.product,updater.t.backWait),build};
+    const back=await next(build.product,updater.t.backWait);
+    if (build.layout==="LIB5") {
+      const confirmed=await selectedLink(back);
+      try {
+        const info=await readFirmwareInfo(confirmed,undefined,true);
+        check(info?.layout==="LIB5" && info.profile===build.profile &&
+          (!build.build || info.build===build.build),"The restarted pedal did not confirm the requested LIB5 build.");
+      } finally { confirmed.close(); }
+    }
+    return {...back,build};
   } catch (error) {
     if (writing || started) throw Error(error.message+" Reconnect and use Resume with the same folder.");
     if (!state.service && state.starting) state.service=await state.findService().catch(()=>null);

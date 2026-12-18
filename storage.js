@@ -2,7 +2,11 @@
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
   upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=fft-4";
 import {downloadModule,checkModule} from "./module-library.js?v=nam-4";
-import {crc16,sha256hex} from "./pxpkg.js?v=native-5";
+import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
+
+import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
+import {readUsage} from "./memory.js?v=lib5-1";
+import {planPacked} from "./lib5-space.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
 const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
@@ -94,8 +98,10 @@ export async function makeBackup(link,status) {
   const end=await info(link), last=await presetBank(link);
   if (end.revision!==device.revision || end.prefs!==device.prefs || JSON.stringify(bank)!==JSON.stringify(last))
     throw Error("Pedal changed during backup. Retry.");
-  const content={format:1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
+  const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
+  const content={format:packed ? 2 : 1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
+  if (packed) content.layout="LIB5";
   // STORAGE_INFO exposes the raw NOR word even when prefs_load() uses
   // defaults. Keep the original as metadata only. Never send it to the settings writer.
   if (!validPrefs(device.prefs)) {
@@ -121,7 +127,7 @@ function validMicroBank(bytes,version) {
 export async function parseBackup(file) {
   if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
-  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
+  if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5")) || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
   if (!validPrefs(b.prefs)) {
@@ -155,8 +161,13 @@ export async function parseBackup(file) {
   return b;
 }
 const sectors=n=>Math.ceil(n/3840);
-async function preflight(link,files,available,status,instances=new Map()) {
-  if (files.reduce((n,f)=>n+sectors(f.bytes.length),0)>available) throw Error("Not enough pedal storage.");
+async function preflight(link,files,available,status,instances=new Map(),retained=null) {
+  if (retained) {
+    for (const f of files) {
+      retained=planPacked(retained,available,f.bytes.length);
+      if (!retained) throw Error("Not enough free sectors for a LIB5 transaction.");
+    }
+  } else if (files.reduce((n,f)=>n+sectors(f.bytes.length),0)>available) throw Error("Not enough pedal storage.");
   for (const f of files) {
     status("Checking "+(f.name || f.kind+" "+f.id));
     if (f.kind==="micro") {
@@ -168,8 +179,15 @@ async function preflight(link,files,available,status,instances=new Map()) {
     await validateResource(link,f.bytes,f.kind==="ir",f.kind==="fx" ? instances.get(f.id) : undefined);
   }
 }
+async function checkArchiveLayout(link,archive) {
+  const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
+  if (packed!==(archive.format===2 && archive.layout==="LIB5"))
+    throw Error("This user backup requires firmware with the same LIB storage generation.");
+  return packed;
+}
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
+  const packed=await checkArchiveLayout(link,b);
   if (taggedPrefs(b.prefs) && latencyPrefs(b.prefs)) {
     const caps=await effectCapabilities(link);
     if (!caps.globalMidi || (await editorState(link,false,false,false,false,null,true)).latencyOverride===undefined)
@@ -192,7 +210,7 @@ export async function prepareRestore(link,b,status) {
       instances.get(id).push(slot);
     }
   }
-  await preflight(link,b.files.filter(f=>f.kind!=="preset" && f.kind!=="working"),d.capacity,status,instances);
+  await preflight(link,b.files.filter(f=>f.kind!=="preset" && f.kind!=="working"),d.capacity,status,instances,packed ? [] : null);
 }
 async function remove(link,entries,status) {
   for (const e of entries) {
@@ -209,6 +227,7 @@ export async function clear(link,status) {
   if ((await directory(link)).length) throw Error("The pedal library changed during reset. Run Factory reset again.");
 }
 export async function restore(link,b,status) {
+  await checkArchiveLayout(link,b);
   await clear(link,status);
   for (const f of b.files) {
     status("Restoring "+f.kind+" "+f.id);
@@ -229,7 +248,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="5d82157934bc820811a7f72712bbf1098f301db87de49f0b658ffb9f11c85a4a";
+const basicManifestSHA256="9c529b51eec7021374b99e2bc94a8cbc5fd4390a327931e24b4878735354c16e";
 export async function basicFiles() {
   const dir=new URL("./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);
@@ -246,11 +265,20 @@ export async function basicFiles() {
 export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);
   if (typeof build==="string" ? !d.build.endsWith(" "+build) : d.build!==build.version+" "+build.build) throw Error("Unexpected firmware build after restart.");
-  let available=d.capacity-(d.microGeneration ? 1 : 0);
-  for (const e of entries.filter(e=>e.kind==="ir" || userNam(e))) {
-    const b=await resourceReader(link,e)(0); available-=sectors(b[0]+256*b[1]);
+  const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
+  let available=d.capacity, retained=null;
+  if (packed) {
+    const usage=await readUsage(link,()=>true,true);
+    if (usage.revision!==d.revision) throw Error("The pedal library changed during Basic Pack verification.");
+    const keep=new Set(entries.filter(userNam).map(e=>e.id));
+    retained=usage.entries.filter(e=>e.kind==="ir" || e.kind==="micro" || keep.has(e.id));
+  } else {
+    available-=d.microGeneration ? 1 : 0;
+    for (const e of entries.filter(e=>e.kind==="ir" || userNam(e))) {
+      const b=await resourceReader(link,e)(0); available-=sectors(b[0]+256*b[1]);
+    }
   }
-  await preflight(link,files,available,status);
+  await preflight(link,files,available,status,new Map(),retained);
   const bank=await presetBank(link);
   await remove(link,entries.filter(e=>e.kind==="fx" && !userNam(e)),status);
   for (const f of files) {

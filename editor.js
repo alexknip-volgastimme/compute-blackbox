@@ -9,7 +9,7 @@ import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {localModule} from "./nam.js?v=nam-5";
-import {startMemory} from "./memory.js?v=unified-3";
+import {startMemory} from "./memory.js?v=lib5-1";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);

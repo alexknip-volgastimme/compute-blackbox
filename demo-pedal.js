@@ -4,9 +4,10 @@
 import {checkModule} from "./module-library.js?v=nam-4";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 import {edit} from "./llfx.js?v=fft-4";
+import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
-const empty=new Uint8Array(), freeUnits=144, unitBytes=3840;
+const empty=new Uint8Array(), freeUnits=144;
 const text=b=>dec.decode(b).split("\0")[0];
 const fixed=(s,n)=>{const a=new Uint8Array(n);a.set(enc.encode(s).subarray(0,n));return a;};
 const u16=n=>[n&255,(n>>>8)&255];
@@ -116,12 +117,23 @@ export class DemoPedal {
     this.working=fresh();this.presets=Array(40).fill(null);this.presets[0]=copy(this.working);
     this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=0;
   }
+  objects() {
+    return [...this.modules.values(),...this.impulses.values(),...(this.microStorage ? [this.microStorage] : [])];
+  }
   get free() {
-    return freeUnits-[...this.modules.values(),...this.impulses.values()].reduce((sum,m)=>sum+Math.ceil(m.size/unitBytes),0);
+    return freePages(this.objects(),freeUnits);
+  }
+  allocate(record,old) {
+    const entries=this.objects().map(source=>({size:source.size,tail:source.tail,source}));
+    const next=planPacked(entries,freeUnits,record.size,entries.find(e=>e.source===old));
+    if (!next) return false;
+    record.tail=next.pop().tail;
+    for (const e of next) e.source.tail=e.tail;
+    return true;
   }
   install(bytes) {
     const m=describeModule(bytes), old=this.modules.get(m.id);
-    if(this.free+Math.ceil((old?.size||0)/unitBytes)<Math.ceil(m.size/unitBytes)) throw Error("Virtual library is full.");
+    if(!this.allocate(m,old)) throw Error("Virtual library is full.");
     m.generation=++this.generation;this.modules.set(m.id,m);
     if(old) {
       for(const preset of [this.working,...this.presets.filter(Boolean)])
@@ -152,9 +164,9 @@ export class DemoPedal {
   directory(cursor,extended,ir=false) {
     const entries=[...(ir?this.impulses:this.modules).values()];
     if(!extended) return entries.slice(cursor,cursor+4).flatMap(m=>[...u32(m.id),...u32(m.version),...u32(m.generation),0,...m.tag]);
-    const all=[...this.modules.values(),...this.impulses.values()];
+    const all=this.objects();
     return [...u32(this.library),freeUnits,this.free,cursor+3<all.length?cursor+3:0,
-      ...all.slice(cursor,cursor+3).flatMap(m=>[...u32(m.id),...u32(m.version),...u32(m.generation),m.kind||0,0,Math.ceil(m.size/unitBytes),...u16(m.size),...fixed(m.name,20)])];
+      ...all.slice(cursor,cursor+3).flatMap(m=>[...u32(m.id),...u32(m.version),...u32(m.generation),m.kind||0,0,extended===2 ? m.tail : Math.ceil(m.size/unitBytes),...u16(m.size),...fixed(m.name,20)])];
   }
   slot(index) {
     const s=this.working.slots[index],m=this.modules.get(s?.id);
@@ -219,11 +231,25 @@ export class DemoPedal {
     if(op===2 && item)s.values=item.values.slice();
     else if(op===3) {
       const next=Array.from({length:80},(_,i)=>128+i).find(i=>!users.some(x=>x.id===i));
-      if(next===undefined||rows.length>=80)throw Error("Virtual micro preset bank is full.");
+      const count=[...this.micros.values()].reduce((sum,list)=>sum+list.length,0);
+      if(next===undefined||count>=48)throw Error("Virtual micro preset bank is full.");
+      const record={id:1,kind:2,version:1,name:"Micro Presets",size:12+(count+1)*64};
+      if (!this.allocate(record,this.microStorage)) throw Error("Virtual library is full.");
+      record.generation=++this.generation;
+      this.microStorage=record;
+      this.library++;
       users.push({id:next,name:text(data.subarray(6)),values:s.values.slice()});
     } else if(op===4&&id>=128&&item)item.values=s.values.slice();
     else if(op===5&&id>=128&&item)item.name=text(data.subarray(6));
-    else if(op===6&&id>=128&&item)users.splice(users.indexOf(item),1);
+    else if(op===6&&id>=128&&item) {
+      const count=[...this.micros.values()].reduce((sum,list)=>sum+list.length,0)-1;
+      const record={...this.microStorage,size:12+count*64};
+      if (count && !this.allocate(record,this.microStorage)) throw Error("Virtual library is full.");
+      users.splice(users.indexOf(item),1);
+      record.generation=++this.generation;
+      this.microStorage=count ? record : null;
+      this.library++;
+    }
     else throw Error("Operation not available in the demo.");
     this.micros.set(m.id,users);this.change();return empty;
   }
@@ -257,7 +283,7 @@ export class DemoPedal {
       }
       case 39: {const [,m]=this.slot(index);result=m.params[data[4]].choices.slice(data[5],data[5]+8).flatMap(x=>Array.from(fixed(x,12)));break;}
       case 38: if(get32(data)!==this.rev)return Uint8Array.of(5);this.edit(index&0x7fff,data.subarray(4));break;
-      case 5: result=this.directory(index,data[0]===1);break;
+      case 5: result=this.directory(index,data[0]);break;
       case 12: result=this.directory(index,false,true);break;
       case 6: case 14: {
         const map=op===6?this.modules:this.impulses,id=get32(data),m=map.get(id);
@@ -275,8 +301,10 @@ export class DemoPedal {
         if(op===4)this.install(t.bytes);
         else {
           const id=get16(t.bytes,6),tag=t.bytes.slice(20,40),old=this.impulses.get(id);
-          if(this.free+Math.ceil((old?.size||0)/unitBytes)<Math.ceil(index/unitBytes))return Uint8Array.of(7);
-          this.impulses.set(id,{id,tag,name:text(tag),version:1,generation:++this.generation,size:index,kind:1});
+          const record={id,tag,name:text(tag),version:1,size:index,kind:1};
+          if(!this.allocate(record,old))return Uint8Array.of(7);
+          record.generation=++this.generation;
+          this.impulses.set(id,record);
           this.library++;this.rev++;
         }break;
       }

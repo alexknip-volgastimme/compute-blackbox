@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { sha256hex, verifyPackage } from "./pxpkg.js?v=identity-1";
+import { sha256hex, verifyPackage } from "./pxpkg.js?v=lib5-1";
 
 // Publish the newest build first.
 const archivedModern = "m12-modern-01";
@@ -9,6 +9,8 @@ const builds = [
   release("0.5.0-blefix", "4366701195ebab2640da102b1d11ad7a9552c4dd53150b0f7f0885650030aac6"),
 ];
 const experiments = [
+  release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),
+  release("0.5.1-memory", "08385f3dc9db88ebc5f7baf4908c3e136cfa4878ce25cb6904d8d79ba0fdee3f"),
   {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;

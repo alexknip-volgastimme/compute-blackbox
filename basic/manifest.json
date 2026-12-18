@@ -75,12 +75,12 @@
     },
     {
       "id": 1297434192,
-      "version": 4,
+      "version": 5,
       "name": "MUFF PRO",
       "category": "Drive",
       "panelButton": "FX",
       "file": "muff-pro.llfx",
-      "sha256": "936ac63cc37ae148c8bc2c8cc774d8d6adc2c396fc9193d14951520d842873c0",
+      "sha256": "779fa2a279577d2e52ccd05c76223dae2d94b14eefb91cd3a076689a3f5c80b6",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
