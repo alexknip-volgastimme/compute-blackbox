@@ -30,7 +30,11 @@ static void split_shrink_ir(void)
         if (spl.bound) {
             unsigned bytes=fx_u32(spl.ir+8);
             unsigned keep=split_ir_head_bytes(fx_u32(spl.ir+16));
-            uint32_t crc=fx_u32(spl.ir+bytes-4);
+            uint8_t *footer=spl.ir+bytes-4;
+            uint32_t crc=fx_u32(footer);
+            // Some full IR sizes put the old footer inside the new prefix.
+            if (footer>=head && footer<head+keep-4)
+                head=(uint8_t *)((uintptr_t)(footer-LIR_HEAD_MAX)&~(uintptr_t)15);
             memcpy(head,spl.ir,keep-4);
             split_compact_ir(head,keep,crc);
         }
@@ -254,22 +258,30 @@ publish:
     if (!want || spl.running) return;
     int exchange=fx_exchange(inst->image);
     unsigned size=exchange ? split_lease(inst->image,d) : fx_u32(d+4);
-    if (!exchange) {
-        uint8_t *room=fx_find_room(&fx_live,sizeof(SplitWork),1,1);
-        if (!room) room=fx_find_room(&fx_live,sizeof(SplitWork),0,1);
-        spl.work=(SplitWork *)room;
-    }
-    uint8_t *state=(exchange || spl.work) ? fx_room(&fx_live,size,1) : NULL;
+    uint8_t *state=fx_room(&fx_live,size,1);
     // A large delay line can fill the state arena. A phased job may
     // borrow spare image RAM, and remains pinned there until CPU1 is done.
-    if (!state && (exchange || spl.work)) state=fx_find_room(&fx_live,size,0,1);
+    if (!state) state=fx_find_room(&fx_live,size,0,1);
+    if (!exchange && state) {
+        // Pin the larger allocation first. The smaller I/O banks can use
+        // the other arena when only one span can fit the tail state.
+        spl.state=state;
+        spl.state_size=size;
+        uint8_t *room=fx_find_room(&fx_live,sizeof(SplitWork),1,1);
+        if (!room) room=fx_find_room(&fx_live,sizeof(SplitWork),0,1);
+        if (room) spl.work=(SplitWork *)room;
+        else {
+            spl.state=NULL;
+            spl.state_size=0;
+            state=NULL;
+        }
+    }
     if (!state) {
         if (exchange) {
             inst->blocked_mode=want;
             adaptive_notice("CPU1: split RAM");
             return;
         }
-        spl.work=0;
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);
         fm1_irq_on();
