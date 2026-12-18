@@ -8,10 +8,6 @@ Use COMPUTE 0.5.0-blefix for this behavior. Its detected attacks open DRY over 2
 
 COMPUMULATOR strict on the released Legacy and Modern packages preserved DMA8 and bit-exact PCM at DUCK 0%. The isolated WET signal also matched v14 sample for sample. The tested repeated stroke 24.65 ms after the preceding one reopened DRY. At 100% the isolated strikes retained 30% RMS over the first 0.5 ms and returned to full DRY during the attack. The peak IRQ was 27.18 µs and the minimum deadline margin was 138.27 µs. [Timing test input](../../tests/spektralmaschine_duck_compumulator.py)
 
-## v14 · DRY transient shaping
-
-With COMPUTE 0.5.0-dryduck, DUCK preserves the DRY attack and reduces sustain. At 50% the settled DRY level is −6 dB. At 100% DRY opens on detected strokes and fades back to silence. The contour follows the incoming stereo signal even with WET muted or HOLD engaged. The ENVELOPE controls and spectral synthesis retain their behavior. The same LLFX can run on older compatible firmware with that host's original DUCK behavior.
-
 ## v13 · DUCK in ENVELOPE
 
 DUCK appears alongside ATTACK and RELEASE on the pedal and in the editor.

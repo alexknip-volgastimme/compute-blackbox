@@ -36,6 +36,10 @@ for attempt in 1 2 3; do
     source=$(git -C "$tmp/main" rev-parse HEAD)
     # These directories are exact mirrors. An omission from main is a removal.
     git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- modules basic
+    # Retire the withdrawn firmware on Pages while preserving other Pages-only files.
+    retired=firmware/0.5.0-dryduck
+    test ! -e "$tmp/main/web/$retired"
+    git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- "$retired"
     git archive "$source:web" > "$tmp/web.tar"
     tar -xf "$tmp/web.tar" -C "$tmp/pages"
     git -C "$tmp/pages" add -f -A

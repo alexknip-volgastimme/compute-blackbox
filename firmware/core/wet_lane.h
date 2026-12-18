@@ -11,8 +11,9 @@ typedef struct {
     volatile unsigned done;
     uint8_t params[FX_WORKER_PORT_BYTES]; // byte 16 requests a discontinuity reset
     int32_t pcm[2*WET_MAX];
-#if FX_HARDWARE_FFT
-    uint8_t fft;
+#if FX_WET_ENVELOPE
+    uint16_t envelope[WET_MAX];
+    uint8_t duck, fft;
 #endif
 } WetBank;
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
@@ -54,14 +55,20 @@ static void wet_render(uint32_t bank)
     WetBank *job = &wet_banks[bank];
     unsigned start = fm1_ticks();
 #if FX_WET_ENVELOPE
-    // Keep the ABI port layout for existing modules. DUCK now runs
-    // entirely on CPU0, so no worker envelope buffer is needed.
-    const LlfxWetPort *port=NULL;
+    LlfxWetPort services={0};
+    if (job->duck || job->fft) {
+        const LlfxWetPort *port=&services;
+        if (job->duck) {
+            services.envelope=job->envelope;
+        }
 #if FX_HARDWARE_FFT
-    LlfxWetPort services={.fft_buffer=job->state,.fft=wet_fft_request};
-    if (job->fft) port=&services;
+        if (job->fft) {
+            services.fft_buffer=job->state;
+            services.fft=wet_fft_request;
+        }
 #endif
-    memcpy(job->params+LLFX_WET_PORT_OFFSET,&port,sizeof port);
+        memcpy(job->params+LLFX_WET_PORT_OFFSET,&port,sizeof port);
+    }
 #endif
     job->process(job->state, job->params, job->pcm, job->frames);
     job->ticks = fm1_ticks()-start;
@@ -189,7 +196,7 @@ static int32_t wet_add(int32_t dry, int32_t echo)
 }
 
 #if FX_WET_ENVELOPE
-enum { DRY_OPEN_FRAMES=16, DRY_HOLD_FRAMES=960, DRY_RETURN_FRAMES=1440,
+enum { DRY_OPEN_FRAMES=24, DRY_HOLD_FRAMES=960, DRY_RETURN_FRAMES=1440,
        DRY_ATTACK_COOLDOWN=480 };
 
 // Listen to the current DRY signal ahead of the mix, including during HOLD.
@@ -224,6 +231,7 @@ static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *p
         wet.duck_ramp=LLFX_LEVEL_RAMP;
         wet.duck_step=(target*.01f-wet.duck)*(1.f/LLFX_LEVEL_RAMP);
     }
+    const uint16_t *envelope=play->envelope+wet.offset;
     const int32_t *ret=play->pcm+2*wet.offset;
     unsigned playable=wet.playable;
     for (unsigned i=0;i<n;++i) {
@@ -231,38 +239,21 @@ static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *p
         if (wet.duck_ramp)
             wet.duck=--wet.duck_ramp ? wet.duck+wet.duck_step : wet.duck_target*.01f;
         float open=wet_dry_open(&wet.dry_attack,pcm+2*i,target);
-        float dry=wet.levels.dry*(1.f-wet.duck*(1.f-open));
-        float left=pcm[2*i]*dry, right=pcm[2*i+1]*dry;
+        float dry=wet.levels.dry;
+        float left=pcm[2*i], right=pcm[2*i+1];
         if (playable) {
-            left+=ret[2*i]*wet.levels.wet;
-            right+=ret[2*i+1]*wet.levels.wet;
+            dry*=1.f-(wet.duck*(envelope[i]*(1.f/LLFX_ENVELOPE_FULL)))*(1.f-open);
+            left=left*dry+ret[2*i]*wet.levels.wet;
+            right=right*dry+ret[2*i+1]*wet.levels.wet;
+        } else {
+            left*=dry;
+            right*=dry;
         }
         pcm[2*i]=llfx_bus_sample(left);
         pcm[2*i+1]=llfx_bus_sample(right);
     }
 }
 #endif
-
-// Levels are usually settled for the entire slice. Snapshot them once
-// and keep the original per-frame ramp for fader moves.
-static __attribute__((noinline)) void wet_mix_levels(int32_t *pcm,const int32_t *ret,unsigned n)
-{
-    unsigned playable=wet.playable;
-    if (!wet.levels.remaining && playable) {
-        float dry=wet.levels.dry, gain=wet.levels.wet;
-        for (unsigned i=0;i<2*n;++i)
-            pcm[i]=llfx_bus_sample(pcm[i]*dry+ret[i]*gain);
-        return;
-    }
-    for (unsigned i=0;i<2*n;i+=2) {
-        llfx_levels_tick(&wet.levels);
-        for (unsigned ch=0;ch<2;++ch) {
-            float value=pcm[i+ch]*wet.levels.dry;
-            if (playable) value+=ret[i+ch]*wet.levels.wet;
-            pcm[i+ch]=llfx_bus_sample(value);
-        }
-    }
-}
 
 static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
 {
@@ -280,7 +271,7 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
         unsigned wet_value=fx_get(inst,wet.wet_field-1);
         llfx_levels_set(&wet.levels,fx_get(inst,wet.dry_field-1),wet_value);
 #if FX_WET_ENVELOPE
-        unsigned duck=wet.duck_bit ? llfx_bits(inst->value,wet.duck_bit-1,wet.duck_width) : 0;
+        unsigned duck=wet.duck_bit && wet_value ? llfx_bits(inst->value,wet.duck_bit-1,wet.duck_width) : 0;
         if (duck || wet.duck_target || wet.duck_ramp) {
             wet_mix_duck(pcm,&wet_banks[wet.play],n,duck);
             if (!duck && !wet.duck_ramp) wet.dry_attack=(WetDryAttack){.armed=1};
@@ -288,7 +279,15 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
             return;
         }
 #endif
-        wet_mix_levels(pcm,wet_banks[wet.play].pcm+at,n);
+        const int32_t *ret=wet_banks[wet.play].pcm+at;
+        for (unsigned i=0;i<2*n;i+=2) {
+            llfx_levels_tick(&wet.levels);
+            for (unsigned ch=0;ch<2;++ch) {
+                float value=pcm[i+ch]*wet.levels.dry;
+                if (wet.playable) value+=ret[i+ch]*wet.levels.wet;
+                pcm[i+ch]=llfx_bus_sample(value);
+            }
+        }
     } else if (wet.playable)
         for (unsigned i = 0; i < 2*n; ++i)
             pcm[i] = wet_add(pcm[i], wet_banks[wet.play].pcm[at+i]);
@@ -340,7 +339,8 @@ static void wet_boundary(void)
         job->state = wet.owner->state;
         job->frames = wet.frames;
         job->done = 0;
-#if FX_HARDWARE_FFT
+#if FX_WET_ENVELOPE
+        job->duck=wet.duck_bit!=0;
         job->fft=wet.fft;
 #endif
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, fx_worker_port_bytes(wet.owner->image));

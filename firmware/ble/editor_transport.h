@@ -18,6 +18,18 @@ static struct {
     uint8_t auth_error, pdu[9+BT_EDITOR_REQUEST];
 } att_work;
 
+// WL82 fills TX buffers at the end of RX, not on ble_hw_tx_kick().
+// Only the fixed five-byte challenge bypasses foreground ATT processing.
+static int ed_auth_error(uint8_t op,uint16_t handle)
+{
+    unsigned n=att_error_value(batt.buf,op,handle,ATT_ERR_AUTHEN);
+    if (!ble_ll_send(L2CAP_CID_ATT,batt.buf,n)) return 0;
+    auth_end=bll.wr;
+    security[0].drained=0;
+    ++security[0].admitted;
+    return 1;
+}
+
 static int ed_defer_att(const uint8_t *p,unsigned n)
 {
     unsigned op=p[0], handle=n>=3 ? ble_rd16(p+1) : 0;
@@ -30,6 +42,15 @@ static int ed_defer_att(const uint8_t *p,unsigned n)
         return 1;
     }
     att_work.auth_error=editor && (op==0x0a || op==0x0c || op==0x12) && att_need_enc(handle);
+    if (editor && !security[0].first_op && (op==0x0a || op==0x0c || op==0x12)) {
+        security[0].first_op=op;
+        security[0].first_handle=handle;
+    }
+    if (att_work.auth_error) {
+        ++security[0].auth;
+        if (ed_auth_error(op,handle)) return 1;
+        ++security[0].deferred;
+    }
     ble_cpy(att_work.pdu,p,n);
     RING_PUBLISH();
     att_work.len=n;
@@ -43,7 +64,7 @@ static void ed_reset(void)
 #if BLE_CCM_CACHE_ROUNDS && !defined(BLE_AES_HW)
     ble_zero((uint8_t *)&ccm_schedule,sizeof ccm_schedule);
 #endif
-    att_work.len=att_work.credit=0;
+    att_work.len=att_work.credit=att_work.auth_error=0;
     ++ed.generation;
     ed.current=ed.completed=ed.received=ed.total=ed.reply_size=ed.sent=0;
     ed.pending=ed.running=ed.subscribed=ed.requested=ed.bonded=ed.decision=0;
@@ -54,6 +75,7 @@ static uint8_t bonded_editor_ccc;
 static void ed_subscribe(unsigned on)
 {
     // CCC is subscription state. Permission and the replay watermark belong to the link.
+    if (on) ++security[0].subscribed;
     ed.subscribed=on;
     if (ed.bonded) bonded_editor_ccc=on;
     if (!on) {ed.received=ed.pending=0; ed.sent=ed.reply_size;}

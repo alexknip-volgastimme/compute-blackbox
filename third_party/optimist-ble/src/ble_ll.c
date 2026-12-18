@@ -667,6 +667,10 @@ static void ll_start_procs(uint32_t now)
         return;
     }
 #endif
+    /* tx_paused blocks L2CAP only. Do not start a local control procedure
+     * between LL_START_ENC_REQ and the encrypted response. */
+    if (bll.rproc == P_ENC)
+        return;
     if (BLE_LL_MAX_OCTETS > 27u && !bll.len_done && (!bll.feat_known || (bll.peer_feat & BLE_FEAT_DLE)) &&
         (uint16_t)(bll.last_evt + 1u) >= 6u) {
         ll_our_lengths(d);                         /* long packets asked for first, before the feature exchange (the screen
