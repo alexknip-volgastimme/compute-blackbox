@@ -154,7 +154,6 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     entries=snapshot?.entries.filter(e=>["llfx","ir","nam"].includes(e.kind)) ?? [];
     if (snapshot?.free>snapshot?.reserve) entries.push({kind:"free",name:"Free space",allocated:snapshot.free-snapshot.reserve});
     entries.sort((a,b)=>b.allocated-a.allocated || a.name.localeCompare(b.name));
-    const categories=new Set();
     for (const e of entries) {
       const button=document.createElement("button");
       const name=document.createElement("span");
@@ -164,7 +163,6 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       button.dataset.kind=e.kind;
       if (e.kind==="llfx") {
         const label=categoryName(category(e));
-        categories.add(label);
         button.style.setProperty("--memory-color",categoryColor(label));
       }
       button.title=e.name+" · "+kb(e.allocated);
@@ -177,22 +175,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       e.tile=button;
     }
     map.replaceChildren(...entries.map(e=>e.tile));
-    const legend=$("legend");
-    const swatches=[...categories].sort().map(label=>{
-      const swatch=document.createElement("span");
-      swatch.textContent=label;
-      swatch.style.setProperty("--memory-color",categoryColor(label));
-      return swatch;
-    });
-    for (const kind of ["ir","nam","free"]) {
-      if (!entries.some(e=>e.kind===kind)) continue;
-      const swatch=document.createElement("span");
-      swatch.dataset.kind=kind;
-      swatch.textContent=kindNames[kind];
-      swatches.push(swatch);
-    }
-    legend.replaceChildren(...swatches);
-    map.hidden=legend.hidden=!entries.length;
+    map.hidden=!entries.length;
     select(entries.find(e=>key(e)===previous));
     if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
     layout();
