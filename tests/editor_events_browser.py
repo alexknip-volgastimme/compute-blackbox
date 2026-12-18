@@ -258,7 +258,7 @@ class MemoryPedal(EventPedal):
         super().__init__()
         self.library_revision = 1
         self.entries = [
-            (101, 1, 1, 0, 0, 2, 4972, b"Effect A"),
+            (101, 1, 1, 0, 0, 2, 4972, b"SPEKTRALMASCHINE"),
             (0, 1, 1, 1, 1, 5, 15931, b"Cab A"),
             (0x4e414d32, 1, 1, 0, 0, 4, 13300, b"NAM"),
             (0x30000001, 1, 1, 0, 0, 8, 28000, b"NAM Capture"),
@@ -344,10 +344,24 @@ def verify_memory(browser, bluetooth):
     free = tiles.and_(page.locator('[data-kind="free"]'))
     expect(free).to_have_css("background-color", "rgb(222, 222, 222)")
     expect(free.locator("span")).to_have_css("color", "rgb(41, 41, 41)")
-    assert page.locator('#memory-map [data-kind="llfx"]').evaluate("""async tile => {
+    llfx = tiles.and_(page.locator('[data-kind="llfx"]'))
+    expect(llfx.locator(":scope > span")).to_have_css("color", "rgb(241, 243, 245)")
+    expect(llfx.locator("small")).to_have_css("color", "rgb(224, 228, 235)")
+    assert llfx.evaluate("""async tile => {
       const {categoryColor}=await import('./module-library.js');
-      return getComputedStyle(tile).backgroundColor===categoryColor('Drive').replaceAll(' ', ', ');
+      const style=getComputedStyle(tile);
+      return style.borderTopColor===categoryColor('Drive').replaceAll(' ', ', ')
+        && style.backgroundColor.startsWith('color(srgb ');
     }""")
+    label_metrics = llfx.locator(":scope > span").evaluate("""label => {
+      const word=document.createRange();
+      word.selectNodeContents(label.firstElementChild);
+      return {rects:[...word.getClientRects()].map(r=>[r.width,r.height]),
+        scrollWidth:label.scrollWidth, clientWidth:label.clientWidth, font:getComputedStyle(label).font,
+        wrap:getComputedStyle(label).overflowWrap, space:getComputedStyle(label).whiteSpace,
+        breakMode:getComputedStyle(label).wordBreak, label:label.textContent, viewport:innerWidth};
+    }""")
+    assert len(label_metrics["rects"]) == 1 and label_metrics["scrollWidth"] <= label_metrics["clientWidth"], label_metrics
     expect(tiles.and_(page.locator('[data-kind="nam"]'))).to_have_count(2)
     page.locator('#memory-map [data-kind="ir"]').focus()
     page.keyboard.press("Enter")
