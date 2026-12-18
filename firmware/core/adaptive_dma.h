@@ -494,9 +494,16 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #endif
         // In size order. Separate cold probes can peak at different times.
         // Repeated pressure from the complete route vetoes a trial above.
+        unsigned cold_limit=SHORT_TRIAL_PERCENT;
+#if COMPUTE_M7
+        // A cold NAM start that already estimates over one DMA8 period can
+        // reclaim a TX bank before it warms up. Keep the existing measured
+        // exception after the same graph has run cleanly at this size.
+        if (nam && frames==8) cold_limit=100;
+#endif
         if (trial_mode < 0 && pinned < 0 && !(services & (LOAD_IN | LOAD_OUT)) && trial_size(i) &&
             ((record && record->clean[i] == SHORT_PROVEN_BLOCKS) ||
-             demand+reserve <= window * SHORT_TRIAL_PERCENT / 100))
+             demand+reserve <= window * cold_limit / 100))
             trial_mode = i;
         if (record && !veto && record->window[i] &&
             demand<=65535 && record->demand[i]*window > demand*record->window[i]) {
@@ -702,6 +709,11 @@ static void adaptive_status(const DmaDecision *d)
 #if COMPUTE_M7
 static unsigned probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
                             GraphTiming *history,int fixed,FxInstance *cab,unsigned resident);
+
+static int dma_can_probe(const DmaDecision *d,unsigned services)
+{
+    return !d->hard_refusal && d->probe_modes && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP));
+}
 #endif
 
 #if COMPUTE_M7
@@ -793,8 +805,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     int previous=active_mode;
     int probed=0;
 #if COMPUTE_M7
-    if (d.mode<0 && transition<=DMA_TOPOLOGY && !d.hard_refusal &&
-        d.probe_modes && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
+    if (d.mode<0 && transition<=DMA_TOPOLOGY && dma_can_probe(&d,services)) {
         // probe_route rechecks USB under exclusion before staging. Its
         // history allocation, backup and measurements need IRQs enabled.
         dma_recovery.requested=0;

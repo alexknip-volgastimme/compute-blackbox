@@ -350,8 +350,9 @@ static __attribute__((noinline,minsize)) unsigned prefs_apply_latency(unsigned v
             llp_capture(&llp_edit);
             preset_clock_set(recall_clock(&llp_edit,&fx_live));
         }
-        DmaDecision decision=plan_graph_for(&fx_live,requested_services(),fixed,dsp_limit,0,DMA_EDIT);
-        if (decision.mode<0 && (decision.hard_refusal || fixed>=0 || !decision.probe_modes)) {
+        unsigned services=requested_services();
+        DmaDecision decision=plan_graph_for(&fx_live,services,fixed,dsp_limit,0,DMA_EDIT);
+        if (decision.mode<0 && !dma_can_probe(&decision,services)) {
             adaptive_notice(decision.reason);
             rc=FX_MODE;
             goto rollback;
