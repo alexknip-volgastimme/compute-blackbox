@@ -64,6 +64,42 @@ export async function readUsage(link,current=()=>true,packed=false) {
   return snapshot;
 }
 
+// Split the longest side near half the weight while reserving enough room
+// for both groups to fit readable tiles, even in a densely filled mobile map.
+function place(entries,x,y,width,height,minWidth,minHeight) {
+  if (entries.length===1) {
+    Object.assign(entries[0].tile.style,{left:x+"px",top:y+"px",width:(width-4)+"px",height:(height-4)+"px"});
+    return;
+  }
+  const weight=entries.reduce((sum,e)=>sum+e.allocated,0);
+  const wide=width/minWidth>=height/minHeight;
+  for (const across of [wide,!wide]) {
+    const span=across ? width : height;
+    const min=across ? minWidth : minHeight;
+    const lanes=across ? Math.floor(height/minHeight) : Math.floor(width/minWidth);
+    let prefix=0, split=0, share=0, closest=Infinity;
+    for (let i=1;i<entries.length;i++) {
+      prefix+=entries[i-1].allocated;
+      const low=Math.ceil(i/lanes)*min, high=span-Math.ceil((entries.length-i)/lanes)*min;
+      const distance=Math.abs(weight/2-prefix);
+      if (low>high || distance>=closest) continue;
+      closest=distance;
+      share=Math.max(low,Math.min(high,Math.round(span*prefix/weight)));
+      split=i;
+    }
+    if (!split) continue;
+    const first=entries.slice(0,split), second=entries.slice(split);
+    if (across) {
+      place(first,x,y,share,height,minWidth,minHeight);
+      place(second,x+share,y,width-share,height,minWidth,minHeight);
+    } else {
+      place(first,x,y,width,share,minWidth,minHeight);
+      place(second,x,y+share,width,height-share,minWidth,minHeight);
+    }
+    return;
+  }
+}
+
 export function startMemory({refresh,remove,canAdd,add,library,category}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
@@ -107,43 +143,13 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     width=Math.floor(map.getBoundingClientRect().width);
     if (width<=4 || !entries.length) return;
     const minWidth=Math.min(112,width), minHeight=72;
-    const columns=Math.floor(width/minWidth);
-    const total=entries.reduce((sum,e)=>sum+e.allocated,0);
-    const rows=[];
-    for (let first=0;first<entries.length;) {
-      const remaining=entries.length-first;
-      const limit=Math.ceil(remaining/Math.ceil(remaining/columns));
-      let count=1, weight=entries[first].allocated;
-      while (count<limit) {
-        const next=entries[first+count].allocated;
-        if (width*next/(weight+next)<minWidth) break;
-        count++;
-        weight+=next;
-      }
-      rows.push({first,count,weight});
-      first+=count;
-    }
-    const scale=Math.max(320,rows.length*minHeight)/total;
-    // Add the same visual allowance to each tile if a row needs more room
-    // for labels. Tile area still increases with allocated bytes across rows.
-    const allowance=Math.max(0,...rows.map(row=>(minHeight/scale-row.weight)/row.count));
-    let y=0;
-    for (const {first,count,weight} of rows) {
-      const rowWeight=weight+count*allowance;
-      const height=rowWeight*scale;
-      let x=0;
-      for (const entry of entries.slice(first,first+count)) {
-        const tileWidth=width*(entry.allocated+allowance)/rowWeight;
-        // A proportional gutter preserves area ordering across tile shapes.
-        Object.assign(entry.tile.style,{
-          left:x+tileWidth*.01+"px",top:y+height*.01+"px",
-          width:tileWidth*.98+"px",height:height*.98+"px",
-        });
-        x+=tileWidth;
-      }
-      y+=height;
-    }
-    map.style.height=y+"px";
+    const height=Math.max(320,Math.ceil(entries.length/Math.floor(width/minWidth))*minHeight);
+    map.style.height=height+"px";
+    place(entries,0,0,width,height,minWidth,minHeight);
+    const labels=entries.map(({tile})=>tile.firstElementChild);
+    for (const label of labels) label.classList.remove("compact");
+    const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
+    for (const label of clipped) label.classList.add("compact");
   }
   function paint(snapshot) {
     usage=snapshot;
