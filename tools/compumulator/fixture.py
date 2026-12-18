@@ -1,4 +1,4 @@
-"""Create initial NOR sectors using the LIB2 and LLP2 on-device formats."""
+"""Create initial NOR sectors and preset banks for the selected firmware."""
 
 from binascii import crc_hqx, crc32
 import struct
@@ -252,18 +252,69 @@ def set_parameters(preset, files, params):
                 preset[offset + 23] = ord("4")
 
 
-def unified_fixture(data,expanded=False):
+def unified_fixture(data,expanded=False,packed=False):
     """Expand a fresh, single-directory prepare() fixture for the V2 board."""
     flash = bytearray([255]) * (0xFD000 if expanded else 0xFB000)
     flash[LIBRARY:LIBRARY+len(data)] = data
     flash[0xC1000:0xC7000] = data[0x2000:0x8000]
     directory = bytearray(3044 if expanded else 2412)
     struct.pack_into("<3I", directory, 0, 0x3442494C if expanded else 0x3342494C, 1, 0xFFFFFFFE)
-    for i in range(78):
-        directory[12+20*i:32+20*i] = data[12+40*i:32+40*i]
-    owner=2892 if expanded else 2292
-    directory[owner:owner+80] = data[3132:3212]
+    if packed:
+        pack_fixture(data,flash,directory)
+    else:
+        for i in range(78):
+            directory[12+20*i:32+20*i] = data[12+40*i:32+40*i]
+        owner=2892 if expanded else 2292
+        directory[owner:owner+80] = data[3132:3212]
     struct.pack_into("<I", directory, len(directory)-4, crc_hqx(directory[4:-4], 0))
     for base in (0xBF000, 0xC0000):
         flash[base:base+len(directory)] = directory
     return flash[0x48000:]
+
+
+def pack_fixture(data, flash, directory):
+    resources = [*range(0xbf, 0xdf), *range(0xe7, 0xee), *range(0xf6, 0xfb)]
+    pages = [*resources[:8], *range(0x48, 0x90), *resources[8:],
+             0xe5, *range(0xf0, 0xf6), 0xfb, 0xfc, 0xa4, *range(0xa6, 0xba)]
+    struct.pack_into("<I",directory,0,0x3542494C)
+    for page in pages[2:]:
+        flash[page*SECTOR:(page+1)*SECTOR] = bytes([255])*SECTOR
+    free = list(range(2,len(pages)))
+    shared = {}
+
+    def allocate(head):
+        for i, index in enumerate(free):
+            page = pages[index]
+            if head != b"\x55\xaa\xaa\x55" or not (0xa3<=page<0xbe or page in (0xe7,0xe8)):
+                return free.pop(i)
+        raise ValueError("library is full")
+
+    owners = data[3132:3212]
+    for i in range(78):
+        ident, version, generation, crc, size, _, kind = struct.unpack_from("<IIIIHBB",data,12+40*i)
+        if not ident:
+            continue
+        file = b"".join(data[s*SECTOR:s*SECTOR+PAYLOAD] for s, owner in enumerate(owners) if owner==i+1)[:size]
+        full, tail = divmod(size,PAYLOAD)
+        for j in range(full):
+            block = file[j*PAYLOAD:(j+1)*PAYLOAD]
+            page = allocate(block[:4])
+            at = pages[page]*SECTOR
+            flash[at:at+PAYLOAD] = block
+            directory[2892+page] = i+1
+        page = off = 0
+        if tail:
+            block = file[full*PAYLOAD:]
+            page = max((key for key, n in shared.items() if n+tail<=PAYLOAD),
+                       key=lambda key: (shared[key],-key),default=0)
+            if not page:
+                page = allocate(block[:4])
+                shared[page] = 0
+            off = shared[page]
+            at = pages[page]*SECTOR+off
+            flash[at:at+tail] = block
+            shared[page] += (tail+15)&~15
+            directory[2892+page] = 255
+        struct.pack_into("<IIIIHBB",directory,12+20*i,ident,version,generation | kind<<30,crc,size,page,off//16)
+    if not free:
+        raise ValueError("library needs a transaction reserve")

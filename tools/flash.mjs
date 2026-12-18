@@ -4,12 +4,17 @@
 // this file only adds the command line: arguments, the checks that come first, and the report.
 //   flash [--dry-run | --confirm-flash] [--rescue [--timeout SECONDS]] [--package FILE] [--manifest FILE]
 import { readFileSync } from "node:fs";
+import { open, readFile, readdir, stat } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
 import { defaultVersion } from "../web/catalog.js";
 import { verifyPackage } from "../web/pxpkg.js";
+import { readFirmwareInfo } from "../web/firmware-info.js";
+import { selectedLink } from "../web/stock-midi.js";
+import { installUnified, servicePaths, modernHint } from "../web/stock.js";
+import { migrationServices, serviceImage } from "../web/stock-plan.js";
 
 globalThis.crypto ??= webcrypto;                             // Node 18 has no global; the page's browser does
 
@@ -17,6 +22,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = `usage: node tools/flash.mjs --dry-run [--package FILE] [--manifest FILE]
        node tools/flash.mjs --confirm-flash [--package FILE] [--manifest FILE]
        node tools/flash.mjs --rescue --confirm-flash [--timeout SECONDS] [--package FILE] [--manifest FILE]
+       node tools/flash.mjs --confirm-flash --clean-install --backup-dir DIR [--manifest FILE]
+  --clean-install  erase the module library, LLP presets, IRs, NAM captures and Micro Presets
+  --backup-dir DIR existing private folder for the device safety copy and Resume
   --dry-run        find the pedal and check the package; write nothing
   --confirm-flash  really write the package to the pedal (required: there is no default)
   --package FILE   the .fwsc to write (default: the manifest's package for the pedal's model)
@@ -31,13 +39,17 @@ class Refusal extends Error {}                               // a check that cam
 const refuse = (msg) => new Refusal(msg);
 
 function parse(argv) {
-  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, manifest: resolve(ROOT, "web/firmware", defaultVersion, "manifest.json") };
+  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, clean: false, backupDir: null, manifest: resolve(ROOT, "web/firmware", defaultVersion, "manifest.json") };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--dry-run") a.dryRun = true;
     else if (v === "--confirm-flash") a.confirm = true;
     else if (v === "--rescue") a.rescue = true;
-    else if (v === "--timeout") {
+    else if (v === "--clean-install") a.clean = true;
+    else if (v === "--backup-dir") {
+      if (i + 1 >= argv.length) throw refuse("--backup-dir needs an existing folder");
+      a.backupDir = resolve(argv[++i]);
+    } else if (v === "--timeout") {
       const n = Number(argv[++i]);
       if (!(n > 0)) throw refuse("--timeout needs a number of seconds above 0");
       a.timeout = n;
@@ -46,6 +58,7 @@ function parse(argv) {
       a[v.slice(2)] = resolve(argv[++i]);
     } else throw refuse(`unknown argument ${v}`);
   }
+  if (a.clean && (!a.backupDir || a.rescue)) throw refuse("Use --clean-install with --backup-dir for installation or Resume.");
   return a;
 }
 
@@ -69,7 +82,7 @@ async function loadPackage(manifestPath, { file, model, protocolId }) {
   const path = file || resolve(dirname(manifestPath), entry.file);
   let bytes;
   try { bytes = new Uint8Array(readFileSync(path)); } catch (e) { throw refuse(`cannot read the package ${path}: ${e.message}`); }
-  try { return { ...(await verifyPackage(bytes, entry)), path, sha256: entry.sha256 }; } catch (e) { throw refuse(`${basename(path)}: ${e.message}`); }
+  try { return { ...(await verifyPackage(bytes, entry)), path, profile:entry.profile, sha256:entry.sha256, displayLabel:entry.file }; } catch (e) { throw refuse(`${basename(path)}: ${e.message}`); }
 }
 
 // the one pedal on the bus, or an error that says why not. Each MIDI input is asked alone (read-only identity query).
@@ -90,6 +103,44 @@ async function detect(access, timing) {
   if (!found.length) throw refuse(`no OpenPocket-compatible pedal found${seen}. Plug the pedal in over USB, close the browser installer and any MIDI program, and try again.`);
   if (found.length > 1) throw refuse(`${found.length} pedals answered (${found.map((d) => `${d.id.text} on "${d.name}"`).join(", ")}). Connect only one.`);
   return found[0];
+}
+
+function backupFolder(folder) {
+  function handle(name) {
+    const path=resolve(folder,name);
+    return {
+      async getFile() {
+        const [bytes,details]=await Promise.all([readFile(path),stat(path)]);
+        return new File([bytes],name,{lastModified:details.mtimeMs});
+      },
+      async createWritable() {
+        const file=await open(path,"wx",0o600);
+        return {
+          write:bytes=>file.writeFile(bytes),
+          close:async()=>{ await file.sync(); await file.close(); },
+          abort:()=>file.close()
+        };
+      }
+    };
+  }
+  return {
+    getFileHandle:handle,
+    async *entries() {
+      for (const entry of await readdir(folder,{withFileTypes:true}))
+        if (entry.isFile()) yield [entry.name,{kind:"file",...handle(entry.name)}];
+    }
+  };
+}
+
+async function liveLayout(device) {
+  if (!["BlackBox_974","BlackBox_975"].includes(device.id.text)) return null;
+  const link=await selectedLink(device);
+  try { return (await readFirmwareInfo(link,undefined,true))?.layout ?? null; }
+  finally { link.close(); }
+}
+
+function needsClean(layout,pkg) {
+  return pkg.layout==="LIB5" ? layout!=="LIB5" : layout==="LIB5";
 }
 
 const WHY = {
@@ -188,10 +239,32 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
     const t = { ...TIMING, ...timing };
     if (args.rescue) return await rescue(args, pkg, access, t, say);
     const dev = await detect(access, t);
+    dev.input=[...access.inputs.values()].find(port=>port.id===dev.inputId);
+    dev.output=[...access.outputs.values()].find(port=>port.id===dev.outputId);
     say(`pedal: ${dev.id.text} on "${dev.name}"`);
-    if (IS_OTA(dev.id)) throw refuse(`the pedal is in update mode (${dev.id.text}), not running firmware. Power-cycle it, then try again; the installer page can also finish an interrupted update.`);
+    const service=migrationServices.includes(dev.id.text);
+    if (IS_OTA(dev.id) && !(args.clean && service)) throw refuse(`the pedal is in update mode (${dev.id.text}), not running firmware. Power-cycle it, then try again; the installer page can also finish an interrupted update.`);
 
-    if (!pkg) { pkg = await loadPackage(args.manifest, { model: dev.id.model, protocolId: dev.id.text }); say(`package ${describe(pkg)}`); }
+    if (!pkg) {
+      pkg=await loadPackage(args.manifest,{model:"BlackBox",protocolId:modernHint(dev.id) ? "BlackBox_975" : "BlackBox_974"});
+      say(`package ${describe(pkg)}`);
+    }
+    const layout=await liveLayout(dev);
+    if (!args.clean && needsClean(layout,pkg)) throw refuse("Switching the LIB storage generation requires --clean-install --backup-dir DIR. This deletes all user data.");
+    if (args.clean) {
+      if (!["LIB4","LIB5"].includes(pkg.layout)) throw refuse("Choose a native COMPUTE release for Clean Install.");
+      const folder=await stat(args.backupDir);
+      if (!folder.isDirectory()) throw refuse("--backup-dir must be an existing folder.");
+      if (args.dryRun) { say("Dry run checked the clean installation inputs. Flash was unchanged."); return 0; }
+      const result=await installUnified(new Updater(access,null,{...t,perRequest:0}),dev,pkg,backupFolder(args.backupDir),
+        (value,label)=>{ if (value===null || value===1 || value>=96) say(label); },true,say,{
+          serviceFor:async id=>serviceImage(await readFile(resolve(ROOT,"web",servicePaths[id])),id),
+          buildFor:(_,modern)=>loadPackage(args.manifest,{model:"BlackBox",protocolId:modern ? "BlackBox_975" : "BlackBox_974"}),
+          confirmClean:async (_,warning)=>{ say(warning); return true; }
+        });
+      say(`done: the pedal reports ${result.id.text}, verified safety copy in ${args.backupDir}`);
+      return 0;
+    }
     if (pkg.model !== dev.id.model) throw refuse(`wrong model: the pedal is a ${dev.id.text}, the package is ${pkg.product}. Nothing was sent.`);
 
     if (NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
@@ -203,7 +276,8 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
       if (s === "verify" || s === "write") { if (n % 250 === 0) say(`  ${s}: ${n} requests`); }
       else say(`  ${s}`);
     };
-    const reported = await new Updater(access, null, t).install(pkg.image, pkg.product, step);
+    const link=await selectedLink(dev);
+    const reported = await new Updater(access,null,t).installOn({...dev,link},pkg.image,pkg.product,step);
     if (reported !== pkg.product) throw new Error(`the pedal reports ${reported}, expected ${pkg.product}`);
     say(`done: the pedal reports ${reported}.`);
     return 0;

@@ -21,7 +21,7 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         memcpy(out+9,build,sizeof build);
         *size=9+sizeof build;
         for (unsigned i=0;i<STORE_SLOTS;++i) if (library.entries[i].kind==STORE_MICRO) {
-            memcpy(out+*size,&library.entries[i].generation,4);
+            ota_wr32(out+*size,library.entries[i].generation);
             *size+=4;
             break;
         }

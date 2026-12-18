@@ -82,11 +82,20 @@ static int lib4_vm(uint32_t a)
     return a==0xa4000 || (a>=0xa6000 && a<0xba000);
 }
 
-static int lib4_present(void)
+static int user_directory_present(unsigned generation)
 {
     for (unsigned a=0xbf000;a<=0xc0000;a+=4096) {
         if (ldr_fread(a,actual,3044)) return 0;
-        if (ota_rd32(actual)==0x3442494c && ota_rd32(actual+4)==~ota_rd32(actual+8) &&
+        uint32_t magic=ota_rd32(actual);
+#if COMPUTE_SERVICE_LIB5 && FROM_V20
+        int valid=magic==0x3542494c;
+#else
+        int valid=(!generation || generation==4) && magic==0x3442494c;
+#if COMPUTE_SERVICE_LIB5
+        valid|=(!generation || generation==5) && magic==0x3542494c;
+#endif
+#endif
+        if (valid && ota_rd32(actual+4)==~ota_rd32(actual+8) &&
             ota_crc16(actual+4,3036,0)==ota_rd32(actual+3040)) return 1;
     }
     return 0;
@@ -218,7 +227,7 @@ static int check_source(int retry)
         if (ota_memeq(actual,stage+0x3d00,64)) return 0;
     }
     uint32_t source[256];
-    if (!lib4_present() || receive(ST_META+sizeof meta+sizeof stage,(uint8_t*)source,sizeof source)) return -4;
+    if (!user_directory_present(0) || receive(ST_META+sizeof meta+sizeof stage,(uint8_t*)source,sizeof source)) return -4;
     for (unsigned i=0;i<256;i++) {
         unsigned a=i*ST_BLOCK;
         if (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN) continue;
@@ -277,7 +286,7 @@ static int preflight(void)
                     ota_rd32(target)!=0x55aaaa55 || !expected(ST_VM,target)) return -4;
 #if COMPUTE_SERVICE_V3
             } else if (a==0xa4000 && erased(actual+3840,256) && ota_rd32(actual)!=0x55aaaa55) {
-                // Source LIB4 page 125 was checked against the safety copy.
+                // Source library page 125 was checked against the safety copy.
 #endif
             } else if (ota_rd32(actual)==0x55aaaa55) {
                 if (!expected(ST_VM,actual)) return -4;
@@ -340,7 +349,7 @@ static int relocate(void)
 #if COMPUTE_SERVICE_V3 && !COMPUTE_BACKUP
     if (ldr_prog(STOCK_PIN,stage+0x3d00,64) || ldr_fread(STOCK_PIN,actual,64) ||
         !ota_memeq(actual,stage+0x3d00,64)) return -7;
-    // The verified LIB4 sectors may now be reused. E4 is still live.
+    // The verified library sectors may now be reused. E4 is still live.
     int retry=0;
 #else
     // Before invalidating the app, prove all four temporary sectors are empty.

@@ -238,9 +238,9 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
                                 "sha256": hashlib.sha256(pkg).hexdigest()})
         if version == 74:
-            man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS3")
+            man["packages"][-1].update(firmware="COMPUTE", layout="LIB5", loader="UFS5")
         if version == 75:
-            man["packages"][-1].update(firmware="COMPUTE", layout="LIB4", loader="UFS4", appStart=0x6000)
+            man["packages"][-1].update(firmware="COMPUTE", layout="LIB5", loader="UFS6", appStart=0x6000)
         print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
     if version in (74, 75):
         # The same immutable string is returned over USB and BLE (op 9, index 1).

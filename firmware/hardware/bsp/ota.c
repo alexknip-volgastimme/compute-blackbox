@@ -364,10 +364,10 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     // ignoring the product ID. The web service has an empty flash.bin.
 #if COMPUTE_MODERN
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS5",4) :
-        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS4",4)))) return -27;
+        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS6",4)))) return -27;
 #else
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS2",4) :
-        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS3",4)))) return -27;
+        (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS5",4)))) return -27;
 #endif
 #endif
     /* 3. a flash image with it: Felucca's writer never writes its head (the app area only); any other may,

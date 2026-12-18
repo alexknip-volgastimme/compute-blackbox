@@ -19,9 +19,9 @@ _start:
 #else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
 #if COMPUTE_MODERN
-    .ascii "UFS4"
+    .ascii "UFS6"
 #elif COMPUTE_UNIFIED
-    .ascii "UFS3"
+    .ascii "UFS5"
 #endif
 #endif
 	.balign 2

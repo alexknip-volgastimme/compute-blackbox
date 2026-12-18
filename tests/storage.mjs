@@ -53,6 +53,12 @@ try {
   const kentaur=kit.find(m=>m.name==="KENTAUR");
   await upload(link,kentaur.bytes,1,false,true);
   const original=await snapshot();
+  assert.equal(original.format,2);
+  assert.equal(original.layout,"LIB5");
+  operations.length=0;
+  await assert.rejects(prepareRestore(link,{...original,format:1,layout:undefined},status),/same LIB/);
+  await assert.rejects(restore(link,{...original,format:1,layout:undefined},status),/same LIB/);
+  assert(!operations.includes(47));
   assert.equal(original.active,40);
   assert.equal(original.files.length,4);
   const movedIr=original.files.find(f=>f.kind==="ir");
@@ -66,9 +72,9 @@ try {
   broken.at(-1).bytes=broken.at(-1).bytes.slice();
   broken.at(-1).bytes[0]^=1;
   operations.length=0;
-  await assert.rejects(replaceBasic(link,broken,status,"storage-model"));
+  await assert.rejects(replaceBasic(link,broken,status,"abcdef123456"));
   assert(!operations.includes(6));
-  const oversized={...original,files:Array(80).fill(original.files.find(f=>f.kind==="fx"))};
+  const oversized={...original,files:Array(145).fill(original.files.find(f=>f.kind==="fx"))};
   await assert.rejects(prepareRestore(link,oversized,status),/storage/);
   const invalid=original.files.find(f=>f.kind==="preset").bytes.slice();
   invalid[0]^=1;
@@ -96,7 +102,7 @@ try {
     kitEvents.push(JSON.parse(options.body));
     return new Response(null,{status:204});
   };
-  await replaceBasic(link,kit,status,"storage-model");
+  await replaceBasic(link,kit,status,"abcdef123456");
   await new Promise(resolve=>setTimeout(resolve,10));
   assert.deepEqual(kitEvents.map(e=>[e.type,Number(e.module),Number(e.version)]),
     kit.map(e=>["llfx_install",e.id,e.version]));
@@ -308,7 +314,7 @@ try {
     for (const [name,value] of fields) {
       const index=original.params.findIndex(p=>p.name===name);
       assert(index>=0,name);
-      assert.notEqual(expected[index],value);
+      assert.notEqual(expected[index],value,`${file} ${name} fixture equals the module default`);
       expected[index]=value;
       await apply(edit.param,[0,index,value&255,value>>8]);
     }

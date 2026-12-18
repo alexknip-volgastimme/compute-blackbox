@@ -88,11 +88,12 @@ unified-store-test:
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
-	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/lib4-mistress.o
-	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/lib4-wet-delay.o
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/store-mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/store-wet-delay.o
 	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
-	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/lib4-mistress.o build/host/lib4-wet-delay.o tests/unified_store.c -lm -o build/host/unified-store
-	build/host/unified-store web/modules/pedal-effects-v1/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/Atlanta.llir
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/store-mistress.o build/host/store-wet-delay.o tests/unified_store.c -lm -o build/host/unified-store
+	build/host/unified-store web/modules/pedal-effects-v1/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/Atlanta.llir web/modules/pedal-effects-v1/squash.llfx
+	python3 -c 'import json, subprocess; catalog=json.load(open("web/modules/catalog.json")); subprocess.run(["build/host/unified-store", "--catalog", *("web/modules/"+m["file"] for m in catalog["modules"] if m["origin"]=="COMPUTE")], check=True)'
 
 m6-accept: m6-dev m5-accept
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation

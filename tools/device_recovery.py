@@ -140,7 +140,30 @@ def application(raw):
     return app, length
 
 
+def lib5_identity(raw):
+    """Recognize the two LIB5 application identities for recovery diagnostics."""
+    _, start, _ = descriptor(decode(raw[96:128]), b"app_dir_head")
+    if start not in (0x4000, 0x6000):
+        return None
+    area = bytearray(raw[start:0x48000])
+    pxpkg.sfc(area,0,len(area),0,pxpkg.KEY)
+    expected, entry, end = descriptor(area[:32], b"app_area_head")
+    if entry != 0x02000120 or not 0x120 <= end <= len(area) or crc(area[32:end]) != expected:
+        return None
+    found = re.search(rb"COMPUTE\|([^|\x00]+)\|(Legacy|Modern)\|LIB5\|1\.4\|[0-9a-f]{12,40}\x00",area[:end])
+    profile, loader = (b"Modern",b"UFS6") if start==0x6000 else (b"Legacy",b"UFS5")
+    if found and found[2]==profile and loader in area[:end]:
+        return f"COMPUTE {found[1].decode()} {profile.decode()} LIB5"
+    return None
+
+
 def describe(raw):
+    try:
+        packed=lib5_identity(raw)
+    except ValueError:
+        packed=None
+    if packed:
+        return packed,"LIB5"
     try:
         app, length = application(raw)
     except ValueError:
@@ -379,6 +402,10 @@ def main():
         backup, saved_id = unpack(args.file.read_bytes(), args.sha256)
         name, layout = describe(backup)
         print(name, layout or "layout unverified", "· SHA-256", digest(backup).hex())
+        if layout=="LIB5":
+            check(args.action=="inspect","Use native Backup & Restore to write a LIB5 snapshot.")
+            print("Use probe-layout with the original .compute-device for read-only ROM comparison.")
+            return
         if args.stock_proof:
             check(args.stock_proof.stat().st_size <= 2*SIZE, "Oversized FWSC")
             official = factory_image(args.stock_proof.read_bytes())

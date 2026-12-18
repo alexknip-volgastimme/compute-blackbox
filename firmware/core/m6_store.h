@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m6_layout.h"
 #if COMPUTE_UNIFIED
-enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3442494c };
+enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3542494c };
 #else
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_MAGIC=0x3242494c };
 #endif
@@ -10,21 +10,32 @@ enum { STORE_SLOTS = STORE_SECTORS-2,
        FX_FULL = 7, FX_IO, FX_DAMAGED };
 enum { STORE_FX, STORE_IR, STORE_MICRO };
 typedef struct {
-    uint32_t id, version, generation, file_crc;
+    uint32_t id, version;
+#if COMPUTE_UNIFIED
+    uint32_t generation:30, kind:2;
+    uint32_t file_crc;
+    uint16_t size;
+    uint8_t tail_sector, tail_offset; // Offset in units of STORE_TAIL_ALIGN.
+#else
+    uint32_t generation, file_crc;
     uint16_t size;
     uint8_t legacy, kind;
-#if !COMPUTE_UNIFIED
     uint8_t name[20];
 #endif
 } StoreEntry;
 typedef struct {
     uint32_t magic, revision, inverse;
     StoreEntry entries[STORE_SLOTS];
-    uint8_t owner[STORE_SECTORS]; // Zero or one-based entry index, in file order.
+    uint8_t owner[STORE_SECTORS]; // Zero, one-based full-page owner, or STORE_SHARED.
     uint32_t checksum;
 } StoreDirectory;
 #if COMPUTE_UNIFIED
-_Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==3044,"LIB4 layout");
+enum { STORE_SHARED=255, STORE_RESERVE=1, STORE_TAIL_ALIGN=16 };
+_Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==3044,"LIB5 layout");
+_Static_assert(STORE_SHARED>(int)STORE_SECTORS && sizeof(StoreDirectory)<=STORE_PAYLOAD,"LIB5 limits");
+
+static unsigned store_tail_bytes(const StoreEntry *e) { return e->size%STORE_PAYLOAD; }
+static unsigned store_align_tail(unsigned n) { return (n+STORE_TAIL_ALIGN-1)&~(STORE_TAIL_ALIGN-1u); }
 #else
 _Static_assert(sizeof(StoreEntry)==40 && sizeof(StoreDirectory)==3216,"LIB2 layout");
 #endif
@@ -100,20 +111,58 @@ static int store_import(void)
 #else
 static int store_valid(const StoreDirectory *d)
 {
-    uint8_t count[STORE_SLOTS]={0};
+    uint8_t count[STORE_SLOTS]={0}, shared[STORE_SECTORS]={0};
     if (d->owner[0] || d->owner[1]) return 0;
     for (unsigned s=2;s<STORE_SECTORS;++s) {
         unsigned owner=d->owner[s];
+        if (!owner || owner==STORE_SHARED) continue;
         if (owner>STORE_SLOTS) return 0;
-        if (owner) ++count[owner-1];
+        ++count[owner-1];
     }
     for (unsigned i=0;i<STORE_SLOTS;++i) {
         const StoreEntry *e=d->entries+i;
-        if (!e->id) { if (count[i]) return 0; continue; }
-        if (e->legacy>1 || e->size<68 || e->size>FX_CAPACITY || e->kind>2 ||
-            (e->size+256*e->legacy+STORE_PAYLOAD-1)/STORE_PAYLOAD!=count[i]) return 0;
+        unsigned tail=store_tail_bytes(e), sector=e->tail_sector, off=e->tail_offset*STORE_TAIL_ALIGN;
+        if (!e->id) {
+            if (count[i] || sector || off || e->size) return 0;
+            continue;
+        }
+        if (e->size<68 || e->size>FX_CAPACITY || e->kind>STORE_MICRO ||
+            e->size/STORE_PAYLOAD!=count[i]) return 0;
+        if (!tail) {
+            if (sector || off) return 0;
+        } else {
+            if (sector<2 || sector>=STORE_SECTORS || d->owner[sector]!=STORE_SHARED ||
+                off+store_align_tail(tail)>STORE_PAYLOAD) return 0;
+            shared[sector]=1;
+        }
+        for (unsigned j=0;j<i;++j) {
+            const StoreEntry *other=d->entries+j;
+            if (e->id==other->id && e->kind==other->kind) return 0;
+            if (tail && sector==other->tail_sector &&
+                off<other->tail_offset*STORE_TAIL_ALIGN+store_align_tail(store_tail_bytes(other)) &&
+                other->tail_offset*STORE_TAIL_ALIGN<off+store_align_tail(tail)) return 0;
+        }
     }
+    for (unsigned s=2;s<STORE_SECTORS;++s)
+        if ((d->owner[s]==STORE_SHARED)!=shared[s]) return 0;
     return 1;
+}
+
+// A file begins at its lowest dedicated page, or in a shared page if small.
+static unsigned store_first_addr(unsigned slot)
+{
+    const StoreEntry *e=library.entries+slot;
+    if (e->size<STORE_PAYLOAD) return store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
+    for (unsigned s=2;s<STORE_SECTORS;++s)
+        if (library.owner[s]==slot+1) return store_addr(s);
+    return 0;
+}
+
+static unsigned store_free_sectors(const StoreDirectory *d)
+{
+    unsigned free=0;
+    for (unsigned s=2;s<STORE_SECTORS;++s) free+=!d->owner[s];
+    return free;
 }
 #endif
 static unsigned store_mount(void)
@@ -138,12 +187,10 @@ static unsigned store_mount(void)
     if (directory_bank<0) return FX_DAMAGED; // unprovisioned or torn, never autoformat
     memset(store_names,0,sizeof store_names);
     memset(nam_model_banks,0,sizeof nam_model_banks);
-    for (unsigned s=2;s<STORE_SECTORS;++s) {
-        if (!library.owner[s]) continue;
-        unsigned i=library.owner[s]-1;
-        StoreEntry *e=library.entries+i;
-        if (e->kind==STORE_MICRO || store_names[i][0]) continue;
-        unsigned addr=store_addr(s)+256*e->legacy;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        const StoreEntry *e=library.entries+i;
+        if (!e->id || e->kind==STORE_MICRO) continue;
+        unsigned addr=store_first_addr(i);
         uint8_t header[68+6*24+7*NAM_MODEL_NAME];
         if (e->kind==STORE_FX) {
             if (store_read(addr,header,60)) return FX_IO;
@@ -153,8 +200,9 @@ static unsigned store_mount(void)
             memcpy(store_names[i],"Damaged",8);
             store_damaged[i]=1;
         } else if (e->kind==STORE_FX && fx_nam(header)) {
-            if (store_read(addr+60,header+60,sizeof header-60)) return FX_IO;
-            nam_model_update(i,header,sizeof header);
+            unsigned n=e->size<sizeof header ? e->size : sizeof header;
+            if (store_read(addr+60,header+60,n-60)) return FX_IO;
+            nam_model_update(i,header,n);
         }
     }
 #else
@@ -233,22 +281,39 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
     if (!e->id || (e->kind==STORE_IR && e->size>33112) || e->size < 68 || e->size > FX_CAPACITY) return FX_DAMAGED;
     for (unsigned s = 2; s < STORE_SECTORS && pos < e->size; ++s) {
         if (library.owner[s] != slot+1) continue;
-        unsigned skip = e->legacy && !pos ? 256 : 0;
-        unsigned n = STORE_PAYLOAD - skip;
-        if (n > e->size-pos) n = e->size-pos;
-        unsigned addr = store_addr(s) + skip;
+        unsigned addr=store_addr(s), n=STORE_PAYLOAD;
+#if !COMPUTE_UNIFIED
+        unsigned skip=e->legacy && !pos ? 256 : 0;
+        addr+=skip;
+        n-=skip;
+        if (n>e->size-pos) n=e->size-pos;
+#endif
         if (compare) {
-            unsigned rc = store_verify(addr, compare+pos, n);
+            unsigned rc=store_verify(addr,compare+pos,n);
             if (rc) return rc;
-        } else if (store_read(addr, dest+pos, n)) return FX_IO;
-        pos += n;
+        } else if (store_read(addr,dest+pos,n)) return FX_IO;
+        pos+=n;
     }
+#if COMPUTE_UNIFIED
+    unsigned tail=store_tail_bytes(e);
+    if (tail) {
+        if (pos+tail!=e->size) return FX_DAMAGED;
+        unsigned addr=store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
+        if (compare) {
+            unsigned rc=store_verify(addr,compare+pos,tail);
+            if (rc) return rc;
+        } else if (store_read(addr,dest+pos,tail)) return FX_IO;
+        pos+=tail;
+    }
+#endif
     if (pos != e->size) return FX_DAMAGED;
+    int crc_matches=1;
+    if (!compare) crc_matches=fx_u32(dest+pos-4)==e->file_crc;
     if (e->kind!=STORE_FX) {
 #if COMPUTE_M7
-        if (e->kind==STORE_MICRO && (compare || (!micro_validate_bank(dest,pos) && fx_u32(dest+pos-4)==e->file_crc))) return FX_OK;
+        if (e->kind==STORE_MICRO && (compare || (!micro_validate_bank(dest,pos) && crc_matches))) return FX_OK;
         if (e->kind==STORE_IR && (compare || (!lir_validate(dest,pos) &&
-            1+fx_u16(dest+6)==e->id && fx_u32(dest+pos-4)==e->file_crc))) return FX_OK;
+            1+fx_u16(dest+6)==e->id && crc_matches))) return FX_OK;
 #endif
         return FX_DAMAGED;
     }
@@ -256,7 +321,7 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
         unsigned rc=fx_validate(dest,pos);
         if (rc!=FX_ABI && rc) {store_damaged[slot]=1; return FX_DAMAGED;}
         if (fx_u32(dest+12)!=e->id || fx_u32(dest+16)!=e->version ||
-            fx_u32(dest+pos-4)!=e->file_crc) return FX_DAMAGED;
+            !crc_matches) return FX_DAMAGED;
         if (rc) {store_damaged[slot]=2; return rc;}
         store_damaged[slot]=0;
     }
@@ -281,6 +346,82 @@ static unsigned store_commit(StoreDirectory *next)
     return FX_OK;
 }
 
+#if COMPUTE_UNIFIED
+static unsigned store_allocate(const StoreDirectory *next,unsigned start,const uint8_t *head,unsigned n)
+{
+    for (unsigned s=start;s<STORE_SECTORS;++s) {
+        if (library.owner[s] || next->owner[s]) continue;
+        unsigned a=store_addr(s);
+        // Keep the alternate RF journal signature out of sector headers,
+        // including shared pages. A short tail is followed by erased padding.
+        if (n>=4 && fx_u32(head)==0x55aaaa55u &&
+            ((a>=0xa3000 && a<0xbe000) || a==0xe7000 || a==0xe8000)) continue;
+        return s;
+    }
+    return 0;
+}
+
+static unsigned store_pack_tail(StoreDirectory *next,unsigned slot,const uint8_t *tail)
+{
+    StoreEntry *e=next->entries+slot;
+    unsigned n=store_tail_bytes(e), packed=store_align_tail(n);
+    uint16_t used[STORE_SECTORS]={0};
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        const StoreEntry *other=next->entries+i;
+        if (other->tail_sector) used[other->tail_sector]+=store_align_tail(store_tail_bytes(other));
+    }
+    unsigned source=0, best=0;
+    for (unsigned s=2;s<STORE_SECTORS;++s) {
+        if (next->owner[s]==STORE_SHARED && used[s]>best && used[s]+packed<=STORE_PAYLOAD) {
+            source=s;
+            best=used[s];
+        }
+    }
+    unsigned target=store_allocate(next,2,tail,n);
+    if (!target) return 0;
+    next->owner[target]=STORE_SHARED;
+    if (source) next->owner[source]=0;
+    unsigned off=packed;
+    for (unsigned i=0;source && i<STORE_SLOTS;++i) {
+        StoreEntry *other=next->entries+i;
+        if (other->tail_sector!=source) continue;
+        other->tail_sector=target;
+        other->tail_offset=off/STORE_TAIL_ALIGN;
+        off+=store_align_tail(store_tail_bytes(other));
+    }
+    e->tail_sector=target;
+    return off;
+}
+
+static unsigned store_write_tail(const StoreDirectory *next,unsigned slot,const uint8_t *file,unsigned end)
+{
+    const StoreEntry *e=next->entries+slot;
+    unsigned addr=store_addr(e->tail_sector);
+    if (store_erase(addr)) return FX_IO;
+    uint8_t page[256];
+    for (unsigned off=0;off<end;off+=sizeof page) {
+        memset(page,255,sizeof page);
+        for (unsigned i=0;i<STORE_SLOTS;++i) {
+            const StoreEntry *entry=next->entries+i;
+            if (entry->tail_sector!=e->tail_sector) continue;
+            unsigned start=entry->tail_offset*STORE_TAIL_ALIGN, stop=start+store_tail_bytes(entry);
+            if (start>=off+sizeof page || stop<=off) continue;
+            unsigned at=start>off ? start : off;
+            if (stop>off+sizeof page) stop=off+sizeof page;
+            if (i==slot) memcpy(page+at-off,file+at-start,stop-at);
+            else {
+                const StoreEntry *old=library.entries+i;
+                unsigned from=store_addr(old->tail_sector)+old->tail_offset*STORE_TAIL_ALIGN+at-start;
+                if (store_read(from,page+at-off,stop-at)) return FX_IO;
+            }
+        }
+        if (store_program(addr+off,page,sizeof page) ||
+            store_verify(addr+off,page,sizeof page)) return FX_IO;
+    }
+    return FX_OK;
+}
+#endif
+
 static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation, unsigned kind)
 {
     if (!store_ready || !id) return FX_IO;
@@ -293,7 +434,8 @@ static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned siz
     const StoreEntry *old = &library.entries[slot];
     if (!file && !old->id) return FX_OK;
     if (!file && old->generation != generation) return FX_ORDER;
-    if (file && old->id && old->size == size && old->file_crc == fx_u32(file+size-4)) {
+    if (file && (size<68 || size>FX_CAPACITY)) return FX_FORMAT;
+    if (file && old->id && old->size==size && old->file_crc==fx_u32(file+size-4)) {
         unsigned rc = store_file(slot, NULL, file);
         if (rc != FX_DAMAGED) return rc;
     }
@@ -304,38 +446,61 @@ static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned siz
     *e = (StoreEntry){0};
     for (unsigned s = 2; s < STORE_SECTORS; ++s)
         if (next.owner[s] == slot+1) next.owner[s] = 0;
+#if COMPUTE_UNIFIED
+    if (old->tail_sector) {
+        unsigned s=old->tail_sector;
+        next.owner[s]=0;
+        for (unsigned i=0;i<STORE_SLOTS;++i)
+            if (next.entries[i].tail_sector==s) { next.owner[s]=STORE_SHARED; break; }
+    }
+    unsigned tail_end=0;
+#endif
     if (file) {
         *e = (StoreEntry){.id=id, .kind=kind, .version=kind!=STORE_FX ? 1 : fx_u32(file+16), .generation=next.revision,
                           .size=size, .file_crc=fx_u32(file+size-4)};
-#if !COMPUTE_UNIFIED
+#if COMPUTE_UNIFIED
+        unsigned s=2, full=size/STORE_PAYLOAD;
+        for (unsigned i=0;i<full;++i) {
+            s=store_allocate(&next,s,file+i*STORE_PAYLOAD,STORE_PAYLOAD);
+            if (!s) return FX_FULL;
+            next.owner[s++]=slot+1;
+        }
+        if (store_tail_bytes(e)) {
+            tail_end=store_pack_tail(&next,slot,file+full*STORE_PAYLOAD);
+            if (!tail_end) return FX_FULL;
+        }
+        if (store_free_sectors(&next)<STORE_RESERVE) return FX_FULL;
+#else
         if (kind!=STORE_MICRO) memcpy(e->name, file+(kind==STORE_IR ? 20 : 40), sizeof e->name);
-#endif
         unsigned needed = (size+STORE_PAYLOAD-1)/STORE_PAYLOAD;
         // Preserve all legacy headers until the very first new directory is sealed.
         unsigned limit = directory_bank < 0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;
-        for (unsigned s = 2; s < limit && needed; ++s) {
+        for (unsigned s=2;s<limit && needed;++s) {
             if (library.owner[s]) continue;
-#if COMPUTE_UNIFIED
-            // Do not create a false alternate RF journal signature.
-            unsigned pa=store_addr(s);
-            unsigned offset=((size+STORE_PAYLOAD-1)/STORE_PAYLOAD-needed)*STORE_PAYLOAD;
-            if (((pa>=0xa3000 && pa<0xbe000) || pa==0xe7000 || pa==0xe8000) && size-offset>=4 && fx_u32(file+offset)==0x55aaaa55u) continue;
-#endif
             next.owner[s] = slot+1;
             --needed;
         }
         if (needed) return FX_FULL;
+#endif
     }
     store_ready = 0;
     unsigned pos = 0;
-    for (unsigned s = 2; s < STORE_SECTORS && pos < size; ++s) {
-        if (next.owner[s] != slot+1) continue;
-        unsigned addr = store_addr(s), n = size-pos;
-        if (n > STORE_PAYLOAD) n = STORE_PAYLOAD;
-        if (store_erase(addr) || store_program(addr, file+pos, n) ||
-            store_verify(addr, file+pos, n)) return FX_IO;
-        pos += n;
+    for (unsigned s=2;s<STORE_SECTORS && pos<size;++s) {
+        if (next.owner[s]!=slot+1) continue;
+        unsigned addr=store_addr(s), n=STORE_PAYLOAD;
+#if !COMPUTE_UNIFIED
+        if (n>size-pos) n=size-pos;
+#endif
+        if (store_erase(addr) || store_program(addr,file+pos,n) ||
+            store_verify(addr,file+pos,n)) return FX_IO;
+        pos+=n;
     }
+#if COMPUTE_UNIFIED
+    if (tail_end) {
+        unsigned rc=store_write_tail(&next,slot,file+pos,tail_end);
+        if (rc) return rc;
+    }
+#endif
     unsigned rc = store_commit(&next);
 #if COMPUTE_UNIFIED
     if (!rc) {

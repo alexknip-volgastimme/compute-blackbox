@@ -63,13 +63,18 @@ static int backup_session(void)
     uint32_t vm=ota_rd32(meta+20);
     if (vm!=ST_SAVED && vm!=0xa3000 && vm!=0xa4000 && vm!=ST_VM) return -4;
 #if COMPUTE_SERVICE_V3
-    // Flags bind the source and destination LIB4 ownership to this plan.
+    // Flags bind ownership of the expanded extents to the source and target.
+    unsigned target_format=4, source_format=4;
+#if COMPUTE_SERVICE_LIB5 && !FROM_V20
+    if (meta[25]) target_format=meta[25];
+    if (meta[26]) source_format=meta[26];
+#endif
     if (meta[24]>3 || (FROM_V20 && meta[24]!=2) ||
         (meta[24] && (vm==0xa4000 || !stock_geometry())) ||
         ota_rd32(meta+28)!=stock_crc(0,meta,28)) return -4;
     if (ldr_fread(BACKUP_TAG,actual,64)) return -3;
     int fresh=erased(actual,64);
-    if (fresh && (meta[24]&1) && !lib4_present()) return -4;
+    if (fresh && (meta[24]&1) && !user_directory_present(source_format)) return -4;
     uint32_t source[256];
     if (receive(ST_META+sizeof meta+32,(uint8_t*)source,sizeof source)) return -3;
 #endif
@@ -140,7 +145,7 @@ static int backup_session(void)
     }
     if (ldr_fread(BACKUP_TAG,actual,64) || !ota_memeq(actual,tag,64)) return -10;
 #if COMPUTE_SERVICE_V3
-    if ((meta[24]&2) && !lib4_present()) return -10;
+    if ((meta[24]&2) && !user_directory_present(target_format)) return -10;
 #endif
     int rc=install_sector(LDR_APP_LO);
     if (rc) return rc;

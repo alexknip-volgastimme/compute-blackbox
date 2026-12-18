@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {storageRequest} from "./llfx.js?v=unified-3";
+import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
 
-const sectorBytes=3840;
 const headerBytes=7, entryBytes=37;
-const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free"};
+const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free",slack:"Shared sectors",reserve:"Transaction reserve"};
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
@@ -15,12 +15,12 @@ function isNam(id,name) {
     (name.startsWith("NAM ") && ((id>>>28)===3 || (id>>>31)===1));
 }
 
-async function readUsage(link,current) {
+export async function readUsage(link,current=()=>true,packed=false) {
   let cursor=0, snapshot;
   const entries=[], seen=new Set();
   do {
     let page;
-    try { page=await storageRequest(link,5,cursor,[1]); }
+    try { page=await storageRequest(link,5,cursor,[packed ? 2 : 1]); }
     catch (error) {
       // Legacy BLE rejects the format and legacy USB rejects the transaction.
       if (!cursor && [1,5].includes(error.pedalStatus)) return {unsupported:true};
@@ -35,22 +35,30 @@ async function readUsage(link,current) {
       throw Error("Invalid USERSPACE capacity or directory cursor.");
     if (snapshot && (snapshot.revision!==revision || snapshot.total!==total || snapshot.free!==free))
       throw Error("USERSPACE changed during refresh.");
-    snapshot={revision,total,free,entries};
+    snapshot={revision,total,free,entries,packed};
     for (let i=headerBytes;i<page.length;i+=entryBytes) {
       const id=view.getUint32(i,true), version=view.getUint32(i+4,true), generation=view.getUint32(i+8,true);
-      const type=page[i+12], status=page[i+13], allocated=page[i+14]*sectorBytes, size=view.getUint16(i+15,true);
+      const type=page[i+12], status=page[i+13], size=view.getUint16(i+15,true);
+      const tail=packed ? page[i+14] : 0;
+      const allocated=packed ? size-size%sectorBytes+tailBytes(size) : page[i+14]*sectorBytes;
       const label=decoder.decode(page.subarray(i+17,i+entryBytes)).split("\0",1)[0].trim();
       const kind=type===0 ? (isNam(id,label) ? "nam" : "llfx") : type===1 ? "ir" : "micro";
       const identity=type+"/"+id;
-      if (type>2 || status>2 || !allocated || !size || size>allocated || seen.has(identity))
+      if (type>2 || status>2 || !allocated || !size || size>allocated || seen.has(identity) ||
+          packed && (tail ? tail<2 || tail>=2+total/sectorBytes || !tailBytes(size) : !!tailBytes(size)))
         throw Error("Invalid USERSPACE entry.");
       seen.add(identity);
       const name=label || (kind==="ir" ? "IR "+id : kind==="micro" ? kindNames.micro : kindNames[kind]+" "+id.toString(16));
-      entries.push({id,version,generation,kind,status,allocated,size,name});
+      entries.push({id,version,generation,kind,status,allocated,size,name,tail});
     }
     cursor=next;
   } while (cursor);
-  if (entries.reduce((sum,e)=>sum+e.allocated,snapshot.free)!==snapshot.total)
+  const slots=new Map();
+  for (const e of entries) if (e.tail) slots.set(e.tail,(slots.get(e.tail) ?? 0)+tailBytes(e.size));
+  if ([...slots.values()].some(n=>n>sectorBytes)) throw Error("Invalid shared USERSPACE allocation.");
+  snapshot.slack=[...slots.values()].reduce((sum,n)=>sum+sectorBytes-n,0);
+  snapshot.reserve=packed ? Math.min(reserveSectors*sectorBytes,snapshot.free) : 0;
+  if (entries.reduce((sum,e)=>sum+e.allocated,snapshot.free+snapshot.slack)!==snapshot.total)
     throw Error("USERSPACE allocations do not match capacity.");
   return snapshot;
 }
@@ -104,14 +112,16 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
   function totals(snapshot={}) {
     $("total").textContent=kb(snapshot.total);
     $("used").textContent=kb(snapshot.total===undefined ? undefined : snapshot.total-snapshot.free);
-    $("free").textContent=kb(snapshot.free);
+    $("free").textContent=kb(snapshot.free===undefined ? undefined : snapshot.free-(snapshot.reserve ?? 0));
     const overhead=$("overhead");
     if (overhead) {
       const slots=snapshot.total/sectorBytes;
       overhead.hidden=slots!==114 && slots!==144;
       if (!overhead.hidden) {
         const padding=snapshot.entries.reduce((n,e)=>n+e.allocated-e.size,0);
-        overhead.textContent=((slots+2)*4)+" KiB physical · "+(8+slots/4)+" KiB reserved · "+kb(padding)+" padding included in Used";
+        overhead.textContent=((slots+2)*4)+" KiB physical · "+(8+slots/4)+" KiB reserved for catalog and sector ends · "+
+          (snapshot.packed ? kb(snapshot.reserve)+" transaction reserve · "+kb(snapshot.slack)+" free within shared sectors" :
+            kb(padding)+" padding included in Used");
       }
     }
   }
@@ -128,7 +138,7 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     $("description").textContent=[
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
-      entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
+      !entry.id && ["free","slack","reserve"].includes(entry.kind) ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
       ["","Damaged","Incompatible"][entry.status],
     ].filter(Boolean).join(" · ");
     const module=entry.kind==="llfx" || entry.kind==="nam";
@@ -151,7 +161,9 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
     entries=snapshot ? [...snapshot.entries] : [];
-    if (snapshot?.free) entries.push({kind:"free",name:"Free space",allocated:snapshot.free});
+    if (snapshot?.free>snapshot?.reserve) entries.push({kind:"free",name:"Free space",allocated:snapshot.free-snapshot.reserve});
+    if (snapshot?.slack) entries.push({kind:"slack",name:"Shared page slack",allocated:snapshot.slack});
+    if (snapshot?.reserve) entries.push({kind:"reserve",name:"Transaction reserve",allocated:snapshot.reserve});
     entries.sort((a,b)=>b.allocated-a.allocated || a.name.localeCompare(b.name));
     for (const e of entries) {
       const button=document.createElement("button");
@@ -159,7 +171,7 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
       const size=document.createElement("small");
       button.type="button";
       button.className="memory-tile";
-      button.dataset.kind=e.kind;
+      button.dataset.kind=["slack","reserve"].includes(e.kind) ? "free" : e.kind;
       button.title=e.name+" · "+kb(e.allocated);
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
@@ -215,7 +227,7 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     controls();
     report("Reading USERSPACE…");
     try {
-      const snapshot=await readUsage(link,valid);
+      const snapshot=await readUsage(link,valid,current.demo || current.firmwareInfo?.layout==="LIB5");
       if (!valid()) return;
       if (snapshot.unsupported) {
         unsupported=true;

@@ -38,8 +38,14 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
-const migration=(id,pkg)=>pkg?.layout==="LIB4" && (migrationServices.includes(id?.text) ||
-  (id && (id.model==="BlackBox" || id.model==="") && (id.text!==pkg.product || $("install-mode").value==="clean")));
+const cleanRequired=(selected,pkg)=>!!selected && !!pkg &&
+  (pkg.layout==="LIB5" ? selected.firmwareInfo?.layout!=="LIB5" : selected.firmwareInfo?.layout==="LIB5");
+const migration=(selected,pkg)=>{
+  const id=selected?.id;
+  return ["LIB4","LIB5"].includes(pkg?.layout) && (migrationServices.includes(id?.text) ||
+    (id && (id.model==="BlackBox" || id.model==="") &&
+     (id.text!==pkg.product || $("install-mode").value==="clean" || cleanRequired(selected,pkg))));
+};
 const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
@@ -67,13 +73,15 @@ function render() {
   $("install").hidden = !!loader;
   $("mode-label").hidden=!!loader || legacyLink;
   $("install-mode").disabled=writing || probing;
-  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build;
-  $("clean-install").checked=$("install-mode").value==="clean";
+  const clean=cleanRequired(device,build) && !loader;
+  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean;
+  $("clean-install").checked=clean || $("install-mode").value==="clean";
+  $("lib-format-warning").hidden=!clean && (build?.layout!=="LIB5" || !!device);
   $("install").textContent=$("clean-install").checked ? "Clean install" : "Install COMPUTE";
-  $("backup-note").hidden=!migration(id,build);
-  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(id,build) || m6SourceOK(id, build?.product));
+  $("backup-note").hidden=!migration(device,build);
+  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(device,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader || layoutServices.includes(id?.text);
-  $("resume").disabled = writing || probing || !build || !loader || !(migration(id,build) || matchingLoader(id, build?.product));
+  $("resume").disabled = writing || probing || !build || !loader || !(migration(device,build) || matchingLoader(id, build?.product));
   if (device) {
     $("d-fw").textContent = installedLabel(device);
     $("firmware-details").textContent=firmwareDetails(device);
@@ -131,9 +139,9 @@ async function connect(manual) {
 async function install(resume) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
-  const migrate=migration(selected.id,build);
+  const migrate=migration(selected,build);
   const started=performance.now();
-  const reset=$("install-mode").value==="clean";
+  const reset=cleanRequired(selected,build) || $("install-mode").value==="clean";
   const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
@@ -322,7 +330,13 @@ async function recovery(action, file) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const raw = !factory && bytes.length === 1048576;
       const hash = raw ? window.prompt("Enter the SHA-256 recorded when you captured this BIN.") : null;
-      const {info,kind} = factory ? {info:await inspectFactory(bytes),kind:"factory"} : await inspectDevice(bytes,hash);
+      const {info,kind,layout} = factory ? {info:await inspectFactory(bytes),kind:"factory"} : await inspectDevice(bytes,hash);
+      if (layout==="LIB5") {
+        const probe=raw ? "Use the original .compute-device archive for the read-only ROM comparison." :
+          "Read-only ROM comparison:\n"+tool+"probe-layout ./backup.compute-device";
+        recoveryResult.textContent=info+" Use native Backup & Restore to write a LIB5 archive. "+probe;
+        return;
+      }
       if (kind==="unknown" || (kind==="stock" && action==="legacy")) {
         recoveryResult.textContent = info+" Automatic restore unavailable.";
         return;
