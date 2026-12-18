@@ -657,20 +657,6 @@
       "minFirmware": "0.4.6"
     },
     {
-      "id": 1112494162,
-      "version": 1,
-      "name": "BASS OPERATOR",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/bass-operator.llfx",
-      "sha256": "0dd5934887ac99ef49cd0ba58686f92ec93c4c94364ec4a8dd886e480ba6a668",
-      "packageBytes": 7100,
-      "stateBytes": 1780,
-      "splitStateBytes": 0,
-      "variant": "Experimental",
-      "origin": "COMPUTE"
-    },
-    {
       "id": 1161955335,
       "version": 2,
       "name": "BIAS TREMOLO",
@@ -1216,6 +1202,20 @@
       "packageBytes": 2584,
       "stateBytes": 8812,
       "splitStateBytes": 0
+    },
+    {
+      "id": 1112494162,
+      "version": 2,
+      "name": "BASS OPERATOR",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/bass-operator.llfx",
+      "sha256": "b42b05864cd28bd5852747b636b8f13f6aea04dea743d6623d5a0da25ee44dbc",
+      "packageBytes": 6886,
+      "stateBytes": 2276,
+      "splitStateBytes": 0,
+      "variant": "Experimental",
+      "origin": "COMPUTE"
     },
     {
       "id": 1161956102,
