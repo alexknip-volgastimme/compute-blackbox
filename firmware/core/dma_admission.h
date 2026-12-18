@@ -299,7 +299,8 @@ restore:
         fm1_irq_on();
         int started=start_audio(mode);
         fm1_irq_off();
-        if (started && (!test_nam || (!nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
+        if (started && stats[mode].faults==faults &&
+            (!test_nam || (!nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
             if (cab) spl.bound=1;
             unsigned reserve=decision->key.eq_reserved ? master_eq_budget(modes[mode].frames) : 0;
             unsigned demand=history->demand[mode]+reserve;

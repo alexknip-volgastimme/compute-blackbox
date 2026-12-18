@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. NOR access uses the same Soft Mute and quiescent worker
 // protocol as module loading. The ISR never reads Flash or allocates.
+static unsigned split_ir_revision(void)
+{
+    // A replacement in the same slot must not reuse a previous IR's timing.
+    return library.revision;
+}
+
 static __attribute__((noinline,minsize)) unsigned split_load_head(unsigned i)
 {
     uint8_t head[LIR_HEAD_MAX];
@@ -93,7 +99,10 @@ static unsigned split_load_ir(unsigned i,unsigned slot,SplitBuffers *buffers,uin
         spl.ir_generation=entry->generation;
         spl.bound=1;
         store_damaged[i]=0;
-        if (!same) split_epoch();
+        if (!same) {
+            split_epoch();
+            budget_changed|=1;
+        }
     } else if (rc==FX_DAMAGED) store_damaged[i]=1;
     return rc;
 }

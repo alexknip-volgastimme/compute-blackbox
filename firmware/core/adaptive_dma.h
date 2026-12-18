@@ -112,6 +112,10 @@ static __attribute__((noinline,minsize)) unsigned requested_services(void)
     return (load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request;
 }
 
+#if COMPUTE_M7
+static unsigned split_ir_revision(void);
+#endif
+
 static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph, unsigned services)
 {
     GraphKey key = {.services = services};
@@ -127,6 +131,10 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
             key.enabled |= 1u << i;
             key.image[i] = inst->crc;
             key.parameters=(key.parameters^inst->crc^fx_budget_key(inst))*16777619u;
+#if COMPUTE_M7
+            if (split_effect(inst) && !fx_exchange(inst->image))
+                key.parameters=(key.parameters^split_ir_revision())*16777619u;
+#endif
         }
     }
 #if COMPUTE_WET
@@ -1178,11 +1186,14 @@ static int dma_master_eq_admit(void)
         strikes || adaptive_pending || tuning || requested_services()!=adaptive_services ||
         observing->clean[mode]<SHORT_PROVEN_BLOCKS || !dma_meter.have_gap ||
         dma_meter.consecutive<SHORT_PROVEN_BLOCKS) return 0;
+    unsigned limit=fixed_mode>=0 ? dsp_limit : MINIMAL_DSP_LIMIT;
+    if (fixed_mode<0 && trial_size(mode) && !(adaptive_services&(LOAD_IN|LOAD_OUT)))
+        limit=SHORT_RUNNING_PERCENT;
     unsigned reserve=master_eq_budget(modes[mode].frames);
     unsigned period=modes[mode].period_ticks;
     unsigned window=observing->window[mode];
-    return window && dma_meter.gap>=reserve+period*(100-SHORT_RUNNING_PERCENT)/100 &&
-        observing->demand[mode]+reserve<=window*SHORT_RUNNING_PERCENT/100;
+    return window && dma_meter.gap>=reserve+period*(100-limit)/100 &&
+        observing->demand[mode]+reserve<=window*limit/100;
 }
 #endif
 
