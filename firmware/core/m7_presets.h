@@ -624,13 +624,6 @@ static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *i
         fx_migrate_glitch_grid(inst->image,inst->value,fx_get(inst,4));
 }
 
-static int llp_same_controls(const uint8_t *old,const uint8_t *fresh)
-{
-    if (old[6]!=4 || fresh[6]!=4 || old[4]!=fresh[4] || old[32]!=fresh[32] ||
-        old[33]!=fresh[33] || old[35]!=fresh[35] || fx_u32(old+64)!=fx_u32(fresh+64)) return 0;
-    return !memcmp(fx_param(old,0),fx_param(fresh,0),24u*old[32]+fx_u32(old+64));
-}
-
 // Stage every copy as a unit. The old graph and its controls survive a
 // rejected candidate, including when old and new need SRAM simultaneously.
 static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next,const uint8_t *file,unsigned size,unsigned *affected)
@@ -645,8 +638,7 @@ static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next
         if (rc) return rc;
         FxInstance *fresh=next->slot[i];
         unsigned bit=1u<<i;
-        if (!old || fx_has_stable(fresh->image) || (nam_effect(old) && nam_effect(fresh)) ||
-            llp_same_controls(old->image,fresh->image))
+        if (!old || fx_has_stable(fresh->image) || (nam_effect(old) && nam_effect(fresh)))
             llp_restore_controls(fresh,&llp_edit,i);
         next->enabled=(next->enabled&~bit) | (llp_edit.enabled[llp_edit.scene]&bit);
         *affected|=bit;
