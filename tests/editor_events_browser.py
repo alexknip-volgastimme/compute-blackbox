@@ -339,7 +339,11 @@ def verify_memory(browser, bluetooth):
     assert pedal.usage_reads == [0, 3]
     for name, value in [("used", "75.0"), ("free", "217.5")]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
-    expect(page.locator("#memory-legend > span")).to_have_text(["Drive", "IR", "NAM", "Free space"])
+    expect(page.locator(".memory-totals dt")).to_have_text(["Available", "Used"])
+    expect(page.locator("#memory-legend")).to_have_count(0)
+    free = tiles.and_(page.locator('[data-kind="free"]'))
+    expect(free).to_have_css("background-color", "rgb(222, 222, 222)")
+    expect(free.locator("span")).to_have_css("color", "rgb(41, 41, 41)")
     assert page.locator('#memory-map [data-kind="llfx"]').evaluate("""async tile => {
       const {categoryColor}=await import('./module-library.js');
       return tile.style.getPropertyValue('--memory-color')===categoryColor('Drive');

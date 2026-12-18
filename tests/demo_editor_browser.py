@@ -96,7 +96,7 @@ def run():
         expect(page.locator("#memory-map > button").first).to_be_visible()
         expect(page.locator("#memory-map")).not_to_contain_text("Transaction reserve")
         expect(page.locator("#memory-map")).not_to_contain_text("Shared page slack")
-        expect(page.locator("#memory-legend")).to_contain_text("Comp")
+        expect(page.locator("#memory-legend")).to_have_count(0)
         assert page.locator('#memory-map [data-kind="llfx"]').evaluate_all("""tiles =>
           new Set(tiles.map(tile => tile.style.getPropertyValue('--memory-color'))).size >= 3
         """)
