@@ -6,7 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.5.0-blefix", "4366701195ebab2640da102b1d11ad7a9552c4dd53150b0f7f0885650030aac6"),
+  release("0.5.2-dma", "8b1457db9b90d56e38f9d41e841c75330cd3aa1be0952cc77842e5851e301b31"),
 ];
 const experiments = [
   release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),
@@ -14,8 +14,10 @@ const experiments = [
   {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;
+export const rollbackVersion = "0.5.0-blefix";
 export function installerChoices() { return builds.slice(); }
-export function experimentalVersion(version) {
+export function linkedInstallVersion(version) {
+  if (version === rollbackVersion) return version;
   return experiments.find(build => build.version === version)?.version;
 }
 
