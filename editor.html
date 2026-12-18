@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=blefix-1">
+<link rel="stylesheet" href="editor.css?v=usage-2">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -185,17 +185,12 @@
   <section class="card" id="memory-view" aria-labelledby="memory-heading" hidden>
     <h2 id="memory-heading">USERSPACE</h2>
     <dl class="memory-totals">
-      <div><dt>Total</dt><dd id="memory-total">—</dd></div>
       <div><dt>Used</dt><dd id="memory-used">—</dd></div>
-      <div><dt>Free</dt><dd id="memory-free">—</dd></div>
+      <div><dt>Available</dt><dd id="memory-free">—</dd></div>
     </dl>
-    <p class="note" id="memory-overhead" hidden></p>
     <p class="msg" id="memory-status" role="status">Connect a pedal to view USERSPACE.</p>
     <button id="memory-retry" type="button" hidden>Retry</button>
-    <div id="memory-legend" aria-label="Memory types" hidden>
-      <span data-kind="llfx">LLFX</span><span data-kind="ir">IR</span><span data-kind="nam">NAM</span>
-      <span data-kind="micro" hidden>Micro Presets</span><span data-kind="free">Free</span>
-    </div>
+    <div id="memory-legend" aria-label="Memory types and effect categories" hidden></div>
     <div id="memory-map" role="group" aria-label="USERSPACE memory map" hidden></div>
     <dialog id="memory-details" aria-labelledby="memory-name">
       <h3 id="memory-name"></h3>
@@ -276,4 +271,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=lib5-1"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=usage-2"></script></body></html>
