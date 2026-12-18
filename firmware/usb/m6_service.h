@@ -78,7 +78,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #else
             "|Legacy"
 #endif
-            "|LIB4|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+            "|LIB5|" COMPUTE_LLFX_ABI "|" BUILD_ID;
         _Static_assert(sizeof identity-1<=STORE_REPLY_BYTES-8,"firmware identity reply");
         reply[7]=FX_OK;
         memcpy(reply+n,identity,sizeof identity-1);
@@ -99,11 +99,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #if COMPUTE_NOR_DUMP
         reply[n++] = 127 | (COMPUTE_UNIFIED ? 128 : 0); // NOR reader, firmware identity
 #else
-        reply[n++] = 63;
+        reply[n++] = 63 | (COMPUTE_UNIFIED ? 128 : 0);
 #endif
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
-        reply[n++] = 59; // Editor events, sequence UI, shared tables, Master Range, retained bypass state.
+        reply[n++] = 59 | (COMPUTE_UNIFIED ? 128 : 0); // Editor events, sequence UI, shared tables, Master Range, retained bypass state.
 #endif
 #endif
 #endif
@@ -193,8 +193,11 @@ static __attribute__((noinline,minsize)) unsigned store_result(const uint8_t *p,
 #if COMPUTE_M7
 // FX_LIST with a one-byte format selector reads the shared directory only.
 // This is safe while audio or a library transfer is active on either link.
-static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usage(unsigned index,uint8_t *reply)
+static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usage(unsigned index,uint8_t *reply,unsigned packed)
 {
+#if !COMPUTE_UNIFIED
+    (void)packed;
+#endif
     enum { USAGE_HEADER=7, USAGE_ENTRY=37 };
     unsigned n=8;
     reply[7]=store_ready ? FX_BOUNDS : FX_IO;
@@ -214,16 +217,20 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usa
         const StoreEntry *e=&library.entries[index];
         if (!e->id) continue;
         if (n+USAGE_ENTRY>STORE_REPLY_BYTES) break;
-        unsigned sectors=0;
+#if COMPUTE_UNIFIED
+        unsigned allocation=packed ? e->tail_sector : (e->size+STORE_PAYLOAD-1)/STORE_PAYLOAD;
+#else
+        unsigned allocation=0;
         for (unsigned s=2; s<STORE_SECTORS; ++s)
-            if (library.owner[s]==index+1) ++sectors;
+            if (library.owner[s]==index+1) ++allocation;
+#endif
         uint32_t id=e->id-(e->kind==STORE_IR);
         memcpy(reply+n,&id,4);
         memcpy(reply+n+4,&e->version,4);
-        memcpy(reply+n+8,&e->generation,4);
+        ota_wr32(reply+n+8,e->generation);
         reply[n+12]=e->kind;
         reply[n+13]=store_damaged[index];
-        reply[n+14]=sectors;
+        reply[n+14]=allocation;
         reply[n+15]=e->size;
         reply[n+16]=e->size>>8;
         memcpy(reply+n+17,STORE_NAME(e),20);
@@ -235,9 +242,10 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usa
 
 static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_catalog_result(const uint8_t *p,unsigned length,uint8_t *reply)
 {
-    if (p[0]==FX_LIST && length==8 && p[7]==1 && fx_u32(p+1)) {
+    if (p[0]==FX_LIST && length==8 && fx_u32(p+1) &&
+        (p[7]==1 || (COMPUTE_UNIFIED && p[7]==2))) {
         memcpy(reply,p,7);
-        return store_usage(fx_u16(p+5),reply);
+        return store_usage(fx_u16(p+5),reply,p[7]==2);
     }
     return store_result(p,length,reply);
 }

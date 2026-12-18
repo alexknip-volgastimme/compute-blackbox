@@ -8,6 +8,7 @@ import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,rest
 import {upload,installedEffects,uploadImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
+import {crc32} from "../web/stock-assets.js";
 
 const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
@@ -46,13 +47,24 @@ const snapshot=async()=>parseBackup(await makeBackup(link,status));
 const signature=b=>[b.active,b.prefs,...b.files.map(f=>[f.kind,f.id,f.sha256].join("/")).sort()];
 try {
   const nam=packNamBank(await bytes("modules/pedal-effects-v1/NAM-DUAL.llfx"),
-    [{name:"Test",weights:new Array(1871).fill(0)}]);
+    Array.from({length:7},(_,i)=>({name:"Test "+i,weights:new Array(1871).fill(0)})));
+  assert(nam.length>16*3840);
   const ir=await bytes("modules/pedal-effects-v1/ir/Atlanta.llir");
   await upload(link,nam,1,false,true);
+  const newer=nam.slice(), namHeader=new DataView(newer.buffer);
+  namHeader.setUint32(16,namHeader.getUint32(16,true)+1,true);
+  namHeader.setUint32(newer.length-4,crc32(newer.subarray(0,-4)),true);
+  await upload(link,newer,1,false,true);
   await uploadImpulse(link,ir,{destinationSlot:7});
   const kentaur=kit.find(m=>m.name==="KENTAUR");
   await upload(link,kentaur.bytes,1,false,true);
   const original=await snapshot();
+  assert.equal(original.format,2);
+  assert.equal(original.layout,"LIB5");
+  operations.length=0;
+  await assert.rejects(prepareRestore(link,{...original,format:1,layout:undefined},status),/same LIB/);
+  await assert.rejects(restore(link,{...original,format:1,layout:undefined},status),/same LIB/);
+  assert(!operations.includes(47));
   assert.equal(original.active,40);
   assert.equal(original.files.length,4);
   const movedIr=original.files.find(f=>f.kind==="ir");
@@ -66,10 +78,10 @@ try {
   broken.at(-1).bytes=broken.at(-1).bytes.slice();
   broken.at(-1).bytes[0]^=1;
   operations.length=0;
-  await assert.rejects(replaceBasic(link,broken,status,"storage-model"));
+  await assert.rejects(replaceBasic(link,broken,status,"abcdef123456"));
   assert(!operations.includes(6));
-  const oversized={...original,files:Array(80).fill(original.files.find(f=>f.kind==="fx"))};
-  await assert.rejects(prepareRestore(link,oversized,status),/storage/);
+  const oversized={...original,files:Array(145).fill(original.files.find(f=>f.kind==="fx"))};
+  await assert.rejects(prepareRestore(link,oversized,status),/storage|LIB5 transaction/);
   const invalid=original.files.find(f=>f.kind==="preset").bytes.slice();
   invalid[0]^=1;
   await assert.rejects(prepareRestore(link,{...original,files:[{kind:"preset",bytes:invalid}]},status));
@@ -96,7 +108,7 @@ try {
     kitEvents.push(JSON.parse(options.body));
     return new Response(null,{status:204});
   };
-  await replaceBasic(link,kit,status,"storage-model");
+  await replaceBasic(link,kit,status,"abcdef123456");
   await new Promise(resolve=>setTimeout(resolve,10));
   assert.deepEqual(kitEvents.map(e=>[e.type,Number(e.module),Number(e.version)]),
     kit.map(e=>["llfx_install",e.id,e.version]));
@@ -294,7 +306,7 @@ try {
   // POLY24 also exercises fields entirely in the extension page.
   for (const [file,fields] of [
     ["nebelmaschine", [["RHYTHM",17],["SIZE VAR",87]]],
-    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",1]]]
+    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0]]]
   ]) {
     const image=await bytes("modules/pedal-effects-v1/"+file+".llfx");
     assert.equal(image[33],3);
@@ -308,7 +320,7 @@ try {
     for (const [name,value] of fields) {
       const index=original.params.findIndex(p=>p.name===name);
       assert(index>=0,name);
-      assert.notEqual(expected[index],value);
+      assert.notEqual(expected[index],value,`${file} ${name} fixture equals the module default`);
       expected[index]=value;
       await apply(edit.param,[0,index,value&255,value>>8]);
     }

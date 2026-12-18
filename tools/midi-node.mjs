@@ -20,7 +20,9 @@ export function nodeMidiAccess(midi) {
     const index = () => keyed(names(probes[kind])).findIndex((p) => p.key === key);
     let dev = null;
     const port = {
+      id:key,
       name,
+      get connection() { return dev ? "open" : "closed"; },
       get state() { return present() ? "connected" : "disconnected"; },
       async open() {
         if (dev) return;

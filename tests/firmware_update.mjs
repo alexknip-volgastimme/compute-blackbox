@@ -2,12 +2,18 @@
 // One ordinary OTA per profile on a synthetic 1 MiB NOR, using the real host loader.
 import {expandLibrary} from "../web/unified.js";
 import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
-import {execFileSync as run} from "node:child_process";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
 import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {ufwEntries} from "../web/pxpkg.js";
-import {pack7,HS_QUERY} from "../web/pxota.js";
+import {pack7,unpack7,HS_QUERY} from "../web/pxota.js";
 import {main} from "../tools/flash.mjs";
+
+async function run(command,args,options) {
+  const proc=spawn(command,args,options);
+  assert.equal((await once(proc,"exit"))[0],0,command);
+}
 
 function part(image,type) {
   const entry=ufwEntries(image).find(e=>e.type===type);
@@ -18,15 +24,24 @@ function part(image,type) {
 async function dryRun(pkg) {
   const input={id:"in",state:"connected",name:"In A",open(){}};
   const output={id:"out",state:"connected",name:"Out B",open(){},send(frame) {
-    assert.deepEqual(frame,HS_QUERY);
-    const id=[...new TextEncoder().encode(pkg.product.padEnd(27,"\0"))];
-    const checksum=~id.reduce((a,b)=>a+b,0)&255;
-    input.onmidimessage({data:[240,...pack7([0,89,17,27,0,0,...id,checksum]),247]});
+    let body;
+    if (frame.join()===HS_QUERY.join()) {
+      const id=[...new TextEncoder().encode(pkg.product.padEnd(27,"\0"))];
+      body=[0,89,17,27,0,0,...id,~id.reduce((a,b)=>a+b,0)&255];
+    } else {
+      const request=unpack7(frame.slice(1,-1));
+      assert.equal(request[6],9);
+      const data=request[11] ? [...new TextEncoder().encode(`COMPUTE|${pkg.version}|${pkg.profile}|${pkg.layout}|1.4|${pkg.build}`)] :
+        [16,255,1,255,255,255,255];
+      const payload=[...request.slice(6,13),0,...data];
+      body=[0,89,73,payload.length,0,0,...payload,~payload.reduce((a,b)=>a+b,0)&255];
+    }
+    input.onmidimessage({data:[240,...pack7(body),247]});
   }};
-  const access={inputs:new Map([[input.id,input]]),outputs:new Map([[output.id,output]])};
+  const access={inputs:{values:()=>[input].values()},outputs:{values:()=>[output].values()}};
   for (const flags of [[],["--rescue"]]) {
     const log=[];
-    assert.equal(await main(["--dry-run",...flags],{access,say:line=>log.push(line)}),0,log.join("\n"));
+    assert.equal(await main(["--dry-run","--manifest","web/firmware/"+pkg.version+"/manifest.json",...flags],{access,say:line=>log.push(line)}),0,log.join("\n"));
     assert(log.at(-1).includes(pkg.product));
   }
 }
@@ -42,18 +57,27 @@ for (const modern of [false,true]) {
   await dryRun(current);
   const path="build/host/"+current.profile;
   const start=modern?0x6000:0x4000;
-  assert.deepEqual(part(previous.image,100),part(current.image,100));
+  if (current.layout==="LIB5") assert.notDeepEqual(part(previous.image,100),part(current.image,100));
+  else assert.deepEqual(part(previous.image,100),part(current.image,100));
   const nor=new Uint8Array(0x100000).fill(255);
   nor.set(part(previous.image,0));
-  nor.set(expandLibrary(nor,false,true));
+  nor.set(expandLibrary(nor,false,true,current.layout==="LIB5"));
   nor.fill(0x57,0x48000,0x9a000);
   write(path+".nor",nor);
   write(path+".up",current.image);
   write(path+".wrong",other.image);
-  run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+Number(modern),"tests/stock.c","-o",path]);
+  await run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+Number(modern),"tests/stock.c","-o",path],{stdio:"inherit"});
   const params={stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}};
-  run(path,[path+".nor",path+".wrong"],params);
-  run(path,[path+".nor",path+".up","bridge",path+".out"],params);
+  await run(path,[path+".nor",path+".wrong"],params);
+  if (current.layout==="LIB5") {
+    write(path+".old",previous.image);
+    await run(path,[path+".nor",path+".old"],params);
+    const old=expandLibrary(nor,false,true);
+    write(path+".old-nor",old);
+    await run(path,[path+".old-nor",path+".up","bridge",path+".out"],
+      {stdio:"inherit",env:{...params.env,STOCK_REJECT_LIB:"1"}});
+  }
+  await run(path,[path+".nor",path+".up","bridge",path+".out"],params);
   const output=new Uint8Array(read(path+".out"));
   assert.deepEqual(output.slice(start,0x48000),part(current.image,0).slice(start));
   assert.deepEqual(output.slice(0,start),nor.slice(0,start));

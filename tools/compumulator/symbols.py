@@ -15,12 +15,12 @@ nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane
 dma_admission.attempts dma_admission.frames dma_admission.estimate dma_admission.selected dma_admission.peak dma_admission.interval
 dma_admission.faults dma_admission.blocks dma_admission.result
 dma_recovery.pending dma_recovery.stable dma_recovery.requested dma_recovery.backoff dma_recovery.attempts dma_recovery.retry_from runtime_deadline_misses
-topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
+topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.ir spl.work spl.state
 battery analog_key foreground_max_ticks adc_max_ticks setup_cursor
 master_eq_prefs.selected master_eq_saved.selected master_eq_field master_eq_edit master_eq_request master_eq_applied master_eq.left
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 wet_fft_buffer wet_fft_failed wet_fft_job.start wet_fft_job.ticks
-spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
+spl.long_on spl.bound spl.ir_slot spl.ir_generation spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 usb_audio.capture.rate usb_audio.playback.rate usb_audio.capture.enabled usb_audio.playback.enabled
 usb_audio.capture.underruns usb_audio.capture.overruns usb_audio.playback.underruns usb_audio.playback.overruns
 """.split()

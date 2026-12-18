@@ -28,6 +28,10 @@ Click **Install COMPUTE** and follow the prompts. The tool chooses the firmware 
 
 Choose a private backup folder if requested. Do not disconnect the pedal while the update is running. After the new firmware answers, open the [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html).
 
+### COMPUTE 0.5.1-memory
+
+Switching to LIB5 requires **Clean install**. It deletes user modules, NAM captures, IRs, LLP presets and Micro Presets. Keep the verified device safety copy for Resume. Returning to 0.5.0-blefix also uses Clean install. Regular OTA within LIB5 preserves the library. Use the native stock target for Restore Stock from LIB5. [LIB5 compatibility and measurements](LIB5.md)
+
 ### Restore Stock (V20 or V23)
 
 1. Under **Migration tool**, choose **Restore Stock** and the target stock version (V20 or V23).
@@ -59,6 +63,7 @@ Select **Restore Backup**, then a compatible `.compute-device` archive from this
 
 The tool verifies geometry, the supported layout, application/catalog checksums and protected device data. It will refuse a mismatched or unsupported archive. In particular:
 
+- A LIB5 snapshot can restore firmware and user data on the same pedal and native profile with LIB5 installed.
 - A direct compatible COMPUTE LIB4 snapshot can restore firmware and user data, including across supported boot layouts when the migration route is compatible.
 - Such a restore preserves the current protected radio journal and settings; it is not an unrestricted byte-for-byte replacement of all Flash sectors.
 - A factory staged snapshot is not a substitute for an original V20/V23 package. Use **Restore Stock** to return to stock, or use the staged archive to resume the same interrupted operation.

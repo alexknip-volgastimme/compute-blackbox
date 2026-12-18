@@ -477,15 +477,19 @@ static int fx_label(const uint8_t *p, unsigned n)
     return 0;
 }
 
-static uint32_t fx_crc32(const uint8_t *p,unsigned n)
+static uint32_t fx_crc_update(uint32_t crc,const uint8_t *p,unsigned n)
 {
-    uint32_t crc = ~0u;
     for (unsigned i = 0; i < n; ++i) {
         crc ^= p[i];
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
-    return ~crc;
+    return crc;
+}
+
+static uint32_t fx_crc32(const uint8_t *p,unsigned n)
+{
+    return ~fx_crc_update(~0u,p,n);
 }
 
 static int fx_crc_ok(const uint8_t *p,unsigned n)
@@ -879,6 +883,7 @@ static unsigned fx_publish(const FxSetup *next);
 
 #if COMPUTE_M7
 static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
+static int split_reclaim_ir(const FxSetup *next);
 #endif
 
 #if COMPUTE_M7
@@ -917,7 +922,7 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
     unsigned split_count=0, resident=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         if (!split_effect(next->slot[i]) || fx_exchange(next->slot[i]->image)) continue;
-        resident=1;
+        resident|=split_residency(next->slot[i]);
         if (next->enabled & (1u<<i)) ++split_count;
     }
     if (split_count>1) { adaptive_notice("CAB lane occupied"); return FX_MODE; }
@@ -969,18 +974,29 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
     }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
-    int claim=resident && !spl.buffers;
+    int claim=resident && (!spl.ir || ((resident&SPL_FULL_IR) && !spl.buffers));
+    uint8_t *previous_ir=spl.ir;
+    int full=claim;
     if (claim) {
         uint8_t *room=fx_find_room(next,sizeof(SplitBuffers),1,1);
         if (!room) room=fx_find_room(next,sizeof(SplitBuffers),0,1);
+        if (!room && !(resident&SPL_FULL_IR) && nam_requested(next)) {
+            full=0;
+            room=fx_find_room(next,LIR_HEAD_MAX,1,1);
+            if (!room) room=fx_find_room(next,LIR_HEAD_MAX,0,1);
+        }
         if (!room) return FX_STATE_RAM;
-        spl.buffers=(SplitBuffers *)room;
+        if (full) spl.buffers=(SplitBuffers *)room;
+        if (!spl.ir) spl.ir=full ? spl.buffers->ir : room;
     }
 #endif
     unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, transition);
     if (status) {
 #if COMPUTE_M7
-        if (claim) spl.buffers=0;
+        if (claim) {
+            if (full) spl.buffers=0;
+            spl.ir=previous_ir;
+        }
 #endif
         return status;
     }
@@ -1117,7 +1133,7 @@ static int fx_overlap(uintptr_t pos, unsigned size, const void *ptr, unsigned le
     return length && pos<at+length && at<pos+size;
 }
 
-static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
+static __attribute__((noinline,minsize)) uint8_t *fx_find_room_except(const FxSetup *next, unsigned size, int state, int high, const void *ignore)
 {
     uintptr_t base=(uintptr_t)(state ? fx_state_pool : _llfx_banks);
     uintptr_t end=base+(state ? sizeof fx_state_pool : FX_POOL_BYTES);
@@ -1138,7 +1154,7 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
 #endif
         unsigned leases=count;
 #if COMPUTE_M7
-        leases+=2;
+        leases+=4;
 #endif
         for (unsigned i=0;i<leases;++i) {
             const void *ptr;
@@ -1150,6 +1166,12 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
             } else if (i==count+1) {
                 ptr=spl.state;
                 length=spl.state_size;
+            } else if (i==count+2) {
+                ptr=spl.ir;
+                length=ptr && !split_full_ir() ? LIR_HEAD_MAX : 0;
+            } else if (i==count+3) {
+                ptr=spl.work;
+                length=ptr ? sizeof(SplitWork) : 0;
             } else
 #endif
             {
@@ -1158,7 +1180,7 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
                 ptr=state ? inst->state : inst->image;
                 length=state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
             }
-            if (!fx_overlap(pos,size,ptr,length)) continue;
+            if (ptr==ignore || !fx_overlap(pos,size,ptr,length)) continue;
             uintptr_t at=(uintptr_t)ptr;
             if (high && at<edge) edge=at;
             if (!high && at+length>edge) edge=at+length;
@@ -1173,6 +1195,10 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *ne
         }
     }
     return 0;
+}
+static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
+{
+    return fx_find_room_except(next,size,state,high,NULL);
 }
 #if COMPUTE_M7
 #include "dma_admission.h"
@@ -1410,6 +1436,12 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
+#if COMPUTE_M7
+    if (fresh && (!state || (!image && !free_bank)) && split_reclaim_ir(next)) {
+        if (!state) state=fx_room(next,fx_state_bytes(file),1);
+        if (!image && !free_bank) free_bank=fx_room(next,len,0);
+    }
+#endif
 #if FM1_CPU1_RECORD
     if (fx_nam(file) && (!fresh || !state || (!image && !free_bank))) {
         nam_trace_attempt(file,0);

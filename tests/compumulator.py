@@ -200,7 +200,8 @@ def main():
         assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
         assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
         images = {m["image_address"]: m for m in r["module_ranges"]}
-        leases = [(after["spl.buffers"], 44376), (after["spl.state"], after["spl.state_size"])]
+        leases = [(after["spl.buffers"], 33112), (after["spl.work"], 11264),
+                  (after["spl.state"], after["spl.state_size"])]
         for slot in range(6):
             image = images[after[f"slot{slot}.image"]]
             leases.append((after[f"slot{slot}.state"], image["state_bytes_per_instance"]))

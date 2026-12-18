@@ -206,16 +206,15 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             unsigned models=nam_model_count(i);
             if (index>=models) {index-=models; continue;}
             const StoreEntry *e=&library.entries[i];
-            unsigned sector=2;
-            while (sector<STORE_SECTORS && library.owner[sector]!=i+1) ++sector;
-            if (sector==STORE_SECTORS) return FX_DAMAGED;
+            unsigned addr=store_first_addr(i);
+            if (!addr) return FX_DAMAGED;
             unsigned label=68+24*((nam_model_banks[i]&128) ? 6 : 3);
             do {
                 memcpy(out+*size,&e->id,4);
                 out[*size+4]=index;
                 // Single 12-byte NOR read per label, with IRQ restoration
                 // between labels. This path does not park the audio route.
-                if (store_read(store_addr(sector)+256*e->legacy+label+12*index,out+*size+5,12))
+                if (store_read(addr+label+12*index,out+*size+5,12))
                     return FX_IO;
                 *size+=17;
             } while (++index<models && *size<7*17);

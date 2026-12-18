@@ -35,6 +35,11 @@ if [ "${2:-}" = modern ]; then
 elif [ "${2:-}" = v4 ]; then
     flags="$flags -DCOMPUTE_SERVICE_V4=1"
 fi
+if [ "${3:-}" = lib5 ]; then
+    case "$1" in factory|rollback|unified) ;; *) exit 2 ;; esac
+    flags="$flags -DCOMPUTE_SERVICE_LIB5=1"
+    b="$b-lib5-${2:-legacy}"
+fi
 mkdir -p "$b"
 cc="$tc/pi32v2/bin/clang"
 "$cc" -target pi32v2 $flags -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"
@@ -46,7 +51,7 @@ PYTHONPATH=tools python3 -c 'import sys
 from pathlib import Path
 from mkloader import wrap
 b=Path(sys.argv[1])
-(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"FELUCCA-LOADER-1" if b.name.startswith("layout") or b.name in ("unified","factory","rollback") else b"COMPUTE-STOCK-20"))' "$b"
+(b/"stock-020.bin").write_bytes(wrap((b/"service.bin").read_bytes(), mark=b"FELUCCA-LOADER-1" if b.name.startswith("layout") or b.name.split("-")[0] in ("unified","factory","rollback") else b"COMPUTE-STOCK-20"))' "$b"
 test "$(wc -c < "$b/stock-020.bin")" -le 12288
 if [ "${1:-}" = factory ] || [ "${1:-}" = layout-factory ]; then
     # Leave room for the pin and restart record in factory OTA staging.

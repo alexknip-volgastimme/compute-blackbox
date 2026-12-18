@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LIB2/LIB3 → LIB4 transformation from Unified v2.1 (83e016a).
-import {crc16} from "./pxpkg.js?v=native-5";
+import {crc16} from "./pxpkg.js?v=lib5-1";
 import {crc32} from "./stock-assets.js?v=native-5";
 const u32=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint32(offset,true);
 const u16=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset).getUint16(offset,true);
@@ -63,12 +63,12 @@ function libraryCheck(ok,message) {
   if (!ok) throw new LibraryError("damaged",message);
 }
 
-export function readDirectory(raw,v2,expanded=false) {
+export function readDirectory(raw,v2,expanded=false,packed=false) {
   const slots=expanded ? 144 : v2 ? 114 : 78, width=v2 ? 20 : 40;
   const offset=12+slots*width, end=(offset+slots+2+3)&~3;
   const page=i=>sector(raw,v2 ? physical(i) : 64+i);
   let dir, recognized=false;
-  const magic=expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
+  const magic=packed ? 0x3542494c : expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
   for (const candidate of [page(0),page(1)]) {
     if (u32(candidate,0)!==magic) continue;
     recognized=true;
@@ -92,17 +92,21 @@ export function readDirectory(raw,v2,expanded=false) {
     dir=new Uint8Array(4096);
   }
   const owners=dir.subarray(offset,offset+slots+2);
-  libraryCheck(!owners[0] && !owners[1] && owners.every(x=>x<=slots),"Invalid library allocation.");
+  libraryCheck(!owners[0] && !owners[1] && owners.every(x=>x<=slots || packed && x===255),"Invalid library allocation.");
   const files=new Map();
+  const shared=new Map();
   let bytes=0;
   for (let i=0;i<slots;i++) {
     const entry=dir.subarray(12+i*width,32+i*width);
-    const id=u32(entry,0), size=u16(entry,16), legacy=entry[18], kind=entry[19], key=kind+"/"+id;
+    const id=u32(entry,0), size=u16(entry,16), legacy=packed ? 0 : entry[18];
+    const kind=packed ? entry[11]>>>6 : entry[19], key=kind+"/"+id;
+    const tail=packed ? size%3840 : 0, tailSector=packed ? entry[18] : 0;
+    const tailOffset=packed ? entry[19]*16 : 0;
     const blocks=[];
     owners.forEach((owner,s)=>{if(owner===i+1) blocks.push(s);});
-    if (!id && !blocks.length) continue;
+    if (!id && !blocks.length && !(packed && (size || tailSector || tailOffset))) continue;
     libraryCheck(id && !files.has(key) && size>=68 && size<=65534 && kind<=2 && legacy<=1 &&
-      Math.ceil((size+legacy*256)/3840)===blocks.length,"Invalid library entry "+i);
+      (packed ? Math.floor(size/3840) : Math.ceil((size+legacy*256)/3840))===blocks.length,"Invalid library entry "+i);
     const file=new Uint8Array(size);
     let at=0;
     for (const s of blocks) {
@@ -110,6 +114,16 @@ export function readDirectory(raw,v2,expanded=false) {
       const data=page(s).subarray(start,Math.min(3840,start+size-at));
       file.set(data,at);
       at+=data.length;
+    }
+    if (packed) {
+      if (tail) {
+        const used=shared.get(tailSector) ?? [];
+        const end=tailOffset+Math.ceil(tail/16)*16;
+        libraryCheck(tailSector>=2 && owners[tailSector]===255 && end<=3840 &&
+          used.every(([start,stop])=>tailOffset>=stop || start>=end),"Invalid shared library page.");
+        shared.set(tailSector,[...used,[tailOffset,end]]);
+        file.set(page(tailSector).subarray(tailOffset,tailOffset+tail),at);
+      } else libraryCheck(!tailSector && !tailOffset,"Unexpected library tail.");
     }
     const magic=u32(file,0);
     libraryCheck((kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
@@ -119,12 +133,14 @@ export function readDirectory(raw,v2,expanded=false) {
     files.set(key,{entry,file,i});
     bytes+=size;
   }
+  if (packed) libraryCheck(owners.every((owner,i)=>owner!==255 || shared.has(i)),"Unreferenced shared library page.");
   return {state,owners,files,bytes,revision:u32(dir,4)};
 }
 
 // Pure transformation on a private copy. The actual USB writer additionally
 // checks the source, device identity, allowed extents and transaction pin.
-export function expandLibrary(raw,fromV2=false,clean=false) {
+export function expandLibrary(raw,fromV2=false,clean=false,packed=false) {
+  check(!packed || clean,"LIB5 requires Clean Install.");
   const old=clean ? {files:new Map(),owners:new Uint8Array(146),revision:0} : readDirectory(raw,fromV2);
   const target=new Uint8Array(raw);
   if (clean) {
@@ -137,14 +153,14 @@ export function expandLibrary(raw,fromV2=false,clean=false) {
     for (let s=2;s<8;s++) if (old.owners[s]) sector(target,physical(s)).set(sector(raw,64+s).subarray(0,3840));
   }
   const dir=new Uint8Array(3044), view=new DataView(dir.buffer);
-  view.setUint32(0,0x3442494c,true);
+  view.setUint32(0,packed ? 0x3542494c : 0x3442494c,true);
   view.setUint32(4,old.revision,true);
   view.setUint32(8,~old.revision,true);
   for (const {entry,i} of old.files.values()) dir.set(entry,12+20*i);
   dir.set(old.owners,2892);
   view.setUint32(3040,crc16(dir.subarray(4,3040)),true);
   for (const s of [0,1]) sector(target,physical(s)).set(dir);
-  const next=readDirectory(target,true,true);
+  const next=readDirectory(target,true,true,packed);
   for (const [key,{file}] of old.files) check(equal(next.files.get(key).file,file),"Migration mismatch.");
   return target;
 }

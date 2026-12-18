@@ -33,7 +33,7 @@ assert entry["file"] == f"COMPUTE-{release}-{profile or build_id}-BlackBox.fwsc"
 if profile:
     assert manifest["product"] == "COMPUTE" and manifest["version"] == release
     assert manifest["label"] == f"COMPUTE {release}" and entry["profile"] == profile
-    assert entry["layout"] == "LIB4" and manifest["llfxAbi"] == "1.4"
+    assert entry["layout"] == "LIB5" and manifest["llfxAbi"] == "1.4"
 else:
     assert manifest["label"] == f"COMPUTE {release} {build_id}"
     assert manifest["version"] == (unified_version if unified else 72 if m6 else 70)
@@ -75,7 +75,7 @@ app = (out / f"COMPUTE-{release}.bin").read_bytes()
 assert f"COMPUTE {release}".encode() in app and b"OP-PRODUCT:" + product in app
 if profile:
     commit = manifest["build"]
-    assert f"COMPUTE|{release}|{profile}|LIB4|1.4|{commit}\0".encode() in app
+    assert f"COMPUTE|{release}|{profile}|LIB5|1.4|{commit}\0".encode() in app
     assert f"{release} {commit}\0".encode() in app
 else:
     assert build_id.encode() + b"\0" in app

@@ -57,9 +57,10 @@ def profile(hist, resolve, hz):
 
 
 def capture(args):
-    # The paired packages share LIB4 but boot at different XIP offsets.
+    # The paired packages share the library format but boot at different XIP offsets.
     # Select the board before building, including runs with a saved NOR.
-    markers = args.firmware.read_bytes()[47:960:48]
+    firmware = args.firmware.read_bytes()
+    markers = firmware[47:960:48]
     product = bytes((b-i-1) & 255 for i, b in enumerate(markers) if b != 125)
     exe = binary(modern=product == b"BlackBox_975")
     script = json.loads(args.scenario.read_text()) if args.scenario else {}
@@ -140,7 +141,9 @@ def capture(args):
                 scenario.integer(script.get("dsp_limit",90),50,90),
             )
             if product in (b"BlackBox_973", b"BlackBox_974", b"BlackBox_975"):
-                fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973")
+                fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973",
+                                          packed=(b"FELUCCA-LOADER-1UFS5" in firmware or
+                                                  b"FELUCCA-LOADER-1UFS6" in firmware))
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
             job["dma"] = 0 if dma == "minimal" else dma or 16
@@ -438,7 +441,7 @@ def main():
     p.add_argument("--save-flash", action="store_true", help="export physical.nor on completion or guest failure")
     p.add_argument("--trace-flash", action="store_true", help="write SPI0 read/program/erase transactions to flash.jsonl")
     p.add_argument("--flash-cut", type=int, help="cut upstream NOR mutation N in half and export the chip")
-    p.add_argument("--nor", type=Path, help="initial LIB2, LLP and panel sectors from --save-nor")
+    p.add_argument("--nor", type=Path, help="initial library, LLP and panel sectors from --save-nor")
     p.add_argument(
         "--save-nor", action="store_true", help="save resulting settings.nor in output directory"
     )

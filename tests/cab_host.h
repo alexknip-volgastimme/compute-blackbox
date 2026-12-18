@@ -222,7 +222,7 @@ static int test_cab_host(int argc,char **argv)
     assert(!spl.long_on && spl.state && !fx_get(c,3) && spl.epoch!=epoch);
     run_job();
     split_service();
-    assert(!spl.state && !spl.pending);
+    assert(!spl.state && !spl.pending && !spl.work);
     fx_put(c->image,c->value,3,1);
     split_service();
     assert(spl.long_on);
@@ -290,12 +290,12 @@ static int test_cab_host(int argc,char **argv)
     next.enabled &= ~(1u<<order);
     assert(!fx_publish_route(&next,DMA_HOLD));
     split_service();
-    assert(!spl.owner && spl.running && spl.job_owner==c && spl.buffers==buffers && spl.state==tail);
+    assert(!spl.owner && spl.running && spl.job_owner==c && spl.buffers==buffers && spl.state==tail && spl.work);
     assert(fx_find_room(&next,sizeof *buffers,1,1)!=(uint8_t *)buffers);
     assert(fx_find_room(&next,spl.state_size,0,1)!=tail);
     run_job();
     split_service();
-    assert(!spl.running && !spl.job_owner && !spl.buffers && !spl.state);
+    assert(!spl.running && !spl.job_owner && !spl.buffers && !spl.state && !spl.work);
     assert(fx_find_room(&next,sizeof *buffers,1,1)==(uint8_t *)buffers);
     assert(fx_find_room(&next,32508,0,1)==tail);
     printf("PASS DMA8 %s: samples 0/511/512/8191, phase sharing, stalls, fallback, IR replacement/removal, Flash reclamation and CRC\n",

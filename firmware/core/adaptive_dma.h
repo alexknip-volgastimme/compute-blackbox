@@ -759,7 +759,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         if (fx_exchange(inst->image)) {
             candidates |= active;
         } else if (split_effect(inst)) {
-            resident=1;
+            resident|=split_residency(inst);
             if (active) cab=inst;
         }
         if (active && inst->value[LLFX_RESET]==SYNC_SCRUB) scrub=1;
@@ -947,6 +947,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         }
         spl.candidates=candidates;
     }
+    if (resident && nam) resident|=SPL_NAM;
     if (resident || spl.resident || spl.owner || restart || ((services^old_services)&LOAD_REAMP))
         split_commit(cab,resident,restart || ((services^old_services)&LOAD_REAMP));
 #endif

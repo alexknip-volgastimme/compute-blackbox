@@ -1,26 +1,84 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. NOR access uses the same Soft Mute and quiescent worker
 // protocol as module loading. The ISR never reads Flash or allocates.
-// Audio is parked and CPU1 idle. Stage replacements in unused SRAM when
-// possible so an I/O failure leaves the last validated response playable.
-static unsigned split_load_ir(unsigned i, unsigned slot)
+static __attribute__((noinline,minsize)) unsigned split_load_head(unsigned i)
+{
+    uint8_t head[LIR_HEAD_MAX];
+    unsigned rc=store_ir_head(i,head);
+    if (!rc) memcpy(spl.ir,head,fx_u32(head+8));
+    return rc;
+}
+
+static __attribute__((noinline,minsize)) unsigned split_expand_ir(unsigned i,uint8_t *ir)
+{
+    // The full lease can reclaim the compact one. Save the head while the
+    // stream is parked so even a partial NOR read can be rolled back.
+    uint8_t head[LIR_HEAD_MAX];
+    if (spl.bound) memcpy(head,spl.ir,fx_u32(spl.ir+8));
+    unsigned rc=store_file(i,ir,0);
+    if (rc && spl.bound) memcpy(spl.ir,head,fx_u32(head+8));
+    return rc;
+}
+
+static void split_shrink_ir(void)
+{
+    uint8_t *head=spl.ir;
+    if (split_full_ir()) {
+        // Keep the remaining lease at the high end. The ISR can continue
+        // reading the old, immutable head until we publish the new pointer.
+        head=(uint8_t *)spl.buffers+sizeof(SplitBuffers)-LIR_HEAD_MAX;
+        if (spl.bound) {
+            unsigned bytes=fx_u32(spl.ir+8);
+            unsigned keep=split_ir_head_bytes(fx_u32(spl.ir+16));
+            uint8_t *footer=spl.ir+bytes-4;
+            uint32_t crc=fx_u32(footer);
+            // Some full IR sizes put the old footer inside the new prefix.
+            if (footer>=head && footer<head+keep-4)
+                head=(uint8_t *)((uintptr_t)(footer-LIR_HEAD_MAX)&~(uintptr_t)15);
+            memcpy(head,spl.ir,keep-4);
+            split_compact_ir(head,keep,crc);
+        }
+    }
+    fm1_irq_off();
+    spl.ir=head;
+    spl.buffers=0;
+    fm1_irq_on();
+}
+
+static int split_reclaim_ir(const FxSetup *next)
+{
+    // Keep an eligible Long IR resident until either arena needs its space.
+    // A route with NAM cannot use Long; the published Short head is unchanged.
+    if (!split_full_ir() || spl.running || spl.long_on || (spl.resident&SPL_FULL_IR) ||
+        (!(spl.resident&SPL_NAM) && !nam_requested(next))) return 0;
+    split_shrink_ir();
+    return 1;
+}
+
+// Audio is parked and CPU1 idle. An unfinished read never replaces the
+// last validated response.
+static unsigned split_load_ir(unsigned i,unsigned slot,SplitBuffers *buffers,uint8_t *stage)
 {
     const StoreEntry *entry=&library.entries[i];
-    uint8_t *ir=spl.buffers->ir;
-    uint8_t *stage=spl.bound ? fx_room(&fx_live,entry->size,0) : 0;
-    unsigned rc=store_file(i,stage ? stage : ir,0);
+    int same=spl.bound && spl.ir_slot==slot && spl.ir_generation==entry->generation;
+    unsigned rc;
+    if (buffers) {
+        uint8_t *ir=buffers->ir;
+        if (stage) rc=store_file(i,stage,0);
+        else rc=split_expand_ir(i,ir);
+        if (!rc) {
+            if (stage && stage!=ir) memcpy(ir,stage,entry->size);
+            spl.ir=ir;
+            spl.buffers=buffers;
+        }
+    } else rc=split_load_head(i);
     if (!rc) {
-        if (stage) memcpy(ir,stage,entry->size);
         spl.ir_slot=slot;
         spl.ir_generation=entry->generation;
         spl.bound=1;
         store_damaged[i]=0;
-    } else {
-        if (rc==FX_DAMAGED) store_damaged[i]=1;
-        // A direct read may have overwritten part of the only resident IR.
-        if (!stage) spl.bound=spl.long_on=0;
-    }
-    split_epoch();
+        if (!same) split_epoch();
+    } else if (rc==FX_DAMAGED) store_damaged[i]=1;
     return rc;
 }
 
@@ -60,6 +118,7 @@ static void split_service(void)
             inst=next;
         }
     }
+    int nam_active=(spl.resident&SPL_NAM)!=0;
     if (!inst && !spl.state && !spl.job_owner && (spl.resident || !spl.buffers)) { target=0; return; }
 
     fm1_irq_off();
@@ -116,13 +175,37 @@ static void split_service(void)
             adaptive_notice("CAB IR missing");
         }
     }
-    if (entry<STORE_SLOTS && (!spl.bound || selected_slot!=slot || spl.ir_slot!=selected_slot || spl.ir_generation!=library.entries[entry].generation) &&
-        (!retry_ms || fm1_ticks()-failed_at>=retry_ms*(1000u*FM1_TICKS_PER_US))) {
-        int mode=park_preset_audio();
-        unsigned rc=FX_AUDIO_BUSY;
+    int retry=!retry_ms || fm1_ticks()-failed_at>=retry_ms*(1000u*FM1_TICKS_PER_US);
+    SplitBuffers *buffers=spl.buffers;
+    int long_ir=fx_get(inst,d[13]) && !nam_active && worker_online();
+    if (entry<STORE_SLOTS && long_ir && !buffers && retry) {
+        uint8_t *room=fx_find_room_except(&fx_live,sizeof(SplitBuffers),1,1,spl.ir);
+        if (!room) room=fx_find_room_except(&fx_live,sizeof(SplitBuffers),0,1,spl.ir);
+        if (room) buffers=(SplitBuffers *)room;
+        else {
+            fm1_irq_off();
+            fx_put(inst->image,inst->value,d[13],0);
+            fm1_irq_on();
+            adaptive_notice("CAB short: DSP RAM");
+        }
+    }
+    if (entry<STORE_SLOTS && (!spl.bound || (buffers && !split_full_ir()) || selected_slot!=slot ||
+        spl.ir_slot!=selected_slot || spl.ir_generation!=library.entries[entry].generation) && retry) {
+        uint8_t *stage=NULL;
+        if (buffers && split_full_ir() && spl.bound) {
+            unsigned bytes=library.entries[entry].size;
+            stage=fx_room(&fx_live,bytes,0);
+            if (!stage) stage=fx_room(&fx_live,bytes,1);
+        } else if (buffers && !spl.bound) stage=buffers->ir;
+        int mode=-2;
+        unsigned rc=FX_STATE_RAM;
+        if (!buffers || !split_full_ir() || !spl.bound || stage) {
+            mode=park_preset_audio();
+            rc=FX_AUDIO_BUSY;
+        }
         if (mode!=-2) {
             split_reap();
-            rc=split_load_ir(entry,selected_slot);
+            rc=split_load_ir(entry,selected_slot,buffers,stage);
             if (!rc && selected_slot!=slot) {
                 // Commit only a fully validated resource, with audio parked.
                 fx_put(inst->image,inst->value,d[12],selected_slot);
@@ -131,7 +214,15 @@ static void split_service(void)
             }
         }
         if (rc) {
-            adaptive_notice(rc==FX_AUDIO_BUSY ? "CAB IR busy" : "CAB IR load failed");
+            adaptive_notice(rc==FX_AUDIO_BUSY ? "CAB IR busy" :
+                            rc==FX_STATE_RAM ? "CAB IR: DSP RAM" : "CAB IR load failed");
+            if (rc==FX_STATE_RAM && spl.bound && spl.ir_slot!=slot) {
+                fm1_irq_off();
+                fx_put(inst->image,inst->value,d[12],spl.ir_slot);
+                fm1_irq_on();
+                slot=spl.ir_slot;
+                target=0;
+            }
             failed_at=fm1_ticks();
             if (retry_ms<8000) retry_ms=retry_ms ? 2*retry_ms : 250;
             // A structurally invalid file needs replacement or reselection.
@@ -145,7 +236,7 @@ static void split_service(void)
     }
 
     want=fx_get(inst,d[13]) && spl.bound && spl.ir_slot==slot;
-    if (want && nam_requested(&fx_live)) {
+    if (want && nam_active) {
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);
         fm1_irq_on();
@@ -159,6 +250,7 @@ static void split_service(void)
         fm1_irq_on();
         want=0;
     }
+    if (!split_full_ir()) want=0;
 publish:
     if (want==spl.long_on) return;
     if (spl.long_on) {
@@ -169,13 +261,28 @@ publish:
         fm1_irq_on();
     }
     if (!want || spl.running) return;
-    unsigned size=fx_exchange(inst->image) ? split_lease(inst->image,d) : fx_u32(d+4);
+    int exchange=fx_exchange(inst->image);
+    unsigned size=exchange ? split_lease(inst->image,d) : fx_u32(d+4);
     uint8_t *state=fx_room(&fx_live,size,1);
     // A large delay line can fill the state arena. A phased job may
     // borrow spare image RAM, and remains pinned there until CPU1 is done.
     if (!state) state=fx_find_room(&fx_live,size,0,1);
+    if (!exchange && state) {
+        // Pin the larger allocation first. The smaller I/O banks can use
+        // the other arena when only one span can fit the tail state.
+        spl.state=state;
+        spl.state_size=size;
+        uint8_t *room=fx_find_room(&fx_live,sizeof(SplitWork),1,1);
+        if (!room) room=fx_find_room(&fx_live,sizeof(SplitWork),0,1);
+        if (room) spl.work=(SplitWork *)room;
+        else {
+            spl.state=NULL;
+            spl.state_size=0;
+            state=NULL;
+        }
+    }
     if (!state) {
-        if (fx_exchange(inst->image)) {
+        if (exchange) {
             inst->blocked_mode=want;
             adaptive_notice("CPU1: split RAM");
             return;

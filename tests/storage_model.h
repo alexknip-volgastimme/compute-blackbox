@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Run the installer's actual commands through the firmware dispatcher and NOR model.
-#define BUILD_ID "storage-model"
+#define BUILD_ID "abcdef123456"
 static uint8_t storage_ack[144];
 static unsigned storage_ack_size;
 static void ota_wr32(uint8_t *p,uint32_t v) { memcpy(p,&v,4); }
