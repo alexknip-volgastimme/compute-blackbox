@@ -2,9 +2,9 @@
 
 COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular pedal platform. This status distinguishes functionality present in current source and published packages from software acceptance, physical qualification and release readiness. The milestone numbers below are development history, not a statement that every earlier physical exit criterion has passed.
 
-## Current release · 2026-12-15
+## Current release · 0.5.2-dma
 
-The installer offers COMPUTE 0.5.0-alpha for Legacy and Modern. Unified LIB4 provides 540 KiB usable space and 144 objects. ABI 1.4 now supports SPL2 optional CPU1 work, Minimum DMA and UI 2 controls. The 009 migration tool creates the backup within the operation; V20 ↔ V23 has passed a subsequent physical repeat without a previously saved archive. See the [README](../README.md) for recent milestones and the [Restore guide](RESTORE-STOCK.md) for verified routes.
+The installer offers COMPUTE 0.5.2-dma for Legacy and Modern. Targeted COMPUMULATOR strict tests cover DMA admission and Master EQ under load. Physical timing, audio and migration checks for this release are pending. Updating between compatible LIB5 builds preserves user data. Moving between LIB4 and LIB5 requires Clean Install. [Release evidence](DMA-0.5.2.md) · [Storage and rollback](LIB5.md)
 
 ## Historical M8 development snapshot · 2026-12-01
 

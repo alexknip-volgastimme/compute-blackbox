@@ -20,13 +20,15 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.0-blefix**](web/firmware/0.5.0-blefix/manifest.json) is the default for both supported 1 MiB Black Box layouts. The browser selects the compatible firmware profile. See [hardware compatibility and limitations](#hardware-compatibility-and-limitations).
+[**COMPUTE 0.5.2-dma**](web/firmware/0.5.2-dma/manifest.json) is the recommended release for Legacy and Modern. It passes the targeted COMPUMULATOR strict scenarios for FIXED and MINIMAL. Physical acceptance of this release is pending on both profiles. [DMA admission and release evidence](docs/DMA-0.5.2.md)
+
+LIB4 → LIB5 requires **Clean Install**, which removes user data after backup and confirmation. A compatible LIB5 update keeps user data with Basic Pack replacement off by default. Returning to 0.5.0-blefix also requires Clean Install from LIB5. [Open the rollback installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.0-blefix)
 
 [SPEKTRALMASCHINE v15](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes DRY sustain using the attack protection in 0.5.0-blefix. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.
 
 Recent milestones:
 
-- **Unified storage (LIB4):** 540 KiB of usable on-device library space across both hardware profiles, with up to 144 stored objects. Includes LLFX, NAM, IR and micro presets.
+- **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
 - **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
 - **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
@@ -99,7 +101,7 @@ Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation a
 
 - Try Chrome on Android or Chrome / Edge on Windows. The Android first-connection timeout is under investigation. Both USB and Bluetooth on macOS need hardware verification.
 - On iPhone or iPad, open the editor inside [Bluefy](https://apps.apple.com/app/id1492822055), or enable [beacio](https://beacio.com/) in Safari Extensions and grant access for this site. Reload the page and follow the same Bluetooth steps. Both routes are experimental. Safari alone lacks Web Bluetooth.
-- The regular installer offers 0.5.0-blefix on Legacy and Modern. See the [Bluetooth procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md). Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed.
+- Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed. [Bluetooth procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md)
 
 ## LLFX · the effects library
 

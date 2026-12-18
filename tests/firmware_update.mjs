@@ -49,16 +49,17 @@ async function dryRun(pkg) {
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate=read("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-const base="0.4.5";
+const base="0.5.1-sram", rollback="0.5.0-blefix";
 for (const modern of [false,true]) {
   const current=await loadBuild(candidate,modern);
   const previous=await loadBuild(base,modern);
+  const lib4=await loadBuild(rollback,modern);
   const other=await loadBuild(candidate,!modern);
   await dryRun(current);
   const path="build/host/"+current.profile;
   const start=modern?0x6000:0x4000;
-  if (current.layout==="LIB5") assert.notDeepEqual(part(previous.image,100),part(current.image,100));
-  else assert.deepEqual(part(previous.image,100),part(current.image,100));
+  assert.equal(previous.layout,current.layout);
+  assert.notDeepEqual(part(lib4.image,100),part(current.image,100));
   const nor=new Uint8Array(0x100000).fill(255);
   nor.set(part(previous.image,0));
   nor.set(expandLibrary(nor,false,true,current.layout==="LIB5"));
@@ -70,7 +71,7 @@ for (const modern of [false,true]) {
   const params={stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}};
   await run(path,[path+".nor",path+".wrong"],params);
   if (current.layout==="LIB5") {
-    write(path+".old",previous.image);
+    write(path+".old",lib4.image);
     await run(path,[path+".nor",path+".old"],params);
     const old=expandLibrary(nor,false,true);
     write(path+".old-nor",old);

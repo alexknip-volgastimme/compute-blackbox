@@ -2,7 +2,7 @@
 // Exercise the deployed catalog and the browser's connect/install boundary offline.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { loadBuild, installerChoices, defaultVersion, experimentalVersion } from "../web/catalog.js";
+import { loadBuild, installerChoices, defaultVersion, linkedInstallVersion, rollbackVersion } from "../web/catalog.js";
 import { Updater, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 
 const root = new URL("../web/", import.meta.url);
@@ -16,14 +16,16 @@ assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
-const hardwareDspBuild=experimentalVersion("0.5.0-alpha.hwdsp.1");
-const linkedCandidate=experimentalVersion(candidate);
+const hardwareDspBuild=linkedInstallVersion("0.5.0-alpha.hwdsp.1");
+const linkedCandidate=linkedInstallVersion(candidate);
 assert.equal(linkedCandidate ?? defaultBuild,candidate);
 assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
-assert.equal(current.layout,"LIB4");
+assert.equal(current.layout,"LIB5");
+assert.equal((await loadBuild(rollbackVersion)).layout,"LIB4");
+assert.equal((await loadBuild(rollbackVersion,true)).product,"BlackBox_975");
 assert.equal(current.firmware,"COMPUTE");
 assert.equal(current.label,"COMPUTE "+defaultBuild);
 const modern=await loadBuild(defaultBuild,true);
@@ -155,7 +157,15 @@ await el("connect").onclick();
 assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
 assert.match(el("firmware-details").textContent,/Build: feed1234beef\nProtocol ID: BlackBox_974/);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
-identity=null;
+assert.equal(el("clean-install").checked,true);
+assert.equal(el("clean-install").disabled,true);
+assert.equal(el("lib-format-warning").hidden,false);
+identity="COMPUTE|0.5.1-sram|Legacy|LIB5|1.4|feed1234beef";
+el("basic-modules").checked=true;
+await el("connect").onclick();
+assert.equal(el("clean-install").checked,false);
+assert.equal(el("lib-format-warning").hidden,true);
+assert.equal(el("basic-modules").checked,false);
 assert(frames.every(frame=>frame[6]===9));
 frames.length=0;
 assert.equal(el("action-full").disabled,false);
@@ -211,7 +221,7 @@ dialog.showModal=()=>{
   dialog.onclose();
 };
 await el("clear").onclick();
-assert.deepEqual(frames.map(f=>[f[6],f[11]]),[[9,0]]); // reconnect only
+assert.deepEqual(frames.map(f=>[f[6],f[11]]),[[9,0],[9,1]]); // reconnect only
 assert.equal(el("storage-status").textContent,"Cancelled.");
 // An ordinary same-layout update uses one button and no redundant prompt.
 globalThis.confirm = () => { throw Error("Unexpected confirmation"); };
@@ -272,6 +282,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 }
 for (const [query, expected] of [
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
+  ["?version="+rollbackVersion,rollbackVersion],
   ...(linkedCandidate ? [["?version="+linkedCandidate,linkedCandidate]] : []),
   ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
@@ -285,6 +296,14 @@ for (const [query, expected] of [
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
+window.location.search="?version="+rollbackVersion;
+await (await import(new URL(entry+"&scenario=rollback",root))).ready;
+identified=rebooted;
+await el("connect").onclick();
+assert.equal(el("release-label").textContent,"Rollback firmware");
+assert.equal(el("clean-install").checked,true);
+assert.equal(el("clean-install").disabled,true);
+assert.equal(el("lib-format-warning").hidden,false);
 // An explicit recovery link cannot start a fresh install.
 window.location.search="?restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
@@ -299,6 +318,7 @@ assert(!elements.has("live-controls"));
 assert.match(html,/href="editor.html"/);
 const editorHtml=await readFile(new URL("editor.html",root),"utf8");
 assert.match(editorHtml,/href="index.html"/);
+identity=null;
 elements=pageElements(editorHtml);
 el("add-tabs").children=[];
 el("library-online").children=[];
