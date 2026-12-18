@@ -1,0 +1,32 @@
+{
+  "version": "0.5.1-sram",
+  "label": "COMPUTE 0.5.1-sram",
+  "product": "COMPUTE",
+  "build": "284f9ff582ed",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.1-sram-Legacy-BlackBox.fwsc",
+      "size": 303941,
+      "sha256": "bcc4473d8b025a2a7d83f7b2074feafd0bc56dafbf275e74c1be91190a3c946e",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS5",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.1-sram-Modern-BlackBox.fwsc",
+      "size": 303940,
+      "sha256": "559c58ff3a40c6d0d7a023498c1693a6f4e42fe61c68d80aae03e179f9883a9b",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS6",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}
