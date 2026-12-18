@@ -9,7 +9,7 @@ import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {localModule} from "./nam.js?v=nam-5";
-import {startMemory} from "./memory.js?v=lib5-1";
+import {startMemory} from "./memory.js?v=usage-2";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -194,6 +194,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
   const memory=startMemory({
     refresh:()=>poll(),
+    category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
+      online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
     canAdd:entry=>!!state && !locked && !working &&
       state.ids.slice(0,state.parallel?2:16).some(id=>!id) &&
       installed.some(item=>item.id===entry.id && item.generation===entry.generation),
@@ -1218,8 +1220,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   }
   async function applySnapshot(link,device,s,fast) {
     if (selectedDevice!==device) return;
-    await memory.sync(link,device,s,interrupted);
-    if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
@@ -1229,6 +1229,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
+    await memory.sync(link,device,s,interrupted);
+    if (selectedDevice!==device) return;
     if (!fast && !device.demo && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;

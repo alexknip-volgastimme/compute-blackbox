@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {storageRequest} from "./llfx.js?v=unified-3";
 import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
+import {categoryColor,categoryName} from "./module-library.js?v=nam-4";
 
 const headerBytes=7, entryBytes=37;
-const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free",slack:"Shared sectors",reserve:"Transaction reserve"};
+const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free space"};
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
@@ -99,7 +100,7 @@ function place(entries,x,y,width,height,minWidth,minHeight) {
   }
 }
 
-export function startMemory({refresh,remove,canAdd,add,library}) {
+export function startMemory({refresh,remove,canAdd,add,library,category}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
   let device, attempt, unsupported, entries=[], selected, observer, canWrite=false, width=0, usage;
@@ -110,20 +111,8 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     retry.hidden=!retryable;
   }
   function totals(snapshot={}) {
-    $("total").textContent=kb(snapshot.total);
-    $("used").textContent=kb(snapshot.total===undefined ? undefined : snapshot.total-snapshot.free);
+    $("used").textContent=kb(snapshot.entries?.reduce((sum,entry)=>sum+entry.allocated,0));
     $("free").textContent=kb(snapshot.free===undefined ? undefined : snapshot.free-(snapshot.reserve ?? 0));
-    const overhead=$("overhead");
-    if (overhead) {
-      const slots=snapshot.total/sectorBytes;
-      overhead.hidden=slots!==114 && slots!==144;
-      if (!overhead.hidden) {
-        const padding=snapshot.entries.reduce((n,e)=>n+e.allocated-e.size,0);
-        overhead.textContent=((slots+2)*4)+" KiB physical · "+(8+slots/4)+" KiB reserved for catalog and sector ends · "+
-          (snapshot.packed ? kb(snapshot.reserve)+" transaction reserve · "+kb(snapshot.slack)+" free within shared sectors" :
-            kb(padding)+" padding included in Used");
-      }
-    }
   }
   function controls(writable=canWrite) {
     canWrite=writable;
@@ -138,7 +127,7 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     $("description").textContent=[
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
-      !entry.id && ["free","slack","reserve"].includes(entry.kind) ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
+      entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
       usage?.packed && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
         `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
       ["","Damaged","Incompatible"][entry.status],
@@ -147,7 +136,6 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     $("add").hidden=!module || !!entry.status;
     $("remove").hidden=!module && entry.kind!=="ir";
     $("remove").textContent=entry.kind==="ir" ? "Delete IR" : "Uninstall";
-    $("library").hidden=entry.kind==="micro";
     $("library").textContent=entry.kind==="ir" ? "Replace in Library" : "Open Library";
     controls();
   }
@@ -163,18 +151,22 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
     usage=snapshot;
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
-    entries=snapshot ? [...snapshot.entries] : [];
+    entries=snapshot?.entries.filter(e=>["llfx","ir","nam"].includes(e.kind)) ?? [];
     if (snapshot?.free>snapshot?.reserve) entries.push({kind:"free",name:"Free space",allocated:snapshot.free-snapshot.reserve});
-    if (snapshot?.slack) entries.push({kind:"slack",name:"Shared page slack",allocated:snapshot.slack});
-    if (snapshot?.reserve) entries.push({kind:"reserve",name:"Transaction reserve",allocated:snapshot.reserve});
     entries.sort((a,b)=>b.allocated-a.allocated || a.name.localeCompare(b.name));
+    const categories=new Set();
     for (const e of entries) {
       const button=document.createElement("button");
       const name=document.createElement("span");
       const size=document.createElement("small");
       button.type="button";
       button.className="memory-tile";
-      button.dataset.kind=["slack","reserve"].includes(e.kind) ? "free" : e.kind;
+      button.dataset.kind=e.kind;
+      if (e.kind==="llfx") {
+        const label=categoryName(category(e));
+        categories.add(label);
+        button.style.setProperty("--memory-color",categoryColor(label));
+      }
       button.title=e.name+" · "+kb(e.allocated);
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
@@ -185,8 +177,22 @@ export function startMemory({refresh,remove,canAdd,add,library}) {
       e.tile=button;
     }
     map.replaceChildren(...entries.map(e=>e.tile));
-    map.hidden=$("legend").hidden=!entries.length;
-    $("legend").querySelector('[data-kind="micro"]').hidden=!entries.some(e=>e.kind==="micro");
+    const legend=$("legend");
+    const swatches=[...categories].sort().map(label=>{
+      const swatch=document.createElement("span");
+      swatch.textContent=label;
+      swatch.style.setProperty("--memory-color",categoryColor(label));
+      return swatch;
+    });
+    for (const kind of ["ir","nam","free"]) {
+      if (!entries.some(e=>e.kind===kind)) continue;
+      const swatch=document.createElement("span");
+      swatch.dataset.kind=kind;
+      swatch.textContent=kindNames[kind];
+      swatches.push(swatch);
+    }
+    legend.replaceChildren(...swatches);
+    map.hidden=legend.hidden=!entries.length;
     select(entries.find(e=>key(e)===previous));
     if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
     layout();

@@ -302,7 +302,8 @@ class MemoryPedal(EventPedal):
         reply = super().request(body)
         if op in (5, 12):
             rows = [row for row in self.entries if row[3]==(op==12)]
-            data = b"".join(struct.pack("<IIIB20s", *row[:3], row[4], row[-1]) for row in rows[index:index+4])
+            data = b"".join(struct.pack("<IIIB20s", *row[:3], row[4],
+                                        row[-1] + (b"\0DRV" if row[0]==101 else b"")) for row in rows[index:index+4])
             reply = [*body[:7], 0, *data]
         if op == 9:
             reply[14] |= 4
@@ -334,10 +335,15 @@ def verify_memory(browser, bluetooth):
     assert not pedal.usage_reads
     page.locator("#tab-memory").click()
     tiles = page.locator("#memory-map > button")
-    expect(tiles).to_have_count(6)
+    expect(tiles).to_have_count(5)
     assert pedal.usage_reads == [0, 3]
-    for name, value in [("total", "292.5"), ("used", "75.0"), ("free", "217.5")]:
+    for name, value in [("used", "75.0"), ("free", "217.5")]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
+    expect(page.locator("#memory-legend > span")).to_have_text(["Drive", "IR", "NAM", "Free space"])
+    assert page.locator('#memory-map [data-kind="llfx"]').evaluate("""async tile => {
+      const {categoryColor}=await import('./module-library.js');
+      return tile.style.getPropertyValue('--memory-color')===categoryColor('Drive');
+    }""")
     expect(tiles.and_(page.locator('[data-kind="nam"]'))).to_have_count(2)
     page.locator('#memory-map [data-kind="ir"]').focus()
     page.keyboard.press("Enter")
@@ -368,7 +374,7 @@ def verify_memory(browser, bluetooth):
     assert not pedal.removals
     page.locator('#memory-map [data-kind="ir"]').click()
     page.locator("#memory-remove").click()
-    expect(tiles).to_have_count(5)
+    expect(tiles).to_have_count(4)
     expect(page.locator("#memory-used")).to_have_text("56.25 KiB")
     assert pedal.removals == [(14, 0, 2)]
 
@@ -394,7 +400,7 @@ def verify_memory(browser, bluetooth):
         expect(tiles).to_have_count(0)
         pedal.bad_page = False
         page.locator("#memory-retry").click()
-        expect(tiles).to_have_count(5)
+        expect(tiles).to_have_count(4)
     pedal.entries = []
     pedal.changed()
     pedal.emit(page, bluetooth)
@@ -410,7 +416,7 @@ def verify_memory(browser, bluetooth):
         expect(page.locator("#state")).to_contain_text("Confirm on pedal")
         page.evaluate("window.decide(1)")
     expect(page.locator("#memory-status")).to_contain_text("Update the pedal firmware")
-    expect(page.locator("#memory-total")).to_have_text("—")
+    expect(page.locator("#memory-used")).to_have_text("—")
     expect(page.locator("#memory-free")).to_have_text("292.5 KiB")
     assert not errors, errors
     print(f"PASS USERSPACE Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
