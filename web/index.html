@@ -44,28 +44,18 @@
     <h2>Firmware</h2>
     <div class="release-row">
       <div class="release-current">
-        <p class="release-label" id="release-label">Offered update</p>
         <strong id="pkgver">Checking package…</strong>
       </div>
     </div>
-    <p class="note" id="release-status">Verified in COMPUMULATOR strict. Pedal testing on Legacy and Modern is pending.</p>
-    <p class="note" id="rollback-link"><a href="?version=0.5.0-blefix">Roll back to 0.5.0-blefix</a> · Clean Install required from LIB5.</p>
     <label class="chk"><input type="checkbox" id="basic-modules" checked disabled><span>Install basic modules <small>(replaces installed effects)</small></span></label>
     <details id="mode-label" class="inline-details">
       <summary>Installation options</summary>
       <label class="chk"><input type="checkbox" id="clean-install" disabled>Clean install · Reset user data</label>
-      <select id="install-mode" aria-label="Installation mode" hidden>
-        <option value="keep">Install / Update · Keep compatible data</option>
-        <option value="clean">Clean Install · Reset user data</option>
-      </select>
-      <p class="note">Compatible updates keep user data. Clean Install erases user modules, presets and settings after confirmation.</p>
     </details>
-    <p class="note" id="lib-format-warning" hidden>Switching between LIB5 and earlier storage formats requires Clean Install. It deletes user modules, NAM captures, IRs, LLP presets, and Micro Presets.</p>
     <p class="note" id="clean-install-note" hidden>Keep this tab open without reloading until the installation finishes. If the update is interrupted, reconnect and choose Resume in this tab.</p>
     <div class="row install-actions">
       <button class="go" id="install" disabled>Install COMPUTE</button>
       <button class="go" id="resume" hidden>Resume update</button>
-      <button class="alt" id="resume-with-backup" hidden>Resume from backup</button>
       <span class="note" id="install-warning">Do not disconnect USB during the update.</span>
     </div>
     <div id="install-progress" hidden>
@@ -75,7 +65,7 @@
     <p class="msg" id="msg" role="status"></p>
   </section>
   <section class="card" id="stock-card" aria-labelledby="migration-tool-title" hidden>
-    <h2 id="migration-tool-title">Migration tool</h2>
+    <h2 id="migration-tool-title">Restore Stock</h2>
     <label id="stock-version-field" hidden>Stock version
       <select id="stock-version"><option value="20">V20</option><option value="23">V23</option></select>
     </label>
@@ -126,14 +116,6 @@
   <section data-install class="advanced-panel" aria-label="Advanced settings">
     <details id="advanced-options">
       <summary>Advanced</summary>
-      <section class="advanced-section" aria-labelledby="migration-diagnostics-title">
-        <h3 id="migration-diagnostics-title">Firmware migration diagnostics · 009</h3>
-        <pre id="firmware-details"></pre>
-        <p class="note" id="port-details" hidden>Port · <span id="d-port"></span></p>
-        <p class="note">Select a saved archive to check compatibility locally.</p>
-        <label>Saved device backup <input type="file" id="layout-original" accept=".compute-device"></label>
-        <p id="layout-diagnostics" class="note" role="status"></p>
-      </section>
       <section class="advanced-section" aria-labelledby="storage-title">
       <h3 id="storage-title">COMPUTE user data</h3>
       <p class="note">Back up or restore modules, presets and settings without replacing the firmware.</p>
@@ -148,6 +130,9 @@
     <details>
       <summary>Advanced Recovery</summary>
       <p class="note">Full 1 MiB backups include private device data. Keep them local. Recovery pauses audio.</p>
+      <button class="alt" id="resume-with-backup" hidden>Resume from backup</button>
+      <label>Check a saved device backup <input type="file" id="layout-original" accept=".compute-device"></label>
+      <p id="layout-diagnostics" class="note" role="status"></p>
       <div class="row">
         <button class="alt" id="device-backup">Save device backup</button>
         <button class="alt" id="device-restore">Check device backup</button>
@@ -163,7 +148,7 @@
       <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button>
     </details>
       </section>
-      <details class="advanced-section"><summary>Device log</summary><pre id="log"></pre></details>
+      <pre id="log" hidden></pre>
       <label class="chk advanced-section"><input id="installation-statistics" type="checkbox" checked><span>Share anonymous installation statistics <small>(installation type, firmware or module version)</small></span></label>
     </details>
     <p class="msg" id="storage-status" role="status"></p>
@@ -180,7 +165,7 @@
     </form>
   </dialog>
   <section class="card" aria-label="Demo editor"><p>Explore COMPUTE without connecting a pedal.</p><a class="alt" href="demo.html">TRY DEMO EDITOR</a></section>
-  <footer><span class="revision">Installer · compact-2</span><nav aria-label="Information"><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
+  <footer><nav aria-label="Information"><a href="?recovery=advanced">Emergency recovery</a><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=installer-8366791ae696"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-1cb24cc52ec9"></script></body></html>

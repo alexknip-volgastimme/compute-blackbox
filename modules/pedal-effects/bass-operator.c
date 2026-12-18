@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
-#define YIN_CLASSIC_RANGE
-#include "polyharm/yin.h"
-#undef YIN_CLASSIC_RANGE
+#include "bass-operator-pitch.h"
 
 enum { RATIO, FM_RATIO, FM_INDEX, DYNAMICS, MIX, VOLUME, DETUNE };
 enum { QUIET_FRAMES=96, WET_FADE=240 };
 
 typedef struct {
-    Yin yin;
+    BassPitch detector;
     float period, pending, rate, phase1, phase2, wet, env, index;
     float ratio1, ratio2, gain, mix, wanted_rate;
-    float detector_lp[2], dc_x[2], dc_y[2];
+    float dc_x[2], dc_y[2];
     unsigned voiced, missed, quiet, running, initialized;
 } BassOperator;
-_Static_assert(sizeof(BassOperator)==1780, "manifest state size");
+_Static_assert(sizeof(BassOperator)==2276, "manifest state size");
 
 INLINE float bound(float x,float lo,float hi)
 {
@@ -27,8 +25,7 @@ INLINE float sine(float phase)
 }
 INLINE void capture_reset(BassOperator *s)
 {
-    yin_reset(&s->yin);
-    s->detector_lp[0]=s->detector_lp[1]=0.f;
+    bass_pitch_reset(&s->detector);
     s->voiced=s->missed=0;
     s->pending=0.f;
 }
@@ -39,7 +36,7 @@ INLINE void miss(BassOperator *s)
 }
 INLINE void observe(BassOperator *s,float period)
 {
-    if(period<96.f || period>FAST_MAX_LAG*12.f || s->yin.error>.27f*s->yin.energy) {
+    if(period<=0.f) {
         s->pending=0.f;
         miss(s);
         return;
@@ -85,11 +82,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 capture_reset(s);
                 s->running=1;
             }
-            // Attenuate upper harmonics before normalized bass scoring.
-            // The make-up gain keeps upper frets above YIN's energy floor.
-            s->detector_lp[0]+=(x-s->detector_lp[0])*.006f;
-            s->detector_lp[1]+=(s->detector_lp[0]-s->detector_lp[1])*.006f;
-            float measured=yin_feed(&s->yin,8.f*s->detector_lp[1],1);
+            float measured=bass_pitch(&s->detector,x);
             if(measured>=0.f) observe(s,measured);
         } else if(s->quiet<QUIET_FRAMES) {
             if(++s->quiet==QUIET_FRAMES) {

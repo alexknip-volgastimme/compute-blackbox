@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-b2a6d01b994e";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-55ebda369dfd";
 import {lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=lib5-1";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
@@ -10,7 +10,7 @@ import {storageRequest} from "./llfx.js?v=identity-1";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=lib5-1";
 import {LibraryError} from "./unified.js?v=lib5-1";
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
-import {validPrefs} from "./storage.js?v=dist-b2a6d01b994e";
+import {validPrefs} from "./storage.js?v=dist-55ebda369dfd";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -778,7 +778,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       if (direct) {
         let snapshot;
         try {
-          snapshot=await capture(selected,p=>progress(13*p,"Verifying the original NOR…"));
+          snapshot=await capture(selected,p=>progress(13*p,"Verifying the device…"));
         } catch (error) {
           if (!audioBlocked(error)) throw error;
           selected={...selected,route:"store",storageOnly:true};
@@ -874,14 +874,14 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       }
       const total=(factory ? 3878 : 3798)-(modern ? 32 : 0);
       const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
-        progress(40+Math.min(54,n*54/total),n<=total/2?"Verifying sectors…":"Writing and checking Unified…"));
+        progress(40+Math.min(54,n*54/total),n<=total/2?"Verifying the device…":"Installing firmware…"));
       if (result.refused && result.refused<=6 && !started) {
         writing=false;
         cleanSessions?.delete(pending);
       }
       check(result.finished,(errors[result.refused] || "Migration interrupted")+".");
     } finally { link.close(); }
-    progress(96,"Waiting for Unified…");
+    progress(96,"Waiting for the pedal…");
     await wait(updater.t.afterWrite);
     const back=await next(build.product,updater.t.backWait);
     if (build.layout==="LIB5") {

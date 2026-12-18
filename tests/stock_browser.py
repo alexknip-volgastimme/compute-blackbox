@@ -37,11 +37,12 @@ def run(browser, fw=None, zipfile=None, mode=None):
                    lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
       Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>midi})""")
-    page.goto(ORIGIN + "/index.html")
-    expect(page.locator("#migration-tool-title")).to_have_text("Migration tool")
+    page.goto(ORIGIN + ("/index.html?recovery=advanced" if direct else "/index.html"))
+    expect(page.locator("#migration-tool-title")).to_have_text("Restore Stock")
     for element in ("#stock-card","#action-stock","#installCard","#install"):
         expect(page.locator(element)).to_be_visible()
-    expect(page.locator("#advanced")).to_be_hidden()
+    if not direct:
+        expect(page.locator("#advanced")).to_be_hidden()
     expect(page.locator("#stock-go")).to_be_hidden()
     expect(page.locator("#stock-local")).to_be_hidden()
     expect(page.locator("#stock-go")).to_be_disabled()
@@ -164,7 +165,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
         dialogs = []
         page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss() if len(dialogs)==1 else d.accept()))
         if direct:
-            page.locator("#advanced-options > summary").click()
+            page.locator("#advanced > details > summary").click()
             original = page.locator("#layout-original")
             original.set_input_files(work/"retired.compute-device")
             diag = page.locator("#layout-diagnostics")
@@ -218,7 +219,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(ports).to_be_hidden()
     assert page.evaluate("!model.storageRead && !model.foreign && !model.upgrades")
     expect(page.locator("#state")).to_have_text("Connected")
-    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
+    expect(page.locator("#d-fw")).to_have_text("COMPUTE · Version unknown")
     expect(page.locator("#stock-local")).to_be_hidden()
     expect(page.locator("#stock-version-field")).to_be_visible()
     # A second MIDI controller can speak identity but lack backup support.
@@ -250,7 +251,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.badChecksum=false;model.unconfirmed=true")
     pair.click()
     expect(page.locator("#state")).to_have_text("Connected")
-    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_972")
+    expect(page.locator("#d-fw")).to_have_text("COMPUTE · Version unknown")
     expect(go).to_be_enabled()
     assert page.evaluate("!model.storageRead")
     expect(page.locator("#install")).to_be_enabled()
@@ -309,7 +310,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
        Object.assign(model,{badSound:false,id:'BlackBox_963',op:15,user:false,saved:false,captures:0})""")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected")
-    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
+    expect(page.locator("#d-fw")).to_have_text("Version unknown")
     page.locator("#action-stock").click()
     expect(message).to_contain_text("All 120", timeout=60000)
     expect(page.locator("#stock-verify")).to_be_visible()
@@ -333,7 +334,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.id='BlackBox_963'")
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected")
-    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_963")
+    expect(page.locator("#d-fw")).to_have_text("Version unknown")
     expect(page.locator("#stock-target")).to_contain_text("V20")
     assert page.evaluate("model.upgrades===7 && !model.foreign")
     assert not errors, errors

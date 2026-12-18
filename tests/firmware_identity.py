@@ -65,11 +65,12 @@ def check(browser, editor, wireless=False):
     expect(label).to_be_visible()
     if editor:
         page.locator("#tab-settings").click()
+        expect(page.locator("#firmware-details")).to_contain_text("Profile: Modern")
+        expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_975")
     else:
-        page.locator("#advanced-options > summary").click()
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
-    expect(page.locator("#firmware-details")).to_contain_text("Profile: Modern")
-    expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_975")
+        expect(page.locator("#firmware-details")).to_have_count(0)
+        expect(page.locator("#basic-modules")).to_be_checked()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()

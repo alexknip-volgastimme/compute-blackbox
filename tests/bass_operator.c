@@ -28,6 +28,7 @@ static BassOperator track(double hz, double tolerance)
         tone(pcm, at, hz, .025, .16);
         llfx_process(&state, p, pcm, BLOCK);
         if (!acquired && state.wet > .99f) acquired = at + BLOCK;
+        if (state.voiced) assert(fabs(LLFX_SAMPLE_RATE/state.period - hz) < .05*hz);
         if (at >= FRAMES / 4) {
             assert(state.wet > .99f);
             assert(fabs(state.rate * LLFX_SAMPLE_RATE - hz) < tolerance);
@@ -71,7 +72,9 @@ int main(void)
     tone(unchanged, at, low_b, .025, .16);
     llfx_process(&state, p, pcm, BLOCK);
     llfx_process(&reference, held, unchanged, BLOCK);
-    assert(abs(pcm[0] - unchanged[0]) < LLFX_FS / 500);
+    // The combination of the first VOLUME, FM and MIX increments is
+    // bounded even at a different oscillator phase (0.004 FS per sample).
+    assert(abs(pcm[0] - unchanged[0]) < LLFX_FS / 250);
     assert(state.index > 0.f && state.index < 1.f);
     assert(state.gain > 1.f && state.gain < 1.2f);
 
@@ -88,5 +91,40 @@ int main(void)
     double dc = (double)sum / (FRAMES / 2) / LLFX_FS;
     assert(fabs(dc) < .0001);
     printf("PASS detune, smoothed control step and wet DC (%g FS)\n", dc);
+
+    // Continuous bright guitar signal with attacks, a step, a bend and
+    // decay. The fourth harmonic starts louder than the fundamental.
+    state=(BassOperator){0};
+    double phase=0., max_error=0.;
+    int32_t previous=0;
+    double max_step=0.;
+    for(unsigned at=0;at<2*FRAMES;at+=BLOCK) {
+        double t=(double)at/FRAMES;
+        double hz=t<.45 ? 82.4069 : t<.9 ? 146.832 : t<1.3 ?
+                    146.832+55.*(t-.9) : 168.832+2.5*sin(tau*5.*t);
+        for(unsigned i=0;i<BLOCK;++i) {
+            double attack=fmin(1.,t/.010);
+            double envelope=attack*(t<1.5 ? 1. : exp(-17.*(t-1.5)));
+            phase+=tau*hz/FRAMES;
+            double signal=.050*sin(phase)+.08*sin(2*phase+.3)+.048*sin(3*phase+.8)+
+                          .13*sin(4*phase-.5)+.055*sin(7*phase);
+            pcm[2*i]=pcm[2*i+1]=(int32_t)(LLFX_FS*signal*envelope);
+        }
+        llfx_process(&state,wet_only,pcm,BLOCK);
+        if((t>.16 && t<.44) || (t>.58 && t<1.60)) {
+            assert(state.wet>.96f);
+            double error=fabs(state.rate*FRAMES-hz);
+            if(error>max_error) max_error=error;
+            assert(error < .048*hz);
+        }
+        for(unsigned i=0;i<BLOCK;++i) {
+            double step=(double)abs(pcm[2*i]-previous)/LLFX_FS;
+            if(step>max_step) max_step=step;
+            previous=pcm[2*i];
+        }
+    }
+    assert(max_step<.08 && state.wet<.01f);
+    printf("PASS bright guitar note change, bend, vibrato and release (%.2f Hz max error, %.4f FS max step)\n",
+           max_error,max_step);
     return 0;
 }

@@ -1,11 +1,11 @@
 {
   "id": "0x424F5052",
-  "version": 1,
+  "version": 2,
   "name": "BASS OPERATOR",
-  "category": "MOD",
+  "category": "SYN",
   "abi_minor": 4,
   "audio_headroom": true,
-  "state_bytes": 1780,
+  "state_bytes": 2276,
   "latency_frames": 0,
   "parameters": [
     {

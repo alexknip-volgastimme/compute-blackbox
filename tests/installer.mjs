@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { loadBuild, installerChoices, defaultVersion, linkedInstallVersion, rollbackVersion } from "../web/catalog.js";
+import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
 import { Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
@@ -22,9 +22,8 @@ assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble
 const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"utf8");
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
-const hardwareDspBuild=linkedInstallVersion("0.5.0-alpha.hwdsp.1");
-const linkedCandidate=linkedInstallVersion(candidate);
-assert.equal(linkedCandidate ?? defaultBuild,candidate);
+const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
+assert.equal(defaultBuild,candidate);
 assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild]);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
@@ -130,11 +129,10 @@ assert.equal(el("action-stock").disabled,true);
 assert.equal(el("stock-go").hidden,true);
 el("clean-install").checked=true;
 el("clean-install").onchange();
-assert.equal(el("install-mode").value,"clean");
-assert.equal(el("install").textContent,"Clean install");
+assert.equal(el("install").textContent,"Clean Install");
+assert.equal(el("basic-modules").checked,true);
 el("clean-install").checked=false;
 el("clean-install").onchange();
-assert.equal(el("install-mode").value,"keep");
 assert.equal(el("install").textContent,"Install COMPUTE");
 
 el("basic-modules").checked=true;
@@ -161,11 +159,11 @@ assert.equal(el("d-fw").textContent,"COMPUTE · Version unknown");
 identity="COMPUTE|0.4.0-rc.1|Legacy|LIB4|1.4|feed1234beef";
 await el("connect").onclick();
 assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
-assert.match(el("firmware-details").textContent,/Build: feed1234beef\nProtocol ID: BlackBox_974/);
+assert(!elements.has("firmware-details") && !elements.has("rollback-link"));
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 assert.equal(el("clean-install").checked,true);
 assert.equal(el("clean-install").disabled,true);
-assert.equal(el("lib-format-warning").hidden,false);
+assert.equal(el("mode-label").hidden,true);
 // Clean LIB4 → LIB5 with a USB loss after the transaction is bound.
 {
   const lib4=await loadBuild(rollbackVersion);
@@ -190,14 +188,24 @@ assert.equal(el("lib-format-warning").hidden,false);
   TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
   window.showDirectoryPicker=()=>{ throw Error("Unexpected folder request"); };
   globalThis.requestAnimationFrame=callback=>callback();
-  let confirms=0, attempt;
+  let confirms=0, attempt, restarted=false, moduleWrites=0;
+  const expectedModules=JSON.parse(await readFile(new URL("basic/manifest.json",root),"utf8")).modules.length;
   globalThis.confirm=message=>{ assert.match(message,/^Clean Install deletes/); confirms++; return true; };
   output.send=frame=>{
     if (frame.join()===UPGRADE.join()) return;
     if (frame.length===10 && frame[7]===0x40) return send(frame);
     const data=unpack7(frame.slice(1,-1)), h=data.slice(6,13), page=h[5]+256*h[6];
     let payload;
-    if (h[0]===9 && h[5]===0) payload=[16,0,0,0,0,0,identified.id.text===lib5Writer ? 64 : 192];
+    if (h[0]===9 && h[5]===0) payload=identified.id.text===lib5Writer ? [16,0,0,0,0,0,64] : [16,255,1,255,255,255,255];
+    else if (restarted && h[0]===9 && h[5]===2) payload=[1,255];
+    else if (restarted && h[0]===43) payload=[0,0,0,0,1,0,0,0,144,...ascii.encode(current.version+" "+current.build),0];
+    else if (restarted && h[0]===5) payload=data[13]===2 ? [1,0,0,0,144,144,0] : [];
+    else if (restarted && h[0]===12) payload=[];
+    else if (restarted && h[0]===32) payload=[1,0,0,0,40,0,0,0,0,0,255,0];
+    else if (restarted && [1,2,4,48].includes(h[0])) {
+      if (h[0]===4) moduleWrites++;
+      payload=[];
+    }
     else if (h[0]===61 && page===65535) payload=[20,96,133,0,0,0,16,0,4];
     else if (h[0]===61 && page===65534) payload=[];
     else if (h[0]===61 && page>=2048) {
@@ -240,20 +248,23 @@ assert.equal(el("lib-format-warning").hidden,false);
       return {finished:false};
     }
     assert.deepEqual(transfer,attempt);
+    restarted=true;
     identified.id={text:current.product,model:"BlackBox",version:974};
     identity=`COMPUTE|${current.version}|Legacy|LIB5|1.4|${current.build}`;
     return {finished:true};
   };
   try {
-    assert.equal(el("basic-modules").checked,false);
+    el("basic-modules").checked=true;
     await el("install").onclick();
     assert.match(el("msg").textContent,/Keep this tab open, reconnect and use Resume/);
     assert.ok(attempt);
     assert.equal(el("resume").disabled,false);
+    assert.equal(el("basic-modules").checked,true);
     await el("resume").onclick();
     assert.match(el("msg").textContent,/Completed · Package sent/);
     assert.ok(el("msg").textContent.includes(current.version));
     assert.equal(confirms,1);
+    assert.equal(moduleWrites,expectedModules);
   } finally {
     output.send=send;
     Updater.prototype.serve=serve;
@@ -268,8 +279,9 @@ identity="COMPUTE|0.5.1-sram|Legacy|LIB5|1.4|feed1234beef";
 el("basic-modules").checked=true;
 await el("connect").onclick();
 assert.equal(el("clean-install").checked,false);
-assert.equal(el("lib-format-warning").hidden,true);
-assert.equal(el("basic-modules").checked,false);
+assert.equal(el("mode-label").hidden,false);
+assert.equal(el("basic-modules").checked,true);
+el("basic-modules").checked=false;
 assert(frames.every(frame=>[9,61].includes(frame[6])));
 frames.length=0;
 assert.equal(el("action-full").disabled,false);
@@ -375,7 +387,6 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   await el("connect").onclick();
   assert.equal(el("install").disabled,false);
   assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
-  assert.equal(el("release-label").textContent,"Available firmware");
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
@@ -386,13 +397,13 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 }
 for (const [query, expected] of [
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
-  ["?version="+rollbackVersion,rollbackVersion],
-  ...(linkedCandidate ? [["?version="+linkedCandidate,linkedCandidate]] : []),
+  ["?version="+rollbackVersion,defaultBuild],
+  ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],
   ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
   ["?version=unknown", defaultBuild],
-  ...(hardwareDspBuild ? [["?version="+hardwareDspBuild,hardwareDspBuild]] : [])
+  ["?version="+hardwareDspBuild,defaultBuild]
 ]) {
   window.location.search = query;
   const url = new URL(entry, root);
@@ -400,18 +411,10 @@ for (const [query, expected] of [
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
-window.location.search="?version="+rollbackVersion;
-await (await import(new URL(entry+"&scenario=rollback",root))).ready;
-identified=rebooted;
-await el("connect").onclick();
-assert.equal(el("release-label").textContent,"Rollback firmware");
-assert.equal(el("clean-install").checked,true);
-assert.equal(el("clean-install").disabled,true);
-assert.equal(el("lib-format-warning").hidden,false);
 // An explicit recovery link cannot start a fresh install.
-window.location.search="?restore=experimental&version=m12-dma-live-04";
+window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
-assert.equal(el("pkgver").textContent, (await loadBuild("m12-dma-live-04")).displayLabel);
+assert.equal(el("pkgver").textContent,"Resume interrupted update");
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};
 await el("connect").onclick();
 assert.equal(el("install").disabled,true);
