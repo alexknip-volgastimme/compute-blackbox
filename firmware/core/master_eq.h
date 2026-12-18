@@ -31,6 +31,11 @@ static unsigned master_eq_budget(unsigned frames)
     return (2 + 2*frames) * FM1_TICKS_PER_US;
 }
 
+static int master_eq_reserved(void)
+{
+    return master_eq_prefs.selected || master_eq_request!=master_eq_applied || eq_active(&master_eq);
+}
+
 static int master_eq_valid(const MasterEqPrefs *prefs)
 {
     if (prefs->selected > MASTER_EQ_SLOTS) return 0;

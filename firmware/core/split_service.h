@@ -9,6 +9,22 @@ static __attribute__((noinline,minsize)) unsigned split_load_head(unsigned i)
     return rc;
 }
 
+// Muted admission may fill an unbound lease. It must leave an existing
+// binding intact so the old graph can resume after an unsuccessful trial.
+static int split_probe_ir(unsigned slot,unsigned *generation)
+{
+    if (!store_ready || !spl.ir || (spl.buffers && !split_full_ir())) return 0;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        const StoreEntry *entry=&library.entries[i];
+        if (entry->kind!=STORE_IR || entry->id!=slot+1 || store_damaged[i]) continue;
+        if (spl.bound && (spl.ir_slot!=slot || spl.ir_generation!=entry->generation)) return 0;
+        if (!spl.bound && (spl.buffers ? store_file(i,spl.ir,NULL) : split_load_head(i))) return 0;
+        *generation=entry->generation;
+        return 1;
+    }
+    return 0;
+}
+
 static __attribute__((noinline,minsize)) unsigned split_expand_ir(unsigned i,uint8_t *ir)
 {
     // The full lease can reclaim the compact one. Save the head while the

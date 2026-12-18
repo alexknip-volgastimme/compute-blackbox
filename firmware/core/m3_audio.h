@@ -391,10 +391,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M7
 static __attribute__((noinline)) void admission_slice(Master *m,int32_t *tx,unsigned frames)
 {
+    static const int32_t silence[2*EFFECT_FRAMES];
     unsigned first=admission_frame-1;
     unsigned offset=(first+(first>>11)*31) & (PROBE_SIGNAL_FRAMES-1);
     admission_frame+=frames;
-    m3_slice(m,admission_signal+2*offset,tx,frames*2);
+    m3_slice(m,admission_signal ? admission_signal+2*offset : silence,tx,frames*2);
 }
 #endif
 

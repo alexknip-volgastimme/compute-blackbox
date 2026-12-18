@@ -814,7 +814,16 @@ static void master_eq_turn(int step)
         return;
     }
     if (master_eq_field==MEQ_SLOT) {
-        master_eq_prefs.selected=wrapped(master_eq_prefs.selected,step,MASTER_EQ_SLOTS+1);
+        unsigned selected=wrapped(master_eq_prefs.selected,step,MASTER_EQ_SLOTS+1);
+        fm1_irq_off();
+        if (selected && !master_eq_reserved() && !dma_master_eq_admit()) {
+            fm1_irq_on();
+            llp_message="Master EQ: DMA budget";
+            return;
+        }
+        if (selected!=master_eq_prefs.selected) budget_changed|=1;
+        master_eq_prefs.selected=selected;
+        fm1_irq_on();
     } else {
         ThreeBandControls *p=&master_eq_prefs.slot[master_eq_prefs.selected-1];
         uint8_t *value;

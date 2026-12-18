@@ -5,7 +5,9 @@ typedef struct {
     uint32_t parameters;
     uint32_t image[FX_SLOTS]; // validated file CRC of each active slot
 #if COMPUTE_M7
-    uint16_t enabled, mhz, split, services;
+    uint16_t enabled, mhz;
+    uint8_t split, eq_reserved;
+    uint16_t services;
 #else
     unsigned enabled, split, services;
 #endif
@@ -116,6 +118,7 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
 #if COMPUTE_M7
     key.mhz=clock_domain;
     key.parameters=auto_tap.mode & AUTO_LISTEN;
+    key.eq_reserved=master_eq_reserved();
 #endif
     if (services & LOAD_REAMP) return key;
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
@@ -308,6 +311,13 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     uint32_t ringing=sync_tail_plan(graph);
     FxInstance *async = wet_requested(graph);
     unsigned wet_frames = wet_dma_max(graph,async);
+#if COMPUTE_M7
+    // Keep the older allowance for active services, parallel mixing and
+    // worker/tail paths. The audited dry path fits a 40 us slice allowance
+    // in addition to the unchanged 20 us interrupt allowance.
+    if (!services && !d.key.split && !async && !wet.owner && !wet_frames && !ringing)
+        service_ticks=40*FM1_TICKS_PER_US;
+#endif
     if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
 #endif
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
@@ -447,9 +457,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         d.probe_modes |= 1u<<i;
         unsigned reserve=0;
 #if COMPUTE_M7
-        // Reserve the transition even when the measured graph was flat.
-        // Parameter edits can then publish without renegotiating DMA.
-        reserve=master_eq_budget(frames);
+        // A selected slot reserves a full transition, including flat slots.
+        // From stable OFF, the panel qualifies the extra work before enabling.
+        if (d.key.eq_reserved) reserve=master_eq_budget(frames);
 #endif
         d.estimate=demand+reserve;
         int veto=record && ((record->faults | record->budget) & (1u << i));
@@ -492,9 +502,11 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             larger_trial = i;
     }
 #if COMPUTE_M7
-    if (nam && fixed>=0 && work.worst_ticks[fixed]>work.shortest_ticks[fixed]*98/100) {
+    if (nam && fixed>=0 && (work.compatible&(1u<<fixed)) &&
+        work.worst_ticks[fixed]>work.shortest_ticks[fixed]*SHORT_RUNNING_PERCENT/100) {
         d.mode=-1;
-        d.hard_refusal=1;
+        if (record && (record->probe_failed&(1u<<fixed)))
+            d.probe_modes=0;
         d.reason="NAM DMA budget";
         return d;
     }
@@ -526,7 +538,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if COMPUTE_M7
     if ((transition==DMA_TOGGLE || transition==DMA_HOLD) && fixed<0 && active_mode>=0 &&
         (work.compatible&(1u<<active_mode)) && record && record->clean[active_mode]==SHORT_PROVEN_BLOCKS &&
-        record->demand[active_mode]+master_eq_budget(modes[active_mode].frames)<=
+        record->demand[active_mode]+(d.key.eq_reserved ? master_eq_budget(modes[active_mode].frames) : 0)<=
         record->window[active_mode]*MINIMAL_DSP_LIMIT/100) {
         d.mode=active_mode;
         d.reason="Measured route";
@@ -680,7 +692,8 @@ static void adaptive_status(const DmaDecision *d)
 
 
 #if COMPUTE_M7
-static unsigned probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision, GraphTiming *history);
+static unsigned probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
+                            GraphTiming *history,int fixed,FxInstance *cab,unsigned resident);
 #endif
 
 #if COMPUTE_M7
@@ -772,13 +785,13 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     int previous=active_mode;
     int probed=0;
 #if COMPUTE_M7
-    if (d.mode<0 && transition<=DMA_TOPOLOGY && fixed<0 && !d.hard_refusal &&
+    if (d.mode<0 && transition<=DMA_TOPOLOGY && !d.hard_refusal &&
         d.probe_modes && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
         // probe_route rechecks USB under exclusion before staging. Its
         // history allocation, backup and measurements need IRQs enabled.
         dma_recovery.requested=0;
         record=timing_for(&d.key);
-        unsigned rc=probe_route(next,route,&d,record);
+        unsigned rc=probe_route(next,route,&d,record,fixed,cab,resident);
         if (rc) return rc;
         probed=1; // probe_route returns with IRQs excluded on success
     }
@@ -1154,6 +1167,25 @@ static unsigned set_latency(int mode, unsigned limit)
 #endif
 }
 
+#if COMPUTE_M7
+// Called with ALNK excluded before changing an OFF selector. Leave the
+// established graph and DMA in place when the extra cascade will not fit.
+static int dma_master_eq_admit(void)
+{
+    int mode=active_mode;
+    if (mode<0) return 1;
+    if (!observing || observing->key.eq_reserved || adaptive_busy || budget_changed ||
+        strikes || adaptive_pending || tuning || requested_services()!=adaptive_services ||
+        observing->clean[mode]<SHORT_PROVEN_BLOCKS || !dma_meter.have_gap ||
+        dma_meter.consecutive<SHORT_PROVEN_BLOCKS) return 0;
+    unsigned reserve=master_eq_budget(modes[mode].frames);
+    unsigned period=modes[mode].period_ticks;
+    unsigned window=observing->window[mode];
+    return window && dma_meter.gap>=reserve+period*(100-SHORT_RUNNING_PERCENT)/100 &&
+        observing->demand[mode]+reserve<=window*SHORT_RUNNING_PERCENT/100;
+}
+#endif
+
 static __attribute__((noinline,minsize)) void adaptive_service(void)
 {
     if (resume_mode >= 0 && active_mode < 0) {
@@ -1180,6 +1212,12 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     }
 #endif
     unsigned services = requested_services();
+#if COMPUTE_M7
+    // A fade to OFF keeps the transition reserve until the last active bank
+    // retires. Switch timing history once, without restarting audio.
+    if (observing && observing->key.eq_reserved!=!!master_eq_reserved())
+        budget_changed|=1;
+#endif
     if (budget_changed && !adaptive_busy) {
         fm1_irq_off();
         // Keep IRQ attribution suspended while the old key is still live.
@@ -1198,6 +1236,12 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         GraphTiming *sample=timing_for(&current);
         fm1_irq_off();
         if (budget_changed==REFRESHING) {
+#if COMPUTE_M7
+            if (observing && observing->key.eq_reserved!=current.eq_reserved) {
+                dma_meter.have_peak=dma_meter.have_gap=dma_meter.consecutive=0;
+                dma_meter.peak=dma_meter.gap=0;
+            }
+#endif
             observing=sample;
             budget_changed=0;
         }
