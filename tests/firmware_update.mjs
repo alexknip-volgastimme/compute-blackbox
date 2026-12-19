@@ -5,7 +5,7 @@ import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import assert from "node:assert/strict";
-import {loadBuild} from "../web/catalog.js";
+import {loadBuild,defaultVersion} from "../web/catalog.js";
 import {ufwEntries} from "../web/pxpkg.js";
 import {pack7,unpack7,HS_QUERY} from "../web/pxota.js";
 import {main} from "../tools/flash.mjs";
@@ -48,13 +48,14 @@ async function dryRun(pkg) {
 
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
-const candidate=read("firmware/core/version.h","utf8").match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-const base="0.5.1-sram", rollback="0.5.0-blefix";
+const candidate="0.5.2-dma2";
+const rollback="0.5.0-blefix";
+for (const [base,target] of [["0.5.1-sram",defaultVersion],[defaultVersion,candidate],[candidate,defaultVersion]])
 for (const modern of [false,true]) {
-  const current=await loadBuild(candidate,modern);
+  const current=await loadBuild(target,modern);
   const previous=await loadBuild(base,modern);
   const lib4=await loadBuild(rollback,modern);
-  const other=await loadBuild(candidate,!modern);
+  const other=await loadBuild(target,!modern);
   await dryRun(current);
   const path="build/host/"+current.profile;
   const start=modern?0x6000:0x4000;
@@ -84,5 +85,5 @@ for (const modern of [false,true]) {
   assert.deepEqual(output.slice(0,start),nor.slice(0,start));
   assert.deepEqual(output.slice(0x48000,0xba000),nor.slice(0x48000,0xba000));
   assert.deepEqual(output.slice(0xbf000,0xe0000),nor.slice(0xbf000,0xe0000));
-  console.log("PASS",current.profile,"CLI, OTA, previous loader, boot and library");
+  console.log("PASS",current.profile,base,"→",target,"CLI, OTA, previous loader, boot and library");
 }

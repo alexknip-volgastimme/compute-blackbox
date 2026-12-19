@@ -22,6 +22,8 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 [**COMPUTE 0.5.2-dma**](web/firmware/0.5.2-dma/manifest.json) is the recommended release for Legacy and Modern. It passes the targeted COMPUMULATOR strict scenarios for FIXED and MINIMAL. Physical acceptance of this release is pending on both profiles. [DMA admission and release evidence](docs/DMA-0.5.2.md)
 
+[**COMPUTE 0.5.2-dma2**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma2) is an opt-in DMA experiment for both profiles. [Firmware changes](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma2) remain separate pending hardware tests. To return to 0.5.2-dma, choose **Recommended**. For either direction on compatible LIB5 layouts, leave **Clean install** off and uncheck **Install basic modules** to keep your data.
+
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
 [SPEKTRALMASCHINE v15](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes DRY sustain using the attack protection in 0.5.0-blefix. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.

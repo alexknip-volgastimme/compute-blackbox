@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-05064aca2d94";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-5be7ae340c1a";
 import * as midi from "./stock-midi.js?v=lib5-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=universal-9";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-74ab6fc336e4";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-30e4f61efeb9";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-74ab6fc336e4";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-30e4f61efeb9";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -61,6 +61,9 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
+  picker.disabled = writing || probing || legacyLink;
+  $("keep-data").hidden = !build || legacyLink || device?.firmwareInfo?.layout!=="LIB5" ||
+    build.layout!=="LIB5" || device.firmwareInfo.version===build.version;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
@@ -88,7 +91,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
-    const verified = await loadBuild(legacyLink ? linkedVersion : defaultVersion, !legacyLink && modernHint(device?.id));
+    const verified = await loadBuild(legacyLink ? linkedVersion : picker.value, !legacyLink && modernHint(device?.id));
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = legacyLink ? "Resume interrupted update" : verified.label;
@@ -376,6 +379,15 @@ const query=new URLSearchParams(window.location.search);
 const linkedVersion=query.get("version");
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
+const picker=$("firmware-version");
+const choices=installerChoices();
+picker.replaceChildren(...choices.map(({version})=>new Option(
+  version + (version===defaultVersion ? " · Recommended" : " · Experimental"), version)));
+picker.value=choices.some(item=>item.version===linkedVersion) ? linkedVersion : defaultVersion;
+$("version-options").hidden=legacyLink || choices.length<2;
+picker.onchange=()=>{
+  if (!writing && !probing && !legacyLink) return loadManifest();
+};
 $("advanced").hidden=query.get("recovery")!=="advanced";
 if (!$("advanced").hidden) $("advanced-options").open=true;
 $("clean-install").onchange=()=>{
