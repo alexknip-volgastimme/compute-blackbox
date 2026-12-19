@@ -23,8 +23,10 @@ const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"u
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
-assert.equal(defaultBuild,candidate);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild]);
+const experiment="0.5.2-dma2";
+assert.equal(defaultBuild,"0.5.2-dma");
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,experiment]);
+assert(installerChoices().some(build=>build.version===candidate));
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -76,7 +78,7 @@ globalThis.document = { getElementById: el, addEventListener() {} };
 globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
 el("basic-modules").checked = /\bchecked\b/.test(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0]);
-assert(!elements.has("firmware-version") && !elements.has("version-options"));
+const picker=el("firmware-version");
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
 let requested, identified, installs = 0;
 const input = { state:"connected",id: "in", name: "USB-Midi", open() {} };
@@ -118,6 +120,15 @@ await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"]);
 assert.equal(elements.has("select-latest"), false);
+assert.equal(picker.value,defaultBuild);
+assert.equal(el("version-options").hidden,false);
+assert.match(picker.options[1].text,/Experimental/);
+picker.value=experiment;
+const stale=picker.onchange();
+assert(el("install").disabled);
+picker.value=defaultBuild;
+await Promise.all([stale,picker.onchange()]);
+assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
 assert.equal(el("basic-modules").disabled,false);
@@ -390,13 +401,31 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
+for (const isModern of [true,false]) {
+  const pkg=await loadBuild(experiment,isModern);
+  assert.equal(pkg.layout,"LIB5");
+  assert.equal(pkg.product,isModern ? modern.product : current.product);
+  picker.value=experiment;
+  await picker.onchange();
+  identified={...rebooted,id:{text:pkg.product,model:"BlackBox",version:isModern ? 975 : 974}};
+  await el("connect").onclick();
+  assert.equal(picker.value,experiment);
+  assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(pkg.sha256));
+  assert.equal(el("install").disabled,false);
+  assert.equal(el("clean-install").checked,false);
+  assert.equal(el("basic-modules").checked,false);
+  picker.value=defaultBuild;
+  await picker.onchange();
+  assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith((isModern?modern:current).sha256));
+  assert.equal(el("clean-install").checked,false);
+}
 for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+previousBuild, defaultBuild],
+  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+experiment, experiment], ["?version="+previousBuild, defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],
@@ -415,6 +444,7 @@ for (const [query, expected] of [
 window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
 assert.equal(el("pkgver").textContent,"Resume interrupted update");
+assert(el("version-options").hidden && picker.disabled);
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};
 await el("connect").onclick();
 assert.equal(el("install").disabled,true);

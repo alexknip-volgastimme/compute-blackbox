@@ -1,0 +1,32 @@
+{
+  "version": "0.5.2-dma2",
+  "label": "COMPUTE 0.5.2-dma2",
+  "product": "COMPUTE",
+  "build": "d4eb1cc1fb77",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.2-dma2-Legacy-BlackBox.fwsc",
+      "size": 303941,
+      "sha256": "51d44746e2f42f19a8abf77f80f2533ef1be315c46bc21830d235040e1ec1c98",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS5",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.2-dma2-Modern-BlackBox.fwsc",
+      "size": 303940,
+      "sha256": "72e74c80926b0b4aa859a1ac4c76f048efaec4456b00e2820cdc150ef6b4ab1b",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS6",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}

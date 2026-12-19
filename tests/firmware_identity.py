@@ -70,7 +70,20 @@ def check(browser, editor, wireless=False):
     else:
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
         expect(page.locator("#firmware-details")).to_have_count(0)
+        picker = page.locator("#firmware-version")
+        expect(picker).to_have_value(default_version)
         expect(page.locator("#basic-modules")).to_be_checked()
+        page.locator("#basic-modules").uncheck()
+        for target in ("0.5.2-dma2", default_version):
+            picker.select_option(target)
+            expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target)
+            expect(page.locator("#basic-modules")).not_to_be_checked()
+            if b"|LIB5|" in info:
+                expect(page.locator("#clean-install")).not_to_be_checked()
+                expect(page.locator("#keep-data")).to_be_visible()
+            else:
+                expect(page.locator("#clean-install")).to_be_checked()
+                expect(page.locator("#keep-data")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()
@@ -82,4 +95,6 @@ if __name__ == "__main__":
         check(browser, False)
         check(browser, True)
         check(browser, True, True)
+        info = info.replace(b"|LIB4|", b"|LIB5|")
+        check(browser, False)
         print("PASS Chromium installer, renamed MIDI ports, editor USB and BLE firmware identity")
