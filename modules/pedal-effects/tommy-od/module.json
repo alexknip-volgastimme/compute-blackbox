@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x544f4431",
-  "version": 1,
+  "version": 2,
   "name": "Tommy OD",
   "category": "DRV",
   "abi_minor": 4,
@@ -57,8 +57,8 @@
       "step": 1,
       "choices": [
         "A 2N7000",
-        "B 2+2",
-        "C 1+2"
+        "B 1N34A",
+        "C 1N914"
       ]
     },
     {

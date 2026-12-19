@@ -1,7 +1,9 @@
-"""Tommy OD v1. Exercise the packaged PI32 entry with the published layout."""
+"""Tommy OD v2. Exercise the packaged PI32 entry with the published layout."""
 
+import hashlib
 import math
 import random
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -11,8 +13,40 @@ package = Path(
     sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/tommy-od.llfx"
 )
 fs = 1 << 23
+
+
+# PCM24 from the published 6c295aa4... Tommy OD v1 on moving controls.
+def digest(process, State, clip):
+    rng = random.Random(4200)
+    state = State()
+    h = hashlib.sha256()
+    for i in range(4096):
+        if i % 23 == 0:
+            controls = Params(
+                *(rng.randrange(101) for _ in range(5)), clip, (i // 23) % 2
+            )
+        scale = (1 << 23) >> (i // 113 % 9)
+        block = [rng.randrange(-scale, scale) for _ in range(16)]
+        out = call(process, state, controls, block)
+        h.update(struct.pack("<16i", *out))
+    return h.hexdigest()
+
+
 with tempfile.TemporaryDirectory() as work:
     process, State = module(package, Path(work) / "model", True)
+
+    assert (
+        digest(process, State, 0)
+        == "31eb94c43994306ec9668778d4df69ce8efe5c044d6176601c3a553ba6a4c7d7"
+    )
+    assert (
+        digest(process, State, 2)
+        == "f81a59657e1f2b2bc13e17deb0a8281d56c868a9164a289536d543e75a46246f"
+    )
+    assert (
+        digest(process, State, 1)
+        != "61643a0a25560325b0e3c2a2c6fda768a3033c72373f276bc9247a278eba0059"
+    )
 
     def render(
         size=8,

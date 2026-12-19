@@ -39,6 +39,47 @@ TINLINE REAL junction(REAL v, REAL k, REAL w, REAL inv)
 #endif
     }
 }
+#if !defined(VECTOR) && !defined(TOMMY_V1)
+// Dempwolf, DAGA 2018, Eq. 9, Table 1 (BKC 1N34A).
+// |I| [mA] = g |v| + 18.0174 (|v| / N)^2.6429896. g in mS.
+// s = (g N^p / 18.0174)^(1/(p-1)). Rational fit over 0.028..0.39 mS.
+// Store signed s and 1/s in the unused silicon parameters for each polarity.
+TINLINE void ge_configure(Coef *c, float g)
+{
+    float a=.00245769396f+g*(1.31086160f+g*(52.3766949f+g*(353.918699f+g*353.184783f)));
+    float b=1.f+g*(90.0238723f+g*(1196.23964f+g*(2688.84305f+g*453.182559f)));
+    c->neg.k=a/b;
+    c->pos.k=c->neg.k*5.85489990f;  // 3^(p/(p-1))
+    c->neg.inv=1.f/c->neg.k;
+    c->neg.k=-c->neg.k;  // signed output scale
+    c->pos.inv=1.f/c->pos.k;
+}
+
+// x = |I| / (g s). Approximate the monotone inverse of x = t + t^p.
+// Endpoint-constrained rational fits. Preserve zero and unit slope at zero.
+TINLINE float germanium(float u,const Junction *j)
+{
+    float x=ABS(u)*j->inv;
+    float a,b;
+    if(x<.5f){
+        a=1.f+x*(58.4086047f+x*(154.896746f+x*43.3779783f));
+        b=1.f+x*(58.4180394f+x*(160.944216f+x*167.082282f));
+        return u*(a/b);
+    }
+    if(x<8.f){
+        a=-.0196816256f+x*(1.18170989f+x*(.505749515f+x*.0199052245f));
+        b=1.f+x*(1.33476447f+x*(.209063096f+x*.00252465268f));
+    }else if(x<160.f){
+        a=.479353286f+x*(.454952447f+x*(.0209197781f+x*.0000905920622f));
+        b=1.f+x*(.194268168f+x*(.00363834093f+x*.00000506516346f));
+    }else{
+        a=2.50478849f+x*(.068409045f+x*(.000128808925f+x*2.31950531e-8f));
+        b=1.f+x*(.00835343052f+x*(6.67551820e-6f+x*3.88356691e-10f));
+    }
+    return j->k*(a/b);
+}
+#endif
+
 #define DT2 5.208333333f
 #define HZ .000065449847f
 TINLINE void configure(Coef *c, REAL rg,REAL rb,REAL tau,REAL vol,int clip,int fb)
@@ -60,18 +101,25 @@ TINLINE void configure(Coef *c, REAL rg,REAL rb,REAL tau,REAL vol,int clip,int f
     c->level=vol*LEVEL;
     c->forward=DELAY_US/(2.f*DT2);
     c->coupling=1.f-c->tone_k;
+#if !defined(VECTOR) && !defined(TOMMY_V1)
+    if(clip==1){ge_configure(c,g);return;}
+#endif
     // At the knee the diode's incremental conductance equals the
     // total linear companion conductance (including both feedback paths).
     REAL log_g=LOG_G(g/.028f);
     c->pos.w=clip==2 ? CWPLUS : WIDTH;
     c->neg.w=clip==2 ? CWMINUS : WIDTH;
     c->pos.inv=1.f/c->pos.w; c->neg.inv=1.f/c->neg.w;
-    REAL k=KNEE+(clip==1 ? BSHIFT : ZERO);
+    REAL k=KNEE;
+#if defined(VECTOR) || defined(TOMMY_V1)
+    // Historical calibration only. Session 02-F2 measured silicon B.
+    if(clip==1) k+=BSHIFT;
+#endif
     c->pos.k=(clip==2 ? CKPLUS : k+SKEW)+c->pos.w*log_g;
     c->neg.k=(clip==2 ? CKMINUS : k-SKEW)+c->neg.w*log_g;
 }
 
-TINLINE REAL step(Memory *m,const Coef *c, REAL source)
+TINLINE REAL step(Memory *m,const Coef *c, REAL source,int ge)
 {
     REAL a=source-m->input;
     REAL excursion=a-LIMIT(a,-CLNEG,CLPOS);
@@ -89,11 +137,21 @@ TINLINE REAL step(Memory *m,const Coef *c, REAL source)
     REAL u=current*c->zin;
 #ifdef VECTOR
     REAL v=junction(ABS(u),SEL(u,c->neg.k,c->pos.k),SEL(u,c->neg.w,c->pos.w),SEL(u,c->neg.inv,c->pos.inv));
+    v=SEL(u,-v,v);
 #else
     const Junction *j=u<0.f ? &c->neg : &c->pos;
-    REAL v=junction(ABS(u),j->k,j->w,j->inv);
+    REAL v;
+#ifndef TOMMY_V1
+    if(ge) v=germanium(u,j);
+    else
+#else
+    (void)ge;
 #endif
-    v=SEL(u,-v,v);
+    {
+        v=junction(ABS(u),j->k,j->w,j->inv);
+        v=SEL(u,-v,v);
+    }
+#endif
     m->cap+=2.f*(v-m->cap);
     REAL first=x+v;
 

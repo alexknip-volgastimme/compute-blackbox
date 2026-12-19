@@ -77,7 +77,7 @@ Ampere Distortion models a measured hardware unit of the v4 pedal. GAIN and BASS
 
 ### Tommy OD
 
-Tommy OD profiles a modified Timmy with an LM833N. Gain and Bass set the demand on the local clipping network. Feedback closes a second loop around Treble and the second stage. The measured A (2N7000) and B (2+2) curves were nearly identical. C (1+2) clips asymmetrically. Dry Mix adds the original stereo DI at the same seven-frame delay, independently of wet Volume. The circuit runs at 96 kHz on CPU0. [Source](tommy-od/) · [Earlier Tommy Overdrive](../../archive/llfx/tommy/)
+Tommy OD profiles a modified Timmy with an LM833N. Gain and Bass set the demand on the local clipping network. Feedback closes a second loop around Treble and the second stage. Version 2 retains the measured A (2N7000) and C (1N914, 1+2) responses. B is a custom 3+1 germanium modification based on measured 1N34A curves. Presets using B now sound different and can be quieter. Dry Mix adds the original stereo DI at the same seven-frame delay, independently of wet Volume. The circuit runs at 96 kHz on CPU0. [Source](tommy-od/) · [Earlier Tommy Overdrive](../../archive/llfx/tommy/)
 
 ### STIMMASCHINE
 

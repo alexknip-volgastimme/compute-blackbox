@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Tommy OD v1. Measured modified Timmy, LM833N, session 02-F2.
+// Tommy OD v2. Measured modified Timmy, LM833N, session 02-F2.
 #include "calibration.h"
 #include "tommy_cal.h"
 #define REAL float
@@ -46,6 +46,29 @@ TINLINE float halfway(float *h,float x)
     return y;
 }
 
+TINLINE void process_block(Digital *s,const uint8_t *p,int32_t *pcm,unsigned frames,int ge)
+{
+    float dry=.01f*p[4];
+    for(unsigned i=0;i<frames;i++,pcm+=2){
+        float x=llfx_pcm_to_volts(llfx_mono(pcm));
+        float full=s->in[3],mid=halfway(s->in,x);
+        float exact=step(&s->m,&s->c,full,ge);
+        // PI32 register pressure: let the second half-step reload the state
+        // instead of spilling live values across both nonlinear solves.
+        __asm__ volatile("" ::: "memory");
+        float fractional=step(&s->m,&s->c,mid,ge);
+        float y=.5f*(s->delay[2]+halfway(s->mid_history,fractional));
+        s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=exact;
+        // Independent, latency-matched digital DI. Keep both input channels.
+        unsigned j=s->index;
+        int32_t l=s->dry[j],r=s->dry[j+1];
+        s->dry[j]=pcm[0]; s->dry[j+1]=pcm[1]; s->index=j==12?0:j+2;
+        int32_t wet=llfx_volts_to_pcm(y);
+        pcm[0]=llfx_audio_sample(wet+dry*l);
+        pcm[1]=llfx_audio_sample(wet+dry*r);
+    }
+}
+
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Digital *s=state;
@@ -57,20 +80,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         if(!p[6]) s->m.fb=0.f;
         s->key=key;
     }
-    float dry=.01f*p[4];
-    for(unsigned i=0;i<frames;i++,pcm+=2){
-        float x=llfx_pcm_to_volts(llfx_mono(pcm));
-        float full=s->in[3],mid=halfway(s->in,x);
-        float exact=step(&s->m,&s->c,full);
-        float fractional=step(&s->m,&s->c,mid);
-        float y=.5f*(s->delay[2]+halfway(s->mid_history,fractional));
-        s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=exact;
-        // Independent, latency-matched digital DI. Keep both input channels.
-        unsigned j=s->index;
-        int32_t l=s->dry[j],r=s->dry[j+1];
-        s->dry[j]=pcm[0]; s->dry[j+1]=pcm[1]; s->index=j==12?0:j+2;
-        int32_t wet=llfx_volts_to_pcm(y);
-        pcm[0]=llfx_audio_sample(wet+dry*l);
-        pcm[1]=llfx_audio_sample(wet+dry*r);
-    }
+#ifndef TOMMY_V1
+    if(p[5]==1) process_block(s,p,pcm,frames,1);
+    else
+#endif
+    process_block(s,p,pcm,frames,0);
 }
