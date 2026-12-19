@@ -86,13 +86,13 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1414352217,
-      "version": 2,
-      "name": "Tommy Overdrive",
+      "id": 1414480945,
+      "version": 1,
+      "name": "Tommy OD",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "tommy.llfx",
-      "sha256": "e143788592d7544597a9f48683848577fbde7fdcaa4ceb230009db8a6a7e504b",
+      "file": "tommy-od.llfx",
+      "sha256": "6c295aa4b2004db5b46a13f23c6e8963078285ce17c1a461436d8cb0ec6fb5f1",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
