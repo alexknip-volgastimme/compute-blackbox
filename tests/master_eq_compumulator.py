@@ -58,7 +58,7 @@ class Panel:
         return dict(start=start, end=self.at, allow=["amp", "masked"])
 
 
-def fixture(path, modules=(), slots=None, selected=0):
+def fixture(path, modules=(), slots=None, selected=0, *, overclock="auto"):
     params = {}
     if modules:
         params[str(len(modules)-1)] = {"Long":0}
@@ -66,8 +66,8 @@ def fixture(path, modules=(), slots=None, selected=0):
         params["0"] = {"LOW":7,"MID":5,"HIGH":7,"GAIN":11}
     raw = bytearray(unified_fixture(prepare(
         modules, "minimal", None, [], False, None, False, params, [], False,
-        "auto", MODULES / "ir/Atlanta.llir" if modules else None, True, False, [], 90
-    ), expanded=True))
+        overclock, MODULES / "ir/Atlanta.llir" if modules else None, True, False, [], 90
+    ), expanded=True, packed=True))
     struct.pack_into("<I",raw,PREFS,0x46464F4C) # legacy Logo Off word
     if slots:
         contents = b"MEQ1" + bytes([value for slot in slots for value in slot] + [selected])
