@@ -129,16 +129,16 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1095585844,
-      "version": 3,
-      "name": "Ampere Distiortion",
+      "id": 1095582769,
+      "version": 1,
+      "name": "Ampere Distortion",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "pedal-effects-v1/ampere.llfx",
-      "sha256": "2e01c47a5914d495d54ac2328b5f6136e46f721d8e7f22d4eec2d544c726806b",
+      "file": "pedal-effects-v1/AMPERE-DISTORTION-v1.llfx",
+      "sha256": "ba27cc07519e0e46f4af59f0c85404ab2e845858cfb5eda1b6e36cfa808dee18",
       "origin": "COMPUTE",
-      "packageBytes": 1864,
-      "stateBytes": 76,
+      "packageBytes": 3936,
+      "stateBytes": 284,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5"
