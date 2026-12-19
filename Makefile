@@ -481,9 +481,9 @@ pedal-effects: build/modules/pedal-effects/percolator.llfx
 build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(PERC_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-AMPERE_SRC := $(PEDAL_FX)/ampere
-pedal-effects: build/modules/pedal-effects/ampere.llfx
-build/modules/pedal-effects/ampere.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(AMPERE_SRC)/module.ui.json
+AMPERE_SRC := $(PEDAL_FX)/ampere-distortion
+pedal-effects: build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx
+build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere-distortion.c $(AMPERE_SRC)/core.h $(AMPERE_SRC)/calibrated.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/calibration.h $(AMPERE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 TOMMY_SRC := $(PEDAL_FX)/tommy
@@ -491,7 +491,7 @@ pedal-effects: build/modules/pedal-effects/tommy.llfx
 build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/tommy.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(TOMMY_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
+build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
 
 STIMM_SRC := $(PEDAL_FX)/stimmaschine
 pedal-effects: build/modules/pedal-effects/stimmaschine.llfx

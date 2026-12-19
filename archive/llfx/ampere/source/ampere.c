@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ampere Distortion v4. Voltages below are excursions from DC bias.
 // Resistance in kOhm, current in mA; a BE capacitor companion is dt/C.
-#include "../input-rolloff.h"
+#include "../../../../modules/pedal-effects/input-rolloff.h"
 #define RCAP(nF) (1.e6f/(48000.f*(nF)))
 #define INPUT_VOLTS 1.99526231f // +6 dB before the first transistor
 #define OUTPUT_COUNTS (8388608.f*.4f*.501187234f) // -6 dB wet trim
