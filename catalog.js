@@ -9,12 +9,16 @@ const builds = [
   release("0.5.2-dma", "f6afc45c02cd88ef1dff73431ea7c0b4af626f47ac97e05f764676741815eb5e"),
 ];
 const experiments = [
+  release("0.5.2-dma2", "c8f87c767e83f975bdbb76e1ca6b81e68a3b8ddb8fb0e9a74fede2337d38857c"),
   release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),
   release("0.5.1-memory", "08385f3dc9db88ebc5f7baf4908c3e136cfa4878ce25cb6904d8d79ba0fdee3f"),
   {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;
-export function installerChoices() { return builds.slice(); }
+// Keep recovery and diagnostic images out of the public picker.
+export function installerChoices() {
+  return [...builds, ...experiments.filter(entry => entry.version==="0.5.2-dma2")];
+}
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
