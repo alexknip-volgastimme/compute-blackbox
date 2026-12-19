@@ -7,6 +7,7 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
                                                             int test_nam,int bind_ir)
 {
     enum { TIMEOUT_US=500000 };
+    unsigned invalid=invalid_banks(&stats[mode]), jobs=nam_lane.jobs;
     unsigned misses=wet.misses, nam_misses=nam_lane.misses, faults=stats[mode].faults;
 #if FX_HARDWARE_FFT
     unsigned fft_failed=wet_fft_failed;
@@ -27,7 +28,7 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
     }
     admission_signal=test_nam ? NULL : signal;
     admission_frame=1;
-    if (start_audio(mode)) {
+    if (start_banks(mode,OPEN_TRIAL,&faults)) {
         if (test_nam) {
             // Validate both muted DMA banks before first enabling a new IR.
             // The entire warmup and sampled window include the full graph.
@@ -64,9 +65,12 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
     admission_frame=0;
     admission_signal=NULL;
     dma_admission.faults=stats[mode].faults-faults;
-    if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
-    else if (failed || (test_nam && !worker_online()) || wet.misses!=misses) dma_admission.result=PROBE_RESOURCES;
+    if (failed || (test_nam && !worker_online()) || wet.misses!=misses)
+        dma_admission.result=PROBE_RESOURCES;
+    else if (invalid_banks(&stats[mode])!=invalid) dma_admission.result=PROBE_START;
+    else if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
     else if (nam_lane.misses!=nam_misses) dma_admission.result=PROBE_OVER_BUDGET;
+    else if (test_nam && nam_lane.jobs==jobs) dma_admission.result=PROBE_START;
 #ifdef FX_PROFILE_FEED
     FX_PROFILE_FEED();
 #endif
@@ -74,7 +78,7 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
 
 static unsigned __attribute__((noinline,minsize))
 probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
-            GraphTiming *history,int fixed,FxInstance *cab,unsigned resident)
+            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident)
 {
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
@@ -91,7 +95,7 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     dma_admission.peak=dma_admission.interval=dma_admission.faults=dma_admission.blocks=0;
     dma_admission.result=PROBE_RESOURCES;
     FxInstance *nam=nam_requested(next);
-    int test_nam=nam && fixed>=0;
+    int test_nam=nam!=NULL;
     unsigned ir_slot=0, ir_generation=0;
     const char *blocked="DMA trial: NAM active";
     if ((nam || nam_lane.owner) && !test_nam) goto resources;
@@ -197,7 +201,8 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     }
 
     unsigned passed=0;
-    unsigned j=sizeof latency_modes/sizeof *latency_modes-1;
+    unsigned last=sizeof latency_modes/sizeof *latency_modes-1;
+    unsigned j=test_nam ? 1 : last;
     int probing=1;
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
@@ -236,9 +241,13 @@ restore:
         memset(inst->state+n,0,size-n);
     }
     if (probing) {
-        while (j && !(decision->probe_modes&(1u<<latency_modes[j]))) --j;
-        if (j) {
-            mode=latency_modes[j--];
+        // NAM has an exclusive worker. Try the smallest compatible size
+        // first and stop as soon as the full route passes.
+        while (j && j<=last && !(decision->probe_modes&(1u<<latency_modes[j])))
+            j=test_nam ? j+1 : j-1;
+        if (j && j<=last) {
+            mode=latency_modes[j];
+            j=test_nam ? j+1 : j-1;
             fm1_irq_off();
             sync_prepare(next);
             guitar_route=*route;
@@ -263,7 +272,8 @@ restore:
             if (dma_admission.result==PROBE_ACCEPTED) {
                 history->probe_failed &= ~bit;
                 passed|=bit;
-                history->demand[mode]=dma_admission.peak;
+                if (test_nam) probing=0;
+                history->demand[mode]=dma_admission.peak+reserve;
                 history->window[mode]=dma_admission.interval;
                 history->faults &= ~bit;
                 history->budget &= ~bit;
@@ -283,7 +293,7 @@ restore:
             if (passed&(1u<<mode)) break;
         }
         passed &= ~(1u<<mode);
-        unsigned faults=stats[mode].faults;
+        unsigned faults, invalid=invalid_banks(&stats[mode]);
         fm1_irq_off();
         sync_prepare(next);
         guitar_route=*route;
@@ -297,31 +307,38 @@ restore:
         }
         // These commits are owned by commit_latency after successful startup.
         fm1_irq_on();
-        int started=start_audio(mode);
+        int started=start_banks(mode,OPEN_TRIAL,&faults);
         fm1_irq_off();
         if (started && stats[mode].faults==faults &&
-            (!test_nam || (!nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
+            (!test_nam || (worker_online() && !nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
             if (cab) spl.bound=1;
-            unsigned reserve=decision->key.eq_reserved ? master_eq_budget(modes[mode].frames) : 0;
-            unsigned demand=history->demand[mode]+reserve;
+            unsigned demand=history->demand[mode];
             unsigned headroom=100-100*demand/history->window[mode];
             history->qualified|=passed|(1u<<mode);
             decision->mode=mode;
             decision->headroom=headroom;
-            decision->reason="DMA trial passed";
+            decision->warning=demand>history->window[mode]*limit/100;
+            decision->reason=decision->warning ? "DSP LIMIT exceeded" : "DMA trial passed";
             dma_admission.selected=modes[mode].frames;
             return FX_OK;
         }
         fm1_irq_on();
         if (started) stop_audio();
-        if (worker_busy()) fm1_cpu1_wait();
+        int failed=worker_busy() && fm1_cpu1_wait();
 #if FX_HARDWARE_FFT
         wet_fft_drain();
 #endif
         dma_admission.faults=stats[mode].faults-faults;
         dma_admission.result=dma_admission.faults ? PROBE_FAULT : PROBE_START;
         dma_admission.per_mode[mode]=dma_admission.result;
-        if (dma_admission.faults) history->faults |= 1u<<mode;
+        if (failed || invalid_banks(&stats[mode])!=invalid || (test_nam && !worker_online()) ||
+            !dma_admission.faults) {
+            passed=0;
+            dma_admission.result=dma_admission.per_mode[mode]=PROBE_START;
+        } else {
+            history->faults |= 1u<<mode;
+            if (test_nam) probing=1;
+        }
         goto restore;
     }
 

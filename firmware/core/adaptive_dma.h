@@ -361,9 +361,16 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     int enabling=transition==DMA_TOGGLE || transition==DMA_HOLD;
     int warmed_epoch=enabling && dma_meter.consecutive==SHORT_PROVEN_BLOCKS && !budget_changed;
     int live_trial=0;
-    int bounded_edit=fixed<0 && active_mode>=0 && observing &&
+    // An unchanged NAM worker and bound short IR are already timed in
+    // the old callback. Only price new synchronous slots on this path.
+    int same_lane=nam && nam==nam_lane.owner && !nam_lane.failed &&
+        !tuning && !spl.long_on && !spl.running && !budget_changed && !strikes && !adaptive_pending &&
+        graph!=&fx_live && !(fx_live.enabled & ~graph->enabled) &&
+        !memcmp(graph->slot,fx_live.slot,sizeof fx_live.slot);
+    int bounded_edit=(fixed<0 || (same_lane && fixed==active_mode)) && active_mode>=0 && observing &&
         (enabling || (pinned==active_mode && (services&(LOAD_IN|LOAD_OUT)))) &&
-        graph!=&fx_live && !async && !wet.owner && !ringing && !nam && !spl.bound &&
+        graph!=&fx_live && !async && !wet.owner && !ringing &&
+        (same_lane || (!nam && !spl.bound)) &&
         services==observing->key.services &&
         !d.key.split && !observing->key.split && d.key.mhz==observing->key.mhz &&
         !((observing->faults|observing->budget)&(1u<<active_mode));
@@ -373,7 +380,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         // CC and bypass can arrive in one foreground pass. The timing key
         // then lags the actual audio. A warmed, uninterrupted dry epoch is
         // still usable for a short live trial, never for qualification.
-        live_trial=enabling && pinned<0 && !(services&LOAD_REAMP) &&
+        live_trial=!same_lane && enabling && pinned<0 && !(services&LOAD_REAMP) &&
             trial_size(active_mode) && !tuning && !adaptive_pending && !strikes &&
             dma_meter.consecutive==SHORT_PROVEN_BLOCKS && dma_meter.have_peak &&
             dma_meter.have_gap && dma_meter.gap && !sync_tails.ringing &&
@@ -385,6 +392,11 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         for (unsigned i=0;i<FX_SLOTS && (bounded_edit || live_trial);++i) {
             if (!(d.key.enabled&(1u<<i))) continue;
             const FxInstance *inst=graph->slot[i];
+            if (same_lane && (current.enabled&(1u<<i))) {
+                if (split_effect(inst) && (inst!=spl.owner || !spl.bound))
+                    bounded_edit=0;
+                continue;
+            }
             if (split_effect(inst) || fx_resources(inst->image)) bounded_edit=live_trial=0;
             if (!(current.enabled&(1u<<i)) || inst!=fx_live.slot[i]) {
                 added_slots|=1u<<i;
@@ -398,6 +410,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     GraphTiming *record = find_timing(&d.key);
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
+#if COMPUTE_M7
+    int measure_nam=0;
+#endif
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
@@ -436,6 +451,11 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         }
 #endif
         unsigned window = modes[i].period_ticks;
+#if COMPUTE_M7
+        // Include the transition once in provisional costs. A measured
+        // live callback already ran EQ. Muted probes add it when stored.
+        if (d.key.eq_reserved) demand+=master_eq_budget(frames);
+#endif
 #if COMPUTE_WET
 #if COMPUTE_M7
         if (bounded_edit && added_slots && i==active_mode && observing->window[i]) {
@@ -459,17 +479,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             if (live < 0 || prior < 0) continue;
             // Partial observations can increase the estimate. Only a warmed
             // route can supersede the pessimistic sum of isolated LLFX peaks.
-            if (live || prior || peak > demand) demand = peak;
+            if (live || prior || peak > demand) demand=peak;
         }
 #endif
-        d.probe_modes |= 1u<<i;
-        unsigned reserve=0;
-#if COMPUTE_M7
-        // A selected slot reserves a full transition, including flat slots.
-        // From stable OFF, the panel qualifies the extra work before enabling.
-        if (d.key.eq_reserved) reserve=master_eq_budget(frames);
-#endif
-        d.estimate=demand+reserve;
         int veto=record && ((record->faults | record->budget) & (1u << i));
         if (veto && fixed < 0) {
             if (transition!=DMA_RECOVER) continue;
@@ -480,9 +492,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #endif
         }
 #if COMPUTE_M7
-        // Only a measurement at this exact DMA supersedes the isolated estimate.
-        if (!veto && record && (record->qualified&(1u<<i) ||
-            (record->paired[i]>=SHORT_PROVEN_BLOCKS && record->window[i]))) {
+        int measured_graph=!veto && record && record->window[i] &&
+            ((record->qualified&(1u<<i)) || record->paired[i]>=SHORT_PROVEN_BLOCKS);
+        if (measured_graph) {
             demand=record->demand[i];
             window=record->window[i];
         } else if (live_trial && !bounded_edit && added_slots && i==active_mode) {
@@ -492,37 +504,37 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             if (measured<demand) demand=measured;
         }
 #endif
-        // In size order. Separate cold probes can peak at different times.
-        // Repeated pressure from the complete route vetoes a trial above.
-        unsigned cold_limit=SHORT_TRIAL_PERCENT;
-#if COMPUTE_M7
-        // A cold NAM start that already estimates over one DMA8 period can
-        // reclaim a TX bank before it warms up. Keep the existing measured
-        // exception after the same graph has run cleanly at this size.
-        if (nam && frames==8) cold_limit=100;
-#endif
-        if (trial_mode < 0 && pinned < 0 && !(services & (LOAD_IN | LOAD_OUT)) && trial_size(i) &&
-            ((record && record->clean[i] == SHORT_PROVEN_BLOCKS) ||
-             demand+reserve <= window * cold_limit / 100))
-            trial_mode = i;
+        if (!d.probe_modes) d.estimate=demand;
+        d.probe_modes |= 1u<<i;
         if (record && !veto && record->window[i] &&
             demand<=65535 && record->demand[i]*window > demand*record->window[i]) {
             demand=record->demand[i];
             window=record->window[i];
         }
+        // A conservative NAM estimate selects measurement, never a larger
+        // cold DMA by itself. Do not retry a vetoed size during promotion.
+#if COMPUTE_M7
+        unsigned check_limit=fixed>=0 && active_mode!=i ? limit :
+                             trial_size(i) ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
+        if (nam && !work.compatible && !measured_graph && transition<=DMA_TOPOLOGY &&
+            !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) && !tuning &&
+            (veto || demand>window*check_limit/100))
+            measure_nam=1;
+#endif
+        if (trial_mode < 0 && pinned < 0 && !(services & (LOAD_IN | LOAD_OUT)) && trial_size(i) &&
+            ((record && record->clean[i] == SHORT_PROVEN_BLOCKS) ||
+             demand <= window * SHORT_TRIAL_PERCENT / 100))
+            trial_mode = i;
         work.shortest_ticks[i] = window;
-        work.worst_ticks[i] = demand+reserve;
+        work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
         if (transition==DMA_PRESSURE && larger_trial < 0)
             larger_trial = i;
     }
 #if COMPUTE_M7
-    if (nam && fixed>=0 && (work.compatible&(1u<<fixed)) &&
-        work.worst_ticks[fixed]>work.shortest_ticks[fixed]*SHORT_RUNNING_PERCENT/100) {
+    if (measure_nam) {
         d.mode=-1;
-        if (record && (record->probe_failed&(1u<<fixed)))
-            d.probe_modes=0;
-        d.reason="NAM DMA budget";
+        d.reason="Measure NAM route";
         return d;
     }
 #endif
@@ -553,7 +565,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if COMPUTE_M7
     if ((transition==DMA_TOGGLE || transition==DMA_HOLD) && fixed<0 && active_mode>=0 &&
         (work.compatible&(1u<<active_mode)) && record && record->clean[active_mode]==SHORT_PROVEN_BLOCKS &&
-        record->demand[active_mode]+(d.key.eq_reserved ? master_eq_budget(modes[active_mode].frames) : 0)<=
+        record->demand[active_mode]<=
         record->window[active_mode]*MINIMAL_DSP_LIMIT/100) {
         d.mode=active_mode;
         d.reason="Measured route";
@@ -677,7 +689,10 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
         clean_blocks = 0;
         if (++strikes >= 3) {
 #if COMPUTE_M7
-            if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
+            // Unpinned MINIMAL first moves the complete graph. A suffix
+            // timeout or a worker fault still fails immediately in nam_process.
+            if (nam_lane.owner && !nam_lane.failed && (fixed_mode>=0 || active_mode==DMA48_128) &&
+                (fault || timed>=window)) {
                 nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
             }
 #endif
@@ -708,7 +723,7 @@ static void adaptive_status(const DmaDecision *d)
 
 #if COMPUTE_M7
 static unsigned probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
-                            GraphTiming *history,int fixed,FxInstance *cab,unsigned resident);
+                            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident);
 
 static int dma_can_probe(const DmaDecision *d,unsigned services)
 {
@@ -749,9 +764,11 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     DmaDecision d;
     int keep_current=fixed<0;
 #if COMPUTE_M7
-    // A replacement's intermediate graph only releases work. In FIXED the
-    // final candidate is still admitted normally at the preset's DMA size.
-    if (hold_dma && next->retire && fixed==active_mode) keep_current=1;
+    // A bypass-only scene or the intermediate retirement of a replacement
+    // releases work. The replacement itself still goes through admission.
+    if (fixed==active_mode && ((hold_dma && next->retire) ||
+        (next->parallel==fx_live.parallel && !memcmp(next->slot,fx_live.slot,sizeof fx_live.slot))))
+        keep_current=1;
 #endif
     if (keep_current && active_mode>=0 && services==adaptive_services && (transition==DMA_HOLD || transition==DMA_TOGGLE) &&
         !additional_floor && !(next->enabled & ~fx_live.enabled)
@@ -810,7 +827,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // history allocation, backup and measurements need IRQs enabled.
         dma_recovery.requested=0;
         record=timing_for(&d.key);
-        unsigned rc=probe_route(next,route,&d,record,fixed,cab,resident);
+        unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident);
         if (rc) return rc;
         probed=1; // probe_route returns with IRQs excluded on success
     }
@@ -892,18 +909,20 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // graph and try the next eligible size. Other open failures roll back.
         while (d.mode >= 0) {
             AudioStats *s = &stats[d.mode];
-            unsigned before = s->faults, bad = s->bad_address, active = s->active_reject, reclaimed = s->reclaimed, overruns=s->overruns;
+            unsigned before, invalid=invalid_banks(s);
+#if COMPUTE_M7
+            unsigned jobs=nam_lane.jobs;
+#endif
             fm1_irq_on();
-            int started = start_audio(d.mode);
-            // A cold callback can overrun and lose its TX half in the same IRQ.
-            // Discard both banks. A timing failure during muted startup gets one
-            // fresh epoch. Both banks must pass the complete startup check.
-            if (!started && trial_size(d.mode) && !(services & (LOAD_IN | LOAD_OUT)) &&
-                s->faults != before && s->bad_address == bad && s->active_reject == active &&
-                ((fixed<0 && s->reclaimed==reclaimed) || s->overruns!=overruns)) {
-                before = s->faults;
-                started = start_audio(d.mode);
+            int started=start_banks(d.mode,services&(LOAD_IN|LOAD_OUT) ? OPEN_ONCE : OPEN_TRIAL,&before);
+#if COMPUTE_M7
+            if (nam && !(services&LOAD_REAMP) && (!worker_online() || nam_lane.failed ||
+                (started && nam_lane.jobs==jobs))) {
+                if (started) stop_audio();
+                failure=nam_lane.failed ? nam_lane.failed : "NAM worker failed";
+                goto rollback;
             }
+#endif
             if (started) {
                 // Startup includes first-use setup and muted serializer drain.
                 // Bank/address/deadline checks already passed in open_audio.
@@ -912,7 +931,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
                 break;
             } else {
                 if (s->faults == before || transition==DMA_RECHECK || transition==DMA_RECOVER ||
-                    (pressure && previous<0 && (s->bad_address!=bad || s->active_reject!=active))) {
+                    invalid_banks(s)!=invalid) {
                     failure = audio_stop_reason;
                     goto rollback;
                 }
@@ -923,7 +942,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
                     goto rollback;
                 }
                 startup_pressure=1;
-                d = plan_graph_for(next, services, fixed, limit, floor, transition);
+                d = plan_graph_for(next, services, fixed, limit, floor, DMA_PRESSURE);
                 record=timing_for(&d.key);
             }
             fm1_irq_off();
@@ -1036,6 +1055,9 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
             unsigned bit=1u<<d.mode;
             record->budget &= ~bit;
             record->faults &= ~bit;
+#if COMPUTE_M7
+            record->qualified &= ~bit;
+#endif
             record->window[d.mode]=record->demand[d.mode]=0;
             record->clean[d.mode]=0;
         }
