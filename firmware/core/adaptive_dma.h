@@ -691,9 +691,11 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
 #if COMPUTE_M7
             // Unpinned MINIMAL first moves the complete graph. A suffix
             // timeout or a worker fault still fails immediately in nam_process.
-            if (nam_lane.owner && !nam_lane.failed && (fixed_mode>=0 || active_mode==DMA48_128) &&
-                (fault || timed>=window)) {
-                nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
+            if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
+                if (fixed_mode>=0 || active_mode==DMA48_128)
+                    nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
+                else if (strikes==3 || adaptive_pending)
+                    adaptive_pending |= DMA_FAULT_PENDING;
             }
 #endif
             if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
@@ -1371,7 +1373,18 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         // A rejected size or a rolled-back start must not keep remuting
         // the restored graph. A new burst can arm a fresh request. Only
         // an outstanding service change requires a timed retry.
-        if (pressure_only) return;
+        if (pressure_only) {
+#if COMPUTE_M7
+            // No larger safe epoch. Retain the original NAM fail-safe
+            // instead of running indefinitely on the failed smaller one.
+            if (pressure&DMA_FAULT_PENDING) {
+                fm1_irq_off();
+                if (nam_lane.owner) nam_fail("NAM DMA fault");
+                fm1_irq_on();
+            }
+#endif
+            return;
+        }
         if (retry_services != services + 1) retry_shift = 0;
         else if (retry_shift < 5) ++retry_shift;
         retry_services = services + 1;
