@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Timmy / Aion Termina, nominal 9 V JRC4558. AC volts, kOhms, mA.
-#include "../dsp.h"
+#include "../../../../modules/pedal-effects/dsp.h"
 #define GC(nF) (.048f*(nF))  // backward-Euler capacitor conductance
 typedef struct {
     float coupling,bass39,bass1,local100,tone10,second22,output_dc;

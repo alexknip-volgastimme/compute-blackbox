@@ -1,4 +1,4 @@
-"""Measure the shipped Tommy LLFX at both supported interrupt lengths."""
+"""Measure the archived Tommy LLFX at both supported interrupt lengths."""
 import ctypes as ct
 import math
 from pathlib import Path
@@ -7,7 +7,7 @@ import tempfile
 from latency_modules import module,call
 
 with tempfile.TemporaryDirectory() as work:
-    proc,State=module(sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/tommy.llfx",Path(work)/"model",True)
+    proc,State=module(sys.argv[1] if len(sys.argv) > 1 else "archive/llfx/tommy/tommy-v2.llfx",Path(work)/"model",True)
     def render(size=8,amp=1500000,hz=220,gain=70,bass=50,treble=70,volume=100,dry=0,clip=0):
         p=(ct.c_uint8*16)(gain,bass,treble,volume,dry,clip)
         s=State()

@@ -1,0 +1,78 @@
+{
+  "audio_headroom": true,
+  "id": "0x544f4431",
+  "version": 1,
+  "name": "Tommy OD",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 264,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "Gain",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Bass",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Treble",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Volume",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 25,
+      "step": 1
+    },
+    {
+      "name": "Dry Mix",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "name": "Clipping",
+      "bits": 8,
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "A 2N7000",
+        "B 2+2",
+        "C 1+2"
+      ]
+    },
+    {
+      "name": "Feedback",
+      "bits": 8,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "Off",
+        "On"
+      ]
+    }
+  ],
+  "lcd_name": "TOMMY OD"
+}

@@ -30,7 +30,7 @@ The installer checks whether the update can keep user data. **Clean Install** er
 
 Recent milestones:
 
-- **Circuit Profiling:** compact, measurement-driven models of analog pedals, including the original Ampere Distortion and RED LLAMA. [Modeling and hardware calibration](#circuit-profiling)
+- **Circuit Profiling:** compact, measurement-driven models of analog pedals, including the original Ampere Distortion, Tommy OD and RED LLAMA. [Modeling and hardware calibration](#circuit-profiling)
 - **Master EQ:** three selectable global output EQ settings, independent of the installed effect chain. [Controls](#master-eq)
 - **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
@@ -119,11 +119,13 @@ Circuit Profiling combines circuit topology with measured input and output signa
 
 **AMPERE DISTORTION** — An original analog distortion/fuzz pedal designed and hand-built by Alex Knip, existing as a single physical unit. It features highly asymmetrical, remarkably musical saturation with an amp-like character and expressive dynamics. The LLFX version combines circuit modeling with measurements of the original hardware, bringing the distinctive character of this pedal to COMPUTE.
 
+**Tommy OD** models a modified Timmy overdrive measured with all three clipping positions and both Feedback settings. The digital Dry Mix adds the original stereo signal.
+
 **RED LLAMA** — A native circuit model of the CMOS-based Red Llama overdrive, fitted and tested against published measurements of a physical Musikding DIY clone. Version 2 uses 2× oversampling for both nonlinear stages.
 
 The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at digital full scale** for circuit models, so the analog input level and modeled circuit thresholds use a common scale. [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
-[Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
+[Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [Tommy OD source](modules/pedal-effects/tommy-od/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
 
 Future work will focus on profiling physical guitar and bass pedals and amplifiers. Measurements of real hardware and available circuit schematics will inform compact, adjustable DSP models.
 
@@ -143,8 +145,8 @@ Future work will focus on profiling physical guitar and bass pedals and amplifie
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
-| [Ampere Distortion](modules/pedal-effects/ampere-distortion/) / [RED LLAMA](modules/pedal-effects/red-llama.c) | Circuit models fitted to measurements of physical pedals. |
-| [KENTAUR](modules/kentaur/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
+| [Ampere Distortion](modules/pedal-effects/ampere-distortion/) / [Tommy OD](modules/pedal-effects/tommy-od/) / [RED LLAMA](modules/pedal-effects/red-llama.c) | Circuit models fitted to measurements of physical pedals. |
+| [KENTAUR](modules/kentaur/) | Circuit-inspired drive. |
 | [3 BAND EQ](modules/pedal-effects/eq/three-band-eq.json) | Stereo low and high shelves, tunable mid bell and output gain. MID FREQ and MID Q are on the second panel page. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
 
