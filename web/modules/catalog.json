@@ -114,6 +114,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1380732209,
+      "version": 2,
+      "name": "RED LLAMA",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/RED-LLAMA-v2.llfx",
+      "sha256": "a4bd97e58c4d377d8c24dfcf0b02007ffb4eaa2f233a4714593efa252fbb2c45",
+      "origin": "COMPUTE",
+      "packageBytes": 2256,
+      "stateBytes": 152,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1095585844,
       "version": 3,
       "name": "Ampere Distiortion",

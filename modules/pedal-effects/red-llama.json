@@ -1,12 +1,12 @@
 {
   "id": "0x524c4d31",
-  "version": 1,
+  "version": 2,
   "name": "RED LLAMA",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 56,
+  "state_bytes": 152,
   "latency_frames": 0,
   "parameters": [
     {"name":"GAIN", "min":0, "max":100, "bits":8, "default":50, "step":1},
