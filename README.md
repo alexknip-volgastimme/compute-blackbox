@@ -125,7 +125,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 
 [Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
 
-Further research explores using direct NAM pedal captures and VST effects as offline measurement references for circuit-based models.
+Future work will focus on profiling physical guitar and bass pedals and amplifiers. Measurements of real hardware and available circuit schematics will inform compact, adjustable DSP models.
 
 ### Selected effects
 
