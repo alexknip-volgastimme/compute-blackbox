@@ -87,12 +87,12 @@
     },
     {
       "id": 1414480945,
-      "version": 1,
+      "version": 2,
       "name": "Tommy OD",
       "category": "Drive",
       "panelButton": "FX",
       "file": "tommy-od.llfx",
-      "sha256": "6c295aa4b2004db5b46a13f23c6e8963078285ce17c1a461436d8cb0ec6fb5f1",
+      "sha256": "7fc32af29098655cd2b3e80329376b4200aecb4a353926b14df0cbbe9750bbec",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
