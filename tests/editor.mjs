@@ -85,12 +85,12 @@ for (const row of rows) {
   }
   if (row.name==="ROTORMASCHINE" && row.version>=2) assert.throws(()=>checkModule(bytes,...Array(24).fill(true),false),/retained bypass state/);
   if (row.name==="CAB IR") assert.throws(()=>checkModule(bytes,...Array(19).fill(true),false),/RAW INPUT for SPL1/);
-  if (row.name==="POLY PITCH" || row.name==="TRANSPOSE") {
+  if (row.name==="POLYPITCH" || row.name==="TRANSPOSE") {
     const {decodeModuleUI}=await import("../web/module-ui.js");
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     const count=bytes[32], end=68+24*count+v.getUint32(64,true);
     const ui=decodeModuleUI(bytes.subarray(end-2-v.getUint16(end-4,true),end-4),count);
-    assert.deepEqual(ui.fields.map(f=>f.widget),row.name==="POLY PITCH" ? [3,0,0] : [1,1,1,1,1]);
+    assert.deepEqual(ui.fields.map(f=>f.widget),row.name==="POLYPITCH" ? [3,0,0] : [1,1,1,1,1]);
   }
   if (row===nebel) {
     // The granular engine keeps its original controls without a Tails switch.
@@ -216,14 +216,14 @@ assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
 
-for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["TRANSPOSE","transpose.json"],["POLY PITCH","poly-pitch-st.json"]]) {
+for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["TRANSPOSE","transpose.json"],["POLYPITCH","poly-pitch-st.json"]]) {
   image=await readFile(new URL(rows.find(row=>row.name===name).file,root));
   spec=JSON.parse(await readFile(new URL("pedal-effects/"+manifest,sources)));
-  signedShift=name==="POLY PITCH";
+  signedShift=name==="POLYPITCH";
   const slot=await editorSlot(link,3,17);
   signedShift=false;
   assert.equal(slot.name,name);
-  if (name==="POLY PITCH") {
+  if (name==="POLYPITCH") {
     const p=slot.params[0];
     assert.deepEqual([p.min,p.max,p.step,p.value,p.semitones],[0,48,1,24,true]);
   } else if (name==="TRANSPOSE") {
@@ -292,7 +292,7 @@ const {updateInstalled,pitchText}=await import("../web/editor.js");
 assert.deepEqual([0,1,25,49,50,51,75,100].map(pitchText),
   ["-24 ST","-23.52 ST","-12 ST","-0.48 ST","0 ST","+0.48 ST","+12 ST","+24 ST"]);
 globalThis.fetch=fetchPackage;
-const [pitch,harmony,octave]=["POLY PITCH","POLYHARM","POLY OCTAVE"].map(name=>rows.find(row=>row.name===name));
+const [pitch,harmony,octave]=["POLYPITCH","POLYHARM","POLYOCTAVE"].map(name=>rows.find(row=>row.name===name));
 const local={id:1,version:99};
 const directory=[{...pitch,version:pitch.version-1},{...harmony,version:harmony.version-1},
   {...octave,version:octave.version+1},local];

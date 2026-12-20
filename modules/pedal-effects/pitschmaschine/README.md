@@ -1,6 +1,6 @@
 # PITSCHMASCHINE
 
-Pitch shifter for COMPUTE at 48 kHz. The POLY PITCH SOLA engine aligns overlapping grains by waveform correlation. Both algorithms sum the input to a single mono wet voice with shared mono pitch history and feedback; the dry path retains stereo. The dry path and wet-only unison have zero added sample delay. Shifted voices read up to about 2040 frames of recent input. The combined interval and gliss range is −48…+48 semitones.
+Pitch shifter for COMPUTE at 48 kHz. The POLYPITCH SOLA engine aligns overlapping grains by waveform correlation. Both algorithms sum the input to a single mono wet voice with shared mono pitch history and feedback; the dry path retains stereo. The dry path and wet-only unison have zero added sample delay. Shifted voices read up to about 2040 frames of recent input. The combined interval and gliss range is −48…+48 semitones.
 
 The factory sound runs PROBLEMATIK over 16 forward steps at the preset's sixteenth-note rate. For the demo, set Master BPM to 125. RATE's first position uses the native division. Its remaining positions cover 0.25…512 Hz (93.75 samples per step at maximum). Positions 1–100 retain the v1 rates up to 16 Hz. Each nine positions above 100 doubles the rate. Position 127 remains 128 Hz. GLIDE spans 0…500 ms.
 

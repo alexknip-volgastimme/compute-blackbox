@@ -247,6 +247,6 @@ static int test_nebelmaschine_host(char **files)
         assert(spl.long_on && !spl.late_phases);
     }
     puts("PASS NEBEL: LCD edits for 24 fields, Flash preset recall, MIDI learn, BPM and web editor");
-    puts("PASS POLY PITCH, long CAB IR, NEBEL and SCHWARZLOCH in the DMA8/16 USB duplex model");
+    puts("PASS POLYPITCH, long CAB IR, NEBEL and SCHWARZLOCH in the DMA8/16 USB duplex model");
     return 0;
 }

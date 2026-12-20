@@ -74,7 +74,7 @@ make nebelmaschine-test nebelmaschine-host-test
 cmp build/modules/pedal-effects/nebelmaschine.llfx web/modules/pedal-effects-v1/nebelmaschine.llfx
 ```
 
-The DSP test compares packaged PI32 against host C at DMA8–128, checks that the pool reaches 48 voices, and covers overlap, regeneration, Dry/Wet isolation, Freeze and tempo divisions. The host model covers editing all 24 LCD parameters through UI 2 and SETUP, MIDI learn, micro presets, Flash preset recall and the chain with POLY PITCH, CAB IR and SCHWARZLOCH.
+The DSP test compares packaged PI32 against host C at DMA8–128, checks that the pool reaches 48 voices, and covers overlap, regeneration, Dry/Wet isolation, Freeze and tempo divisions. The host model covers editing all 24 LCD parameters through UI 2 and SETUP, MIDI learn, micro presets, Flash preset recall and the chain with POLYPITCH, CAB IR and SCHWARZLOCH.
 
 Build the Legacy profile locally for the matching ELF and run the existing optional stress scenario with the desired DMA size.
 

@@ -2,7 +2,7 @@
   "audio_headroom": true,
   "id": "0x50505354",
   "version": 6,
-  "name": "POLY PITCH",
+  "name": "POLYPITCH",
   "category": "PIT",
   "abi_minor": 4,
   "state_bytes": 16724,

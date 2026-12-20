@@ -18,7 +18,7 @@ The ports use `engine/px_dsp.c` with `PX_OWN_FX=1`, the parameters in `px_dsp.h`
 | Amp | TWIN, AC15 TB, JCM900, JCM2000, MARK IV, SHIRLEY, PRO MOD, 5150 |
 | EQ | 5 BAND (100 Hz and 6 kHz shelves, three Q=1 peaks) |
 
-COMPUTE already covers Squash, Poly Octave, Whammy (Poly Pitch), Harmony (POLYHARM), Church Organ, CE Chorus, Dimension, Phase 90, Small Stone, Uni-Vibe, Digital and Reverse Delay, and the eight reverbs. KENTAUR covers Klon. CAB OPEN and CAB IR cover the cabs, Graphic 5 and Studio EQ cover GEQ and parametric filtering, and Smart Gate provides gating. NAM is a separate project. The drawbar ORGAN has keyed percussion and a click and is separate from CHURCH ORGAN. MISTRESS is available as a native COMPUTE modulation effect.
+COMPUTE already covers Squash, POLYOCTAVE, Whammy (POLYPITCH), Harmony (POLYHARM), Church Organ, CE Chorus, Dimension, Phase 90, Small Stone, Uni-Vibe, Digital and Reverse Delay, and the eight reverbs. KENTAUR covers Klon. CAB OPEN and CAB IR cover the cabs, Graphic 5 and Studio EQ cover GEQ and parametric filtering, and Smart Gate provides gating. NAM is a separate project. The drawbar ORGAN has keyed percussion and a click and is separate from CHURCH ORGAN. MISTRESS is available as a native COMPUTE modulation effect.
 
 ## Execution
 

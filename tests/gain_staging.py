@@ -300,7 +300,7 @@ def main():
     second = max(map(abs, left[2350:2950]))
     assert first > 0.3 * FS and 0.10 * first < second < 0.8 * first, (first, second)
     for key in ["CAB IR", "CAB OPEN"]:
-        names = ["KENTAUR", "RITMIK AMP", key, "POLY PITCH"]
+        names = ["KENTAUR", "RITMIK AMP", key, "POLYPITCH"]
         audio, r = capture("auto-" + paths[key].stem, names, dma="minimal")
         assert r["last_dma_frames"] == 8 and max(map(abs, audio)) < FS - 1
     print(

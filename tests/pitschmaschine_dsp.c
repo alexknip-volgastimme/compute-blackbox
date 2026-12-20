@@ -176,7 +176,7 @@ static void poly_pitch_chord(unsigned interval,unsigned shift)
     memset(&machine,0,sizeof machine);
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
-    // Compare the wet signal to POLY PITCH on a sustained E minor chord.
+    // Compare the wet signal to POLYPITCH on a sustained E minor chord.
     // Right-only input must be summed once, with the wet voice centered.
     for (unsigned at=0;at<24000;at+=8) {
         for (unsigned j=0;j<8;++j) {
@@ -228,7 +228,7 @@ static void pitched_chord(unsigned interval,double ratio)
         }
     }
     // With one shared correlation guide, a mixed stereo chord is equivalent
-    // to the existing mono POLY PITCH fed the same summed signal. Separate
+    // to the existing mono POLYPITCH fed the same summed signal. Separate
     // channel amplitude targets would imply retaining two independent heads.
     for (unsigned k=0;k<3;++k) {
         double amplitude=2*hypot(re[k],im[k])/6000;
@@ -274,5 +274,5 @@ int main(int argc,char **argv)
     free_rate(); poly_pitch_chord(12,12); poly_pitch_chord(36,36);
     pitched_chord(12,.5); pitched_chord(36,2);
     classic_note(30.87,12); classic_note(82.41,-12); classic_note(440,7);
-    puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLY PITCH chord parity, mono wet / stereo dry, sequencer, retrig and bypass");
+    puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLYPITCH chord parity, mono wet / stereo dry, sequencer, retrig and bypass");
 }

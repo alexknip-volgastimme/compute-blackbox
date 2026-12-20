@@ -23,7 +23,7 @@ static int test_pitch_chain(char **argv)
     probe_on = 1;
     assert(!fx_stage(&next, pitch_image, pitch_bytes, 3, 0));
     FxInstance *pitch = next.slot[3];
-    // ABI 1.4 POLY PITCH uses the generic, uncached 8192-frame probe.
+    // ABI 1.4 POLYPITCH uses the generic, uncached 8192-frame probe.
     assert(pitch->process == timed_pitch && probe_frames == 2*8192);
     assert(fx_signed_control(pitch,0) && fx_get(pitch,0)==24);
     assert(fx_control(pitch_image,0).max==48);

@@ -9,7 +9,7 @@ Voice A at −3 dB and +7 ST. B, C and D start at OFF.
 
 | Control | Behavior |
 | --- | --- |
-| ALGO | POLY uses the 31.746 ms POLY PITCH window and SOLA. MONO adapts the window and head spacing to the detected period. |
+| ALGO | POLY uses the 31.746 ms POLYPITCH window and SOLA. MONO adapts the window and head spacing to the detected period. |
 | MODE | CHROMATIC stores a semitone interval. DIATONIC stores a scale degree and exposes KEY and SCALE. Both use the INTERVAL control. |
 | SYNC | Master BPM with straight, dotted and triplet divisions. A division longer than one second plays at 1000 ms and displays LIMIT in the live editor. |
 | DRIVE | 0–100%, default 0. Boosts each delayed voice independently by up to 256× into symmetric hard clipping before VOL and PAN. Live edits slew in dB over 5 ms. |
@@ -55,12 +55,12 @@ period, the FIR offset and the cubic stencil. Dry has zero added latency.
 M12 has 68,864 bytes of executable SRAM for complete LLFX images. A staged
 replacement coexists with the audible graph until publication. With COMPUTRESSOR,
 bypassed STRECKWERK and STIMMASCHINE loaded, the largest available span was
-40,832 bytes. Replacing STRECKWERK with POLY OCTAVE left 36,736 contiguous
+40,832 bytes. Replacing STRECKWERK with POLYOCTAVE left 36,736 contiguous
 bytes. V9 needed 42,186. V10 fits in either span without moving live code.
 Code and labels still travel together, so failed admission keeps the old graph
 intact.
 
-With POLY OCTAVE loaded at boot, the contiguous span was 50,464 bytes.
+With POLYOCTAVE loaded at boot, the contiguous span was 50,464 bytes.
 On that layout V9 reached admission. An active duplex USB stream pinned to
 MINIMAL DMA8 returned a budget error. FIXED DMA8 ran the same replacement.
 M12-QM-OPT-01 can use the peak of an established healthy serial USB route plus
