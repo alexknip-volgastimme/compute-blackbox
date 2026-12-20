@@ -71,15 +71,21 @@ void graph_transfer(Master *m, int32_t *pcm, unsigned words)
         }
         return;
     }
-    for (unsigned i = 0; i < words; i += 2) {
-        if (m->remaining)
-            m->gain = --m->remaining ? m->gain + m->increment : m->target;
-        for (unsigned ch = 0; ch < 2; ++ch) {
-            int32_t scaled = (int32_t)((int64_t)pcm[i+ch] * m->gain / GAIN_ONE);
-            pcm[i+ch] = audio_clip24(scaled);
-            if (scaled != pcm[i+ch]) m->clipped = 1;
-        }
+    // The gain is constant across both channels. A steady block has no
+    // ramp state to update and can defer publication of the clip latch.
+    int32_t gain=m->gain;
+    unsigned ramp=m->remaining, clipped=m->clipped;
+    for (unsigned i=0;i<words;i+=2) {
+        if (ramp) gain=--ramp ? gain+m->increment : m->target;
+        int32_t left=(int32_t)((int64_t)pcm[i]*gain/GAIN_ONE);
+        int32_t right=(int32_t)((int64_t)pcm[i+1]*gain/GAIN_ONE);
+        pcm[i]=audio_clip24(left);
+        pcm[i+1]=audio_clip24(right);
+        clipped|=(left!=pcm[i])|(right!=pcm[i+1]);
     }
+    m->gain=gain;
+    m->remaining=ramp;
+    m->clipped=clipped;
 }
 
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
