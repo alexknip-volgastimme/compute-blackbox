@@ -339,6 +339,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1247169841,
+      "version": 1,
+      "name": "JVM OD1",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/JVM-OD1-v1.llfx",
+      "sha256": "bf0d12d0dbe82efe28e8fd4c8b8c24ce15308aa28da7ef1d9ef083a4f19ae1a5",
+      "packageBytes": 3976,
+      "stateBytes": 228,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
       "id": 1161954564,
       "version": 2,
       "name": "MARK IV",
