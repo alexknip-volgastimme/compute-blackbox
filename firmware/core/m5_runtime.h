@@ -972,6 +972,10 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
         if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
         route.raw_input |= fx_raw_input_requested(inst->image);
     }
+#if FX_WET_ENVELOPE
+    // DUCK consumes the live instrument slice in the CPU0 mixer only.
+    if (requested && wet_change(next).duck_bit) route.raw_input=1;
+#endif
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
     int claim=resident && (!spl.ir || ((resident&SPL_FULL_IR) && !spl.buffers));
