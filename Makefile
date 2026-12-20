@@ -257,24 +257,23 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 # A sidecar changes the packed image even when no C file changed.
 $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
 build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h
-build/modules/pedal-effects/pitschbend.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h sdk/llfx/attack.h
-build/modules/pedal-effects/pitschlens.llfx: $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/pitch-splice.h modules/ettorebox/math.h sdk/llfx/attack.h
 .PHONY: bass-operator-test
 bass-operator-test: build/modules/pedal-effects/bass-operator.llfx
 	mkdir -p build/host
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/bass_operator.c -lm -o build/host/bass-operator
 	build/host/bass-operator
 
-.PHONY: pitschlock-test pitschbend-test
+.PHONY: pitschlock-test pitschbend-test pitschlens-test
 pitschlock-test:
 	mkdir -p build/host
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/pitschlock.c -lm -o build/host/pitschlock
 	build/host/pitschlock
 
-pitschbend-test: build/modules/pedal-effects/pitschbend.llfx
+pitschbend-test pitschlens-test: %-test:
 	mkdir -p build/host
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/pitschbend.c -lm -o build/host/pitschbend
-	build/host/pitschbend
+	python3 sdk/llfx/build.py archive/llfx/$*/source/$*.json archive/llfx/$*/source/$*.c build/host/$*.llfx
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/$*.c -lm -o build/host/$*
+	build/host/$*
 
 build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 

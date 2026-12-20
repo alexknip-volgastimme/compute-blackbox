@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../modules/pedal-effects/pitschbend.c"
+#include "../archive/llfx/pitschbend/source/pitschbend.c"
 
 enum { BLOCK = 16, HOLD = 9600 };
 static Pitschbend state;

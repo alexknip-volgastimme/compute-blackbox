@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "../modules/pedal-effects/pitschlens.c"
+#include "../archive/llfx/pitschlens/source/pitschlens.c"
 
 enum { BLOCK = 8, FRAMES = 96000 };
 static Pitschlens state;

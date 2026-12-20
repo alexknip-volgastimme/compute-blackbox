@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "pitch-ramp.h"
-#include "pitch-splice.h"
+#include "../../../../modules/pedal-effects/pitch-ramp.h"
+#include "../../../../modules/pedal-effects/pitch-splice.h"
 #include "attack.h"
-#include "../ettorebox/math.h"
+#include "../../../../modules/ettorebox/math.h"
 #define YIN_BEND_RANGE
-#include "polyharm/yin.h"
+#include "../../../../modules/pedal-effects/polyharm/yin.h"
 #undef YIN_BEND_RANGE
 
 enum { JUMP, STRETCH };

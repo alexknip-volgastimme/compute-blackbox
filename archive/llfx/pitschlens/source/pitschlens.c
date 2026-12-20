@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "pitch-splice.h"
+#include "../../../../modules/pedal-effects/pitch-splice.h"
 #include "attack.h"
-#include "../ettorebox/math.h"
+#include "../../../../modules/ettorebox/math.h"
 #define YIN_CLASSIC_RANGE
-#include "polyharm/yin.h"
+#include "../../../../modules/pedal-effects/polyharm/yin.h"
 #undef YIN_CLASSIC_RANGE
 
 enum { CONTROL_HOP = 8, WET_FADE = 192, QUIET_FRAMES = 96 };
