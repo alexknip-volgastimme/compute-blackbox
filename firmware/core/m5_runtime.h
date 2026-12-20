@@ -383,14 +383,14 @@ static void fx_clock_snapshot(FxInstance *inst)
     if (inst->clock_division!=div || inst->clock_bpm!=master_bpm) {
         float hz=divisions[div].hz_per_bpm*master_bpm;
         float frames=samples_per_tick*divisions[div].ticks;
-        memcpy(p+LLFX_SYNC_HZ,&hz,4);
-        memcpy(p+LLFX_SYNC_FRAMES,&frames,4);
+        __builtin_memcpy(p+LLFX_SYNC_HZ,&hz,4);
+        __builtin_memcpy(p+LLFX_SYNC_FRAMES,&frames,4);
         inst->clock_bpm=master_bpm;
         inst->clock_division=div;
     }
     uint32_t frame=clock_frame, phase=clock_phase;
-    memcpy(p+LLFX_AUDIO_FRAME,&frame,4);
-    memcpy(p+LLFX_BEAT_PHASE,&phase,4);
+    __builtin_memcpy(p+LLFX_AUDIO_FRAME,&frame,4);
+    __builtin_memcpy(p+LLFX_BEAT_PHASE,&phase,4);
 }
 
 // Caller holds the audio IRQ lock. Other event sources may use the same path.
@@ -812,21 +812,10 @@ static unsigned fx_worker_port_bytes(const uint8_t *image)
 #endif
 #include "wet_lane.h"
 #endif
-static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
+static void fx_sync_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
-#if COMPUTE_M7
-    if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
-    if (inst->image[33]>=3) {
-        fx_clock_snapshot(inst);
-        inst->value[LLFX_INPUT_ATTACK]=input_onset ? input_onset : 255;
-    }
-#endif
 #if COMPUTE_WET
-#if COMPUTE_M7
-    if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
-#endif
-    if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
     // A muted DMA trial can publish a route before its tail transition commits.
     // The ringing instance is already being rendered once by sync_tail_finish.
     if (sync_tails.ringing && (sync_tails.ringing & (1u<<(inst-fx_instances)))) return;
@@ -846,6 +835,25 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #if COMPUTE_WET
     inst->value[FX_CONTROL_BYTES]=0; // synchronous discontinuity consumed
 #endif
+}
+
+static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
+{
+    FxInstance *inst = opaque;
+#if COMPUTE_M7
+    if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
+    if (inst->image[33]>=3) {
+        fx_clock_snapshot(inst);
+        inst->value[LLFX_INPUT_ATTACK]=input_onset ? input_onset : 255;
+    }
+#endif
+#if COMPUTE_WET
+#if COMPUTE_M7
+    if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
+#endif
+    if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
+#endif
+    fx_sync_process(opaque,stereo,frames);
 }
 
 #if COMPUTE_M7
@@ -992,6 +1000,10 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
             if (owners[0]==next->slot[i] || owners[1]==next->slot[i]) slots[i].instance.process=fx_process_aux;
             else if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
             else if (fx_raw_input_requested(next->slot[i]->image)) slots[i].instance.process=fx_process_raw;
+            // Immutable instance profiles can enter the synchronous path
+            // directly. Keep discontinuity, tail and budget accounting there.
+            else if (next->slot[i]->image[33]<3 && !next->slot[i]->image[35])
+                slots[i].instance.process=fx_sync_process;
             int wide=next->slot[i]->image[34]==129;
             if (wide_source && !wide) slots[i].instance.process=fx_process_narrow;
             wide_source=wide || wet_enabled(next->slot[i]);
