@@ -114,6 +114,34 @@ static int test_effect_menu(int count,char **files)
                 assert(fx_top[0]==(k-1<view.count-FX_ROWS ? k-1 : view.count-FX_ROWS));
             }
         }
+        if (tree && fx_u32(fx_transfer+12)==0x55564231) {
+            for (unsigned sync=0;sync<=1;++sync) {
+                fx_put(inst->image,inst->value,10,sync);
+                panel_effect_open(0);
+                fx_menu_build(&view,inst);
+                uint16_t order[]={sync ? 8 : 0,1,2,3,4,5,sync ? 9 : 6,7,12,10,11};
+                assert(view.setup==8 && view.count==11 && !memcmp(view.items,order,sizeof order));
+                for (unsigned bank=0;bank<2;++bank) {
+                    if (bank) panel_effect_turn(7,0);
+                    menu_frame(NULL);
+                    for (unsigned k=0;k<4;++k)
+                        assert(!strcmp(glass[2+k][0].text,(char *)fx_param(inst->image,order[4*bank+k])));
+                }
+                panel_effect_turn(1,0); menu_frame(NULL);
+                assert(!strcmp(glass[1][0].text,"SETUP") && !strcmp(glass[2][0].text,"SCENE A"));
+            }
+            // Hidden free rates and divisions share LCD labels but separate stable coordinates.
+            LlpPreset preset={0};
+            const unsigned fields[]={0,6,8,9,10,11};
+            const unsigned values[]={31,96,7,5,1,0};
+            for (unsigned j=0;j<6;++j) fx_put(inst->image,inst->value,fields[j],values[j]);
+            llp_capture(&preset);
+            assert(preset.slot[0].id==0x55564231 && preset.slot[0].reserved[0]=='S');
+            memset(inst->value,0,FX_CONTROL_BYTES);
+            llp_restore_controls(inst,&preset,0);
+            for (unsigned j=0;j<6;++j) assert(fx_get(inst,fields[j])==values[j]);
+            fx_put(inst->image,inst->value,10,0);
+        }
         if (tree && fx_u32(fx_transfer+12)==0x43505253) {
             panel_effect_turn(3,0); menu_frame(NULL);
             assert(!fx_top[0]);

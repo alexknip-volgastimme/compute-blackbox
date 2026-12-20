@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from time import monotonic
 from playwright.sync_api import sync_playwright, expect
 from editor_events_browser import connect, EventPedal
 
@@ -40,6 +41,34 @@ def test(browser, path, mobile):
         assert not block.locator("details [data-control-index]").count()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert block.evaluate("(el)=>el.scrollWidth <= el.clientWidth")
+        if "optical-vibe" in path.lower():
+            visible = block.locator(".params [data-control-index]:visible")
+            def select(widget, value):
+                revision=pedal.rev
+                widget.select_option(value)
+                # The BLE client pages the descriptors before the next write.
+                # Wait for the model's ED_EDIT and for the client to finish that transaction.
+                deadline=monotonic()+10
+                while pedal.rev==revision and monotonic()<deadline:
+                    page.wait_for_timeout(20)
+                assert pedal.rev>revision, "missing editor write"
+                page.wait_for_function("!document.querySelector('#block [aria-busy=true]')")
+                expect(widget).to_be_enabled()
+            def indices():
+                return visible.evaluate_all("els=>els.map(e=>Number(e.dataset.controlIndex))")
+            assert indices()[:8] == [0,1,2,3,4,5,6,7], indices()
+            sync = block.locator('[data-control-index="10"] select')
+            select(sync,"1")
+            expect(block.locator('[data-control-index="8"] select')).to_be_visible()
+            assert indices()[:8] == [8,1,2,3,4,5,9,7], indices()
+            div = block.locator('[data-control-index="9"] select')
+            assert div.input_value() == "9"
+            select(div,"7")
+            select(sync,"0")
+            expect(block.locator('[data-control-index="6"] input')).to_be_visible()
+            assert block.locator('[data-control-index="6"] input').input_value() == "86"
+            select(sync,"1")
+            expect(div).to_have_value("7")
         if "chorus-ensemble" in path.lower():
             assert block.locator("legend").all_text_contents() == ["PRIMARY", "ADVANCED", "SETUP"]
             mode = block.locator('[data-control-index="9"] select')
