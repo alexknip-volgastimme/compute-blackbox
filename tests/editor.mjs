@@ -49,7 +49,7 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row?.name,spec.name,file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
-const legacyModules=new Set(["CAB OPEN","CE CHORUS","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
+const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","UNI-VIBE","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
 const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
 assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
 assert(!byId.has(0x504f4c50));
@@ -62,7 +62,7 @@ for (const row of rows) {
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.equal(row.category,categoryName(tag),row.name);
-  const legacy=row.file.startsWith("ettorebox/") || row.category==="EQ" ||
+  const legacy=row.file.startsWith("ettorebox/") || (row.category==="EQ" && row.name!=="3 BAND EQ") ||
     (row.category==="Reverb" && row!==nebel && row.name!=="SCHWARZLOCH") || legacyModules.has(row.name);
   assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});

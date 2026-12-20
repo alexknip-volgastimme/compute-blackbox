@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as temp:
         subprocess.run([os.environ.get("CC","cc"), "-O2", "-shared", "-fPIC", "-Isdk/llfx",
                         "-DLLFX_SAMPLE_RATE=48000", str(source), "-o", str(lib)], check=True)
         process = ct.CDLL(str(lib)).llfx_process
-        width = 2 if spec.get("abi_minor")==2 else 1  # other selected controls are byte-aligned
+        width = 2 if spec.get("abi_minor")==2 or all(p.get("bits")==16 for p in controls) else 1
         mix = next((i for i,p in enumerate(controls) if p["name"]=="MIX"),None)
         dry = next((i for i,p in enumerate(controls) if p["name"].upper() in ("DRY LEVEL", "DRY MIX")), None)
         for blend in ([0,50,100] if mix is not None else [None]):

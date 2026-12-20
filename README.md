@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.2-dma3**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma3) is the default for Legacy and Modern. It builds on dma2 and keys DUCK from the physical input before Gate and all effects. Update [SPEKTRALMASCHINE to v16](modules/pedal-effects/SPEKTRALMASCHINE.md) separately in the editor to retain some DRY at maximum DUCK. Basic Modules also includes v16. [Firmware sources](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma3) remain separate pending hardware tests.
+[**COMPUTE 0.6.0-parallel**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.6.0-parallel) adds one stereo Split/Merge per preset on Legacy and Modern. In Effect chain, hold PARA on an effect and choose **Create parallel**. Tap MERGE to adjust Balance. [Pedal controls and preset compatibility](docs/LLP.md#splitmerge)
 
-The picker also offers [0.5.2-dma2](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma2) and [0.5.2-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma). To keep user data in either direction on compatible LIB5 layouts, leave **Clean install** off and uncheck **Install basic modules**.
+**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route. [Previous release](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma3)
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
@@ -71,7 +71,7 @@ These results establish boot and factory-bank verification on one physical Black
 
 ## Play it on the pedal
 
-- Build serial chains of up to 16 slot addresses or a supported two-slot parallel route. DSP and memory determine actual capacity.
+- Use up to 16 slots in Serial or across PRE, A, B and POST. SPLIT and MERGE are virtual. DSP and memory determine actual capacity.
 - Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
 - Recall and edit sounds without a computer. Use the six panel keys for direct effect access, the encoder for parameters, and the footswitches for performance.
 - Use master BPM, tap tempo, attack-based Auto Tap, MIDI Clock, rhythmic divisions, retrigger and module-specific momentary/hold gestures.

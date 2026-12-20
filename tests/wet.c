@@ -47,6 +47,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #if COMPUTE_M7
 #include "m7.h"
 #include "m8_display.h"
+#include "split_merge.h"
 #include "storage_model.h"
 #include "library_transfer.h"
 #include "effect_menu.h"
@@ -334,6 +335,7 @@ int main(int argc, char **argv)
 #endif
 #if COMPUTE_M7
     if (argc==3 && !strcmp(argv[1],"--preset-boot")) return test_preset_boot(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--split-merge")) return split_model(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--live-toggle")) {
         unsigned n=read_file(argv[2],fx_transfer,sizeof fx_transfer);
         assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));
@@ -405,6 +407,18 @@ int main(int argc, char **argv)
         mode_is(8);
         assert(!dma_recovery.pending);
         puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
+        return 0;
+    }
+#endif
+#if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--parallel-usb")) {
+        unsigned size=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        assert(!fx_install(fx_transfer,size,0,0));
+        assert(!chain_split(1,0,1,1,35) && guitar_route.scratch);
+        for (unsigned frames=8;frames<=16;frames*=2)
+            for (unsigned rate=44100;rate<=48000;rate+=3900)
+                for (unsigned io=LOAD_IN;io<=(LOAD_IN|LOAD_OUT);io+=LOAD_IN)
+                    usb_dma_trial(frames,rate,io,0);
         return 0;
     }
 #endif

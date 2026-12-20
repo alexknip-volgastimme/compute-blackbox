@@ -15,6 +15,20 @@ All multibyte fields are little-endian. Existing transaction headers, acknowledg
 
 USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
 
+## Split/Merge
+
+For firmware identity 0.6.0-parallel, request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100). Clients with unknown or older firmware use the existing state page and disable route editing.
+
+| Edit | Payload after revision |
+| --- | --- |
+| 6, create or update | `[1, pre, mid, end, balance]` using [LLP bounds](LLP.md#splitmerge) |
+| 6, move MERGE | `[2, newMid]` rotates the existing B section, preserving its width |
+| 6, remove | `[0]` preserves physical order |
+| 17, move | `[source, destination]` |
+| 5, add | Existing library key followed by destination |
+
+Physical destinations 0–15 retain slot semantics. In parallel, 18–21 append to PRE, A, B or POST. 16 and 17 represent the junctions on the panel and cannot hold effects. Request a fresh state after an edit or reconnect.
+
 ## Admission errors
 
 After a chain operation returns status 6, send an empty `ED_STATE` request (op 35, index 7) with the failing transaction token. The pedal returns its ASCII reason as the payload. Status 5 means the token no longer matches the most recent failure. Older firmware may reject the query, so clients should retain the original status as a fallback. This read works over USB and the Bluetooth editor transport.

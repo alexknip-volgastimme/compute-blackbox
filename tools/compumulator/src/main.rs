@@ -248,6 +248,23 @@ fn main_run() -> Result<()> {
                 return Err("boot timeout waiting for amp, USB and requested DMA at 48 kHz".into());
             }
         }
+        // A wall-clock boot can differ by one block across firmware builds.
+        // Match the exact number of silent frames processed by slot 0 for LFO parity.
+        let target = j["slot0_warmup_frames"].as_u64().unwrap_or(0);
+        if target != 0 {
+            let name = "slot0.budget_frames";
+            let spec = watches.get(name).ok_or("slot0 warmup requires ELF")?;
+            let counter = BTreeMap::from([(name.to_owned(), spec.clone())]);
+            let deadline = m.soc.periph.ms() + target / 48 + 100;
+            loop {
+                let current = *snapshot(&mut m, &counter).get(name).ok_or("missing slot0")? as u64;
+                if current == target { break; }
+                if current > target || m.soc.periph.ms() > deadline {
+                    return Err("unreachable slot0 warmup frame".into());
+                }
+                run(&mut m, 211, &mut flash_trace)?;
+            }
+        }
         // Arm immediately after a DMA boundary. The next RX half starts the DI.
         let blocks = m.soc.periph.blackbox.blocks;
         let timeout = m.soc.periph.ms() + 10;

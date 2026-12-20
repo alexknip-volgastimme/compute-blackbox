@@ -72,6 +72,9 @@ static void test_lead_cab_dma(const uint8_t *cab, unsigned n, char **argv)
 
 static int test_cab_host(int argc,char **argv)
 {
+    // Native Linux has no AC79 FFT MMIO. Exercise the software fallback
+    // here and the accelerated long-CAB path in strict COMPUMULATOR.
+    wet_fft_failed=1;
     static uint8_t cab[16000], ir[LIR_MAX+1];
     unsigned n=read_file(argv[1],cab,sizeof cab);
     delay_size=read_file(argv[2],delay_file,sizeof delay_file);
@@ -127,7 +130,7 @@ static int test_cab_host(int argc,char **argv)
     store_recover_audio();
     split_service(); // Same owner, slot and library revision.
     assert(spl.bound && spl.ir_slot==0 && fx_get(c,0)==0);
-    assert(spl.long_on && spl.state_size==32508);
+    assert(spl.long_on && spl.state_size==31484);
     // The oversized delay fixture leaves room for the workspace but not
     // for the tail in the state pool. Both arenas must protect live data.
     SplitBuffers *buffers=spl.buffers;
@@ -297,7 +300,7 @@ static int test_cab_host(int argc,char **argv)
     split_service();
     assert(!spl.running && !spl.job_owner && !spl.buffers && !spl.state && !spl.work);
     assert(fx_find_room(&next,sizeof *buffers,1,1)==(uint8_t *)buffers);
-    assert(fx_find_room(&next,32508,0,1)==tail);
+    assert(fx_find_room(&next,31484,0,1)==tail);
     printf("PASS DMA8 %s: samples 0/511/512/8191, phase sharing, stalls, fallback, IR replacement/removal, Flash reclamation and CRC\n",
            order ? "Delay -> CAB" : "CAB -> Delay");
     return 0;

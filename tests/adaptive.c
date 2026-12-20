@@ -135,7 +135,16 @@ extern LlfxTailProcess llfx_tail;
 #endif
 #define FX_BIND bind_native
 #define FX_CODE_SYNC() ((void)0)
+// Exercise the paired firmware's DSP capabilities (including FFT and
+// wet envelopes) with the historical host fixtures for the Flash directory.
+#if defined(COMPUTE_SPL2_TEST) || defined(COMPUTE_CAB_TEST)
+#define COMPUTE_UNIFIED 1
+#endif
 #include "../firmware/core/m5_runtime.h"
+#if defined(COMPUTE_SPL2_TEST) || defined(COMPUTE_CAB_TEST)
+#undef COMPUTE_UNIFIED
+#define COMPUTE_UNIFIED 0
+#endif
 #if COMPUTE_M7
 static unsigned clock_changes;
 static void preset_clock_set(unsigned target)

@@ -80,6 +80,9 @@ static int test_aux_resources(const char *file)
         assert(fx_aux_routes()==mode);
     }
     aux_transfer_test(original);
+    assert(!chain_split(1,0,0,1,77));
+    aux_transfer_test(original);
+    assert(!chain_route(0));
     ++bytes[16]; // same stable ID, different implementation
     uint32_t crc=fx_crc32(bytes,n-4);
     memcpy(bytes+n-4,&crc,4);

@@ -219,6 +219,26 @@ def rotary_latch(process, State, spec):
                 assert out[::2] == out[1::2]
 
 
+def interpreted(code, entry, work, state_bytes, fft):
+    # Disassembling an inline pattern table as instructions is invalid.
+    # Run the packaged code against the pinned COMPUMULATOR CPU instead.
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tools/compumulator"))
+    from build import binary
+    core = binary().parents[2]/"crates/fm1-core"
+    (work/"Cargo.toml").write_text(
+        '[package]\nname="llfx_entry"\nversion="0.1.0"\nedition="2021"\n'
+        '[lib]\npath="lib.rs"\ncrate-type=["cdylib"]\n[dependencies]\n'
+        f'fm1-core={{path={json.dumps(str(core))}}}\n')
+    (work/"text.bin").write_bytes(code)
+    (work/"lib.rs").write_text(Path(__file__).with_name("pi32_entry.rs").read_text() +
+        f"\nconst ENTRY:u32={entry}; const STATE_BYTES:usize={state_bytes};\n")
+    subprocess.run(["cargo","build","--offline","--release"],cwd=work,check=True)
+    fn = ct.CDLL(str(work/"target/release/libllfx_entry.so")).process
+    fn.restype = None
+    return lambda state, params, samples, frames: fn(state, params, samples, frames, fft)
+
+
 def check(path, work):
     spec = json.loads(path.read_text())
     blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
@@ -232,14 +252,18 @@ def check(path, work):
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     assert blob[35] == wet and blob[60:62] == (bytes([frames, spec["async_wet"]["return_blocks"]]) if wet else bytes(2))
     source = path.with_suffix(".c")
+    services = ["tests/fixtures/spektralmaschine_fft.c","-lm"] if spec.get("real_fft2048") else []
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
                     "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
-                    "-Isdk/llfx", source, "-o", work/"ref.so"], check=True)
-    reference = ct.CDLL(str(work/"ref.so")).llfx_process
+                    "-Isdk/llfx", source, *services, "-o", work/"ref.so"], check=True)
+    host = ct.CDLL(str(work/"ref.so"))
+    reference = host.process_with_fft if services else host.llfx_process
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
-    native = translate(blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little"),
-                       work, state_bytes, 128, frames).process
+    code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
+    native = (interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
+              if services or path.stem == "fluerescent-micro"
+              else translate(code, entry, work, state_bytes, 128, frames).process)
     State = ct.c_uint8 * state_bytes
     ref, actual, short = State(), State(), State()
     rng = random.Random(249)

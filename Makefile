@@ -238,6 +238,8 @@ m7-test: wet-test
 	build/host/wet --preset-boot build/modules/KENTAUR.llfx
 	build/host/wet --live-toggle build/modules/KENTAUR.llfx
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
+	build/host/wet --parallel-usb build/modules/KENTAUR.llfx
+	build/host/wet --split-merge build/modules/KENTAUR.llfx
 	build/host/wet --replace-module build/modules/KENTAUR.llfx $(WET_FIXTURE)
 	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
 

@@ -44,6 +44,28 @@ for(const name of names) {
   modules.push(m);
 }
 const [a,b]=modules;
+const extended=()=>editorState(pedal.link(),true,true,true,true,null,true,false,true);
+await add(a,0);
+await command(edit.route,[1,0,1,1,37]);
+await add(b,20); // append B from Dry
+await add(modules[3],2);
+await command(edit.route,[2,2]); // B follows growing A
+let route=await extended();
+assert.deepEqual([route.pre,route.mid,route.end,route.balance],[0,2,3,37]);
+assert.deepEqual(route.ids.slice(0,3),[a.id,modules[3].id,b.id]);
+await command(edit.save,[0]);
+await command(edit.move,[0,20]);
+assert.deepEqual((await extended()).ids.slice(0,3),[modules[3].id,b.id,a.id]);
+await command(edit.load,[0]);
+route=await extended();
+assert.deepEqual(route.ids.slice(0,3),[a.id,modules[3].id,b.id]);
+assert.deepEqual([route.pre,route.mid,route.end,route.balance],[0,2,3,37]);
+await assert.rejects(command(edit.route,[1,4,0,2,50]),/Invalid/);
+assert.equal((await extended()).rev,route.rev);
+await command(edit.route,[0]);
+assert.deepEqual((await extended()).ids,route.ids);
+for (let i=0;i<3;i++) await command(edit.remove,[i]);
+await command(edit.save,[0]);
 await add(a,0);await add(b,4);
 let s=await state();
 assert.deepEqual([s.ids[0],s.ids[4]],[a.id,b.id]);

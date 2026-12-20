@@ -13,7 +13,7 @@ As of 2026-12-01, the firmware version string is 0.2.2 and the installer default
 | Area | Present in current source / packages | Remaining work |
 | --- | --- | --- |
 | Audio core | Native 48 kHz route, Master, CLIP, Smart Gate, tuner, fixed DMA8/16/32/64/128 and MINIMAL policy | Calibrated analog latency; sustained worst-case deadline and fault measurements on hardware |
-| Graph and LLFX | Native executable loader, flash library, independent instances, serial slots and two-slot parallel, extended controls, micro presets | More resource/admission and interruption testing; document supported combinations |
+| Graph and LLFX | Native executable loader, flash library, independent instances, serial slots and stereo Split/Merge, extended controls, micro presets | More resource/admission and interruption testing; document supported combinations |
 | Multicore | CPU1 wet workers, SPL1 cabinet tail and experimental NAM layer split | Physical worker stability, resource contention, tail and recovery cases |
 | Live performance | 40 presets, A–D bypass scenes, preset colors, tempo, tap/Auto Tap, MIDI clock, PC/CC, momentary/retrigger | Extended live sessions, persistence and regression checks |
 | Browser | Firmware installer, shared basic module kit, backups/restore/clear, editor, Copilot, LLP exchange, online catalog | Finish editor and Copilot workflows and interface; stabilize browser/device communication; verify update/rollback/restore on supported hardware and browser combinations |

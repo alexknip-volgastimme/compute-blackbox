@@ -485,6 +485,7 @@ static void test_direct_access(void)
         direct_key=i; direct_page(DIRECT_EMPTY); frame(3900,50);
         assert(!strcmp(glass[1][0].text,button_names[i]) && framebuffer[row_y[3]][0]==accents[i]);
     }
+    panel_home(); // Leave the palette fixture before the first physical shortcut.
     keys_at(KEY_CAB,4000); keys_at(0,4040);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
     frame(4100,50); assert(!strcmp(glass[3][0].text,"+ ADD LLFX"));
@@ -502,7 +503,7 @@ static void test_direct_access(void)
     keys_at(KEY_FX,4300); keys_at(KEY_FX,5010); keys_at(0,5040);
     assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==enabled);
     keys_at(KEY_FX,5050); keys_at(0,5090);
-    assert(fx_selected==0);
+    assert(fx_selected==1 && !(fx_live.enabled&2)); // same key cycles through bypassed instances
     keys_at(KEY_CAB,5150); keys_at(0,5190);
     assert(fx_selected==4 && fx_live.enabled==enabled);
     chain_panel_open();
@@ -518,8 +519,9 @@ static void test_direct_access(void)
     llp_learning=0;
 
     keys_at(KEY_CAB,6500); keys_at(0,6540);
+    assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==enabled);
     keys_at(KEY_CAB,6700); keys_at(0,6740);
-    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==enabled);
+    assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==enabled);
     for (int active=1;active>=0;--active) {
         if (!!(fx_live.enabled&16)!=active) assert(!fx_toggle(4));
         panel_home(); service=FX_SERVICE+4;
@@ -560,7 +562,8 @@ static void test_direct_access(void)
     panel_turn(1); panel_push(); assert(page==DIRECT_VIEW && !picking_category && fx_live.slot[4]==managed);
     panel_push(); panel_push();
     assert(page==FX_VIEW && fx_selected==4 && chain_cursor==4 && slot_id(4)==fx_u32(mistress_file+12));
-    assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
+    scenes[llp_edit.scene]|=16; // Pedal Replace enables only the working scene.
+    assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && (fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
     keys_at(KEY_PUSH,9820); keys_at(KEY_PUSH,10530); keys_at(0,10560);
     panel_turn(1); panel_push();
@@ -1231,7 +1234,7 @@ static void test_display(void)
     panel_turn(1); chain_panel_back();
     assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
     while (setup_item(setup_cursor)->service!=ROUTE_SETTING) panel_turn(1);
-    panel_push(); panel_turn(1); chain_panel_back();
+    panel_push(); assert(page==CHAIN_VIEW); panel_turn(1); chain_panel_back();
     assert(page==SETTINGS_GROUP && !fx_live.parallel);
     chain_panel_back(); assert(page==SETTINGS_HUB);
     panel_turn(1); panel_push(); panel_push();
@@ -1249,9 +1252,10 @@ static void test_display(void)
     panel_effect_open(0); live_mode=1;
     keys_at(KEY_HOME,2700); keys_at(0,2740); keys_at(0,3020);
     assert(page==PLAY && !live_mode);
-    keys_at(KEY_FX,2000); keys_at(KEY_FX,2710); keys_at(0,2740);
+    keys_at(KEY_FX,3100); keys_at(KEY_FX,3810); assert(page==PLAY);
+    keys_at(KEY_FX,4510); keys_at(0,4540);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==(unsigned)shortcut_slot(0));
-    keys_at(FEET,2800); keys_at(FEET,3510); keys_at(0,3550);
+    keys_at(FEET,4600); keys_at(FEET,5310); keys_at(0,5350);
     assert(page==TUNER);
     uint8_t cp[7]={CP_STATE,1}, snap[40];
     unsigned snap_size;

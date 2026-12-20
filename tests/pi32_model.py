@@ -51,6 +51,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             return f'((int16_t*)mem)[{addr}/2]'
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
     def statement(ins):
+        if ins == "nop": return ";"
         # Clang chooses the saved register range per entry. The register
         # context of the caller is outside this model, but the stack frame
         # must include every saved register plus the return address.
@@ -150,10 +151,14 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             width, base, step, src = pre_store.groups()
             loc = operand(f'{width}[{base}]')
             return f'{base} += {step}; {loc} = {src};'
-        post_load = re.fullmatch(r'(r\d+) = (b?)\[(r\d+)\+\+=(\d+)\](?: \(u\))?', ins)
+        post_load = re.fullmatch(r'(r\d+) = (b?)\[(r\d+)\+\+=(\d+|r\d+)\](?: \(u\))?', ins)
         if post_load:
             dest, width, base, step = post_load.groups()
             location = operand(f'{width}[{base}]')
+            # The destination may also be the stride register. Read both
+            # operands before writeback (e.g. r6 = [r4++=r6]).
+            if step == dest:
+                return f'{{ uint32_t stride = {step}; {dest} = {location}; {base} += stride; }}'
             return f'{dest} = {location}; {base} += {step};'
         pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+|-?\d+)\]', ins)
         if pre:

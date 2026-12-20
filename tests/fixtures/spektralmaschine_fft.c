@@ -4,7 +4,7 @@
 #include <string.h>
 #include "wet.h"
 
-static unsigned reference_fft(int32_t *buffer,unsigned submit)
+unsigned reference_fft(int32_t *buffer,unsigned submit)
 {
     enum { N=LLFX_REAL_FFT2048 };
     if (!submit) return LLFX_FFT_READY;

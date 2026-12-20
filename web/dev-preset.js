@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compile experimental preset JSON against exact published LLFX descriptors.
+import {validateRoute} from "./split-merge.js";
 import {moduleCatalog,downloadModule,checkModule} from "./module-library.js?v=fft-3";
 export const devPresetURL="https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/dev-preset/dev-preset.json";
 const fail=message=>{throw Error("Dev preset: "+message);};
@@ -27,8 +28,12 @@ function validateSpec(spec) {
      !Array.isArray(spec.chain)||spec.chain.length>16) fail("Invalid name, format or chain");
   if(!["A","B","C","D"].includes(spec.scene??"A")||!integer(spec.bpm??120,30,250)||
      !["MINIMAL",8,16,32,64,128].includes(spec.dma??"MINIMAL")||
-     !integer(spec.limit??80,50,90)||typeof (spec.parallel??false)!=="boolean"||
-     (spec.parallel&&spec.chain.length>2)) fail("Invalid preset settings");
+     !integer(spec.limit??80,50,90)) fail("Invalid preset settings");
+  if(Array.isArray(spec.parallel)) {
+    if(spec.parallel.length!==4 || spec.parallel[2]>spec.chain.length) fail("Invalid Split/Merge route");
+    validateRoute(...spec.parallel);
+  } else if(typeof (spec.parallel??false)!=="boolean" || (spec.parallel&&spec.chain.length>2))
+    fail("Invalid preset settings");
   if(spec.gate!==undefined) {
     keys(spec.gate,["enabled","threshold","attack","release"]);
     if(typeof (spec.gate.enabled??false)!=="boolean"||!integer(spec.gate.threshold??0,0,25)||
@@ -93,10 +98,17 @@ export function compileDevPreset(spec,images) {
   }
   masks.forEach((mask,i)=>v.setUint16(424+2*i,mask,true));
   const gate=spec.gate??{};
-  bytes.set(["ABCD".indexOf(spec.scene??"A"),Number(spec.parallel??false),
+  bytes.set(["ABCD".indexOf(spec.scene??"A"),Number(!!spec.parallel),
     ["MINIMAL",8,16,32,64,128].indexOf(spec.dma??"MINIMAL"),spec.limit??80,
     Number(gate.enabled??false),gate.threshold??0,gate.attack??0,gate.release??0,
     128,16,0,spec.bpm??120],432);
+  if(Array.isArray(spec.parallel)) {
+    const [pre,mid,end,balance]=spec.parallel;
+    bytes[433]|=(balance+1)<<1;
+    bytes[434]|=pre<<3;
+    bytes[438]|=mid<<3;
+    bytes[439]|=end<<3;
+  }
   [0x47ff,0xfb20,0x8fe0,0xc31f].forEach((color,i)=>v.setUint16(444+2*i,color,true));
   v.setUint32(708,llpCRC(bytes),true);
   return bytes;

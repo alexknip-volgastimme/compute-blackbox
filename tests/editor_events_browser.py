@@ -119,6 +119,62 @@ def connect(browser, bluetooth, pedal, scale=1):
     return page, errors
 
 
+class RoutePedal(EventPedal):
+    route = [0,0,1,2,50]
+
+    def request(self, body):
+        if len(body)<7:
+            return super().request(body)
+        op, index = body[0], int.from_bytes(body[5:7], "little")
+        if op==9 and index==1:
+            return [*body[:7],0,*b"COMPUTE|0.6.0-parallel|Legacy|LIB5|1.4|5d80b381524c"]
+        if op==38 and index==6:
+            assert int.from_bytes(body[7:11], "little")==self.rev
+            self.writes.append(body[11:])
+            self.route=body[11:] if body[11] else [0,0,1,2,50]
+            self.rev+=1
+            return [*body[:7],0]
+        reply=super().request(body)
+        if op==9 and index==0:
+            reply[-1]|=128
+        if op==35 and index==8 and len(reply)>8:
+            parallel,pre,mid,end,balance=self.route
+            reply[8+18]=128|parallel
+            reply[8+19]=pre<<3
+            reply[8+23]=mid<<3
+            reply[8+24]=end<<3
+            reply[8+36:8+52]=b"1234567890ABCDEF"
+            reply[8+52]=balance
+        return reply
+
+
+def verify_routes(browser, bluetooth):
+    pedal=RoutePedal()
+    for attempt in range(2):
+        page, errors=connect(browser,bluetooth,pedal)
+        if bluetooth:
+            page.locator(".close-effect").click()
+        toggle=page.locator("#live-route")
+        if attempt==0:
+            expect(toggle).to_have_text("Create parallel")
+            toggle.click()
+            expect(page.locator('[data-section="B"] .dry')).to_have_text("Dry")
+            assert pedal.writes==[[1,0,1,1,50]]
+            pedal.route=[1,0,1,1,73]
+            pedal.rev+=1
+            pedal.emit(page,bluetooth)
+            expect(page.locator("#route-level")).to_have_text("A 27% / B 73%")
+        else:
+            expect(toggle).to_have_text("Remove parallel")
+            expect(page.locator("#route-level")).to_have_text("A 27% / B 73%")
+            toggle.click()
+            expect(toggle).to_have_text("Create parallel")
+            assert pedal.writes[-1]==[0]
+        assert not errors, errors
+        page.close()
+    print("PASS route edits, pedal event and fresh session", "BLE" if bluetooth else "USB")
+
+
 class SyncPedal(EventPedal):
     """Serve the actual choice records with an unrelated slot ID."""
     def __init__(self):
@@ -514,6 +570,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         verify_report(browser)
         for bluetooth in (False, True):
+            verify_routes(browser, bluetooth)
             verify_sync(browser, bluetooth)
             verify(browser, bluetooth)
             verify_memory(browser, bluetooth)

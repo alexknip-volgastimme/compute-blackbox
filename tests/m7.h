@@ -508,8 +508,10 @@ static int test_presets(unsigned k)
     llp_missing=0;
     assert(!editor_action(ED_ADD,add,sizeof add) && fx_live.slot[5] && fx_live.slot[15]);
     assert(!chain_remove(15) && !chain_remove(5));
-    assert(!chain_route(1) && chain_add(choice,2)==FX_PARALLEL);
-    assert(chain_move(0,2)==FX_PARALLEL && !chain_route(0));
+    assert(!chain_route(1) && !chain_add(choice,2));
+    assert(!chain_move(2,15) && fx_live.slot[15] && !chain_remove(15));
+    assert(chain_split(1,2,1,3,50)==FX_BOUNDS && fx_live.parallel);
+    assert(!chain_route(0));
     fx_selected=0;
     panel_home();
     assert(!fx_install(kentaur,k,0,0));
