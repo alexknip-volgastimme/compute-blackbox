@@ -26,6 +26,11 @@ static void test_packed_fields(void)
         fx_put(image,inst.value,i,i%2);
     }
     seal_test_image(image,n);
+    // Current RITMIK has a panel metadata trailer. Our synthetic 128-bit
+    // image omits it, so a retained metadata flag must be rejected.
+    assert((image[4]&FX_METADATA) && fx_validate(image,n));
+    image[4]&=~FX_METADATA;
+    seal_test_image(image,n);
     assert(!fx_validate(image,n));
     for (unsigned i=0;i<128;++i) assert(fx_get(&inst,i)==i%2);
     uint8_t *last=image+68+127*24;

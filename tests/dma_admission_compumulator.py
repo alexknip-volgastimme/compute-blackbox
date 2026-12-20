@@ -29,10 +29,10 @@ def fixture(work, name, test, ident):
     return target
 
 
-def command(frame, op, slot, effect=None):
+def command(frame, op, slot, effect=None, parallel=False):
     if op == 7:
         ident = struct.unpack_from("<I", effect.read_bytes(), 12)[0]
-        payload = struct.pack("<IIBB", ident, 1, slot, 0)
+        payload = struct.pack("<IIBB", ident, 1, slot, int(parallel))
         slot = 0
     else:
         payload = b""
@@ -46,12 +46,14 @@ def status(message):
 
 
 def run(work, firmware, source, name, modules, library, dma, events,
-        windows, results, outcome, mask, *, usb=False, injected_fault=False, scenes=None, mappings=(), trial_dma=128, final_dma=None):
+        windows, results, outcome, mask, *, usb=False, injected_fault=False, scenes=None, mappings=(), trial_dma=128, final_dma=None, parallel=None):
     dest = work / name
     scenario = dest.with_suffix(".json")
     spec = dict(dma=dma, mappings=mappings, modules=list(map(str, modules)), library_modules=list(map(str, library)),
                 events=events, allow_dma_gap_frames=500, transitions=[
                     dict(start=start, end=end, allow=["masked","amp"]) for start,end in windows])
+    if parallel:
+        spec["parallel"] = parallel
     if scenes:
         spec["scenes"] = scenes
     scenario.write_text(json.dumps(spec))
@@ -62,6 +64,8 @@ def run(work, firmware, source, name, modules, library, dma, events,
     execution = subprocess.run(args)
     report = json.loads((dest/"report.json").read_bytes())
     after = report["after"]
+    if parallel:
+        assert report["before"]["fx_live.parallel"] == after["fx_live.parallel"] == 1
     attempts, result = outcome
     assert after["dma_admission.attempts"] == attempts, (name,after)
     assert after["dma_admission.result"] == result
@@ -137,6 +141,9 @@ def main():
                         final_dma=8,injected_fault=True),
             pool.submit(test,"reject-overload",[comp,octave],[overload],"minimal",
                         [command(start,7,1,overload)],[(start,110000)],[6],(1,4),3,injected_fault=True),
+            pool.submit(test,"reject-parallel",[comp,octave],[overload],"minimal",
+                        [command(start,7,1,overload,parallel=True)],[(start,110000)],[6],(1,4),3,
+                        injected_fault=True,parallel=[0,1,2,37]),
             pool.submit(test,"wet-probe",[MODULES/"DIGITAL-DELAY-TEMPO.llfx"],[fit],
                         "minimal",[command(start,7,1,fit)],[(start,110000)],
                         [0],(1,7),3,trial_dma=64),
