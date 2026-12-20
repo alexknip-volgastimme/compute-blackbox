@@ -487,7 +487,13 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             if (live || prior || peak > demand) demand=peak;
         }
 #endif
+        // An explicit edit may remeasure a previously rejected size if
+        // no direct start is possible. Never offer it for promotion.
         int veto=record && ((record->faults | record->budget) & (1u << i));
+        if (veto && fixed < 0 && transition==DMA_EDIT) {
+            if (!d.probe_modes) d.estimate=demand;
+            d.probe_modes |= 1u<<i;
+        }
         if (veto && fixed < 0) {
             if (transition!=DMA_RECOVER) continue;
 #if COMPUTE_M7
@@ -540,8 +546,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     if (measure_nam) {
         d.mode=-1;
         d.reason="Measure NAM route";
-        return d;
-    }
+    } else
 #endif
     if (fixed >= 0 && (work.compatible & (1u << fixed))) {
         d.mode = fixed;
@@ -699,7 +704,9 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
             if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
                 if (fixed_mode>=0 || active_mode==DMA48_128)
                     nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
-                else if (strikes==3 || adaptive_pending)
+                else
+                    // A true deadline miss must escalate even if an earlier
+                    // budget warning was already handled in this burst.
                     adaptive_pending |= DMA_FAULT_PENDING;
             }
 #endif

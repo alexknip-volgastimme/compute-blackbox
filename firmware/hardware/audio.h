@@ -440,10 +440,14 @@ enum { OPEN_ONCE, OPEN_TRIAL, OPEN_RESUME };
 static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned policy,unsigned *fault_base)
 {
     AudioStats *s=&stats[mode];
-    unsigned before=s->faults, invalid=invalid_banks(s), overruns=s->overruns;
+    unsigned before=s->faults, overruns=s->overruns, transfers=s->transfers;
+    unsigned timing=overruns+s->service_overruns+s->reclaimed;
     int ok=start_audio(mode);
+    // One callback can account for three faults. Exclude mixed failures
+    // (missing pair, expired callback, invalid slice or bank) from retry.
     if (!ok && (policy==OPEN_RESUME || (policy==OPEN_TRIAL &&
-        s->overruns!=overruns && invalid_banks(s)==invalid))) {
+        s->transfers!=transfers && s->overruns!=overruns &&
+        s->faults-before==s->overruns+s->service_overruns+s->reclaimed-timing))) {
 #if COMPUTE_M7
         int pressure=audio_stop_reason==tx_reclaimed;
 #endif

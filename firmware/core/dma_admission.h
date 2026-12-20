@@ -266,7 +266,10 @@ restore:
             }
             fm1_irq_on();
             unsigned reserve=decision->key.eq_reserved ? master_eq_budget(modes[mode].frames) : 0;
-            measure_route(mode,test_nam ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT,reserve,test_nam,cab!=NULL);
+            // Only short unpinned MINIMAL trials use the short-block
+            // allowance. FIXED keeps its existing separate warning limit.
+            int short_trial=test_nam && (limit<100 || trial_size(mode));
+            measure_route(mode,short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT,reserve,test_nam,cab!=NULL);
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;
