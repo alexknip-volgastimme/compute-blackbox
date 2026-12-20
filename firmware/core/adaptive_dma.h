@@ -658,6 +658,9 @@ void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
                 // budget warning was already handled in this burst.
                 adaptive_pending |= DMA_FAULT_PENDING;
         }
+#else
+        (void)timed;
+        (void)window;
 #endif
         if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
         if (attributable) {
