@@ -839,7 +839,9 @@ static void fx_sync_process(void *opaque, int32_t *stereo, unsigned frames)
 
 static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
+#if COMPUTE_M7 || COMPUTE_WET
     FxInstance *inst = opaque;
+#endif
 #if COMPUTE_M7
     if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
     if (inst->image[33]>=3) {

@@ -209,7 +209,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
     if (attached) split_reap();
     unsigned block=spl.block;
     uint32_t frame=clock_frame;
-    const int32_t *raw=fx_raw_input_requested(inst->image) ? raw_input_slice : NULL;
+    const int32_t *raw=raw_input_slice && fx_raw_input_requested(inst->image) ? raw_input_slice : NULL;
     while (frames) {
         unsigned n=exchange && !attached ? frames : block-spl.offset;
         if (n>frames) n=frames;
