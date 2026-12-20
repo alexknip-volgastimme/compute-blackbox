@@ -56,11 +56,13 @@ static void nam_detach(void)
     // A worker still finishing the last suffix pins its instance via fx_reserved.
 }
 
+enum { NAM_DMA8_SPLIT=12, NAM_LARGE_SPLIT=14 };
+
 static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
 {
     // Back-to-back quanta have only the next prefix for overlap. Give
     // CPU1 a shorter suffix there. DMA8 can use the full inter-IRQ window.
-    unsigned floor=frames>8 ? 14 : 1;
+    unsigned floor=frames>8 ? NAM_LARGE_SPLIT : 1;
     if (nam_lane.owner!=inst) {
         // A retired optional analysis job may still own the mailbox.
         if (FX_SPL2 && spl.running) {
@@ -70,7 +72,7 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (nam_lane.job && !nam_lane.done && worker_busy()) return;
         nam_lane.owner=inst;
         nam_lane.job=0;
-        nam_lane.split=frames>8 ? floor : 12;
+        nam_lane.split=frames>8 ? floor : NAM_DMA8_SPLIT;
         nam_lane.failed=0;
         nam_lane.valid=nam_lane.balance=0;
         nam_lane.reset=1;

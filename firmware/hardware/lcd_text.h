@@ -17,14 +17,15 @@ static void lcd_text(uint32_t x, uint32_t y, const char *str, uint16_t fg, uint1
     while (*str) {
         unsigned code = (uint8_t)*str++;
         unsigned glyph = (code >= 32 && code <= 126 ? code : '?') - 32;
-        unsigned w = font_width[glyph], stride = (w + 3) / 4;
+        unsigned w = font_width[glyph];
         if (x + w * scale > 240) break;
         lcd_win(x, y, w * scale, LCD_FONT_HEIGHT * scale);
-        const uint8_t *row = font_bitmap + font_offset[glyph];
-        for (unsigned yy = 0; yy < LCD_FONT_HEIGHT; ++yy, row += stride) {
+        const uint8_t *index = font_index + font_glyph[glyph] * LCD_FONT_HEIGHT;
+        for (unsigned yy = 0; yy < LCD_FONT_HEIGHT; ++yy) {
+            uint32_t row = font_rows[index[yy]];
             for (unsigned repeat = 0; repeat < scale; ++repeat) {
                 for (unsigned xx = 0; xx < w; ++xx) {
-                    unsigned level = (row[xx / 4] >> (6 - 2 * (xx % 4))) & 3;
+                    unsigned level = (row >> (2 * xx)) & 3;
                     lcd_px(palette[level]);
                     if (scale == 2) lcd_px(palette[level]);
                 }
