@@ -33,6 +33,7 @@ EDITOR = [
     "bluetooth_report",
 ]
 NATIVE_PROBES = {
+    "chorus-bbd",
     "ddly",
     "phaser",
     "ring-mod",

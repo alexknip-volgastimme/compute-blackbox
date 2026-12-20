@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "primary": [
+    "RATE", "DEPTH", "MANUAL", "MIX", "FEEDBACK",
+    {"title":"MORE", "fields":["VOLUME","STEREO","FEEDBACK MODE","SATURATION","DRY PATH"]}
+  ],
+  "controls": {
+    "DEPTH":{"widget":"slider"},
+    "FEEDBACK":{"widget":"slider"},
+    "STEREO":{"widget":"slider"},
+    "SATURATION":{"widget":"slider"}
+  }
+}
