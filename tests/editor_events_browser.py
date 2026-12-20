@@ -127,7 +127,7 @@ class RoutePedal(EventPedal):
             return super().request(body)
         op, index = body[0], int.from_bytes(body[5:7], "little")
         if op==9 and index==1:
-            return [*body[:7],0,*b"COMPUTE|0.6.0-parallel|Legacy|LIB5|1.4|5d80b381524c"]
+            return [*body[:7],0,*b"COMPUTE|0.6.1-parallel|Legacy|LIB5|1.4|5d80b381524c"]
         if op==38 and index==6:
             assert int.from_bytes(body[7:11], "little")==self.rev
             self.writes.append(body[11:])

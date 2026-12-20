@@ -1126,7 +1126,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }));
     const route=$("live-route"), extended=s.pre!==undefined;
     route.disabled=!extended;
-    route.textContent=extended ? (s.parallel ? "Remove parallel" : "Create parallel") : "Split/Merge requires 0.6.0-parallel";
+    route.textContent=extended ? (s.parallel ? "Remove parallel" : "Create parallel") : "Requires Split/Merge firmware";
     $("route-controls").hidden=!(s.parallel && extended);
     if (extended && s.parallel) {
       const width=s.end-s.mid;

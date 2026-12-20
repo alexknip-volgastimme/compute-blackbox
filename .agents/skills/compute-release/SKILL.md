@@ -5,7 +5,7 @@ description: Use for verified firmware or LLFX release, installer packaging, cat
 
 # Release and rehearsal
 
-Choose the requested development profile in [the build script](../../../tools/build.sh). The regular firmware development command is `make m9-ble`. Resolve the current installer default in [the catalog](../../../web/catalog.js). For a rehearsal run `python3 tools/agent_checks.py release --profile PROFILE` on the isolated branch and keep the artifacts in build. Check that any hardware acceptance still outstanding is explicit.
+Choose the requested development profile in [the build script](../../../tools/build.sh). Build the LIB5 pair with `sh tools/build.sh m12-unified` and `sh tools/build.sh m12-modern`. When profiles change, reconcile staging, workflow, runner and profile tests. Compare each target to its own baseline slot. Resolve the current installer default in [the catalog](../../../web/catalog.js). Check the recommended build's history against main using the firmware skill. For a rehearsal stage the pair in an isolated checkout and run `python3 tools/agent_checks.py release --profile m12-unified` there. Keep rehearsal artifacts local. Check that any hardware acceptance still outstanding is explicit.
 
 For a paired SemVer release follow [Firmware identity and publication](../../../docs/ENGINEERING.md#firmware-identity-and-publication). Verify both package digests on the live site.
 

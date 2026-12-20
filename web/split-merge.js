@@ -2,7 +2,7 @@
 // Mirrors m8_chain.h. Physical indices stay stable across bypass and recall.
 export const sections=["PRE","A","B","POST"];
 export const insert=18;
-export const supported=device=>device?.demo || device?.firmwareInfo?.version==="0.6.0-parallel";
+export const supported=device=>device?.demo || ["0.6.0-parallel","0.6.1-parallel"].includes(device?.firmwareInfo?.version);
 export const edges=s=>[s.pre,s.mid,s.end,16];
 export const section=(s,i)=>edges(s).findIndex(end=>i<end);
 export function validateRoute(pre,mid,end,balance) {

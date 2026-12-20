@@ -41,8 +41,10 @@ Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang 
 | Targeted package, native regression and before/after sizes | `python3 tools/agent_checks.py --paths modules/pedal-effects/stereotool/module.json` |
 | Optimization under fixed firmware, input and DMA | `python3 tools/agent_checks.py --dsp --paths modules/pedal-effects/stereotool/stereotool.c` |
 | All regression groups | `python3 tools/agent_checks.py full` |
-| Pre-publication checks on an explicit build profile | `python3 tools/agent_checks.py release --profile m12-nor-dump` |
+| Pre-publication checks on an explicit build profile | `python3 tools/agent_checks.py release --profile m12-unified` |
 | Infrastructure drift and review candidates | `python3 tools/agent_audit.py --report` |
+
+System CI builds both LIB5 profiles on each side, compares like slots, runs NOR dump and cold NAM admission on both packages and uses Legacy for the default strict comparison. The old diagnostic `m12-nor-dump` targets a smaller, pre-LIB5 slot. When the layout or build scheme changes, check the workflow defaults, profile list in the runner, package staging, linker map and `tests/agent_checks.py` together. Keep the corresponding device operation covered on the shipping profiles.
 
 The default comparison uses the merge base with `origin/main`. For a committed change already on main, pass its parent with `--base HEAD^`. Use `--paths` for a deliberate subsystem exercise. For a new firmware build ID, select an equivalent base build with `--base-profile` and document the matching settings. Release verification checks the staged candidate against the fresh build and every previously shipped manifest and FWSC against the base. A normal PR uses Git's complete changed-path set, including both sides of a rename. SDK/shared-header or unclassified changes expand coverage. A new leaf LLFX with a matching manifest and C source follows Make's module rule. Register exceptional entry points in Make and check the selector test when adding a new family.
 

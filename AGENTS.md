@@ -3,6 +3,7 @@
 Start with the [engineering index](docs/ENGINEERING.md). Pick the repository skill whose description matches the request. Read the linked source or test for the subsystem you change. For dev presets use the existing [dev-preset skill](.agents/skills/compute-dev-preset/SKILL.md).
 
 - Keep feedback fast for one LLFX or an editor adjustment. Run `python3 tools/agent_checks.py --plan` to see the checks for the working tree, then run the same command without `--plan`.
+- For a firmware successor, resolve the recommended installer pair to its input commit. Compare both histories from their merge base, including experimental branches. Carry verified core fixes and regressions into the main development line alongside later independent changes. Record omissions and reasons.
 - Protect continuous audio, real-time deadlines, latency, SRAM and Flash headroom. Prefer bounded DSP work, existing components and measured CPU0/CPU1 costs. A larger DMA needs evidence from the same workload.
 - Preserve sound through technical optimization. Compare the old and new render under identical conditions. Label static, host, COMPUMULATOR and physical evidence. Leave musical acceptance and outstanding pedal measurements explicit.
 - New circuit models that work in volts must use the Black Box PCM scale and conversion helpers in [LLFX calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration). Keep model thresholds, bias and supply rails in physical units.
