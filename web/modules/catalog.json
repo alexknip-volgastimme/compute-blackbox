@@ -934,7 +934,7 @@
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/chorus-bbd.llfx",
-      "sha256": "4fdb3767e166da2ba41c199caf6017fcdf1908b3e7e42adb718dc72ba34d5b75",
+      "sha256": "cc3ab9aa20c8e71d6eb36c00b2a1810046efab8b66e475b45ea756e6151e8664",
       "packageBytes": 8006,
       "stateBytes": 10432,
       "splitStateBytes": 0,

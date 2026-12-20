@@ -9,19 +9,19 @@ without assuming a particular clock chip or an electrical LFO waveform.
 
 | Panel | Range | Default | Action |
 | --- | --- | --- | --- |
-| Rate | 0.50–6.65 Hz | 0.86 Hz | Exponential. The host Sync control is under Setup. |
-| Depth | 0–10 | 5 | Zero holds the line still. Increasing depth also shifts the mean delay. |
-| Manual | 0–100 | 50 | Continuous base delay from 0.20 ms through 9.09 ms at centre to 35.26 ms. |
+| Rate | 0.50–6.65 Hz | 1.03 Hz | Exponential. The host Sync control is under Setup. |
+| Depth | 0–10 | 7 | Zero holds the line still. Increasing depth also shifts the mean delay. |
+| Manual | 0–100 | 42 | Continuous base delay from 0.20 ms through 9.09 ms at centre to 35.26 ms. |
 | Mix | 0–100 | 50 | Dry through wet, with a gain correction around the centre. |
-| Feedback | 0–10 | 2 | Zero breaks the loop. Two approximates the repeats at the pedal's minimum setting. |
+| Feedback | 0–10 | 6 | Zero breaks the loop. Two approximates the repeats at the pedal's minimum setting. |
 
 | More | Range | Default | Action |
 | --- | --- | --- | --- |
-| Volume | 0–100 | 50 | Post-mix trim. Zero mutes, 50 is unity and 100 is +6.02 dB. |
+| Volume | 0–100 | 70 | Post-mix trim. Zero mutes, 50 is unity and 100 is +6.02 dB. |
 | Stereo | 0–10 | 0 | Add up to half a cycle to the right wet tap. Both outputs share one mono history. |
 | Feedback Mode (FB MODE) | Original / Flanger | Original | Original favours the upper mids. Flanger uses a flat return from the read head and reduces input to the loop at high regeneration. |
 | Saturation | 0–10 | 10 | Zero bypasses both waveshapers. Ten applies the voltage-calibrated fit. |
-| Dry Path | Original / Clean | Original | Original adds the input stage and bass roll-off to the stereo mid. Clean leaves dry untouched. The wet feed is identical. |
+| Dry Path | Original / Clean | Clean | Original adds the input stage and bass roll-off to the stereo mid. Clean leaves dry untouched. The wet feed is identical. |
 
 The primary tap alone drives feedback. Stereo zero and stationary delay disable
 the second tap after a short fade. Stereo side information passes through dry.
