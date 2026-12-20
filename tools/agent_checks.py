@@ -641,7 +641,9 @@ def bypass_reference(fw, out):
             raise ValueError(
                 "Bypass reference build differs from the originally shipped package"
             )
-        run(PY, "tests/bypass_hygiene_compumulator.py", baseline, fw, out)
+        # Use identical images that both ABI generations can load.
+        run(PY, "tests/bypass_hygiene_compumulator.py", baseline, fw, out,
+            "--modules", ref / "web/modules/pedal-effects-v1")
 
 
 def main():

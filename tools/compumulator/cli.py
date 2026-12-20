@@ -101,6 +101,7 @@ def capture(args):
             "pcm": str(tmp / "input.pcm"),
             "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys([*modules, *library_modules])],
             "usb_capture": args.usb_capture,
+            "usb_playback_open_ms": scenario.integer(script.get("usb_playback_open_ms",0),0,args.warmup_ms),
             "usb_attach_ms": scenario.integer(script.get("usb_attach_ms",0),0,args.warmup_ms),
             "usb_rate": args.usb_rate,
             "usb_playback": args.usb_playback or args.reamp,

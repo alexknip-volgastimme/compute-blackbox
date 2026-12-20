@@ -16,10 +16,6 @@ OFF, ON = 17344, 23680
 DURATION = RATE
 
 
-def module(name):
-    return str(MODULES / (name + ".llfx"))
-
-
 def render(firmware, work, name, spec, signal, usb):
     dest = work / name
     config = dest.with_suffix(".json")
@@ -80,6 +76,7 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--modules", type=Path, default=MODULES)
     args = parser.parse_args()
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -95,7 +92,7 @@ def main():
             stream.writeframes(struct.pack(f"<{DURATION}h", *values))
 
     def case(name, files, parameters, dma="minimal", on=1, **rest):
-        spec = dict(modules=list(map(module,files)), dma=dma, parameters=parameters,
+        spec = dict(modules=[str(args.modules.resolve()/(f+".llfx")) for f in files], dma=dma, parameters=parameters,
                     mappings=[[21,0,8]], scenes=[on, on&~1, on, on], events=[cc(OFF,False), cc(ON,True)])
         spec.update(rest)
         return name,spec

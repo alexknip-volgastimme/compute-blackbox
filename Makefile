@@ -468,7 +468,8 @@ compumulator:
 	tools/compumulator.sh build
 
 compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
-	python3 tests/compumulator.py $(M8_DIR)
+	sh tools/build.sh m12-unified
+	python3 tests/compumulator.py $(M8_DIR) build/m12-unified
 
 .PHONY: compumulator-flash-test
 compumulator-flash-test: m8

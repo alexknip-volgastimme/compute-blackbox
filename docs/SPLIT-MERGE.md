@@ -81,6 +81,12 @@ The matrix covers 23 baseline and 49 candidate runs, plus the four Heavy referen
 
 A separate revision-checked SysEx replay starts in Serial, creates two branches, changes Balance to 100% B and returns to Serial during playback. Host checks cover normalized mixing, opposite channels, wide rails, bypass, the ramp, virtual blocks, boundary preview and cancel, assignment permutation, legacy import, missing modules and save/recall. The admission suite deliberately injects faults. A replacement in B at 37% was rejected with status 6. The prior slot CRC and state address, enabled mask, Parallel mode and DMA8 remained intact. All eight diagnostics were confined to the injected fault window. These counters are separate from the nominal captures.
 
+### USB at boot
+
+In additional Serial stress tests on both main and this release, immediately requesting IN and OUT at enumeration failed on two six-effect presets. The model reports both endpoints closed. These runs are outside the nominal USB table. The first uses KENTAUR, RITMIK AMP, CAB-IR Long, POLY PITCH, NEBELMASCHINE and SCHWARZLOCH at 44.1 kHz. The second substitutes POLYHARM at 48 kHz. With IN requested at enumeration and OUT opened at 1,000 ms on the second preset, playback delivered 250 packets and capture remained closed. Attaching at 1,100 ms and measuring after 2,200 ms gave duplex on both presets. On hardware, check opening the audio device once the preset is ready and reopening it after an early refusal.
+
+The bypass reference predates panel metadata. The release checker uses the four LLFX binaries from the pinned 0.2.2 checkout on both sides for this comparison. Current LLFX are exercised separately in the strict matrix.
+
 ## Space and reproduction
 
 Application 262,328 → 267,020 bytes. Free XIP by linker map is 9,268 bytes on Legacy and 1,076 on Modern. The Legacy comparison has no SRAM section growth, including the 253,952-byte FX pool and the 19,136-byte FX state section. The 124 compared module images and their state sizes are unchanged. The shared stereo scratch and two eight-frame alignment histories fit within the old routing reserve. The LLFX ABI remains 1.4 and Flash layout remains LIB5.

@@ -219,6 +219,9 @@ fn main_run() -> Result<()> {
     }
     m.soc.usb.playback_want = (j["usb_playback"] == true).then_some(usb_rate as u32);
     let attach_ms = j["usb_attach_ms"].as_u64().unwrap_or(0);
+    // A DAW can open OUT independently after the host negotiates IN.
+    // Keep the rate during enumeration so the host selects the right endpoint.
+    let playback_open = j["usb_playback_open_ms"].as_u64().unwrap_or(0);
     let mut plugged = attach_ms == 0;
     if plugged { m.soc.usb_plug(); }
     if j["usb_capture"] == true {
@@ -234,6 +237,10 @@ fn main_run() -> Result<()> {
             if !plugged && m.soc.periph.ms() >= attach_ms {
                 m.soc.usb_plug();
                 plugged = true;
+            }
+            if playback_open != 0 && j["usb_playback"] == true && m.soc.usb.product().is_some() {
+                m.soc.usb.playback_want =
+                    (m.soc.periph.ms() >= playback_open).then_some(usb_rate as u32);
             }
             let p = &m.soc.periph;
             if p.ms() >= warm

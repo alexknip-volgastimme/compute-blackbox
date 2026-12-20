@@ -1,5 +1,6 @@
 """Boot production pi32v2 binaries, exercise actual IRQs and compare repeat runs."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -12,12 +13,17 @@ sys.path.insert(0, str(ROOT / "tools/compumulator"))
 import pcm
 from profile_dsp import scenario as dsp_scenario
 
-PACKAGE = Path(sys.argv[1])
-FW = PACKAGE / next(
-    p["file"]
-    for p in json.loads((PACKAGE / "manifest.json").read_text())["packages"]
-    if p["model"] == "BlackBox"
-)
+
+def package(path):
+    return path / next(
+        p["file"] for p in json.loads((path / "manifest.json").read_text())["packages"]
+        if p["model"] == "BlackBox"
+    )
+
+
+FW = package(Path(sys.argv[1]))
+# The current CAB-IR requires the unified loader's split hardware FFT service.
+CAB_FW = package(Path(sys.argv[2])) if len(sys.argv) > 2 else FW
 WET = ROOT / "tools/compumulator/scenarios/wet.json"
 DELAY = ROOT / "build/modules/DIGITAL-DELAY-TEMPO.llfx"
 
@@ -27,8 +33,8 @@ def command(*args, status=0):
     assert rc == status, (rc, args)
 
 
-def run(folder, *args, status=0):
-    command("run", "--firmware", FW, "--out", folder, *args, status=status)
+def run(folder, *args, status=0, firmware=FW):
+    command("run", "--firmware", firmware, "--out", folder, *args, status=status)
     return json.loads((folder / "report.json").read_text())
 
 
@@ -138,6 +144,10 @@ def main():
         assert usb["usb"]["out_packets"] == usb["usb"]["packets"] == 250
         assert usb["peak_pcm24"] > 1000 and usb["usb"]["out_packets"] > 0
         assert usb["usb"]["packets"] > 0 and (dest / "usb/usb.wav").is_file()
+
+        def cab_run(*args, **kwargs):
+            return run(*args, firmware=CAB_FW, **kwargs)
+
         # Keep the guitar route active while EP4 IN and OUT both stream.
         library = ROOT / "web/modules/pedal-effects-v1"
         for reverb in (None, "hall", "schwarzloch"):
@@ -151,41 +161,66 @@ def main():
                 "ir": str(library / "ir/Atlanta.llir"),
                 "require_execution": [path.name for path in modules],
             }))
-            for frames in (8, 16):
-                for mhz in (360, 396):
-                    r = run(dest / f"cab-{reverb}-{frames}-{mhz}", "--scenario", scenario,
-                            "--usb-capture", "--usb-playback", "--mode", "strict",
-                            "--dma", frames, "--mhz", mhz)
-                    before, after = r["before"], r["after"]
-                    assert before["spl.long_on"] == after["spl.long_on"] == after["spl.bound"] == 1
-                    assert after["spl.sequence"] > before["spl.sequence"]
-                    assert (after["wet.submitted"] > before["wet.submitted"]) == (reverb == "hall")
-                    assert after["clock_actual_mhz"] == mhz and r["last_dma_frames"] == frames
-                    assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
-                    assert r["minimum_slack_us"] > 0
-                    for counter in ("spl.misses", "spl.drops", "spl.overruns", "wet.misses"):
-                        assert after[counter] == before[counter], counter
-                    worker = {row["function"] for row in r["profile"][1]}
-                    assert "LLFX/CAB-IR.llfx" in worker
-                    if reverb == "schwarzloch":
-                        assert "LLFX/schwarzloch.llfx" not in worker
-                        assert any(row["function"] == "LLFX/schwarzloch.llfx" for row in r["profile"][0])
-                    assert worker.isdisjoint({"usb_render_batch", "usb_filter_block", "filter_stereo"})
+            def duplex(pair):
+                frames, mhz = pair
+                r = cab_run(dest / f"cab-{reverb}-{frames}-{mhz}", "--scenario", scenario,
+                        "--usb-capture", "--usb-playback", "--mode", "strict",
+                        "--dma", frames, "--mhz", mhz)
+                before, after = r["before"], r["after"]
+                assert before["spl.long_on"] == after["spl.long_on"] == after["spl.bound"] == 1
+                assert after["spl.sequence"] > before["spl.sequence"]
+                assert (after["wet.submitted"] > before["wet.submitted"]) == (reverb == "hall")
+                assert after["clock_actual_mhz"] == mhz and r["last_dma_frames"] == frames
+                assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
+                assert r["minimum_slack_us"] > 0
+                for counter in ("spl.misses", "spl.drops", "spl.overruns", "wet.misses"):
+                    assert after[counter] == before[counter], counter
+                worker = {row["function"] for row in r["profile"][1]}
+                assert "LLFX/CAB-IR.llfx" in worker
+                if reverb == "schwarzloch":
+                    assert "LLFX/schwarzloch.llfx" not in worker
+                    assert any(row["function"] == "LLFX/schwarzloch.llfx" for row in r["profile"][0])
+                assert worker.isdisjoint({"usb_render_batch", "usb_filter_block", "filter_stereo"})
+
+            with ThreadPoolExecutor(4) as pool:
+                list(pool.map(duplex, [(8,360),(8,396),(16,360),(16,396)]))
+
         heavy = dest / "six-duplex.json"
-        heavy.write_text(json.dumps(dsp_scenario("full-pitch", "minimal")))
-        r = run(dest / "minimal-duplex", "--scenario", heavy, "--mode", "strict",
-                "--usb-playback", "--usb-capture", "--usb-rate", 44100)
+        # On the paired build a six-module preset is still loading at the
+        # first SET_INTERFACE. Exercise immediate and post-load negotiation
+        # independently. Neither refused endpoint may remain half-open.
+        def immediate(spec, rate):
+            heavy.write_text(json.dumps(spec))
+            early = cab_run(dest / f"boot-{rate}", "--scenario", heavy, "--mode", "strict",
+                            "--usb-playback", "--usb-capture", "--usb-rate", rate, status=1)
+            assert [d["reason"] for d in early["diagnostics"]] == [
+                "USB capture rate differs from requested rate", "USB capture did not deliver audio",
+                "USB playback did not deliver all requested packets"]
+            assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
+            assert early["after"]["fx_live.enabled"] == 63
+            assert not early["after"]["adaptive_services"]
+            assert not early["after"]["usb_audio.capture.enabled"]
+            assert not early["after"]["usb_audio.playback.enabled"]
+            assert early["usb"]["packets"] == early["usb"]["out_packets"] == 0
+
+        pitch = dsp_scenario("full-pitch", "minimal")
+        immediate(pitch, 44100)
+        pitch["usb_attach_ms"] = 1100
+        heavy.write_text(json.dumps(pitch))
+        r = cab_run(dest / "minimal-duplex", "--scenario", heavy, "--mode", "strict",
+                    "--usb-playback", "--usb-capture", "--usb-rate", 44100, "--warmup-ms", 2200)
         assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
         assert r["after"]["adaptive_services"] == 12 and not r["after"]["adaptive_warning"]
         assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
         assert r["after"]["usb_audio.capture.rate"] == r["after"]["usb_audio.playback.rate"] == 44100
         # POLYHARM formerly pushed this preset past the executable arena.
         six = dsp_scenario("full-harm", 8)
-        heavy.write_text(json.dumps(six))
-        # On this firmware the cold 360 MHz graph admits only USB OUT.
+        immediate(six, 48000)
+        # Request IN at enumeration and open OUT independently at one second.
         # Keep the refused IN request observable as a failed audio test.
+        heavy.write_text(json.dumps(dict(six, usb_playback_open_ms=1000)))
         usb_args = ("--scenario", heavy, "--mode", "strict", "--usb-playback", "--usb-capture", "--mhz", 360)
-        cold = run(dest / "cold-cab", *usb_args, status=1)
+        cold = cab_run(dest / "cold-cab", *usb_args, status=1)
         assert [d["reason"] for d in cold["diagnostics"]] == [
             "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
         assert cold["after"]["adaptive_warning"] and not cold["after"]["usb_audio.capture.enabled"]
@@ -194,7 +229,7 @@ def main():
         # to finish before capturing the full 250 ms duplex window.
         six["usb_attach_ms"] = 1100
         heavy.write_text(json.dumps(six))
-        r = run(dest / "cab-sram", *usb_args, "--warmup-ms", 2200)
+        r = cab_run(dest / "cab-sram", *usb_args, "--warmup-ms", 2200)
         after = r["after"]
         assert after["fx_live.enabled"] == 63 and after["spl.long_on"] == 1
         assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
