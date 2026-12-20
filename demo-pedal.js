@@ -3,7 +3,7 @@
 // Uses the same LLFX file validation and editor messages as the real client.
 import {checkModule} from "./module-library.js?v=nam-4";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
-import {edit} from "./llfx.js?v=fft-4";
+import {edit} from "./llfx.js?v=parallel-1";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -104,8 +104,9 @@ function controlValues(module,instance) {
   });
 }
 
+import {insert,destination,validateRoute} from "./split-merge.js";
 function fresh(name="Demo") {
-  return {name,color:0,scene:0,parallel:0,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
+  return {name,color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
 }
 function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[true,true,true,true]};}
@@ -151,13 +152,16 @@ export class DemoPedal {
   }
   mask(scene) {return this.working.slots.reduce((a,m,i)=>a|(m?.enabled[scene]?(1<<i):0),0);}
   change(dirty=true) {this.rev++;if(dirty)this.dirty=true;}
-  state() {
+  state(index) {
     const w=this.working,b=new Uint8Array(132),v=new DataView(b.buffer);
     [this.rev,this.bank,this.library,this.free*unitBytes].forEach((n,i)=>v.setUint32(4*i,n,true));
     b.set([this.active,w.scene,w.parallel,w.latency,w.limit,...w.gate,[8,8,16,32,64,128][w.latency]||8],16);
     for(let i=0;i<4;i++){v.setUint16(26+2*i,this.mask(i),true);v.setUint16(120+2*i,w.sceneColors[i],true);}
     b.set(fixed(w.name,17),36);w.slots.forEach((m,i)=>v.setUint32(53+i*4,m?.id||0,true));
     b.set([w.bpm,this.midiBpm|(this.midiClock<<1)|(this.midiThru<<3)|(this.latencyOverride<<4)|128,w.bpm],117);
+    if (index===8) {
+      b[18]|=128; b[19]|=w.pre<<3; b[23]|=w.mid<<3; b[24]|=w.end<<3; b[52]=w.balance;
+    }
     b.set([w.color,w.overclock,this.longTapMute,this.sceneCc|(this.dirty?128:0)],128);
     return b;
   }
@@ -185,15 +189,40 @@ export class DemoPedal {
       case edit.remove: w.slots[i]=null;break;
       case edit.add: case edit.replace: {
         const x=this.modules.get(get32(data)),pos=data[8];
-        if(!x||pos>=(w.parallel?2:16)||x.generation!==get32(data,4)||(op===edit.add&&w.slots[pos]))throw Error("Invalid virtual module or slot.");
-        w.slots[pos]=instance(x);break;
+        if(!x||x.generation!==get32(data,4)||(op===edit.add&&w.slots[pos]))throw Error("Invalid virtual module or slot.");
+        if(pos>=insert && op===edit.add) {
+          const from=w.slots.findLastIndex(value=>!value);
+          const {slot,...bounds}=destination(w,from,pos);
+          w.slots.splice(from,1);w.slots.splice(slot,0,instance(x));
+          Object.assign(w,bounds);
+        } else {
+          if(pos>=16) throw Error("Invalid slot");
+          const next=instance(x);
+          if(op===edit.replace && w.slots[pos]) next.enabled=[...w.slots[pos].enabled];
+          w.slots[pos]=next;
+        }
+        break;
       }
       case edit.move: {
         const to=data[1];
-        if(!s||to>=(w.parallel?2:16))throw Error("Invalid destination.");
-        w.slots.splice(i,1);w.slots.splice(to,0,s);break;
+        if(!s) throw Error("Empty slot");
+        const {slot,...bounds}=destination(w,i,to);
+        w.slots.splice(i,1);w.slots.splice(slot,0,s);Object.assign(w,bounds);break;
       }
-      case edit.route: if(i&&w.slots.slice(2).some(Boolean))throw Error("Remove higher slots before selecting Parallel.");w.parallel=i;break;
+      case edit.route: {
+        if(i===2 && w.parallel) {
+          const mid=data[1],width=w.end-w.mid;
+          validateRoute(w.pre,mid,mid+width,w.balance);
+          const b=w.slots.splice(w.mid,width);
+          w.slots.splice(mid,0,...b);w.mid=mid;w.end=mid+width;
+        } else {
+          const [,pre=0,mid=1,end=2,balance=50]=data;
+          if(i>1) throw Error("Invalid route");
+          validateRoute(pre,mid,end,balance);
+          Object.assign(w,{parallel:i,pre,mid,end,balance});
+        }
+        break;
+      }
       case edit.scene: w.scene=i;this.change(false);return;
       case edit.name: w.name=text(data);break;
       case edit.load: if(!this.presets[i])throw Error("Empty preset.");this.working=copy(this.presets[i]);this.active=i;this.dirty=false;this.change(false);return;
@@ -260,7 +289,7 @@ export class DemoPedal {
       case 9: result=index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
         if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
-        else result=data.length&&get32(data)===this.rev?empty:this.state();
+        else result=data.length&&get32(data)===this.rev?empty:this.state(index);
         break;
       case 37:
         if(index===40)result=[...palette.flatMap(u16),...this.presets.map(p=>p?.color||0)];

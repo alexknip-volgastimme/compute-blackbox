@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=usage-7">
+<link rel="stylesheet" href="editor.css?v=parallel-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -107,7 +107,12 @@
       </aside>
       <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a Black Box running compatible COMPUTE firmware.</h2><button id="live-save">Save</button></div>
       <div class="performance-row"><span>Scene</span><div class="row" id="live-scenes" aria-label="Scenes"></div><label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
-      <label>Routing <select id="live-route"><option value="0">Serial</option><option value="1">Parallel</option></select></label></div>
+      <button id="live-route" type="button" disabled>Create parallel</button></div>
+      <div id="route-controls" hidden>
+        <label>Split after <select id="route-split"></select></label>
+        <label>Merge after <select id="route-merge"></select></label>
+        <label>Balance <input type="range" min="0" max="100" id="route-balance"><output id="route-level"></output></label>
+      </div>
       <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
       <div id="sound-feedback" class="sound-feedback msg" hidden><span id="sound-feedback-text" role="status"></span><button id="sound-feedback-dismiss" type="button" aria-label="Dismiss message">×</button></div>
       <section id="block" class="block" aria-label="Selected effect"></section>
@@ -270,4 +275,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=usage-6"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=parallel-1"></script></body></html>

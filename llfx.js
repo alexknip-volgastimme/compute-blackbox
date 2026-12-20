@@ -1,3 +1,4 @@
+import {validateRoute,supported} from "./split-merge.js";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=nam-4";
@@ -9,7 +10,7 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "Audio configuration rejected",
   "effect storage is full", "effect storage I/O error", "damaged installed effect",
   "No contiguous effect state RAM", "No contiguous executable RAM", "no free effect instances",
-  "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
+  "slot already occupied", "Remove parallel before moving the last branch slot outside", "module missing or replaced",
   "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
   "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
   "This operation requires USB.", "Another library transfer is in progress. Try again when it finishes.",
@@ -177,8 +178,9 @@ export async function effectCapabilities(link) {
 }
 
 async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[], {progress,signal}={}) {
-  if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
+  if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16) throw new Error("Invalid file size or slot");
   const header = transaction();
+  if (parallel && slot>2) await requireSplitMerge(link);
   const chunk=link.uploadChunk || 256;
   try {
     signal?.throwIfAborted();
@@ -463,6 +465,7 @@ export async function removeEffect(link, entry) {
 }
 
 export async function activateEffect(link, entry, slot = 1, parallel = false) {
+  if (parallel && slot>2) await requireSplitMerge(link);
   await exchange(link, transaction()(7, 0), [...entryKey(entry), slot-1, Number(parallel)]);
 }
 
@@ -504,7 +507,22 @@ export async function readPreset(link, slot, generation, op=33) {
   return file;
 }
 
+async function requireRoute(link,file) {
+  if (!(file[433]>1)) return;
+  if (!(file[433]&1)) throw Error("Invalid Split/Merge mode.");
+  validateRoute(file[434]>>3,file[438]>>3,file[439]>>3,(file[433]>>1)-1);
+  await requireSplitMerge(link);
+}
+
+async function requireSplitMerge(link) {
+  if (link.demo) return;
+  const {readFirmwareInfo}=await import("./firmware-info.js?v=first-connect-1");
+  if (!supported({firmwareInfo:await readFirmwareInfo(link)}))
+    throw Error("Split/Merge presets require firmware 0.6.0-parallel.");
+}
+
 export async function writePreset(link, slot, generation, file) {
+  await requireRoute(link,file);
   const base = presetBase(slot, generation);
   if (file.length===712) {
     await requireSnapshot32(link);
@@ -520,6 +538,7 @@ export async function requireSnapshot32(link) {
 }
 
 export async function validatePreset(link,file) {
+  await requireRoute(link,file);
   if (file.length===712) {
     await requireSnapshot32(link);
     return transfer(link,file,1,false,53);
@@ -549,13 +568,20 @@ export async function editorEventStats(link) {
   return [0,4,8].map(i=>view.getUint32(i,true));
 }
 
-export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false) {
+export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
   const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
-  const b = await exchange(link,transaction()(35,globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
+  const b = await exchange(link,transaction()(35,splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
   if (known.length && !b.length) return previous;
   if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
-  const v = new DataView(b.buffer);
-  return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
+  let route={};
+  if (splitMerge) {
+    if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
+    route={pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]};
+    validateRoute(route.pre,route.mid,route.end,route.balance);
+    b[18]&=1; b[19]&=7; b[23]&=7; b[24]&=7; b[52]=0;
+  }
+  const v = new DataView(b.buffer,b.byteOffset,b.byteLength);
+  return {...route,rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
     free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
     bpm:b[117], midiClock:globalMidi ? (b[118]>>1)&3 : undefined, midiThru:globalMidi ? (b[118]>>3)&1 : undefined,
     latencyOverride:globalMidi && (b[118]&128) ? (b[118]>>4)&7 : undefined,
@@ -754,7 +780,8 @@ export async function workingPreset(link,meta) {
   return file;
 }
 
-export function writeWorkingPreset(link,file,origin,dirty) {
+export async function writeWorkingPreset(link,file,origin,dirty) {
+  await requireRoute(link,file);
   return transfer(link,file,1,false,56,[],[origin,dirty]);
 }
 

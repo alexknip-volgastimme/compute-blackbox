@@ -346,3 +346,23 @@ footer {padding:10px 0}
 
 #connection-log {margin-block:12px}
 #connection-text {display:block;width:100%;margin-block:8px;resize:vertical;background:var(--panel);color:var(--ink);font:13px/1.5 monospace}
+
+#route-controls:not([hidden]), #route-controls label, .route-lane {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap
+}
+#route-controls {padding:8px 0}
+#route-controls output {min-width:120px; font-variant-numeric:tabular-nums}
+.chain.parallel:has(.lanes) {flex:1; border:none; padding:4px}
+.route-lane {padding:4px; min-width:0; flex-wrap:nowrap; overflow-x:auto}
+.route-lane>strong {color:var(--acc); min-width:50px; text-align:center}
+.route-lane .append {flex:none; min-width:62px; min-height:44px; align-items:center}
+.lanes {border-inline:2px solid var(--acc); background:var(--panel); padding:4px; min-width:0}
+.lanes .route-lane+.route-lane {border-top:1px solid var(--line)}
+.junction {text-align:center; font-size:.8rem; letter-spacing:.12em; color:var(--acc)}
+.route-lane .dry {color:var(--paper); padding:8px}
+@media (max-width:700px) {
+  .route-lane {align-items:stretch; flex-direction:column; overflow:visible}
+  .route-lane .tile {max-width:none; width:100%}
+  #route-controls label {width:100%; justify-content:space-between}
+  #route-balance {min-width:70px; width:30%}
+}

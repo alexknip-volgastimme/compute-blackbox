@@ -1,9 +1,12 @@
+import {sections as routeSections,insert,destination,section as routeSection,supported} from "./split-merge.js";
+const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
+const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=fft-3";
+import {fetchDevPreset} from "./dev-preset.js?v=parallel-1";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=fft-4";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=parallel-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -197,7 +200,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
       online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
     canAdd:entry=>!!state && !locked && !working &&
-      state.ids.slice(0,state.parallel?2:16).some(id=>!id) &&
+      state.ids.slice(0,slotCount(state)).some(id=>!id) &&
       installed.some(item=>item.id===entry.id && item.generation===entry.generation),
     remove:entry=>{
       if (entry.kind==="ir") return deleteIr(entry);
@@ -291,7 +294,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       action.textContent=saved ? (saved.damaged ? "Repair" : needsUpdate(row,saved) ? "Update" : "Reinstall") : "Install";
       action.disabled=uninstall.disabled=!libraryWritable || !libraryReady || locked || working;
       add.hidden=!saved;
-      add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,state.parallel?2:16).every(Boolean);
+      add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,slotCount(state)).every(Boolean);
       action.hidden=!row.file;
       const reinstall=!!saved && !needsUpdate(row,saved) && !saved.damaged;
       const details=element.querySelector("details");
@@ -452,9 +455,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           } else {
             await editorEdit(link,state.rev,intent.op,intent.bytes);
             const current=await editorState(link,intent.device.presetColors,intent.device.overclock,
-              intent.device.longTapMute,intent.device.presetMidi,null,intent.device.globalMidi);
+              intent.device.longTapMute,intent.device.presetMidi,null,intent.device.globalMidi,false,supported(intent.device));
             if (selectedDevice!==intent.device || state!==intent.snapshot) return;
-            if (current.active!==state.active || current.bank!==state.bank || current.parallel!==state.parallel ||
+            if (current.active!==state.active || current.bank!==state.bank || !sameRoute(current,state) ||
                 current.ids.some((id,i)=>id!==state.ids[i]) ||
                 (intent.op!==edit.scene && current.scene!==intent.scene))
               throw Error("Pedal changed. Select the control again.");
@@ -528,8 +531,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }
     function moveSlot(from,to) {
       return transact(async link=>{
+        const {slot}=destination(s,from,to);
         await editorEdit(link,s.rev,edit.move,[from,to]);
-        focusSlot=to;
+        focusSlot=slot;
       });
     }
     function toggleSlot(i) {
@@ -561,7 +565,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         if (step) {
           event.preventDefault();
           if (event.altKey) {
-            if (i+step>=0 && i+step<(s.parallel?2:16)) moveSlot(i,i+step);
+            if (i+step>=0 && i+step<(slotCount(s))) moveSlot(i,i+step);
           } else if (slots[index+step]) select(slots[index+step].i);
         } else if (event.key===" " && !missing) {
           event.preventDefault(); toggleSlot(i);
@@ -605,24 +609,43 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       tile.ondragend=endDrag;
       return tile;
     });
-    const strip=[];
-    const end=s.parallel ? 2 : 16;
-    for (let i=0,occupied=0;i<end;) {
-      if (s.ids[i]) {strip.push(tiles[occupied++]); ++i; continue;}
-      const first=i++;
-      while (i<end && !s.ids[i]) ++i;
-      const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
-      const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
-        h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"}));
-      empty.dataset.slot=first;
-      strip.push(empty);
-      for (let slot=first;slot<i;++slot) {
-        const target=h("div",{className:"tile move-target",textContent:"Slot "+(slot+1)});
-        dropTarget(target,slot);
-        strip.push(target);
+    let occupied=0;
+    function segment(start,end,part) {
+      const strip=[];
+      for (let i=start;i<end;) {
+        if (s.ids[i]) {strip.push(tiles[occupied++]); ++i; continue;}
+        const first=i++;
+        while (i<end && !s.ids[i]) ++i;
+        const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
+        const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
+          h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"}));
+        empty.dataset.slot=first;
+        strip.push(empty);
+        for (let slot=first;slot<i;++slot) {
+          const target=h("div",{className:"tile move-target",textContent:"Slot "+(slot+1)});
+          target.dataset.slot=slot;
+          dropTarget(target,slot);
+          strip.push(target);
+        }
       }
+      if (part===undefined) return strip;
+      const label=routeSections[part];
+      const lane=h("div",{className:"route-lane"},h("strong",{textContent:label}),...strip);
+      lane.dataset.section=label;
+      if ((part===1||part===2) && !s.ids.slice(start,end).some(Boolean))
+        lane.insertBefore(h("span",{className:"dry",textContent:"Dry"}),lane.children[1]||null);
+      const add=h("button",{className:"tile append",textContent:"+ "+label,ariaLabel:"Add to "+label,
+        onclick:()=>openAdd(s,insert+part)});
+      add.dataset.slot=insert+part;
+      dropTarget(add,insert+part);
+      lane.append(add);
+      return lane;
     }
-    chain.replaceChildren(...strip);
+    if (s.parallel && s.pre!==undefined) {
+      const pre=segment(0,s.pre,0), a=segment(s.pre,s.mid,1), b=segment(s.mid,s.end,2), post=segment(s.end,16,3);
+      chain.replaceChildren(pre,h("strong",{className:"junction",textContent:"SPLIT"}),
+        h("div",{className:"lanes"},a,b),h("strong",{className:"junction",textContent:"MERGE"}),post);
+    } else chain.replaceChildren(...segment(0,slotCount(s)));
     if (nameObserver) {
       nameObserver.disconnect();
       for (const button of chain.querySelectorAll(".tsel")) nameObserver.observe(button);
@@ -882,8 +905,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
               const {id}=checkModule(bytes);
               await sendModule(link,bytes,1,false,true);
               entry=(await installedEffects(link)).find(e=>e.id===id);
-              const current=await editorState(link);
-              if(current.active!==s.active || current.scene!==s.scene || current.parallel!==s.parallel ||
+              const current=await readState(link,selectedDevice,null);
+              if(current.active!==s.active || current.scene!==s.scene || !sameRoute(current,s) ||
                  (current.ids[i]!==id && current.ids[i]!==s.ids[i]))
                 throw Error("Installed in library. The selected slot changed.");
               if(current.ids[i]!==id) {
@@ -1062,7 +1085,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("div",{className:"block-actions"},
         h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
-        h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+        h("button",{textContent:"→",title:"Move later",disabled:i>=(slotCount(s)-1),onclick:()=>move(i+1)}),
         ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
         h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
       h("div",{className:tree?"params menu-ui":"params"},...widgets.filter(Boolean)));
@@ -1101,7 +1124,21 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       button.setAttribute("aria-pressed",String(i===s.scene));
       return button;
     }));
-    $("live-route").value=String(s.parallel);
+    const route=$("live-route"), extended=s.pre!==undefined;
+    route.disabled=!extended;
+    route.textContent=extended ? (s.parallel ? "Remove parallel" : "Create parallel") : "Split/Merge requires 0.6.0-parallel";
+    $("route-controls").hidden=!(s.parallel && extended);
+    if (extended && s.parallel) {
+      const width=s.end-s.mid;
+      const positions=(lo,hi,offset=0)=>Array.from({length:hi-lo+1},(_,i)=>{
+        const n=lo+i+offset;
+        return [n ? "Slot "+n : "Input",lo+i];
+      });
+      options($("route-split"),positions(0,s.mid-Number(!width)),s.pre);
+      options($("route-merge"),positions(s.pre+Number(!width),16-width,width),s.mid);
+      $("route-balance").value=s.balance;
+      $("route-balance").oninput();
+    }
     $("live-gate").checked=!!s.gate[0];
     ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
     $("live-latency").value=String(s.latency);
@@ -1204,7 +1241,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }
   }
   const readState=(link,device,previous)=>editorState(link,device.presetColors,device.overclock,
-    device.longTapMute,device.presetMidi,previous,device.globalMidi,device.editorEvents);
+    device.longTapMute,device.presetMidi,previous,device.globalMidi,device.editorEvents,supported(device));
   async function sync(link,device,fast=false) {
     let snapshot=await readState(link,device,state);
     for (let retry=0;;++retry) {
@@ -1432,7 +1469,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     if (/^[ -~]{0,16}$/.test(name)) send(edit.name,[...new TextEncoder().encode(name)]);
     else status("Use up to 16 printable ASCII characters.");
   };
-  $("live-route").onchange=()=>send(edit.route,[Number($("live-route").value)]);
+  $("live-route").onclick=()=>{
+    if (state?.pre===undefined) return;
+    const i=focusSlot;
+    send(edit.route,state.parallel ? [0] : [1,i,i+1,i+1,50]);
+  };
+  $("route-split").onchange=e=>send(edit.route,[1,+e.target.value,state.mid,state.end,state.balance]);
+  $("route-merge").onchange=e=>send(edit.route,[2,+e.target.value]);
+  $("route-balance").oninput=()=>{
+    const b=+$("route-balance").value;
+    $("route-level").textContent="A "+(100-b)+"% / B "+b+"%";
+  };
+  $("route-balance").onchange=e=>send(edit.route,[1,state.pre,state.mid,state.end,+e.target.value]);
   options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
   $("latency-override").onchange=()=>{
     const select=$("latency-override"), value=Number(select.value);
@@ -1550,7 +1598,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     // for the same preset/chain; don't carry a stale slot to another preset.
     if (removed && state) {
       const pos=Number($("add-position").value);
-      if (state.active!==snapshot.active || state.bank!==snapshot.bank || state.parallel!==snapshot.parallel ||
+      if (state.active!==snapshot.active || state.bank!==snapshot.bank || !sameRoute(state,snapshot) ||
           state.ids.some((id,i)=>id!==snapshot.ids[i] && !(snapshot.ids[i]===entry.id && !id)) ||
           (replacing ? !state.ids[pos] : !!state.ids[pos])) {
         $("add-dialog").close();
@@ -1574,8 +1622,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
     for (const opt of $("add-source").options)
       opt.disabled=opt.value!=="installed" && (replace || !canWriteLibrary(selectedDevice));
-    const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
+    const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id && i<(slotCount(s)) ? [["Slot "+(i+1),i]] : []);
     if (!free.length) {status("No free slots");return;}
+    if (!replace && s.parallel && s.pre!==undefined) {
+      for (const row of free) row[0]=routeSections[routeSection(s,row[1])]+" · "+row[0];
+      routeSections.forEach((name,part)=>free.push(["Append to "+name,insert+part]));
+    }
     addState=s;
     options($("add-position"),free,first ?? free[0][1]);
     $("add-source").value="installed";
@@ -1623,7 +1675,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (device!==selectedDevice || locked || working) throw Error("Pedal connection changed. Select the tone again.");
       const checkSlot=current=>{
         if (current.active!==s.active || current.bank!==s.bank || current.scene!==s.scene ||
-            current.parallel!==s.parallel || current.ids[slot]!==0)
+            !sameRoute(current,s) || (slot<16 && current.ids[slot]!==0))
           throw Error("Preset or slot changed. Select the slot again.");
       };
       await transact(async link=>{
@@ -1640,7 +1692,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const current=await readState(link,device,null);
         checkSlot(current);
         await editorEdit(link,current.rev,edit.add,[...le32(entry.id),...le32(entry.generation),slot]);
-        focusSlot=slot;
+        focusSlot=addedSlot(s,slot);
         dialog.close();
         $("tab-sound").click();
         if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
@@ -1653,6 +1705,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       addControls();
     }
   };
+  const addedSlot=(s,slot)=>slot<16 ? slot : destination(s,s.ids.findLastIndex(id=>!id),slot).slot;
   $("add-apply").onclick=()=>{
     if (working || locked || !selectedDevice || !state || addingNam) return;
     const slot=Number($("add-position").value), source=addSource(), s=addState;
@@ -1671,8 +1724,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
         await sendModule(link,bytes,1,false,true);
-        const current=await editorState(link);
-        if (current.active!==s.active || current.bank!==s.bank || current.parallel!==s.parallel ||
+        const current=await readState(link,selectedDevice,null);
+        if (current.active!==s.active || current.bank!==s.bank || !sameRoute(current,s) ||
             current.scene!==s.scene || current.ids.some((id,i)=>id!==s.ids[i])) throw new Error("Installed only. Chain changed.");
         rev=current.rev;
         effect=(await installedEffects(link)).find(e=>e.id===id);
@@ -1680,7 +1733,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       if (!effect) throw new Error("Module missing from the pedal library");
       if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
       await editorEdit(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
-      focusSlot=slot;
+      focusSlot=addedSlot(s,slot);
       $("tab-sound").click();
     });
   };
