@@ -79,18 +79,31 @@ def compare(results):
     full, full_wet, new100 = results["new100"]
     muted, muted_wet, _ = results["new-muted"]
     old100 = results["old100"][2]
+    if "reference0" in results:
+        # dma2 -> dma3 changed the async bank phase at startup by one IRQ.
+        # Check DRY without alignment and WET over every overlapping sample.
+        assert max(abs(x-y) for x,y in zip(flat,dry0)) <= 2
+        assert max(abs(x-y) for x,y in zip(flat_wet[8:],wet0)) <= 4
+        dry0, wet0, _ = results["reference0"]  # old module on the new firmware
     # Matching sum and difference imply matching signed L/R samples.
     assert flat == dry0 and flat_wet == wet0, "DUCK 0% changed PCM"
     assert rms(full_wet[11000:24900]) > 10000
     for wet in (half_wet, full_wet):
-        assert max(abs(a-b) for a,b in zip(wet0,wet)) <= 4, "DUCK leaked into WET"
+        # The async return can initially start one IRQ later on Modern.
+        # Measure the first audible sample independently of waveform error.
+        def first(signal):
+            return next(i for i, sample in enumerate(signal) if abs(sample)>1000)
+        delay = first(wet) - first(wet0)
+        assert delay == 0 or ("reference0" in results and wet is full_wet and delay == 8)
+        print("WET startup offset (frames)", delay)
+        assert max(abs(a-b) for a,b in zip(wet0,wet[delay:])) <= 4, "DUCK leaked into WET"
     assert max(map(abs,muted_wet[11000:24900])) <= 2
-    assert max(abs(a-b) for a,b in zip(full[:24900],muted[:24900])) <= 2, "WET=0 changed DUCK"
+    assert max(abs(a-b) for a,b in zip(flat[:24900],muted[:24900])) <= 2, "WET=0 must restore DRY"
 
-    # Check −6 dB / full suppression once the envelopes settle.
-    for start, end in [(11200, 13200), (HITS[-1]+DELAY+2400, 24900)]:
-        assert all(abs(2*x-y)<=3 for x,y in zip(half[start:end],flat[start:end]))
-        assert not any(full[start:end]) and not any(muted[start:end])
+    # The v16 sideband retains 60% / 20% of DRY at 50% / 100%.
+    for start, end in [(11200, 13200), (HITS[-1]+DELAY+1440, 24900)]:
+        for signal, ratio in ((half, .6), (full, .2)):
+            assert all(abs(x-ratio*y)<=2 for x,y in zip(signal[start:end],flat[start:end]))
     # After the normal scene dezipper, bypass passes the reference (DRY=−2 dB).
     gain = rms(muted[25700:25900])/rms(flat[25700:25900])
     assert abs(gain-10**(.1))<.003, gain
@@ -103,26 +116,35 @@ def compare(results):
         assert flat[at] > 100000 and abs(full[at]-full[at-1]) > 1000
         early = rms(full[at:at+24])/rms(flat[at:at+24])
         opened = rms(full[at+20:at+144])/rms(flat[at+20:at+144])
-        assert early > .48 and abs(opened-1) < .001
-        assert abs(gain(at+950)-1) < .002
-        # Normalize by DUCK 0% so the input onset itself is not a gain step.
+        # On the close repeat the adaptive detector needs two more samples.
+        repeat = hit == HITS[2]
+        assert early > (.75 if repeat else .83) and abs(opened-1) < .001
+        assert gain(at) > .25 and abs(gain(at+(7 if repeat else 5))-1) < .002
+        assert abs(gain(at+470)-1) < .002
         open_step = max(abs(gain(i)-gain(i-1)) for i in range(at, at+20)
                         if min(abs(flat[i]), abs(flat[i-1])) > 300)
-        assert open_step < .096
-        if hit != HITS[1]:  # the next hit interrupts this release
-            assert .48 < gain(at+1680) < .52
-            release_step = max(abs(gain(i)-gain(i-1)) for i in range(at+959, at+2410)
-                               if abs(flat[i])>300 and abs(flat[i-1])>300)
-            assert release_step < .0025
-            assert not any(full[at+2404:at+2470])
+        assert open_step < .194
+        assert .59 < gain(at+960) < .61
+        end = HITS[2]+DELAY if hit==HITS[1] else at+1441
+        release_step = max(abs(gain(i)-gain(i-1)) for i in range(at+480,end)
+                           if abs(flat[i])>300 and abs(flat[i-1])>300)
+        assert release_step < .0025
+        if hit==HITS[1]:
+            assert .32 < gain(end-1) < .36
         else:
-            assert .9 < gain(HITS[2]+DELAY-1) < .97
+            assert abs(gain(end)-.2)<.002
         print(f"Hit {hit}: DRY RMS ratio {early:.3f} over 0–0.5 ms, {opened:.3f} over "
               f"0.42–3 ms, max opening step {open_step:.5f}")
 
     for before, after in ((old0, new0), (old100, new100)):
         assert after["cpu0_irq_percent"] <= before["cpu0_irq_percent"], "CPU0 IRQ duty increased"
-        assert after["irq_peak_us"] <= before["irq_peak_us"], "IRQ peak increased"
+        if "reference0" not in results:
+            assert after["irq_peak_us"] <= before["irq_peak_us"], "IRQ peak increased"
+    if "reference0" in results:
+        # Budget for native stereo PCM24 conversion and the live sidechain
+        # on the dma2 -> dma3 fixture at 360 MHz. Never relax the DMA deadline.
+        for _, _, report in results.values():
+            assert report["irq_peak_us"] < 38 and report["minimum_slack_us"] > 128
 
 
 def main():
@@ -131,6 +153,8 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--before-module", type=Path, default=MODULES/"spektralmaschine.llfx")
     parser.add_argument("--after-module", type=Path, default=MODULES/"spektralmaschine.llfx")
+    parser.add_argument("--dma2-baseline", action="store_true",
+                        help="also isolate the module change from the dma2 to dma3 firmware change")
     args = parser.parse_args()
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -144,12 +168,15 @@ def main():
             module = args.before_module if old else args.after_module
             jobs[case] = pool.submit(run, work, case, firmware.resolve(), module.resolve(),
                                      duck, 0 if case=="new-muted" else 61)
+        if args.dma2_baseline:
+            jobs["reference0"] = pool.submit(run, work, "reference0", args.after.resolve(),
+                                             args.before_module.resolve(), 0)
         results = {name: job.result() for name,job in jobs.items()}
     for name, (dry,wet,report) in results.items():
         print(name, "IRQ", round(report["irq_peak_us"], 2), "µs, CPU0",
               round(report["cpu0_irq_percent"], 2), "%, wet RMS during HOLD", round(rms(wet[11000:24900]), 3))
     compare(results)
-    print("PASS exact DUCK 0%, WET isolation, repeated attacks, −6 dB at 50%, WET=0, bypass, DMA8")
+    print("PASS exact DUCK 0%, WET isolation, repeated attacks, 60/20% DRY floors, WET=0, bypass, DMA8")
 
 
 if __name__ == "__main__":

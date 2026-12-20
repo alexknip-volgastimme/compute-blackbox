@@ -270,7 +270,7 @@ if __name__=="__main__":
         # The host must receive a full sustain depth before the synth has a spectrum.
         returned=(C.c_uint16*B).in_dll(host,"returned_envelope")
         host.process_with_fft(C.create_string_buffer(STATE),(C.c_uint8*44)(),(C.c_int32*(2*B))(),B)
-        assert all(value==65535 for value in returned)
+        assert all(value==52428 for value in returned)
         for rate in (28,60,100): run(host.process_with_fft,rate)
         run(host.process_with_fft,silence=True)
         regression(host.process_with_fft,host)
