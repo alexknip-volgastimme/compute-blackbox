@@ -57,10 +57,6 @@ static void split_compact_ir(uint8_t *ir,unsigned bytes,uint32_t crc)
     memcpy(ir+8,&bytes,4);
     memcpy(ir+bytes-4,&crc,4);
 }
-static const uint8_t *split_constants(const FxInstance *i)
-{
-    return split_desc(i)+16+fx_u16(i->image+28);
-}
 static void split_reset(void)
 {
     if (spl.long_on && spl.owner && (spl.owner->midi_flags&MIDI_SPLIT_TAIL)) midi_job_lost(spl.owner);
@@ -251,7 +247,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             const int32_t *slice=raw+2*(frame-clock_frame);
             __builtin_memcpy(inst->value+(fx_wide(inst->image) ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),&slice,sizeof slice);
         }
-        LlfxHeadContext ctx={inst->value,resource,split_constants(inst),ret,
+        LlfxHeadContext ctx={inst->value,resource,d+16+fx_u16(inst->image+28),ret,
                              exchange ? inst->value[LLFX_RESET] : spl.head_reset};
         if (inst->midi_flags && !(inst->midi_flags&MIDI_SPLIT_TAIL)) {
             midi_job_begin(&midi_sync_job,inst,frame,n,inst->value);
