@@ -40,12 +40,16 @@ extern LlfxProcess pitch_process, cab_open_process;
 #ifdef TEST_POLYHARM
 extern LlfxProcess polyharm_process;
 static uint8_t harmony_image[16384];
-static unsigned harmony_bytes;
+static unsigned harmony_bytes, harmony_probe;
 static void timed_harmony(void *state,const uint8_t *params,int32_t *pcm,unsigned frames)
 {
     // cpu_stamp reads the model timer with IRQs masked. Advance the model once
     // inside the native DSP call so foreground profiling can be preempted.
     fm1_ticks();
+    if (harmony_probe) {
+        harmony_probe += frames;
+        if ((harmony_probe & 127) < 16) clock_ticks += 600;
+    }
     polyharm_process(state,params,pcm,frames);
 }
 #endif
@@ -56,7 +60,7 @@ static void timed_pitch(void *state, const uint8_t *p, int32_t *pcm, unsigned n)
     if (probe_on) {
         // Simulated late search, deliberately absent from the cold probe.
         probe_frames += n;
-        if (p[0] == 100 && (probe_frames & 127) < 16) clock_ticks += 600;
+        if (probe_frames > 4096 && (probe_frames & 127) < 16) clock_ticks += 600;
         fm1_ticks(); // allow modeled ALNK preemption during the foreground probe
     }
     pitch_process(state, p, pcm, n);

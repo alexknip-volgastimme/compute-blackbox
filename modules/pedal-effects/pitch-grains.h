@@ -7,7 +7,10 @@
 #define POLY_PITCH_WIDTH (1400.f * (48000.f / 44100.f))
 #define POLY_PITCH_INV_WIDTH (44100.f / (48000.f * 1400.f))
 
-enum { RING = 4096, MASK = RING - 1, WINDOW = 64, OFFSET = 512, RUN = 16 };
+#ifndef PITCH_SEARCH_FRAMES
+#define PITCH_SEARCH_FRAMES 512
+#endif
+enum { RING = 4096, MASK = RING - 1, WINDOW = 64, OFFSET = PITCH_SEARCH_FRAMES, RUN = 16 };
 typedef struct {
     float ring[RING + WINDOW];
     unsigned write;
@@ -64,9 +67,9 @@ INLINE void finish_candidate(Grain *s, Correlation c)
     s->best_score = -1.e30f;
 }
 
-// 65 coarse offsets take 44 frames (alternating the two halves of every
-// third candidate). Up to 15 fine offsets take 30 more. Keep the same
-// 84-frame lookahead and anchors, with at most 24 products per audio frame.
+// Default 65 coarse offsets take 44 frames, 201 take 134. Alternating
+// the two halves of every third candidate bounds work to 24 products
+// per frame. Up to 15 fine offsets take 30 more frames.
 INLINE void align_work(Grain *s, const float *ring, unsigned capacity)
 {
     const Correlation empty = {0.f, 1.e-9f};

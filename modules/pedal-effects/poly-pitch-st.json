@@ -1,0 +1,36 @@
+{
+  "audio_headroom": true,
+  "id": "0x50505354",
+  "version": 6,
+  "name": "POLY PITCH",
+  "category": "PIT",
+  "abi_minor": 4,
+  "state_bytes": 16724,
+  "latency_frames": 765,
+  "parameters": [
+    {
+      "name": "SHIFT",
+      "min": 0,
+      "max": 48,
+      "default": 24,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "GLIDE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 16
+    }
+  ]
+}

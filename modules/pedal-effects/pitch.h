@@ -23,12 +23,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     v->grains[1].inc = -1.f / v->grains[1].width;
     float dry = p[0] * .01f, down = p[2] * .012f, up = p[4] * .01f;
 #else
-    // pitchmaschine-v44 WHAMMY: continuous SHIFT (-24..+24), MIX, GLIDE.
+    // The signed semitones widget encodes unison as 24.
     unsigned key = 1u + p[0] + (p[4] << 8);
     if (key != v->key) {
         first->width = POLY_PITCH_WIDTH;
         if (!v->key || (key & 255) != (v->key & 255)) {
-            v->target = exp2_control((p[0] * .01f - .5f) * 4.f);
+            v->target = exp2_control(((int)p[0] - 24) * (1.f / 12.f));
             if (!v->key) v->ratio = v->target;
         }
         if (!v->key || (key >> 8) != (v->key >> 8)) {

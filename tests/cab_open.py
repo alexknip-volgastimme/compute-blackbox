@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert mixed[::2]==pcm[::2]
             assert mixed[1::2]==reference[1::2]
     amp, Amp = module("build/modules/pedal-effects/ritmik-amp.llfx", Path(tmp)/"amp")
-    pitch, Pitch = module("build/modules/pedal-effects/poly-pitch.llfx", Path(tmp)/"pitch")
+    pitch, Pitch = module("build/modules/pedal-effects/poly-pitch-st.llfx", Path(tmp)/"pitch")
     Params = ct.c_uint8*16
     # Switch from Clean to Lead while a note is ringing. The amp and CAB
     # retain their factory controls, including Volume. The stock speaker's
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for size in (8,16):
         chain = [(amp, Amp(), Params(3,60,50,50,50,50,70,35,0)),
                  (process, State(), Params(0,50,50,50,100)),
-                 (pitch, Pitch(), Params(75,0,100,0,0))]
+                 (pitch, Pitch(), Params(36,0,100,0,0))]
         digest = hashlib.sha256()
         for start in range(0,12288,size):
             block = [x for t in range(start,start+size)

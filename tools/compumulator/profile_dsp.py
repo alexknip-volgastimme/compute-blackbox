@@ -38,7 +38,7 @@ def scenario(name, dma):
         s["parameters"][str(chain.index("CAB-IR"))] = {"Long": long_ir}
         s["events"][0]["expect"].update({"spl.bound": 1, "spl.long_on": long_ir})
     if "poly-pitch" in chain:
-        s["parameters"][str(chain.index("poly-pitch"))] = {"SHIFT": 78, "MIX": 100}
+        s["parameters"][str(chain.index("poly-pitch"))] = {"SHIFT": 37, "MIX": 100}
     if "polyharm" in chain:
         s["parameters"][str(chain.index("polyharm"))] = {"INTERVAL": 8, "VOICE 2": 10}
     if name == "edit":

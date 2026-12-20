@@ -50,6 +50,9 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
 const legacyModules=new Set(["CAB OPEN","CE CHORUS","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
+const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
+assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
+assert(!byId.has(0x504f4c50));
 for (const row of rows) {
   const bytes=await downloadModule(row);
   assert.deepEqual(moduleMemory(bytes),{
@@ -82,7 +85,13 @@ for (const row of rows) {
   }
   if (row.name==="ROTORMASCHINE" && row.version>=2) assert.throws(()=>checkModule(bytes,...Array(24).fill(true),false),/retained bypass state/);
   if (row.name==="CAB IR") assert.throws(()=>checkModule(bytes,...Array(19).fill(true),false),/RAW INPUT for SPL1/);
-  if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
+  if (row.name==="POLY PITCH" || row.name==="TRANSPOSE") {
+    const {decodeModuleUI}=await import("../web/module-ui.js");
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const count=bytes[32], end=68+24*count+v.getUint32(64,true);
+    const ui=decodeModuleUI(bytes.subarray(end-2-v.getUint16(end-4,true),end-4),count);
+    assert.deepEqual(ui.fields.map(f=>f.widget),row.name==="POLY PITCH" ? [3,0,0] : [1,1,1,1,1]);
+  }
   if (row===nebel) {
     // The granular engine keeps its original controls without a Tails switch.
     assert.equal(bytes[32],24);
@@ -169,7 +178,7 @@ assert.throws(()=>checkModule(image,true,true,false),/profile/);
 let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
 const encode=new TextEncoder();
 const pages=[];
-let answer;
+let answer, signedShift=false;
 const link={
   send(frame) {
     const d=unpack7(frame.slice(1,-1)), field=d[17];
@@ -184,7 +193,7 @@ const link={
         const at=21+22*k;
         data.set(encode.encode(p.name),at);
         [p.min,p.max,p.step,p.default].forEach((value,j)=>view.setUint16(at+12+2*j,value,true));
-        data[at+20]=p.unit==="pitch_st" ? 5 : p.unit==="ms" ? 1 : 0;
+        data[at+20]=signedShift && !k && !field ? 128 : p.unit==="pitch_st" ? 5 : p.unit==="ms" ? 1 : 0;
         data[at+21]=p.choices?.length || 0;
       });
     } else {
@@ -207,12 +216,20 @@ assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
 
-for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["POLY PITCH","poly-pitch.json"]]) {
+for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["TRANSPOSE","transpose.json"],["POLY PITCH","poly-pitch-st.json"]]) {
   image=await readFile(new URL(rows.find(row=>row.name===name).file,root));
   spec=JSON.parse(await readFile(new URL("pedal-effects/"+manifest,sources)));
+  signedShift=name==="POLY PITCH";
   const slot=await editorSlot(link,3,17);
+  signedShift=false;
   assert.equal(slot.name,name);
-  if (name==="POLY PITCH") assert(slot.params[0].pitch);
+  if (name==="POLY PITCH") {
+    const p=slot.params[0];
+    assert.deepEqual([p.min,p.max,p.step,p.value,p.semitones],[0,48,1,24,true]);
+  } else if (name==="TRANSPOSE") {
+    assert.deepEqual(slot.params.map(p=>p.choices[p.value]),["-2 st","50%","0 dB","100%","0 ct"]);
+    spec.parameters.forEach((p,i)=>assert.deepEqual(slot.params[i].choices,p.choices));
+  }
   else {
     spec.parameters.forEach((p,i)=>assert.deepEqual(slot.params[i].choices,p.choices));
     assert(slot.params[5].ms);

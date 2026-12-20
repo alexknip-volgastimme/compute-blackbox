@@ -59,7 +59,8 @@ SPECIAL = {
     "ritmik-amp": "ritmik-test",
     "cab-open": "cab-open-test",
     "cab-ir": "cab-test",
-    "poly-pitch": "pitch-test",
+    "poly-pitch-st": "pitch-test",
+    "transpose": "transpose-test",
     "polyharm": "pitch-test",
     "poly-octave": "pitch-test",
 }

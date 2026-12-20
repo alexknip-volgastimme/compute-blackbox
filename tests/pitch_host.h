@@ -23,11 +23,14 @@ static int test_pitch_chain(char **argv)
     probe_on = 1;
     assert(!fx_stage(&next, pitch_image, pitch_bytes, 3, 0));
     FxInstance *pitch = next.slot[3];
-    assert(pitch->process == timed_pitch && probe_frames == 2*12288);
+    // ABI 1.4 POLY PITCH uses the generic, uncached 8192-frame probe.
+    assert(pitch->process == timed_pitch && probe_frames == 2*8192);
+    assert(fx_signed_control(pitch,0) && fx_get(pitch,0)==24);
+    assert(fx_control(pitch_image,0).max==48);
     assert(pitch->ticks16 >= 600 && pitch->ticks8 >= 600);
-    assert(pitch->window_ticks[2] >= pitch->ticks16 && pitch->window_ticks[2] < 8*pitch->ticks16);
+    assert(!pitch->window_ticks[2]);
     for (unsigned i = 0; i < fx_state_bytes(pitch_image); ++i) assert(!pitch->state[i]);
-    assert(!fx_stage(&next, pitch_image, pitch_bytes, 4, 0) && probe_frames == 2*12288);
+    assert(!fx_stage(&next, pitch_image, pitch_bytes, 4, 0) && probe_frames == 4*8192);
     next.slot[4] = 0;
     next.enabled &= ~(1u << 4);
     probe_on = 0;
@@ -36,8 +39,10 @@ static int test_pitch_chain(char **argv)
     assert(!fx_toggle(0));
     panel_lights(100);
     assert((leds_byte&2) && !(leds_byte&16));
-    panel_home(); panel_shortcut(0); shortcut_tap(0);
+    panel_home(); panel_shortcut(0);
     assert(page==FX_VIEW && fx_selected==0);
+    shortcut_tap(0);
+    assert(page==FX_VIEW && fx_selected==1);
     shortcut_tap(3);
     assert(page==FX_VIEW && fx_selected==3);
     shortcut_hold(3);
@@ -49,9 +54,9 @@ static int test_pitch_chain(char **argv)
     for (unsigned j = 1; j <= 5; ++j) {
         assert(!set_latency(latency_modes[j], 80));
         unsigned before = dma.stats->transfers, faults = dma.stats->faults;
-        for (unsigned shift = 50; shift <= 100; shift += 5) {
+        for (unsigned shift = 0; shift <= 48; shift += 2) {
             assert(!editor_action(ED_PARAM, (uint8_t[]){3,0,shift,0}, 4));
-            assert(!editor_action(ED_PARAM, (uint8_t[]){3,2,100-shift,0}, 4));
+            assert(!editor_action(ED_PARAM, (uint8_t[]){3,2,100-shift*100/48,0}, 4));
             run_periods(64);
             adaptive_service();
         }
@@ -63,9 +68,16 @@ static int test_pitch_chain(char **argv)
     }
     harmony_bytes=read_file(argv[5],harmony_image,sizeof harmony_image);
     assert(!set_latency(DMA48_8,80));
+    // POLYHARM still uses the dedicated sliding-window profile and cache.
+    harmony_probe=1;
     assert(!fx_install(harmony_image,harmony_bytes,3,0));
     FxInstance *h=fx_live.slot[3];
     assert(h->process==timed_harmony && shortcut_slot(3)==3);
+    assert(harmony_probe==1+2*12288 && h->ticks16>=600 && h->ticks8>=600);
+    assert(h->window_ticks[2]>=h->ticks16 && h->window_ticks[2]<8*h->ticks16);
+    next=fx_live;
+    assert(!fx_stage(&next,harmony_image,harmony_bytes,4,0) && harmony_probe==1+2*12288);
+    harmony_probe=0;
     assert(!strcmp(fx_choice(h->image,0,fx_get(h,0)),"+5TH"));
     assert(!strcmp(fx_choice(h->image,4,22),"+2OCT"));
     assert(!strcmp(fx_choice(h->image,2,8),"LOCRIAN"));
@@ -100,7 +112,7 @@ static int test_pitch_chain(char **argv)
     unsigned before = dma.stats->transfers, starts = opens;
     assert(running && adaptive_warning && !adaptive_pending);
     assert(!strcmp(adaptive_reason,"No larger DMA"));
-    assert(!editor_action(ED_PARAM, (uint8_t[]){3,0,50,0}, 4));
+    assert(!editor_action(ED_PARAM, (uint8_t[]){3,0,24,0}, 4));
     run_periods(40);
     adaptive_service();
     assert(dma.stats->transfers > before && running && starts == opens && !audio_stop_reason);

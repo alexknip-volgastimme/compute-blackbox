@@ -14,12 +14,12 @@ files = {
     "KENTAUR": ("build/modules/KENTAUR.llfx", Params(45, 50, 50, 100)),
     "RITMIK": ("build/modules/pedal-effects/ritmik-amp.llfx", Params(3,60,50,50,50,50,70,35,0)),
     "CAB": ("build/modules/cab/CAB-OPEN.llfx", Params(0,50,50,50,100)),
-    "poly-pitch": (library/"poly-pitch.llfx", Params(50,0,100,0,0)),
+    "poly-pitch": (library/"poly-pitch-st.llfx", Params(24,0,100,0,0)),
     "poly-octave": (library/"poly-octave.llfx", Params(70,0,50,0,50)),
 }
 signal = [round(72000*math.sin(t*.031)+48000*math.sin(t*.057)) for t in range(32768)]
 # Matching controls always land on the same frame regardless of DMA / LLFX slice.
-changes = [(50,0), (56,0), (100,0), (0,0), (75,45), (100,100), (0,100), (50,0)]
+legacy = [(50,0), (56,0), (100,0), (0,0), (75,45), (100,100), (0,100), (50,0)]
 
 
 # PCM digests and worst instruction counts on precisely this input with the
@@ -36,13 +36,21 @@ baseline = {
 }
 
 
-def exercise(entries, names, size):
+# +2.88 st becomes +3. Keep the archived v5 digests and instruction limits.
+changes = [(24,0), (27,0), (48,0), (0,0), (36,45), (48,100), (0,100), (24,0)]
+current = {
+    "poly-pitch": "93825bf9ef671e7d3db076165c27f9787a62682a3eae7c7218f145a7c447631a",
+    "KENTAUR": "fb5524fc5d0908cea40cd3322aae65a12d7dd661c892eb5fecfd45b92db62f8f",
+}
+
+
+def exercise(entries, names, size, controls=changes):
     chain = [(name, entries[name][0], entries[name][1](), files[name][1]) for name in names]
     counts = []
     digest = hashlib.sha256()
     for t in range(0, len(signal), size):
         pcm = [x for v in signal[t:t+size] for x in (v,v)]
-        shift, glide = changes[t//4096]
+        shift, glide = controls[t//4096]
         total = 0
         for name, process, state, knobs in chain:
             if name == "poly-pitch":
@@ -58,10 +66,16 @@ def exercise(entries, names, size):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         entries = {k: module(path, Path(tmp)/k, True) for k,(path,_) in files.items()}
+        archive = dict(entries)
+        archive["poly-pitch"] = module("archive/llfx/poly-pitch/poly-pitch-v5.llfx",Path(tmp)/"v5",True)
         for names in [["poly-pitch"], ["poly-octave"], ["KENTAUR","RITMIK","CAB","poly-pitch"]]:
             eight, digest = exercise(entries,names,8)
             sixteen, other = exercise(entries,names,16)
             expected, old_peaks = baseline[names[0]]
+            if names[0] in current:
+                for size in (8,16):
+                    assert exercise(archive,names,size,legacy)[1] == expected
+                expected = current[names[0]]
             assert digest == other == expected, (names, digest, other)
             # The IRQ executes consecutive 16-frame LLFX slices at the three larger sizes.
             peaks = [max(eight)] + [max(sum(sixteen[i:i+n]) for i in range(0,len(sixteen),n))

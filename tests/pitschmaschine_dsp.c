@@ -7,7 +7,7 @@
 #include "../modules/pedal-effects/pitschmaschine/pitschmaschine.c"
 
 #define llfx_process poly_pitch_reference
-#include "../modules/pedal-effects/poly-pitch.c"
+#include "../modules/pedal-effects/poly-pitch-st.c"
 #undef llfx_process
 
 static Machine machine;
@@ -201,7 +201,7 @@ static void pitched_chord(unsigned interval,double ratio)
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
     Voice reference={0};
-    uint8_t controls[]={ratio<1. ? 25 : 75,0,100,0,0,0};
+    uint8_t controls[]={ratio<1. ? 12 : 36,0,100,0,0,0};
     int32_t mono[16];
     const double notes[]={192,480,288};
     double re[3]={0}, im[3]={0}, ref_re[3]={0}, ref_im[3]={0};
@@ -271,7 +271,7 @@ int main(int argc,char **argv)
     const int8_t *bank=(const int8_t *)package+n-68-((package[4]&63)==2 ? package[n-6]+256*package[n-5] : 0);
     memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
-    free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);
+    free_rate(); poly_pitch_chord(12,12); poly_pitch_chord(36,36);
     pitched_chord(12,.5); pitched_chord(36,2);
     classic_note(30.87,12); classic_note(82.41,-12); classic_note(440,7);
     puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLY PITCH chord parity, mono wet / stereo dry, sequencer, retrig and bypass");

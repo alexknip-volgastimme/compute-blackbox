@@ -49,7 +49,7 @@ def pitch_range(process, State, p):
     # Two independent notes exercise a polyphonic input at both extremes.
     # Each shifted note must dominate its original frequency at 100% MIX.
     frequencies = (240, 360)
-    for shift, ratio in ((0, .25), (100, 4)):
+    for shift, ratio in ((0, .25), (48, 4)):
         state = State()
         p[0], p[2], p[4] = shift, 100, 0
         rendered = []
@@ -258,7 +258,7 @@ def check(path, work):
         if path.stem == "muff-pro" and k < 60:
             data[1::2] = data[::2]
         y = call(native, actual, p, data)
-        if path.stem in ("poly-pitch", "poly-octave"):
+        if path.stem in ("poly-pitch-st", "poly-octave"):
             dry = p[0]*.01 if path.stem=="poly-octave" else 1-p[2]*.01
             for i in range(0,len(y),2):
                 assert abs((y[i]-y[i+1]) - dry*(data[i]-data[i+1])) <= 8, path.stem
@@ -298,7 +298,7 @@ def check(path, work):
         assert bytes(actual) == bytes(short), path.stem
     if path.stem == "triangle-muff":
         triangle_response(native, State)
-    if path.stem == "poly-pitch":
+    if path.stem == "poly-pitch-st":
         pitch_range(native, State, p)
     if path.stem == "church-organ":
         church_registers(native, State)

@@ -222,7 +222,7 @@ static int test_nebelmaschine_host(char **files)
     fx_put(inst->image,inst->value,1,48);
     fx_put(inst->image,inst->value,10,0);
     fx_put(inst->image,inst->value,21,0);
-    fx_put(pitch_image,fx_live.slot[1]->value,0,75);
+    fx_put(pitch_image,fx_live.slot[1]->value,0,36);
     fx_put(cab,fx_live.slot[2]->value,3,1);
     split_service();
     assert(!wet.owner && fx_live.slot[3]->process==schwarzloch_process);

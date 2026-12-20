@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "primary": [
+    "SHIFT",
+    "ATTACK",
+    "VOLUME",
+    "MIX",
+    "DETUNE"
+  ],
+  "controls": {
+    "SHIFT": {
+      "widget": "slider"
+    },
+    "ATTACK": {
+      "widget": "slider"
+    },
+    "VOLUME": {
+      "widget": "slider"
+    },
+    "MIX": {
+      "widget": "slider"
+    },
+    "DETUNE": {
+      "widget": "slider"
+    }
+  }
+}

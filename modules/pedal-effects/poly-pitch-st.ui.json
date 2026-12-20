@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "primary": [
+    "SHIFT",
+    "MIX",
+    "GLIDE"
+  ],
+  "controls": {
+    "SHIFT": {
+      "widget": "semitones"
+    }
+  }
+}
