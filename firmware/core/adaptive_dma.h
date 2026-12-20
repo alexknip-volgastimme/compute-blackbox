@@ -640,6 +640,36 @@ static struct {
 } dma_admission;
 #endif
 
+// Keep strike escalation outside the normal paired IRQ path.
+static __attribute__((noinline,minsize,section(".xip_cold")))
+void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
+{
+    unsigned bit=1u<<active_mode;
+    clean_blocks = 0;
+    if (++strikes >= 3) {
+#if COMPUTE_M7
+        // Unpinned MINIMAL first moves the complete graph. A suffix
+        // timeout or a worker fault still fails immediately in nam_process.
+        if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
+            if (fixed_mode>=0 || active_mode==DMA48_128)
+                nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
+            else
+                // A true deadline miss must escalate even if an earlier
+                // budget warning was already handled in this burst.
+                adaptive_pending |= DMA_FAULT_PENDING;
+        }
+#endif
+        if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
+        if (attributable) {
+            if (fault) observing->faults |= bit;
+            else if (fixed_mode < 0) observing->budget |= bit;
+        }
+        if (strikes==3 || adaptive_pending)
+            adaptive_pending |= fault ? DMA_FAULT_PENDING : DMA_BUDGET_PENDING;
+        strikes = 3;
+    }
+}
+
 static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paired, int fault)
 {
     unsigned service=dma_meter.previous_service, window=dma_meter.block_window;
@@ -695,30 +725,10 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
     unsigned timed = paired ? service : ticks;
     if (trial_size(active_mode) && fixed_mode < 0 && !(observing->key.services & (LOAD_IN | LOAD_OUT)))
         limit = SHORT_RUNNING_PERCENT;
-    if (fault || timed > window * limit / 100) {
-        clean_blocks = 0;
-        if (++strikes >= 3) {
-#if COMPUTE_M7
-            // Unpinned MINIMAL first moves the complete graph. A suffix
-            // timeout or a worker fault still fails immediately in nam_process.
-            if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
-                if (fixed_mode>=0 || active_mode==DMA48_128)
-                    nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
-                else
-                    // A true deadline miss must escalate even if an earlier
-                    // budget warning was already handled in this burst.
-                    adaptive_pending |= DMA_FAULT_PENDING;
-            }
-#endif
-            if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
-            if (attributable) {
-                if (fault) observing->faults |= bit;
-                else if (fixed_mode < 0) observing->budget |= bit;
-            }
-            if (strikes==3 || adaptive_pending)
-                adaptive_pending |= fault ? DMA_FAULT_PENDING : DMA_BUDGET_PENDING;
-            strikes = 3;
-        }
+    // Short-circuit an overdue IRQ before multiplying ticks. The window
+    // is bounded by the hardware period, and all runtime limits are <= 100.
+    if (fault || timed > window || timed * 100 > window * limit) {
+        adaptive_strike(fault,attributable,timed,window);
     } else if (strikes && ++clean_blocks >= 32) {
         strikes = clean_blocks = 0;
         adaptive_pending &= DMA_FAULT_PENDING;
