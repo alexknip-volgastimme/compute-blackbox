@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x544f4431",
-  "version": 2,
+  "version": 3,
   "name": "Tommy OD",
   "category": "DRV",
   "abi_minor": 4,
@@ -44,7 +44,7 @@
       "name": "Dry Mix",
       "bits": 8,
       "min": 0,
-      "max": 100,
+      "max": 200,
       "default": 0,
       "step": 1
     },
@@ -56,9 +56,9 @@
       "default": 0,
       "step": 1,
       "choices": [
-        "A 2N7000",
-        "B 1N34A",
-        "C 1N914"
+        "2N7000",
+        "1N34A",
+        "1N914"
       ]
     },
     {

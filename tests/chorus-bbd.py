@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "modules/pedal-effects/chorus-bbd.c"
 SPEC = json.loads(SRC.with_suffix(".json").read_text())
 FS = 1 << 23
-DEFAULT = [28, 7, 42, 50, 6, 70, 0, 0, 10, 1, 0]
+DEFAULT = [28, 7, 42, 50, 5, 60, 0, 0, 10, 1, 0]
 
 
 def params(rate=21, depth=5, manual=50, mix=50, feedback=2, volume=50,

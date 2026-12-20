@@ -1,4 +1,4 @@
-"""Tommy OD v2. Exercise the packaged PI32 entry with the published layout."""
+"""Tommy OD v3. Exercise the packaged PI32 entry with the published layout."""
 
 import hashlib
 import math
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as work:
     )
     assert (
         digest(process, State, 1)
-        != "61643a0a25560325b0e3c2a2c6fda768a3033c72373f276bc9247a278eba0059"
+        == "99c7340dac325e822e08437f45252afa7d79435807ca984d72270210aaae7d71"
     )
 
     def render(
@@ -105,6 +105,7 @@ with tempfile.TemporaryDirectory() as work:
     delayed = [0] * 14 + src[:-14]
     assert max(abs(m - w - x) for m, w, x in zip(mix, wet, delayed)) <= 2
     assert render(volume=0, dry=100, amp=fs - 1)[1] == delayed
+    assert render(volume=0, dry=200, amp=fs - 1)[1] == [2 * x for x in delayed]
     assert not any(render(volume=0)[1])
 
     def rms(**args):
@@ -118,6 +119,10 @@ with tempfile.TemporaryDirectory() as work:
     for clip in range(3):
         args = dict(hz=4000, gain=100, treble=100, amp=4000, clip=clip)
         assert rms(**args) > 2 * rms(**args, feedback=1)
+    # Level follows the original silicon mode (close to 2N7000).
+    for amp in (130000, 1000000, 3000000):
+        k = dict(hz=1000, gain=50, treble=50, amp=amp)
+        assert abs(20 * math.log10(rms(clip=1, **k) / rms(clip=0, **k))) < 1.8
     outputs = [render(clip=i)[1] for i in range(3)]
     assert len({tuple(a) for a in outputs}) == 3
     x, y, _ = render(hz=500, amp=3000, treble=100)
@@ -126,6 +131,7 @@ with tempfile.TemporaryDirectory() as work:
     s = State()
     for i in range(1024):
         p = Params(*(rng.randrange(101) for _ in range(5)), i % 3, i % 2)
+        p[4] = rng.randrange(201)
         block = [rng.randrange(-8 * fs, 8 * fs) for _ in range(16)]
         y = call(process, s, p, block)
         assert all(-8 * fs <= v < 8 * fs for v in y)

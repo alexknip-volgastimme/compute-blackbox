@@ -119,7 +119,7 @@ Circuit Profiling combines circuit topology with measured input and output signa
 
 **AMPERE DISTORTION** — An original analog distortion/fuzz pedal designed and hand-built by Alex Knip, existing as a single physical unit. It features highly asymmetrical, remarkably musical saturation with an amp-like character and expressive dynamics. The LLFX version combines circuit modeling with measurements of the original hardware, bringing the distinctive character of this pedal to COMPUTE.
 
-**[Tommy OD v2](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. Position B adds a custom digital 1N34A germanium modification. Existing B presets change sound and can be quieter. Dry Mix adds the original stereo signal.
+**[Tommy OD v3](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. The custom 1N34A germanium mode now approaches the original silicon level. Stereo Dry Mix reaches +6.02 dB at 200.
 
 **RED LLAMA** — A native circuit model of the CMOS-based Red Llama overdrive, fitted and tested against published measurements of a physical Musikding DIY clone. Version 2 uses 2× oversampling for both nonlinear stages.
 

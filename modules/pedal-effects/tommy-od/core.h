@@ -41,13 +41,18 @@ TINLINE REAL junction(REAL v, REAL k, REAL w, REAL inv)
 }
 #if !defined(VECTOR) && !defined(TOMMY_V1)
 // Dempwolf, DAGA 2018, Eq. 9, Table 1 (BKC 1N34A).
-// |I| [mA] = g |v| + 18.0174 (|v| / N)^2.6429896. g in mS.
+// Custom series barrier Vb per branch. |I| [mA] = g |v| +
+// 18.0174 (max(|v| - Vb, 0)/N)^2.6429896. g in mS.
 // s = (g N^p / 18.0174)^(1/(p-1)). Rational fit over 0.028..0.39 mS.
 // Store signed s and 1/s in the unused silicon parameters for each polarity.
 TINLINE void ge_configure(Coef *c, float g)
 {
     float a=.00245769396f+g*(1.31086160f+g*(52.3766949f+g*(353.918699f+g*353.184783f)));
     float b=1.f+g*(90.0238723f+g*(1196.23964f+g*(2688.84305f+g*453.182559f)));
+    // Signed series drops. Same incremental resistance as v2 at equal
+    // forward current, including the 3:1 polarity ratio.
+    c->neg.w=-.45f;
+    c->pos.w=.90f;
     c->neg.k=a/b;
     c->pos.k=c->neg.k*5.85489990f;  // 3^(p/(p-1))
     c->neg.inv=1.f/c->neg.k;
@@ -57,7 +62,7 @@ TINLINE void ge_configure(Coef *c, float g)
 
 // x = |I| / (g s). Approximate the monotone inverse of x = t + t^p.
 // Endpoint-constrained rational fits. Preserve zero and unit slope at zero.
-TINLINE float germanium(float u,const Junction *j)
+TINLINE float ge_excess(float u,const Junction *j)
 {
     float x=ABS(u)*j->inv;
     float a,b;
@@ -77,6 +82,14 @@ TINLINE float germanium(float u,const Junction *j)
         b=1.f+x*(.00835343052f+x*(6.67551820e-6f+x*3.88356691e-10f));
     }
     return j->k*(a/b);
+}
+
+TINLINE float germanium(float u,const Junction *j)
+{
+    // Subtract the barrier from the open-port voltage before solving.
+    // The full voltage still drives the original capacitor states.
+    if(ABS(u)<=ABS(j->w)) return u;
+    return j->w+ge_excess(u-j->w,j);
 }
 #endif
 

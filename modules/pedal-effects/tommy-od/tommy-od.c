@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Tommy OD v2. Measured modified Timmy, LM833N, session 02-F2.
+// Tommy OD v3. Measured modified Timmy, LM833N, session 02-F2.
 #include "calibration.h"
 #include "tommy_cal.h"
 #define REAL float
