@@ -1,5 +1,24 @@
 # SPEKTRALMASCHINE — additive motion alpha
 
+## v16 · RAW INPUT attacks on 0.5.2-dma3
+
+DUCK leaves 60% of the DRY fader level at 50% and 20% at 100% (about −14 dB). Zero DUCK or a muted WET fader restores the full DRY level. The WET signal and synthesis controls are unchanged. Firmware dma3 detects a pick attack on the stereo instrument before Gate and all effects, including during HOLD. It opens the processed DRY signal over six samples (0.125 ms), holds through 10 ms after detection and fades back over 20 ms. Silence from a closed Gate or a muted DRY fader remains silent.
+
+Install both updates. Older compatible firmware can still run v16 with the older attack detector. An installed v15 on dma3 still suppresses settled DRY completely at 100%.
+
+### Strict model evidence
+
+[DUCK regression](../../tests/spektralmaschine_duck_compumulator.py) on Legacy and Modern, 360 MHz, FIXED8, v15 on dma2 versus v16 on dma3 build 93d282acc634. Use `--dma2-baseline` and pass the v15 file with `--before-module`. During HOLD the first 0.5 ms retained 84.3% of the reference DRY RMS for isolated hits and 76.4% on the 24.65 ms repeat at DUCK 100%. The 0.42–3 ms window retained 100%.
+
+| Profile, DUCK 100% | CPU0 IRQ duty | CPU1 scheduled | Peak IRQ, µs | Minimum slack, µs |
+|---|---:|---:|---:|---:|
+| Legacy dma2 | 8.00% | 4.91% | 34.71 | 131.95 |
+| Legacy dma3 | 7.73% | 4.90% | 37.90 | 128.75 |
+| Modern dma2 | 8.01% | 4.91% | 33.83 | 132.84 |
+| Modern dma3 | 7.73% | 4.90% | 37.89 | 128.77 |
+
+No gaps, late blocks or worker misses. With DUCK disabled, v15 and v16 gave identical PCM on dma3. Compared with dma2 the async WET onset moved 8 frames later at zero DUCK. Modern at 100% showed another 8-frame shift relative to 0% on dma3. The aligned WET difference stayed within 4 PCM24 counts. DRY required no alignment. Check pick articulation, repeated soft notes, Gate and HOLD on hardware.
+
 ## v15 · DRY sustain shaping on 0.5.0-blefix
 
 The module supplies a constant full-scale DUCK sideband, including while its synth is silent. The host uses its stereo-linked DRY onset detector and the DUCK control to set the gain. At 0% DRY stays at its fader level, at 50% the settled sustain is −6.02 dB, and at 100% the settled sustain is silent.

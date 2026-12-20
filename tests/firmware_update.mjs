@@ -50,7 +50,7 @@ mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
-for (const [base,target] of [["0.5.1-sram",defaultVersion],[defaultVersion,candidate],[candidate,defaultVersion]])
+for (const [base,target] of [["0.5.1-sram",defaultVersion],[defaultVersion,candidate],[candidate,defaultVersion],["0.5.2-dma",defaultVersion],[defaultVersion,"0.5.2-dma"]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   const previous=await loadBuild(base,modern);

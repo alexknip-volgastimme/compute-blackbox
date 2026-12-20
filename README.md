@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.5.2-dma**](web/firmware/0.5.2-dma/manifest.json) is the recommended release for Legacy and Modern. It passes the targeted COMPUMULATOR strict scenarios for FIXED and MINIMAL. Physical acceptance of this release is pending on both profiles. [DMA admission and release evidence](docs/DMA-0.5.2.md)
+[**COMPUTE 0.5.2-dma3**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma3) is the default for Legacy and Modern. It builds on dma2 and keys DUCK from the physical input before Gate and all effects. Update [SPEKTRALMASCHINE to v16](modules/pedal-effects/SPEKTRALMASCHINE.md) separately in the editor to retain some DRY at maximum DUCK. Basic Modules also includes v16. [Firmware sources](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma3) remain separate pending hardware tests.
 
-[**COMPUTE 0.5.2-dma2**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma2) is an opt-in DMA experiment for both profiles. [Firmware changes](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma2) remain separate pending hardware tests. To return to 0.5.2-dma, choose **Recommended**. For either direction on compatible LIB5 layouts, leave **Clean install** off and uncheck **Install basic modules** to keep your data.
+The picker also offers [0.5.2-dma2](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma2) and [0.5.2-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma). To keep user data in either direction on compatible LIB5 layouts, leave **Clean install** off and uncheck **Install basic modules**.
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 

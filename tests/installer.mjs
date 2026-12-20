@@ -24,8 +24,8 @@ const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const experiment="0.5.2-dma2";
-assert.equal(defaultBuild,"0.5.2-dma");
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,experiment]);
+assert.equal(defaultBuild,"0.5.2-dma3");
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,experiment,"0.5.2-dma"]);
 assert(installerChoices().some(build=>build.version===candidate));
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
@@ -123,6 +123,7 @@ assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
 assert.match(picker.options[1].text,/Experimental/);
+assert.match(picker.options[2].text,/Previous/);
 picker.value=experiment;
 const stale=picker.onchange();
 assert(el("install").disabled);
@@ -425,7 +426,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+experiment, experiment], ["?version="+previousBuild, defaultBuild],
+  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version="+experiment, experiment], ["?version=0.5.2-dma", "0.5.2-dma"], ["?version="+previousBuild, defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],

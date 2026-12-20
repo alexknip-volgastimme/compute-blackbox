@@ -265,10 +265,10 @@ static void motion_tick(State*s,const uint8_t*p){
 void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     State*s=state;if(!s->init||p[LLFX_RESET])reset(s);
     const LlfxWetPort *port=llfx_wet_port(p);
-    // The host opens DRY on input attacks. Supply a constant sustain
-    // sideband, including while the wet synthesizer is silent.
+    // Keep 20% of the DRY fader even at maximum DUCK, including between
+    // detected attacks and during HOLD. The host opens the transient.
     if(port && port->envelope)
-        for(unsigned i=0;i<frames;++i) port->envelope[i]=LLFX_ENVELOPE_FULL;
+        for(unsigned i=0;i<frames;++i) port->envelope[i]=LLFX_ENVELOPE_FULL*4/5;
     unsigned fft_status=llfx_real_fft2048(port,0);
     unsigned mode=p[0]==2?2:1,attack=u16(p,1),release=u16(p,3);
     unsigned glide_ticks=(u16(p,11)*3u+4u)/8u;
