@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN",
+    "MASTER",
+    "VOLUME",
+    {
+      "title": "EQ",
+      "fields": [
+        "BASS",
+        "MIDDLE",
+        "TREBLE",
+        "PRESENCE",
+        "RESONANCE"
+      ],
+      "panel": "inline"
+    }
+  ]
+}
