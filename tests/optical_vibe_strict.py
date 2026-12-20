@@ -44,6 +44,18 @@ def run_case(firmware, work, mode, name, live):
                            {"frame": 4000, "expect": dict(expect, **{"slot0.budget_key": budget_key(100)})},
                            {"frame": 6200, "cc": 21, "value": 0},
                            {"frame": 10000, "expect": expect}]
+    if name == "footswitch":
+        spec.update(scenes=[1,0,1,1],tail_frames=42000)
+        spec["events"] += [
+            {"frame":3000, "button":"up", "action":"hold", "duration":16500},
+            {"frame":7000, "expect":{"slot0.held":1, "slot0.press_up":1, "fx_live.enabled":1}},
+            {"frame":22500, "expect":{"slot0.held":0, "slot0.press_up":1, "fx_live.enabled":1}},
+            {"frame":25000, "scene":1}, {"frame":28000, "expect":{"fx_live.enabled":0}},
+            {"frame":33000, "scene":2}, {"frame":36500, "expect":{"fx_live.enabled":1}},
+            {"frame":38500, "button":"up", "action":"hold", "duration":6500},
+            {"frame":41500, "expect":{"slot0.held":1, "fx_live.enabled":1}},
+            {"frame":48500, "expect":{"slot0.held":0, "fx_live.enabled":1}},
+        ]
     stem = f'{name}-{mode}' + ("-live" if live else "")
     target = work / stem
     scenario = work / (stem + ".json")
@@ -74,4 +86,5 @@ if __name__ == "__main__":
                  for mode in (8, "minimal")
                  for name in ("empty", "mono", "stereo", "mono-chain", "stereo-chain")
                  for live in ((False, True) if name.startswith("mono") else (False,))]
+        cases.append(pool.submit(run_case, opts.firmware.resolve(), opts.out.resolve(), 8, "footswitch", False))
         raise SystemExit(0 if all([case.result() for case in cases]) else 1)
