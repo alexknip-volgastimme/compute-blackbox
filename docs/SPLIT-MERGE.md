@@ -11,7 +11,7 @@ Legacy COMPUMULATOR strict at 360 MHz, 48 kHz, the same built-in impulse and sig
 
 ## Serial
 
-Each pair shows base → release. All 14 output hashes and the final and peak DMA sizes match. CPU0 IRQ duty and peak decreased throughout. CPU1 scheduled time changed by −0.082 to +0.023 percentage points. No worker missed a deadline in these captures. The release comparison uses NAM → CAB Short at DMA16 to exercise both processors. The separate empty DMA16 run has zero CPU1 jobs on both sides. Scheduled time in the idle mailbox dispatcher increases by 0.0104 percentage points, which exceeds the default zero-growth threshold if that idle run is used alone.
+Each pair shows base → release. All 14 output hashes and the final and peak DMA sizes match. CPU0 IRQ duty and peak decreased throughout. CPU1 scheduled time changed by −0.0813 to +0.0222 percentage points in this table. No worker missed a deadline in these captures. The release comparison uses NAM → CAB Short at DMA16 to exercise both processors. The release workload passes all timing limits with exact PCM. Applying the same zero-growth criterion to each extra capture independently gives exceptions on CPU1. Empty, Light and Six spend zero CPU1 time outside the mailbox dispatcher. Its scheduled share increases by 0.0104 percentage points on Empty DMA16. Heavy MINIMAL increases by 0.0222 points, including 0.0159 outside the dispatcher. These are measured differences at the same clock. There is no CPU allowance in the release command.
 
 | Graph | Mode | DMA | CPU0 IRQ % | Peak µs | Min slack µs | CPU1 % | Latency |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -32,7 +32,7 @@ Each pair shows base → release. All 14 output hashes and the final and peak DM
 
 ## Additional Serial checks
 
-These four matched captures use the six-effect stress presets described below. Dry runs use 51,200 processed frames before capture. USB runs use 81,920 frames with attachment at 1,100 ms. Pitch uses MINIMAL and 44.1 kHz. Harm uses FIXED 8 and 48 kHz. The nominal signal is identical to the comparison above. All four audio hashes match.
+These four matched captures use the six-effect stress presets described below. Runs without USB use 51,200 processed frames before capture. USB runs use 81,920 frames with attachment at 1,100 ms. Pitch uses MINIMAL and 44.1 kHz. Harm uses FIXED 8 and 48 kHz. The nominal signal is identical to the comparison above. All four audio hashes match. The scheduled CPU1 deltas without USB are +0.0068 points for Pitch and +0.0004 for Harm. Duplex reduces this measure by 0.0686 and 0.0924 points respectively.
 
 | Chain | USB | DMA | CPU0 IRQ % | Peak µs | Min slack µs | CPU1 % | Latency |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -101,6 +101,8 @@ The bypass reference predates panel metadata. The release checker uses the four 
 ## Space and reproduction
 
 Application 262,328 → 267,052 bytes. Free XIP by linker map is 9,236 bytes on Legacy and 1,044 on Modern. The Legacy comparison has no SRAM section growth, including the 253,952-byte FX pool and the 19,136-byte FX state section. The 124 compared module images and their state sizes are unchanged. The shared stereo scratch and two eight-frame alignment histories fit within the old routing reserve. The LLFX ABI remains 1.4 and Flash layout remains LIB5.
+
+For the four extra Serial runs generate the JSON with `tools/compumulator/profile_dsp.py` using `scenario("full-pitch", "minimal")` or `scenario("full-harm", 8)`. Set `slot0_warmup_frames` as listed above. For duplex add `usb_attach_ms = 1100` and pass `--usb-capture --usb-playback --usb-rate 44100 --warmup-ms 2200` for Pitch or use 48000 for Harm. Use the same JSON file for both images so the paths in the scenario hash match.
 
 Build both Legacy worktrees using `sh tools/build.sh m12-unified`. Keep each FWSC with its matching ELF. Run the following in the candidate checkout with fresh output directories. Only application growth and the corresponding Flash loss get an explicit feature allowance. General budgets stay unchanged.
 
