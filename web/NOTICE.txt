@@ -111,3 +111,10 @@ Stock sound readback in stock-sounds.js adapted from isod89/openpocket
 995c84b, docs/pxfactory.js, GPL-3.0-only. The RAM service builds on the
 MPL-2.0 Felucca / OpenPocket loader. See firmware/loader and LICENSES.
 No M-VAVE firmware or AM4 factory sound files are distributed here.
+
+UNI-VIBE (COMPUTE v1): stage measurements and circuit analysis from Champ
+Darabundit, Russell Wedelich and Pete Bischoff, “Digital Grey Box Model of
+the Uni-Vibe Effects Pedal”, DAFx-19, 2019 (CC BY 3.0).
+https://ccrma.stanford.edu/~champ/files/DAFx2019_paper_31.pdf
+https://creativecommons.org/licenses/by/3.0/
+The VOLGASTIMME implementation derives its own filter and optical model.

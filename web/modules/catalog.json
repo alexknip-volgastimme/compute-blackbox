@@ -824,19 +824,19 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1447641669,
-      "version": 3,
+      "id": 1431716401,
+      "version": 1,
       "name": "UNI-VIBE",
       "category": "Modulation",
       "panelButton": "MOD",
-      "file": "pedal-effects-v1/uni-vibe.llfx",
-      "sha256": "7efab388a91a15d7860c9df7156c953303f24152c26d80ecb665fc6f9197e49d",
-      "origin": "LEGACY",
-      "packageBytes": 1114,
-      "stateBytes": 44,
+      "file": "pedal-effects-v1/optical-vibe.llfx",
+      "sha256": "6011f293bdd36fd80cde2a0fab2785a1b28ab350bf026e4db3ae19feba39b012",
+      "origin": "COMPUTE",
+      "packageBytes": 7292,
+      "stateBytes": 240,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.6"
     },
     {
       "id": 1161955338,

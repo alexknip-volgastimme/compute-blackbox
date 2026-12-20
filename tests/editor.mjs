@@ -27,6 +27,9 @@ const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
+assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
+assert.deepEqual(rows.filter(row=>row.name==="UNI-VIBE").map(row=>[row.id,row.version,row.origin]),
+  [[0x55564231,1,"COMPUTE"]]);
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
 for (const file of await readdir(root,{recursive:true})) {
@@ -49,7 +52,7 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row?.name,spec.name,file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
-const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","UNI-VIBE","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
+const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
 const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
 assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
 assert(!byId.has(0x504f4c50));
