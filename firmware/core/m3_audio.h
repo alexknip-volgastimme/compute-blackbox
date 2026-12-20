@@ -316,13 +316,12 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M4
     else if (processed_load & LOAD_EFFECTS) {
 #if COMPUTE_M7
-        if (guitar_route.raw_input) {
-            raw_input_slice=instrument;
-            effect_route_process(&guitar_route,rx,tx,frames);
-            raw_input_slice=NULL;
-        } else
-#endif
+        if (guitar_route.raw_input) raw_input_slice=instrument;
+        effect_chain_process(&guitar_route, rx, tx, frames);
+        raw_input_slice=NULL;
+#else
         effect_route_process(&guitar_route, rx, tx, frames);
+#endif
         rx = tx;
     }
 #endif

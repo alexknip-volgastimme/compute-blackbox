@@ -103,6 +103,24 @@ static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int3
     r->position=gain;
     run_instances(r->active+merge,r->post,tx,frames);
 }
+
+void effect_chain_process(EffectRoute *route, const int32_t *input,
+                          int32_t *tx, unsigned frames)
+{
+    // ALNK only supplies quanta of 8 or 16. The published chain is
+    // normalized, so serial never needs a second gain pass.
+    if (input != tx) {
+        for (unsigned i=0; i<frames*SLOTS; i+=4) {
+            tx[i]=pcm24(input[i]);
+            tx[i+1]=pcm24(input[i+1]);
+            tx[i+2]=pcm24(input[i+2]);
+            tx[i+3]=pcm24(input[i+3]);
+        }
+    }
+    if (route->scratch) route_parallel_process(route,tx,frames);
+    else run_instances(route->active,route->count,tx,frames);
+}
+
 #endif
 
 void effect_route_process(EffectRoute *route, const int32_t *input,

@@ -55,3 +55,8 @@ int effect_route_prepare(EffectRoute *route, const EffectBranch branches[2],
 // For one in-place DSP slice of at most EFFECT_FRAMES stereo frames. Input may already occupy tx.
 void effect_route_process(EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames);
+
+#if COMPUTE_M7
+void effect_chain_process(EffectRoute *route, const int32_t *input,
+                          int32_t *tx, unsigned frames);
+#endif
