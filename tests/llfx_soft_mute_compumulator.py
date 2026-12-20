@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     old = ROOT / "archive/llfx/bass-operator/BASS-OPERATOR-v1.llfx"
-    new = MODULES / "bass-operator.llfx"
+    new = old.with_name("BASS-OPERATOR-v2.llfx")
     boost = MODULES / "KENTAUR.llfx"
     bass_id = struct.unpack_from("<I", old.read_bytes(), 12)[0]
     boost_id = struct.unpack_from("<I", boost.read_bytes(), 12)[0]
