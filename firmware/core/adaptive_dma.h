@@ -146,7 +146,12 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
     if (tail && !wet_requested(graph))
         key.parameters=(key.parameters^tail->crc^fx_budget_key(tail))*16777619u;
 #endif
-    key.split = key.enabled && graph->parallel && graph->slot[0] && graph->slot[1];
+    if (graph->parallel) {
+        unsigned end=route_end(graph);
+        key.split=!!(key.enabled & ((1u<<end)-(1u<<graph->pre)));
+        unsigned route=graph->pre | (route_mid(graph)<<5) | (end<<10);
+        key.parameters=(key.parameters^route^0x80000000u)*16777619u;
+    }
     return key;
 }
 
@@ -320,10 +325,10 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     FxInstance *async = wet_requested(graph);
     unsigned wet_frames = wet_dma_max(graph,async);
 #if COMPUTE_M7
-    // Keep the older allowance for active services, parallel mixing and
+    // Keep the older allowance for active services and
     // worker/tail paths. The audited dry path fits a 40 us slice allowance
     // in addition to the unchanged 20 us interrupt allowance.
-    if (!services && !d.key.split && !async && !wet.owner && !wet_frames && !ringing)
+    if (!services && !async && !wet.owner && !wet_frames && !ringing)
         service_ticks=40*FM1_TICKS_PER_US;
 #endif
     if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
@@ -884,7 +889,17 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #endif
     }
 
+#if COMPUTE_M7
+    if (!restart && route->align8 && guitar_route.align8 && route->align8!=guitar_route.align8 &&
+        route->delay_b==guitar_route.delay_b && !reordered)
+        memcpy(route->align8,guitar_route.align8,sizeof fx_routes.history[0]);
+    int previous_gain=guitar_route.position;
+    int ramp=guitar_route.scratch && route->scratch && !restart;
+#endif
     guitar_route = *route;
+#if COMPUTE_M7
+    if (ramp) guitar_route.position=previous_gain;
+#endif
     adaptive_services = services;
     if (restart && !probed) {
         // The first muted blocks also exercise the new DSP. If the driver
@@ -986,7 +1001,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #endif
 #if COMPUTE_M7
     if (restart) scene_arm=scene_left=0;
-    else if (!(services & LOAD_REAMP) && next->enabled!=fx_live.enabled) scene_arm=1;
+    else if (!(services & LOAD_REAMP) && (next->enabled!=fx_live.enabled || transition==DMA_TOPOLOGY)) scene_arm=1;
     for (;updates;updates&=updates-1) {
         unsigned i=__builtin_ctz(updates);
         next->slot[i]->value[LLFX_BPM]=master_bpm;
@@ -996,7 +1011,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         midi_graph_commit(next,restart || ((services^old_services)&LOAD_REAMP),listeners,
                           reordered || next->enabled!=fx_live.enabled);
 #endif
-    if (reordered) fx_live = *next;
+    if (reordered || next->parallel || fx_live.parallel) fx_live = *next;
     else {
         fx_live.enabled=next->enabled;
         fx_live.parallel=next->parallel;

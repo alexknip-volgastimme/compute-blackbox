@@ -60,6 +60,8 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_SCENE_CC && n==1) return llp_set_scene_cc(a);
     if (op==ED_MIDI_BPM && n==1) return llp_set_midi_bpm(a);
     if (op==ED_BPM && n==1) return llp_set_bpm(a);
+    if (op==ED_ROUTE && n==2 && a==2) return chain_merge(v[1]);
+    if (op==ED_ROUTE && n==5) return chain_split(a,v[1],v[2],v[3],v[4]);
     if (op==ED_ROUTE && n==1) return chain_route(a);
     if (op==ED_LATENCY && n==2 && a<6) return set_latency(latency_modes[a],v[1]);
     if (op==ED_GATE && n==4 && a<=1 && v[1]<GATE_THRESHOLDS && v[2]<GATE_CHOICES && v[3]<GATE_CHOICES) {
@@ -224,7 +226,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
 #endif
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && (n==7 || n==12) && index<=5) {
+    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8)) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
             return FX_OK;
         memcpy(out,&rev,4);
@@ -255,9 +257,16 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         if (index>=2) out[(*size)++]=preset_clock_mode(&llp_edit);
         if (index>=3) out[(*size)++]=!llp_edit.long_tap_unmuted;
 #if COMPUTE_BLE
-        if (index==5) out[118]|=(midi_clock_source<<1) | (midi_thru<<3);
+        if (index>=5) out[118]|=(midi_clock_source<<1) | (midi_thru<<3);
 #endif
-        if (index==5) out[118]|=128 | (latency_override<<4);
+        if (index>=5) out[118]|=128 | (latency_override<<4);
+        if (index==8) {
+            out[18]|=128;
+            out[19]|=fx_live.pre<<3;
+            out[23]|=route_mid(&fx_live)<<3;
+            out[24]|=route_end(&fx_live)<<3;
+            out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
+        }
         if (index>=4) out[(*size)++]=llp_edit.scene_cc | ((llp_active>=0 && sound_changed())<<7);
         return FX_OK;
     }
@@ -377,6 +386,8 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
     unsigned rc=editor_action(index,p+11,n-11);
+    if (!rc && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
+        index==ED_REPLACE || index==ED_REMOVE)) chain_panel_open();
     if (!rc) {
         if (quick) {
             uint32_t updated=editor_revision();

@@ -37,6 +37,9 @@ static void preset_clock_set(unsigned target);
 #define FX_HARDWARE_FFT 0
 #endif
 
+#ifndef COMPUTE_UNIFIED
+#define COMPUTE_UNIFIED 0
+#endif
 #ifndef COMPUTE_M7
 #define COMPUTE_M7 0
 #endif
@@ -88,13 +91,30 @@ typedef struct {
 } FxInstance;
 typedef struct {
     FxInstance *slot[FX_SLOTS];
-    unsigned enabled, parallel;
+    unsigned enabled;
+    uint8_t parallel;
+    // End-exclusive physical positions. Zero mix_code selects legacy A1/B2.
+    unsigned pre:5, mid:5, end:5, mix_code:7;
 #if COMPUTE_WET
     // Transaction-local. Only explicit removal/replacement cancels spillover.
     uint32_t retire;
 #endif
 } FxSetup;
 static FxSetup fx_live;
+static unsigned route_mid(const FxSetup *g) { return g->mix_code ? g->mid : 1; }
+static inline unsigned route_end(const FxSetup *g) { return g->mix_code ? g->end : 2; }
+static inline unsigned route_balance(const FxSetup *g) { return g->mix_code ? g->mix_code-1 : 50; }
+
+#if COMPUTE_WET
+// Capture the departing instance's level before publishing a different graph.
+static unsigned route_level(const FxSetup *g,const FxInstance *inst)
+{
+    if (g->parallel)
+        for (unsigned i=g->pre;i<route_end(g);++i)
+            if (g->slot[i]==inst) return i<route_mid(g) ? 100-route_balance(g) : route_balance(g);
+    return 100;
+}
+#endif
 #if COMPUTE_ADAPTIVE
 static unsigned control_epoch=1;
 static volatile uint8_t budget_changed;
@@ -144,7 +164,13 @@ typedef union {
 } FxRouteStorage;
 // effect_route_prepare fills the inactive bank before publishing it.
 #if COMPUTE_M7
-static FxRouteStorage fx_routes[2] __attribute__((section(".noinit")));
+// The IRQ runs just one published bank. Share the temporary mix buffer,
+// keeping independent alignment histories for admission and rollback.
+static struct {
+    EffectInstance active[2][FX_SLOTS];
+    int32_t history[2][16], scratch[EFFECT_FRAMES*2];
+} fx_routes __attribute__((section(".noinit")));
+_Static_assert(sizeof fx_routes==2*sizeof(FxRouteStorage),"parallel storage budget");
 #else
 static FxRouteStorage fx_routes[2];
 #endif
@@ -939,33 +965,75 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
 #endif
     EffectSlot slots[FX_SLOTS];
 #if COMPUTE_M7
-    int wide_source=0;
+    int wide_source=0, split_wide=0, a_wide=0;
+    unsigned pre=0, branch=0, merge=0;
+    int alignment=0, unknown=0;
+    if (next->parallel && (next->pre>route_mid(next) || route_mid(next)>route_end(next) ||
+        route_end(next)>FX_SLOTS || next->pre==route_end(next) || route_balance(next)>100))
+        return FX_PARALLEL;
 #endif
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
 #if COMPUTE_M7
+        if (next->parallel) {
+            if (i==next->pre) split_wide=wide_source;
+            if (i==route_mid(next)) { a_wide=wide_source; wide_source=split_wide; }
+            if (i==route_end(next)) wide_source|=a_wide;
+            pre+=slots[i].enabled && i<next->pre;
+            branch+=slots[i].enabled && i<route_mid(next);
+            merge+=slots[i].enabled && i<route_end(next);
+            if (slots[i].enabled && i>=next->pre && i<route_end(next)) {
+                if (nam_effect(next->slot[i])) alignment=i<route_mid(next) ? 1 : -1;
+                else if (fx_u16(next->slot[i]->image+36)) unknown=1;
+            }
+        }
         if (slots[i].enabled) {
             if (owners[0]==next->slot[i] || owners[1]==next->slot[i]) slots[i].instance.process=fx_process_aux;
             else if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
             else if (fx_raw_input_requested(next->slot[i]->image)) slots[i].instance.process=fx_process_raw;
             int wide=next->slot[i]->image[34]==129;
-            if (wide_source && !wide && !next->parallel) slots[i].instance.process=fx_process_narrow;
+            if (wide_source && !wide) slots[i].instance.process=fx_process_narrow;
             wide_source=wide || wet_enabled(next->slot[i]);
         }
 #endif
     }
+#if COMPUTE_M7
+    int split=next->parallel && merge>pre;
+#else
     if (next->parallel)
         for (unsigned i = 2; i < FX_SLOTS; ++i)
             if (next->slot[i]) return FX_PARALLEL;
     int split = next->parallel && next->slot[0] && next->slot[1];
-    EffectBranch branches[2] = {{slots, split ? 1 : FX_SLOTS, split ? EFFECT_UNITY/2 : EFFECT_UNITY},
-                                {slots + 1, 1, split ? EFFECT_UNITY/2 : 0}};
+#endif
     EffectRoute route;
+#if COMPUTE_M7
+    unsigned bank=fx_route_bank^1;
+    EffectBranch branches[2]={{slots,FX_SLOTS,EFFECT_UNITY},{0}};
+    if (!effect_route_prepare(&route,branches,fx_routes.active[bank],sizeof fx_routes.active[bank])) return FX_BOUNDS;
+#else
+    unsigned mid=split ? 1 : FX_SLOTS;
+    EffectBranch branches[2] = {{slots, mid, split ? EFFECT_UNITY/2 : EFFECT_UNITY},
+                                {slots + mid, FX_SLOTS-mid, split ? EFFECT_UNITY/2 : 0}};
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
+#endif
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
+    if (split) {
+        route.scratch=fx_routes.scratch;
+        route.gain[0]=route.gain[1]=EFFECT_UNITY/2;
+        route.split=branch;
+        if (alignment && !unknown) {
+            route.align8=fx_routes.history[bank];
+            route.delay_b=alignment>0;
+            memset(route.align8,0,sizeof fx_routes.history[bank]);
+        }
+        route.pre=pre;
+        route.post=route.count-merge;
+        route.target=(route_balance(next)*65536+50)/100;
+        route.position=route.target;
+    }
     route.aux[0]=owners[0]; route.aux[1]=owners[1];
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
@@ -1430,6 +1498,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         next->slot[slot] = current;
         next->enabled |= 1u << slot;
         next->parallel = parallel;
+        if (!parallel) next->pre=next->mid=next->end=next->mix_code=0;
         return FX_OK;
     }
 #endif
@@ -1652,6 +1721,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     next->slot[slot] = fresh;
     next->enabled |= 1u << slot;
     next->parallel = parallel;
+    if (!parallel) next->pre=next->mid=next->end=next->mix_code=0;
     return FX_OK;
 }
 

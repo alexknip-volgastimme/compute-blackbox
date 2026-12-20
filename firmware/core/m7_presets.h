@@ -156,6 +156,10 @@ static __attribute__((noinline,minsize)) void llp_stabilize_midi(LlpPreset *p,un
 static void llp_capture(LlpPreset *p)
 {
     p->parallel=fx_live.parallel;
+    p->mix_code=fx_live.parallel ? route_balance(&fx_live)+1 : fx_live.mix_code;
+    p->pre=fx_live.pre;
+    p->mid=p->mix_code ? route_mid(&fx_live) : 0;
+    p->end=p->mix_code ? route_end(&fx_live) : 0;
     p->latency=latency_index();
     p->limit=dsp_limit;
     p->gate_on=gate.enabled;
@@ -413,7 +417,12 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
         if (rc) return rc;
     }
-    next->parallel=p->parallel;
+    // A legacy one-slot "parallel" actually ran in series.
+    next->parallel=p->parallel && (p->mix_code || (p->slot[0].id && p->slot[1].id));
+    next->mix_code=p->mix_code;
+    next->pre=p->pre;
+    next->mid=p->mid;
+    next->end=p->end;
     next->enabled=p->enabled[p->scene] & ~*missing;
     return FX_OK;
 }
@@ -552,10 +561,6 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
         // lanes use a provisional half-worker reservation until a peak exists.
         unsigned worker=0;
         FxInstance *w=(services&LOAD_REAMP) ? 0 : wet_requested(&scene);
-        // In the absence of a wet lane the ASRC can share CPU1 with CAB.
-        // Reserve a cold estimate per stream direction for the 2 kHz pump.
-        if (!w && !wet.owner && !scene.parallel)
-            worker=12*(!!(services&LOAD_IN)+!!(services&LOAD_OUT));
         if (!w && wet.owner) w=wet.owner; // previous preset's surviving tail
         if (w) {
             unsigned deadline=w->image[60]*500u; // 24 MHz / 48 kHz
@@ -564,6 +569,9 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
         FxInstance *inst=split_candidate(&scene,scene.enabled,services,w);
         if (!(services&LOAD_REAMP) && inst && fx_get(inst,split_desc(inst)[13]))
             worker+=inst==spl.owner && spl.peak && spl.due_ticks ? spl.peak*100/spl.due_ticks : 50;
+        // ASRC borrows a free worker. A previous CAB can retire before this scene.
+        else if (!w && !wet.inflight && !nam_requested(&scene))
+            worker=12*(!!(services&LOAD_IN)+!!(services&LOAD_OUT));
         if (worker*clock_domain>=80*360) return 396;
     }
     return 360;
@@ -768,6 +776,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
     llp_capture(&saved_sound); // normalize legacy controls
     llp_learning=0;
     if (page==DIRECT_VIEW) panel_home();
+    if (page==CHAIN_VIEW) chain_panel_open();
     if (page==FX_VIEW || page==FX_EDIT) {
         if (fx_live.slot[fx_selected]) panel_effect_open(fx_selected);
         else panel_select_remaining();

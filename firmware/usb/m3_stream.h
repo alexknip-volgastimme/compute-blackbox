@@ -33,7 +33,7 @@ static int usb_worker_available(void)
     // A long IR has a deadline on the next phase even between mailbox jobs.
     if (nam_lane.owner || spl.long_on || spl.pending) return 0;
 #endif
-    return !wet.owner && !fx_live.parallel && worker_online() && !worker_busy();
+    return !wet.owner && !wet.inflight && worker_online() && !worker_busy();
 }
 
 static void usb_pump_asrc(void)

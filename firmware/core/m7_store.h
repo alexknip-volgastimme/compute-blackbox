@@ -11,8 +11,10 @@ typedef struct {
     LlpMapping midi[8];
     LlpInstance slot[FX_SLOTS];
     uint16_t enabled[LLP_SCENES];
-    uint8_t scene, parallel, latency, limit;
-    uint8_t gate_on, threshold, attack, release;
+    // High bits were required to be zero. Legacy readers reject extended
+    // routes via the mode byte. LLP size, CRC and extension strides stay fixed.
+    uint8_t scene, parallel:1, mix_code:7, latency:3, pre:5, limit;
+    uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
     // Former channel byte: low nibble MIDI channel, bit 7 opts out of
     // long-tap mute. All previously valid records have bits 4..7 clear.
     uint8_t channel:4, channel_reserved:3, long_tap_unmuted:1;
@@ -152,7 +154,9 @@ static void slot_set_buttons(LlpInstance *s,unsigned buttons)
 
 static int llp_valid(const LlpPreset *p)
 {
-    if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
+    if (p->scene >= 4 || p->mix_code > 101 ||
+        (p->mix_code ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
+                     : (p->pre || p->mid || p->end)) || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
         p->release >= GATE_CHOICES || p->channel_reserved || p->scene_cc > 127 ||
         (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
@@ -173,7 +177,7 @@ static int llp_valid(const LlpPreset *p)
         if (extra && (!p->slot[i].id || !llp_packed(&p->slot[i]) || (tag=='Y' && !p->slot[i].count))) return 0;
         for (unsigned j=extra;j<sizeof p->extra[i];++j) if (p->extra[i][j]) return 0;
         if (p->slot[i].name_char && (p->slot[i].name_char < 32 || p->slot[i].name_char > 126)) return 0;
-        if (p->slot[i].count > (extra==16 ? 255 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && i>=2 && p->slot[i].id)) return 0;
+        if (p->slot[i].count > (extra==16 ? 255 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && !p->mix_code && i>=2 && p->slot[i].id)) return 0;
         if (p->slot[i].id) occupied |= 1u<<i;
     }
     for (unsigned scene=0;scene<LLP_SCENES;++scene)

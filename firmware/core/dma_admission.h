@@ -167,6 +167,8 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     memcpy(saved,fx_instances,sizeof saved);
     __typeof__(nam_lane) saved_nam=nam_lane;
     __typeof__(sync_tails) saved_tails=sync_tails;
+    int32_t alignment[16];
+    if (route->align8) memcpy(alignment,route->align8,sizeof alignment);
     unsigned saved_quiet[FX_BANKS];
     memcpy(saved_quiet,sync_quiet,sizeof saved_quiet);
     SplitLane saved_split=spl;
@@ -202,6 +204,7 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
 restore:
+    if (route->align8) memcpy(route->align8,alignment,sizeof alignment);
     memcpy(fx_instances,saved,sizeof saved);
     nam_lane=saved_nam;
     sync_tails=saved_tails;

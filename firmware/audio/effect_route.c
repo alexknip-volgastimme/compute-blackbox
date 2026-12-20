@@ -16,6 +16,9 @@ int effect_route_bytes(const EffectBranch branches[2], size_t *bytes)
             needed += sizeof(EffectInstance);
         }
     }
+#if COMPUTE_M7
+    if (needed>16*sizeof(EffectInstance)) return 0;
+#endif
     if (needed && branches[0].gain && branches[1].gain) {
         size_t block = EFFECT_FRAMES * SLOTS * sizeof(int32_t);
         if (needed > SIZE_MAX - block) return 0;
@@ -44,6 +47,9 @@ int effect_route_prepare(EffectRoute *route, const EffectBranch branches[2],
     }
     if (next.count && next.gain[0] && next.gain[1])
         next.scratch = (int32_t *)(active + next.count);
+#if COMPUTE_M7
+    next.target=next.position=32768;
+#endif
     *route = next;
     return 1;
 }
@@ -65,7 +71,41 @@ static int32_t route_sample(int32_t sample)
 #endif
 }
 
-void effect_route_process(const EffectRoute *route, const int32_t *input,
+#if COMPUTE_M7
+// Separate from the serial loop. Advance both histories even at the endpoints.
+// The 64-bit product also covers opposite rails of the wide internal bus.
+static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int32_t *tx,unsigned frames)
+{
+    int32_t *b=r->scratch;
+    unsigned merge=r->count-r->post;
+    run_instances(r->active,r->pre,tx,frames);
+    for (unsigned i=0;i<frames*SLOTS;++i) b[i]=tx[i];
+    run_instances(r->active+r->pre,r->split-r->pre,tx,frames);
+    run_instances(r->active+r->split,merge-r->split,b,frames);
+    if (r->align8) {
+        int32_t *early=r->delay_b ? b : tx;
+        // The NAM contract and ALNK both use whole eight-frame quanta.
+        for (unsigned i=0;i<frames*SLOTS;++i) {
+            int32_t sample=early[i];
+            early[i]=r->align8[i&15];
+            r->align8[i&15]=sample;
+        }
+    }
+    int gain=r->position;
+    for (unsigned i=0;i<frames*SLOTS;i+=2) {
+        int step=r->target-gain;
+        gain+=step>256 ? 256 : step< -256 ? -256 : step;
+        for (unsigned j=i;j<i+2;++j) {
+            int64_t delta=(int64_t)b[j]-tx[j];
+            tx[j]=route_sample(tx[j]+((delta*gain+32768)>>16));
+        }
+    }
+    r->position=gain;
+    run_instances(r->active+merge,r->post,tx,frames);
+}
+#endif
+
+void effect_route_process(EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames)
 {
     unsigned words = frames * SLOTS;
@@ -82,6 +122,14 @@ void effect_route_process(const EffectRoute *route, const int32_t *input,
         return;
     }
 
+#if COMPUTE_M7
+    // Prepared firmware routes carry a normalized pair. Keep the general
+    // effect_route API for callers preparing independent branch gains.
+    if (route->gain[0]==EFFECT_UNITY/2 && route->gain[1]==EFFECT_UNITY/2) {
+        route_parallel_process(route,tx,frames);
+        return;
+    }
+#endif
     // Save the common input before the first in-place processor writes to tx.
     for (unsigned i = 0; i < words; ++i) other[i] = tx[i];
     run_instances(route->active, route->split, tx, frames);

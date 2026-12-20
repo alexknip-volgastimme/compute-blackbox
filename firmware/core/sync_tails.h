@@ -3,9 +3,9 @@
 // Pin ringing instances even after their slot disappears from the live graph.
 static struct {
     volatile uint32_t ringing;
-    uint32_t half_gain;
 } sync_tails;
-static unsigned sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
+// Longest quiet window is 65535 ms * 48 frames, below 2^24.
+static struct { unsigned frames:24, level:8; } sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
 
 static int fx_tails_on(const FxInstance *inst)
 {
@@ -98,9 +98,8 @@ static void sync_publish(const FxSetup *next, const SyncChange *c)
             fx_instances[i].value[LLFX_RESET]=SYNC_SCRUB;
             continue;
         }
-        sync_quiet[i]=0;
-        if (fx_live.parallel && fx_live.slot[0] && fx_live.slot[1]) sync_tails.half_gain |= bit;
-        else sync_tails.half_gain &= ~bit;
+        sync_quiet[i].frames=0;
+        sync_quiet[i].level=route_level(&fx_live,fx_instances+i);
     }
     sync_tails.ringing=mask;
 }
@@ -128,15 +127,15 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
 #endif
             inst->process(inst->state,inst->value,echo,n);
             unsigned loud=0;
-            int divisor=(sync_tails.half_gain & bit) ? 2 : 1;
+            float gain=sync_quiet[i].level*.01f;
             for (unsigned j=0;j<2*n;++j) {
-                int sample=echo[j]/divisor;
-                loud |= sample>1 || sample< -1;
+                int sample=sync_quiet[i].level==100 ? echo[j] : (int)(echo[j]*gain);
+                loud |= echo[j]>1 || echo[j]< -1;
                 if (guitar) tx[j]=wet_add(dry[j],sample);
             }
             if (guitar) dry=tx;
-            sync_quiet[i]=loud ? 0 : sync_quiet[i]+n;
-            if (sync_quiet[i]<48u*fx_u16(inst->image+62)) continue;
+            sync_quiet[i].frames=loud ? 0 : sync_quiet[i].frames+n;
+            if (sync_quiet[i].frames<48u*fx_u16(inst->image+62)) continue;
         }
 #if COMPUTE_M7
         // A muted restart can already reference the tail from its candidate

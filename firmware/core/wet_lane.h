@@ -180,7 +180,7 @@ static void wet_publish(const FxSetup *g,const WetChange *c)
     }
     wet.active = 1;
     wet.quiet = 0;
-    wet.tail_gain = g->parallel && g->slot[0] && g->slot[1] ? 2 : 1;
+    wet.tail_gain = route_level(g,inst);
 }
 
 static inline void wet_commit(const FxSetup *g)
@@ -425,7 +425,7 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
         memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);
         if (wet.playable && !wet.active) {
             unsigned loud = 0;
-            float branch_gain = wet.tail_gain==2 ? .5f : 1.f;
+            float branch_gain = wet.tail_gain*.01f;
             for (unsigned i = 0; i < 2*n; ++i) {
                 int echo = wet_banks[wet.play].pcm[at+i];
                 if (wet.wet_field) {
@@ -436,7 +436,7 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
                     continue;
                 }
                 loud |= echo > 1 || echo < -1;
-                if (guitar) tx[i] = wet_add(dry[i], echo/(int)wet.tail_gain);
+                if (guitar) tx[i] = wet_add(dry[i], wet.tail_gain==100 ? echo : (int)(echo*branch_gain));
             }
             if (guitar) dry = tx;
             wet.quiet = loud ? 0 : wet.quiet+n;

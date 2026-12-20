@@ -106,7 +106,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
-    {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
+    {ROUTE_SETTING,0,"Effect chain"},{USB_SERVICE,USB_SEND,"USB send"},
     {USB_SERVICE,OUTPUT,"USB output"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LLP_SETTING,LLP_COLOR,"Color"},

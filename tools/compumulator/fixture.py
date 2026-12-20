@@ -32,7 +32,14 @@ def prepare(
 ):
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
-    if len(paths) > 16 or (parallel and len(paths) > 2):
+    route = parallel if isinstance(parallel, list) else None
+    if route is not None:
+        if len(route) != 4 or any(type(x) != int for x in route):
+            raise ValueError("expected [pre, mid, end, balance]")
+        pre, mid, end, balance = route
+        if not (0 <= pre <= mid <= end <= 16 and pre < end and 0 <= balance <= 100):
+            raise ValueError("invalid routing")
+    if len(paths) > 16 or (route is None and parallel and len(paths) > 2):
         raise ValueError("too many slots for this routing")
     # One working preset in A1. All other sectors retain their erased value.
     flash = bytearray([255]) * (0x9B000 - LIBRARY)
@@ -107,7 +114,7 @@ def prepare(
         416,
         *masks,
         0,
-        int(parallel),
+        int(bool(parallel)),
         0 if dma == "minimal" else PROFILES.index(dma) + 1,
         dsp_limit,
         0,
@@ -123,6 +130,11 @@ def prepare(
         0x8FE0,
         0xC31F,
     )
+    if route is not None:
+        preset[425] |= (balance + 1) << 1
+        preset[426] |= pre << 3
+        preset[430] |= mid << 3
+        preset[431] |= end << 3
     expanded = any(data[4]&64 for data in slot_files)
     wide_slots = {i: {} for i, data in enumerate(slot_files) if data[4]&64 or data[33] in (4,6)}
     if wide_slots:
@@ -143,7 +155,7 @@ def prepare(
                 raise ValueError("preset scene masks must select installed slots")
             struct.pack_into("<4H", next_preset, 416, *masks)
         if "dma" in entry:
-            next_preset[426] = 0 if entry["dma"] == "minimal" else PROFILES.index(entry["dma"]) + 1
+            next_preset[426] = (preset[426] & 248) | (0 if entry["dma"] == "minimal" else PROFILES.index(entry["dma"]) + 1)
         if "overclock" in entry:
             next_preset[434] = (next_preset[434] & 63) | (CLOCK_MODES.index(entry["overclock"]) << 6)
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))

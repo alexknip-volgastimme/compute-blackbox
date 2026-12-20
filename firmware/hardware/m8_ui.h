@@ -149,8 +149,13 @@ static unsigned path_source(unsigned position)
 {
     // Inverting the same insertion permutation used to publish the route
     // also previews shifted gaps, unresolved IDs and bypassed instances.
-    return page==CHAIN_VIEW && chain_level==CH_DEST ?
-           moved_slot(position,chain_choice,chain_cursor) : position;
+    if (page==CHAIN_VIEW && chain_level==CH_BOUNDARY && chain_cursor==CH_MERGE &&
+        chain_choice>=fx_live.pre && chain_choice<=FX_SLOTS-(route_end(&fx_live)-route_mid(&fx_live)))
+        return merge_position(position,chain_choice,route_mid(&fx_live),route_end(&fx_live)-route_mid(&fx_live));
+    if (page!=CHAIN_VIEW || chain_level!=CH_DEST) return position;
+    FxSetup preview=fx_live;
+    unsigned to=chain_destination(&preview,chain_cursor,chain_choice);
+    return to<FX_SLOTS ? moved_slot(position,to,chain_cursor) : position;
 }
 
 static void path_colors(unsigned slot,uint16_t category,uint16_t *fg,uint16_t *bg)
@@ -175,7 +180,7 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
         label=llfx_categories[effect->category].tag;
         path_colors(source,llfx_categories[effect->category].color,&fg,&bg);
     }
-    unsigned row=lane ? 2+position : 2, width=lane ? 147 : 60;
+    unsigned row=lane ? 1+lane : 2, width=lane ? 69 : 60;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
     if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
@@ -183,7 +188,7 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
 static __attribute__((noinline,minsize)) void signal_path(unsigned focus,int editing)
 {
     unsigned slots[FX_SLOTS],n=0,at=0;
-    unsigned limit=fx_live.parallel ? 2 : FX_SLOTS;
+    unsigned limit=FX_SLOTS;
     for (unsigned pos=0;pos<limit;++pos) {
 
         if (pos==focus) at=n;
@@ -191,12 +196,42 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus,int edi
     }
     if (!editing && !fx_live.parallel && !has_chain()) {line(2,"IN  >  Dry thru  >  OUT",MEDIUM,UI_DIM,BLK); return;}
     if (fx_live.parallel) {
-        for (unsigned pos=0;pos<2;++pos) {
-            unsigned row=2+pos;
-            cell(row,0,46,pos?"B >":"A >",MEDIUM,UI_DIM,BLK,FLAT);
-            path_tile(1,pos,pos==focus,1);
-            cell(row,2,47,">OUT",SMALL,UI_DIM,BLK,FLAT);
+        FxSetup view=fx_live;
+        if (editing && chain_level==CH_DEST) focus=chain_destination(&view,chain_cursor,chain_choice);
+        unsigned pre=view.pre, mid=route_mid(&view), end=route_end(&view);
+        if (editing && chain_level==CH_BOUNDARY) {
+            if (chain_cursor==CH_SPLIT) pre=chain_choice;
+            else {end=chain_choice+(end-mid); mid=chain_choice;}
         }
+        if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
+            focus==CH_INSERT+1 || focus==CH_INSERT+2) {
+            for (unsigned lane=1;lane<=2;++lane) {
+                unsigned row=1+lane, lo=lane==1 ? pre : mid, hi=lane==1 ? mid : end;
+                unsigned start=focus==CH_MERGE || focus==CH_INSERT+lane ? hi :
+                    focus>=lo && focus<hi ? focus : lo;
+                if (start>lo) --start;
+                cell(row,0,51,lane==1 ? "A >":"B >",MEDIUM,focus==CH_SPLIT ? BLK:UI_DIM,focus==CH_SPLIT ? YEL:BLK,FLAT);
+                for (unsigned j=0;j<2;++j) {
+                    unsigned pos=start+j;
+                    if (pos<hi) path_tile(j+1,pos,pos==focus,lane);
+                    else cell(row,j+1,69,pos==hi ? (lo==hi ? "Dry" : "+") : "",MEDIUM,
+                              focus==CH_INSERT+lane && pos==hi ? BLK:WHT,
+                              focus==CH_INSERT+lane && pos==hi ? YEL:BLK,PATH_LANE);
+                }
+                cell(row,3,51,"> M",MEDIUM,focus==CH_MERGE ? BLK:UI_DIM,focus==CH_MERGE ? YEL:BLK,FLAT);
+            }
+            return;
+        }
+        int before=focus==CH_INSERT || focus<pre;
+        if (focus>=CH_INSERT) focus=before ? pre : end;
+        unsigned lo=before ? 0 : end, hi=before ? pre : FX_SLOTS;
+        unsigned first=focus>lo ? focus-1 : lo;
+        for (unsigned j=0;j<3;++j) {
+            unsigned col=lo ? j+1 : j;
+            if (first+j<hi) path_tile(col,first+j,focus==first+j,0);
+            else cell(2,col,60,"",SMALL,WHT,BLK,FLAT);
+        }
+        cell(2,lo ? 0 : 3,60,lo ? "MRG" : "SPL",SMALL,YEL,BLK,FLAT);
         return;
     }
     unsigned cols=COLS;
@@ -408,21 +443,6 @@ static uint16_t shortcut_color(unsigned key)
     return llfx_categories[accents[key]].color;
 }
 
-static int parallel_blocker(void)
-{
-    for (unsigned i=2;i<FX_SLOTS;++i) if (chain_present(i)) return i;
-    return -1;
-}
-
-static const char *routing_hint(char text[32])
-{
-    int slot=parallel_blocker();
-    if (!chain_choice || slot<0) return "Push: apply  2xHOME back";
-    memcpy(text,"Clear slot ",11);
-    slot_number(text+11,slot+1);
-    return text;
-}
-
 static __attribute__((noinline,minsize)) void chain_view(void)
 {
     unsigned slot=chain_level==CH_DEST ? chain_choice : chain_cursor;
@@ -431,7 +451,25 @@ static __attribute__((noinline,minsize)) void chain_view(void)
     int loaded=source<FX_SLOTS && fx_live.slot[source];
     cell(0,0,150,moving?"MOVE FX":chain_level==CH_LIBRARY?"ADD FX":"CHAIN",NAME,WHT,BLK,FLAT);
     cell(0,1,90,fx_live.parallel?"Parallel":"Serial",MEDIUM,YEL,BLK,FLAT);
-    char desc[32]="Routing";
+    char desc[32]="";
+    static const char *const parts[]={"PRE","A","B","POST"};
+    if (chain_level==CH_BOUNDARY) {
+        unsigned edge=chain_choice;
+        if (chain_cursor==CH_MERGE) edge+=route_end(&fx_live)-route_mid(&fx_live);
+        memcpy(desc,"After ",6);
+        if (edge) slot_number(desc+6,edge);
+        else memcpy(desc+6,"IN",3);
+    } else if (slot>=CH_INSERT && slot<CH_ITEMS) {
+        memcpy(desc,"Add to ",7);
+        const char *part=parts[slot-CH_INSERT];
+        for (unsigned i=0;(desc[7+i]=part[i]);++i) {}
+    } else if (slot==CH_MERGE || slot==CH_SPLIT) {
+        unsigned b=route_balance(&fx_live);
+        desc[0]='A'; desc[1]=' ';
+        char *end=number(desc+2,100-b);
+        memcpy(end,"% B ",4);
+        end=number(end+4,b); *end++='%'; *end=0;
+    }
     if (slot<FX_SLOTS) {
         char *end=desc;
         if (moving) {
@@ -440,13 +478,13 @@ static __attribute__((noinline,minsize)) void chain_view(void)
         }
         end=slot_number(end,slot+1);
         if (!moving) {
-            const char *limit=fx_live.parallel?"/02":"/16";
+            const char *limit="/16";
             while (*limit) *end++=*limit++;
         }
         const char *state=loaded ? (fx_live.enabled&(1u<<source) ? " ON":" BYP") : "";
         while ((*end++=*state++)) {}
     }
-    cell(1,0,47,"IN >",SMALL,UI_DIM,BLK,FLAT);
+    cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,UI_DIM,BLK,FLAT);
     cell(1,1,139,desc,MEDIUM,YEL,BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
@@ -458,14 +496,16 @@ static __attribute__((noinline,minsize)) void chain_view(void)
     signal_path(slot,1);
     const char *label=chain_action_label();
     uint16_t fg=BLK,bg=YEL;
-    if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
-    else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
+    if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
     if (loaded && (chain_level==CH_BLOCKS || moving))
         path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
-    line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : chain_level==CH_ROUTING ? routing_hint(desc) : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : chain_level==CH_BALANCE ? "Turn: mix   Push: done" :
+        chain_level==CH_BOUNDARY ? "Push: apply   2xHOME back" :
+        chain_level==CH_BLOCKS && slot==CH_MERGE ? "Tap: balance  Hold: menu" :
+        chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Hold: menu" : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void direct_view(void)
@@ -838,14 +878,10 @@ static __attribute__((noinline,minsize)) void settings_view(void)
         line(1,item->name,MEDIUM,WHT,BLK);
         char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
         const char *text=item->service==GLOBAL_PICK ? global_label(item->field,llp_value) :
-                         item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
                          item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : (item->field==LLP_LONG_TAP_MUTE || item->field==LLP_MIDI_BPM) ? (llp_value?"ON":"OFF") : value;
         if (item->service==LLP_SETTING && item->field==LLP_COLOR) line(3,text,NAME,preset_palette[llp_value],BLK);
         else line(3,text,NAME,BLK,YEL);
         if (llp_message) line(4,llp_message,SMALL,YEL,BLK);
-        else if (item->service==ROUTE_SETTING && chain_choice && parallel_blocker()>=0) {
-            char help[32]; line(4,routing_hint(help),SMALL,YEL,BLK);
-        }
     } else if (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) {
         line(1,panel_service_name(),MEDIUM,YEL,BLK);
         int logo=service==LOGO_SERVICE;
@@ -1147,7 +1183,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         }
         // The serial path borrows space from the blank strip beneath it.
         unsigned split=PATH_SPLIT;
-        if (target[2][0].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
+        if (target[2][0].shape==PATH_TILE || target[2][1].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
         // A geometry change invalidates both sides of each moved boundary.
         // Leave the system strip and the path-specific split untouched.
         const uint8_t edges[]={24,74,108,split,174,213,240};

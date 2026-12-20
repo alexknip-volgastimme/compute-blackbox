@@ -37,60 +37,131 @@ static unsigned moved_slot(unsigned slot, unsigned from, unsigned to)
     return slot;
 }
 
-static unsigned moved_mask(unsigned mask, unsigned from, unsigned to)
+// A permutation is prepared once. No assignment is changed until admission succeeds.
+typedef struct { uint8_t dest[FX_SLOTS]; } ChainOrder;
+
+static unsigned reordered_mask(unsigned mask,const ChainOrder *order)
 {
     unsigned result=0;
     for (unsigned i=0;i<FX_SLOTS;++i)
-        if (mask & (1u<<i)) result |= 1u<<moved_slot(i,from,to);
+        if (mask & (1u<<i)) result |= 1u<<order->dest[i];
     return result;
 }
 
-static void panel_slots_moved(unsigned from,unsigned to);
+static void panel_slots_moved(const ChainOrder *order);
 
-static __attribute__((noinline,minsize)) unsigned chain_move(unsigned from, unsigned to)
+static __attribute__((noinline,minsize)) unsigned chain_order(FxSetup *next,const ChainOrder *order,
+                                                             unsigned entry,unsigned insert)
 {
-    if (from>=FX_SLOTS || to>=FX_SLOTS) return FX_BOUNDS;
-    if (fx_live.parallel && (from>=2 || to>=2)) return FX_PARALLEL;
-    if (!fx_live.slot[from] && !(llp_missing & (1u<<from))) return FX_ORDER;
-    if (from==to) return FX_OK;
-
     LlpPreset saved=llp_edit;
     llp_capture(&saved);
-    FxSetup next=fx_live;
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        next.slot[moved_slot(i,from,to)]=fx_live.slot[i];
-    next.enabled=moved_mask(fx_live.enabled,from,to);
-    unsigned rc=fx_publish_route(&next,DMA_TOPOLOGY);
+    for (unsigned i=0;i<FX_SLOTS;++i) next->slot[order->dest[i]]=fx_live.slot[i];
+    next->enabled=reordered_mask(fx_live.enabled,order);
+    unsigned rc;
+    if (entry<STORE_SLOTS) {
+        fx_upload.id=0;
+        rc=store_read_module(entry);
+        if (!rc) rc=fx_stage(next,fx_transfer,library.entries[entry].size,insert,1);
+        if (!rc) rc=fx_publish_loaded(next);
+    } else rc=fx_publish_route(next,DMA_TOPOLOGY);
     if (rc) return rc;
 
     llp_edit=saved;
     for (unsigned i=0;i<FX_SLOTS;++i) {
-        unsigned dest=moved_slot(i,from,to);
+        unsigned dest=order->dest[i];
         llp_edit.slot[dest]=saved.slot[i];
         memcpy(llp_edit.extra[dest],saved.extra[i],sizeof saved.extra[i]);
-        // Preset name letters are stored by position, independently of LLFX.
         llp_edit.slot[dest].name_char=saved.slot[dest].name_char;
     }
-    llp_missing=moved_mask(llp_missing,from,to);
+    llp_missing=reordered_mask(llp_missing,order);
     for (unsigned s=0;s<LLP_SCENES;++s)
-        llp_edit.enabled[s]=moved_mask(saved.enabled[s],from,to);
+        llp_edit.enabled[s]=reordered_mask(saved.enabled[s],order);
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&llp_edit.midi[i];
-        if (m->used) m->slot=moved_slot(m->slot,from,to);
+        if (m->used) m->slot=order->dest[m->slot];
     }
-    if (llp_learning) llp_learn_slot=moved_slot(llp_learn_slot,from,to);
-    fx_selected=moved_slot(fx_selected,from,to);
-    panel_slots_moved(from,to);
+    if (llp_learning) llp_learn_slot=order->dest[llp_learn_slot];
+    if (fx_selected<FX_SLOTS) fx_selected=order->dest[fx_selected];
+    panel_slots_moved(order);
+    llp_capture(&llp_edit);
     return FX_OK;
+}
+
+enum { CH_SPLIT=FX_SLOTS, CH_MERGE, CH_INSERT, CH_ITEMS=CH_INSERT+4 };
+static unsigned route_part(unsigned slot)
+{
+    return slot<fx_live.pre ? 0 : slot<route_mid(&fx_live) ? 1 : slot<route_end(&fx_live) ? 2 : 3;
+}
+
+// Move the source to a physical slot or append it to a section, including Dry.
+// Removing and inserting one position changes only the two section lengths.
+static unsigned chain_destination(FxSetup *g,unsigned from,unsigned to)
+{
+    if (!g->parallel) return to;
+    unsigned part=to>=CH_INSERT ? to-CH_INSERT : route_part(to);
+    unsigned edge[]={g->pre,route_mid(g),route_end(g),FX_SLOTS};
+    for (unsigned j=0;j<4;++j) edge[j]=edge[j]-(from<edge[j])+(part<=j);
+    // The final branch position cannot cross out of the group. Remove it first.
+    if (edge[0]!=edge[2]) {
+        g->pre=edge[0]; g->mid=edge[1]; g->end=edge[2];
+        g->mix_code=route_balance(g)+1;
+    } else return FX_SLOTS;
+    return to>=CH_INSERT ? edge[part]-1 : to;
+}
+
+static unsigned chain_transfer(unsigned from,unsigned to,unsigned entry)
+{
+    if (from>=FX_SLOTS || (to>=FX_SLOTS && (!fx_live.parallel || to<CH_INSERT || to>=CH_ITEMS)))
+        return FX_BOUNDS;
+    FxSetup next=fx_live;
+    to=chain_destination(&next,from,to);
+    if (to>=FX_SLOTS) return FX_PARALLEL;
+    ChainOrder order;
+    for (unsigned i=0;i<FX_SLOTS;++i) order.dest[i]=moved_slot(i,from,to);
+    return chain_order(&next,&order,entry,to);
+}
+
+static unsigned chain_move(unsigned from,unsigned to)
+{
+    if (from>=FX_SLOTS) return FX_BOUNDS;
+    if (!fx_live.slot[from] && !(llp_missing & (1u<<from))) return FX_ORDER;
+    return from==to ? FX_OK : chain_transfer(from,to,STORE_SLOTS);
+}
+
+// Move the complete B range as one unit. Only A grows/shrinks against POST.
+static unsigned merge_position(unsigned slot,unsigned mid,unsigned next,unsigned width)
+{
+    if (slot>=mid && slot<mid+width) return next+slot-mid;
+    if (slot>=next && slot<mid) return slot+width;
+    if (slot>=mid+width && slot<next+width) return slot-width;
+    return slot;
+}
+
+static unsigned chain_merge(unsigned mid)
+{
+    FxSetup next=fx_live;
+    unsigned old=route_mid(&next), width=route_end(&next)-old;
+    if (!next.parallel || mid<next.pre || mid>FX_SLOTS-width || mid+width==next.pre) return FX_BOUNDS;
+    next.mid=mid;
+    next.end=mid+width;
+    next.mix_code=route_balance(&fx_live)+1;
+    ChainOrder order;
+    for (unsigned i=0;i<FX_SLOTS;++i) order.dest[i]=merge_position(i,old,mid,width);
+    return chain_order(&next,&order,STORE_SLOTS,0);
 }
 
 static unsigned chain_add(unsigned entry,unsigned slot)
 {
     if (!store_ready) return FX_IO;
     if (entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_NOT_INSTALLED;
-    unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
-    if (slot>=end) return fx_live.parallel ? FX_PARALLEL : FX_BOUNDS;
     if (store_damaged[entry]) return FX_DAMAGED;
+    if (fx_live.parallel && slot>=CH_INSERT && slot<CH_ITEMS) {
+        for (unsigned i=FX_SLOTS;i--;) {
+            if (!fx_live.slot[i] && !(llp_missing & (1u<<i))) return chain_transfer(i,slot,entry);
+        }
+        return FX_SLOT_USED;
+    }
+    if (slot>=FX_SLOTS) return FX_BOUNDS;
     if (fx_live.slot[slot] || (llp_missing & (1u<<slot))) return FX_SLOT_USED;
     fx_upload.id=0;
     return store_activate(library.entries[entry].id,library.entries[entry].generation,slot,fx_live.parallel);
@@ -101,7 +172,7 @@ static unsigned chain_add(unsigned entry,unsigned slot)
 static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned entry,unsigned slot,int enable)
 {
     if (!store_ready) return FX_IO;
-    if (slot>=(fx_live.parallel ? 2 : FX_SLOTS) ||
+    if (slot>=FX_SLOTS ||
         (!fx_live.slot[slot] && !(llp_missing & (1u<<slot)))) return FX_ORDER;
     fx_upload.id=0;
     unsigned rc=store_read_module(entry);
@@ -166,12 +237,34 @@ static unsigned chain_replace(unsigned entry,unsigned slot,int enable)
     return rc;
 }
 
-static unsigned chain_route(unsigned parallel)
+static unsigned chain_split(unsigned parallel,unsigned pre,unsigned mid,unsigned end,unsigned balance)
 {
-    if (parallel>1 || (parallel && (llp_missing & ~3u))) return FX_BOUNDS;
+    if (parallel>1 || pre>mid || mid>end || end>FX_SLOTS || pre==end || balance>100) return FX_BOUNDS;
     FxSetup next=fx_live;
     next.parallel=parallel;
+    next.pre=parallel ? pre : 0;
+    next.mid=parallel ? mid : 0;
+    next.end=parallel ? end : 0;
+    next.mix_code=parallel ? balance+1 : 0;
+    if (parallel && fx_live.parallel && pre==fx_live.pre &&
+        mid==route_mid(&fx_live) && end==route_end(&fx_live)) {
+        // Both branches always run. No resource or DMA change on a fader edit.
+        unsigned gain=(balance*65536+50)/100;
+        fm1_irq_off();
+        fx_live.mid=mid;
+        fx_live.end=end;
+        fx_live.mix_code=balance+1;
+        guitar_route.target=gain;
+        if (wet.active) wet.tail_gain=route_level(&fx_live,wet.owner);
+        fm1_irq_on();
+        return FX_OK;
+    }
     return fx_publish_route(&next,DMA_TOPOLOGY);
+}
+
+static unsigned chain_route(unsigned parallel)
+{
+    return chain_split(parallel,fx_live.pre,route_mid(&fx_live),route_end(&fx_live),route_balance(&fx_live));
 }
 
 #if COMPUTE_UNIFIED

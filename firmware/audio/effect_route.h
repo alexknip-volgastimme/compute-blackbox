@@ -25,13 +25,18 @@ typedef struct {
 
 typedef struct {
     const EffectInstance *active;
-    size_t count, split; // Branch B starts at split.
-    unsigned gain[2];
     int32_t *scratch;
 #if COMPUTE_M7
-    unsigned attack_listeners; // Active LLFX requiring input peaks or attack events.
-    void *aux[2]; // Active owners of the send and return endpoints.
-    unsigned raw_input; // At least one active synchronous LLFX borrows RX.
+    // Up to 16 active slots. Keep the route descriptor at 40 bytes on pi32.
+    uint8_t count, split, pre, post;
+    uint16_t gain[2], attack_listeners;
+    uint8_t raw_input, delay_b;
+    void *aux[2];
+    int32_t *align8; // Previous eight stereo frames of the faster branch
+    int position, target; // B gain, Q16
+#else
+    size_t count, split;
+    unsigned gain[2];
 #endif
 } EffectRoute;
 
@@ -48,5 +53,5 @@ int effect_route_prepare(EffectRoute *route, const EffectBranch branches[2],
                          void *storage, size_t bytes);
 
 // For one in-place DSP slice of at most EFFECT_FRAMES stereo frames. Input may already occupy tx.
-void effect_route_process(const EffectRoute *route, const int32_t *input,
+void effect_route_process(EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames);
