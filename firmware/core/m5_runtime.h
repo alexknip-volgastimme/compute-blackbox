@@ -816,17 +816,24 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
 #if COMPUTE_M7
-    if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
     if (inst->image[33]>=3) {
+        if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
         fx_clock_snapshot(inst);
         inst->value[LLFX_INPUT_ATTACK]=input_onset ? input_onset : 255;
     }
 #endif
 #if COMPUTE_WET
 #if COMPUTE_M7
-    if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
-#endif
+    // Profile and worker mode were validated before publication. Keep the
+    // synchronous case on one path without any routing checks per slot.
+    if (inst->image[35]) {
+        if (wet_enabled(inst)) wet_insert(inst,stereo,frames);
+        else split_process(inst,stereo,frames);
+        return;
+    }
+#else
     if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
+#endif
     // A muted DMA trial can publish a route before its tail transition commits.
     // The ringing instance is already being rendered once by sync_tail_finish.
     if (sync_tails.ringing && (sync_tails.ringing & (1u<<(inst-fx_instances)))) return;
