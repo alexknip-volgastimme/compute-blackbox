@@ -50,13 +50,13 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1095585844,
-      "version": 3,
-      "name": "Ampere Distiortion",
+      "id": 1095582769,
+      "version": 1,
+      "name": "Ampere Distortion",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "ampere.llfx",
-      "sha256": "2e01c47a5914d495d54ac2328b5f6136e46f721d8e7f22d4eec2d544c726806b",
+      "file": "AMPERE-DISTORTION-v1.llfx",
+      "sha256": "ba27cc07519e0e46f4af59f0c85404ab2e845858cfb5eda1b6e36cfa808dee18",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -86,13 +86,13 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1414352217,
+      "id": 1414480945,
       "version": 2,
-      "name": "Tommy Overdrive",
+      "name": "Tommy OD",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "tommy.llfx",
-      "sha256": "e143788592d7544597a9f48683848577fbde7fdcaa4ceb230009db8a6a7e504b",
+      "file": "tommy-od.llfx",
+      "sha256": "7fc32af29098655cd2b3e80329376b4200aecb4a353926b14df0cbbe9750bbec",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

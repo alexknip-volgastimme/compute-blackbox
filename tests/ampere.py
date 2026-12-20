@@ -7,7 +7,7 @@ import tempfile
 from latency_modules import module, call
 
 with tempfile.TemporaryDirectory() as work:
-    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/ampere.llfx", Path(work)/"model", True)
+    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "archive/llfx/ampere/ampere-v3.llfx", Path(work)/"model", True)
     def render(size=8, hz=440, amp=1500000, gain=60, bass=50, tone=50, volume=70, dry=0, bias=50, roll=0):
         knobs=(ct.c_uint8*16)(gain,bass,tone,volume,dry,bias,roll)
         state=State()

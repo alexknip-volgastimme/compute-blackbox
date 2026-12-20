@@ -30,6 +30,8 @@ The installer checks whether the update can keep user data. **Clean Install** er
 
 Recent milestones:
 
+- **Circuit Profiling:** compact, measurement-driven models of analog pedals, including the original Ampere Distortion, Tommy OD and RED LLAMA. [Modeling and hardware calibration](#circuit-profiling)
+- **Master EQ:** three selectable global output EQ settings, independent of the installed effect chain. [Controls](#master-eq)
 - **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
 - **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
@@ -109,7 +111,23 @@ Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation a
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has over 110 entries, spanning original COMPUTE designs, circuit-inspired effects and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has 119 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+
+### Circuit Profiling
+
+Circuit Profiling combines circuit topology with measured input and output signals. Parameters are fitted offline, producing compact native DSP models with adjustable controls and low CPU usage on COMPUTE.
+
+**AMPERE DISTORTION** — An original analog distortion/fuzz pedal designed and hand-built by Alex Knip, existing as a single physical unit. It features highly asymmetrical, remarkably musical saturation with an amp-like character and expressive dynamics. The LLFX version combines circuit modeling with measurements of the original hardware, bringing the distinctive character of this pedal to COMPUTE.
+
+**[Tommy OD v2](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. Position B adds a custom digital 1N34A germanium modification. Existing B presets change sound and can be quieter. Dry Mix adds the original stereo signal.
+
+**RED LLAMA** — A native circuit model of the CMOS-based Red Llama overdrive, fitted and tested against published measurements of a physical Musikding DIY clone. Version 2 uses 2× oversampling for both nonlinear stages.
+
+The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at digital full scale** for circuit models, so the analog input level and modeled circuit thresholds use a common scale. [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
+
+[Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [Tommy OD source](modules/pedal-effects/tommy-od/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
+
+Future work will focus on profiling physical guitar and bass pedals and amplifiers. Measurements of real hardware and available circuit schematics will inform compact, adjustable DSP models.
 
 ### Selected effects
 
@@ -127,7 +145,8 @@ The [active catalog](web/modules/catalog.json) has over 110 entries, spanning or
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
-| [KENTAUR](modules/kentaur/) / [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [TOMMY](modules/pedal-effects/tommy/) | Circuit-inspired drives. |
+| [Ampere Distortion](modules/pedal-effects/ampere-distortion/) / [Tommy OD](modules/pedal-effects/tommy-od/) / [RED LLAMA](modules/pedal-effects/red-llama.c) | Circuit models fitted to measurements of physical pedals. |
+| [KENTAUR](modules/kentaur/) | Circuit-inspired drive. |
 | [3 BAND EQ](modules/pedal-effects/eq/three-band-eq.json) | Stereo low and high shelves, tunable mid bell and output gain. MID FREQ and MID Q are on the second panel page. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
 
@@ -148,12 +167,12 @@ Preliminary physical measurement: 38 samples at 48 kHz / DMA8 after subtracting 
 | CPU1 | Shared worker resources for wet effects, convolution tails, split processing and optional module-specific analysis or synthesis (SPL2). |
 | DMA policy | MINIMAL adapts to the graph. FIXED offers 8, 16, 32, 64 or 128 frames. Modules may declare a static or mode-dependent minimum size. |
 | LLFX runtime | Native executable modules, independent instances, metadata-driven controls, compatibility and resource/deadline admission. |
-| LIB4 | 540 KiB usable storage (584 KiB physical allocation, including overhead) and up to 144 objects. |
+| LIB5 | Shared-sector packing for small objects, with 540 KiB of data pages before transaction reserve and packing overhead. |
 | Performance | LLP, scenes, tempo, MIDI, micro presets and module footswitch services. |
 
 DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CPU1 resources are shared: NAM, long IR, wet workers and SPL2 may compete depending on the active graph. Not every combination is admissible. Per-preset overclock settings remain experimental.
 
-[Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Unified LIB4](docs/UNIFIED-INTEGRATION-STATUS.md) · [Bench measurements](docs/BENCH.md)
+[Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Packed library (LIB5)](docs/LIB5.md) · [Bench measurements](docs/BENCH.md)
 
 ### Master EQ
 

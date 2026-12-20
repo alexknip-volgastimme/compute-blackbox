@@ -33,6 +33,7 @@ EDITOR = [
     "bluetooth_report",
 ]
 NATIVE_PROBES = {
+    "chorus-bbd",
     "ddly",
     "phaser",
     "ring-mod",
@@ -43,7 +44,7 @@ NATIVE_PROBES = {
     "repeat",
     "tnmschn-comb",
 }
-HOST_PROBES = {"computressor", "percolator", "ampere", "tommy", "orange-squeezer"}
+HOST_PROBES = {"computressor", "percolator", "tommy-od", "orange-squeezer"}
 SPECIAL = {
     "streckwerk": "streckwerk-test",
     "stereotool": "stereotool-test",

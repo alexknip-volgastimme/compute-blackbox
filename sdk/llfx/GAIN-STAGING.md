@@ -15,6 +15,29 @@ Declare `"audio_headroom": true` in the manifest when the module accepts and ret
 
 Use `llfx_audio_sample(x)` for graph output in PCM counts. An internal float value of 1 represents codec full scale when using normalized calculations. Keep guard bits across sums and gain stages. Use float or a sufficiently wide integer for multiply-accumulates and fade deltas. Sign-extending the low 24 bits of an already signed graph word wraps peaks. Saturating it to 24 bits before a downstream cut flattens them.
 
+## Black Box voltage calibration
+
+The measured Black Box reference is **1 FS = 1.62 V peak**. A sine with a
+0 dBFS peak has **1.146 V RMS (+3.4 dBu)**. The voltage scale uses the codec
+reference of 8,388,608 PCM counts per FS, including when a graph sample carries
+guard bits.
+
+New circuit models that work in volts must include [`calibration.h`](calibration.h)
+and use `llfx_pcm_to_volts(sample)` at the model input and
+`llfx_volts_to_pcm(volts)` at the graph output. Use
+`LLFX_BLACK_BOX_FS_VOLTS_PEAK` whenever you need the full-scale reference
+directly. Keep circuit thresholds, bias and supply rails in volts.
+
+The input helper takes a signed, right-aligned `int32_t` in codec PCM counts.
+For RAW INPUT, decode the sample with `llfx_raw_input_sample()` first.
+The output helper scales back to PCM counts, truncates toward zero and applies
+the declared LLFX output limits. With `"audio_headroom": true`, ±3.24 V maps
+to ±2 FS, and the graph can carry up to 8 FS in magnitude. The default PCM24
+contract saturates at the converter limits. The positive integer endpoint
+is one count below the magnitude of the negative endpoint in both formats.
+The helpers use single-precision floats, so round trips can differ by a few
+counts. NaN converts to silence and infinities saturate.
+
 ## Effect design
 
 - At neutral gain, preserve both channels and the integer sample wherever the algorithm permits. A linear EQ with flat bands passes the entire stereo input. A user IR with coefficient 1 at tap 0 and Volume 100% passes the cabinet's mono input at unity.
