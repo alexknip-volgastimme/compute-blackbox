@@ -30,6 +30,15 @@ Each pair shows base → release. All 14 output hashes and the final and peak DM
 | Six | 8 | 8 | 20.30 → 19.37 | 49.61 → 38.36 | 117.05 → 128.31 | 2.03 → 2.05 | 16 |
 | Six | 16 | 16 | 16.92 → 16.29 | 76.42 → 60.34 | 256.26 → 272.99 | 2.03 → 2.05 | 32 |
 
+## Longer Serial captures
+
+Repeating the input eight times for a continuous 96,000-frame capture reproduced the small CPU1 increases. Both output hashes matched their references. Both stayed at DMA16 with no diagnostics or worker misses.
+
+| Graph | CPU0 IRQ % | Peak µs | Min slack µs | CPU1 scheduled % | CPU1 outside dispatcher % |
+|---|---:|---:|---:|---:|---:|
+| Empty FIXED 16 | 2.17 → 1.95 | 16.35 → 15.22 | 316.53 → 318.11 | 1.8579 → 1.8699 | 0 → 0 |
+| Heavy MINIMAL | 75.91 → 75.35 | 284.61 → 269.16 | 48.72 → 64.17 | 39.2194 → 39.2417 | 37.3545 → 37.3702 |
+
 ## Additional Serial checks
 
 These four matched captures use the six-effect stress presets described below. Runs without USB use 51,200 processed frames before capture. USB runs use 81,920 frames with attachment at 1,100 ms. Pitch uses MINIMAL and 44.1 kHz. Harm uses FIXED 8 and 48 kHz. The nominal signal is identical to the comparison above. All four audio hashes match. The scheduled CPU1 deltas without USB are +0.0068 points for Pitch and +0.0004 for Harm. Duplex reduces this measure by 0.0686 and 0.0924 points respectively.
