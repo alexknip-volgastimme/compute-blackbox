@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../modules/pedal-effects/cabinet/cabinet.c"
+
+enum { N=4096 };
+static int32_t dry[2*N], test[2*N], wide[2*N];
+
+static void impulse(int32_t *buffer, uint8_t *params, unsigned block)
+{
+    State state={0};
+    memset(buffer,0,2*N*sizeof(int32_t));
+    buffer[0]=buffer[1]=1<<20;
+    for (unsigned i=0; i<N; i+=block)
+        llfx_process(&state,params,buffer+2*i,block);
+    for (unsigned i=0; i<SECTIONS; ++i) {
+        Poles k=state.poles[i];
+        assert(fabsf(k.a2)<1 && fabsf(k.a1)<1+k.a2);
+    }
+}
+
+int main(void)
+{
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    p[5]=100;
+    for (unsigned cab=0; cab<8; ++cab) {
+        p[0]=cab;
+        for (unsigned mic=0; mic<7; ++mic) {
+            p[1]=mic;
+            impulse(test,p,8);
+            if (!mic) memcpy(dry,test,sizeof dry);
+            int fallback=mic==6 && cab!=2 && cab!=3;
+            assert((memcmp(dry,test,sizeof dry)==0)==(!mic || fallback));
+            assert(test[0]!=0);
+            for (unsigned i=0; i<N; ++i)
+                assert(test[2*i]==test[2*i+1] && abs(test[2*i])<LLFX_FS);
+        }
+    }
+
+    p[0]=p[1]=0;
+    impulse(dry,p,8);
+    p[4]=100;
+    impulse(test,p,16);
+    assert(!memcmp(dry,test,sizeof dry));
+    p[2]=100;
+    impulse(wide,p,8);
+    p[3]=10;
+    impulse(test,p,16);
+    int stereo=0;
+    for (unsigned i=0; i<2*N; ++i) {
+        int reflection=i<960 ? 0 : wide[i-960]-dry[i-960];
+        assert(abs(test[i]-dry[i]-reflection)<=2);
+        if (test[i]!=test[i^1]) stereo=1;
+    }
+    assert(stereo);
+    p[2]=35;
+    impulse(wide,p,8);
+    impulse(test,p,16);
+    assert(!memcmp(wide,test,sizeof wide));
+    p[4]=0;
+    impulse(test,p,8);
+    for (unsigned i=0; i<N; ++i) {
+        assert(test[2*i]==test[2*i+1]);
+        assert(abs(test[2*i]-(wide[2*i]+wide[2*i+1])/2)<=2);
+    }
+
+    int32_t raw[32]={0}, signal[32]={0};
+    const int32_t *source=raw;
+    memcpy(p+LLFX_RAW_INPUT_OFFSET,&source,sizeof source);
+    for (unsigned mode=1; mode<=2; ++mode) {
+        State state={0};
+        p[6]=mode;
+        raw[0]=123; signal[0]=-555;
+        llfx_process(&state,p,signal,16);
+        assert(signal[0]==(mode==1 ? -555 : 123));
+    }
+
+    // Changing the model under load must not leak the old room on re-enable.
+    State state={0};
+    p[6]=0;
+    for (unsigned b=0; b<500; ++b) {
+        p[0]=(b/37)%8; p[1]=(b/29)%7; p[2]=b<250 ? 100 : 0;
+        p[3]=b%11;
+        for (unsigned i=0; i<32; ++i) signal[i]=b<250 ? (int)(i*32767)-500000 : 0;
+        llfx_process(&state,p,signal,16);
+        for (unsigned i=0; i<32; ++i) assert(abs(signal[i])<LLFX_FS);
+    }
+    assert(!state.room.clock && !state.room.valid);
+    p[2]=100;
+    for (unsigned b=0; b<180; ++b) {
+        memset(signal,0,sizeof signal);
+        llfx_process(&state,p,signal,16);
+        for (unsigned i=0; i<32; ++i) assert(abs(signal[i])<=1);
+    }
+    for (int i=1; i<LLFX_BUS_FS; i=2*i+1) {
+        float a=read_room(store_room(i));
+        assert(a==-read_room(store_room(-i)) && fabsf(a-i)<=1+i*.0003f);
+    }
+}

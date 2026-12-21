@@ -431,8 +431,8 @@
       "category": "Amp",
       "panelButton": "AMP",
       "file": "pedal-effects-v1/PLATFORM-v1.llfx",
-      "sha256": "65ea4fc4ffd63cd5921d4f1fd70eaf6faed04596cd3932136613827e8f2f76d9",
-      "packageBytes": 4028,
+      "sha256": "9500e3108d7822a561253321b8f90dd5b339c4252e0c1391eff2abaa44d87df0",
+      "packageBytes": 4092,
       "stateBytes": 192,
       "splitStateBytes": 0,
       "origin": "COMPUTE",
@@ -507,6 +507,21 @@
       "packageBytes": 11936,
       "stateBytes": 672,
       "splitStateBytes": 0
+    },
+    {
+      "id": 1128350286,
+      "version": 1,
+      "name": "CABINET",
+      "category": "Cab",
+      "panelButton": "CAB",
+      "file": "pedal-effects-v1/CABINET.llfx",
+      "sha256": "b8594f97b5cf6b619e66943507308918e4db2bd5b2226843ac863893b914f33c",
+      "packageBytes": 5536,
+      "stateBytes": 2368,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
     },
     {
       "id": 1162949442,

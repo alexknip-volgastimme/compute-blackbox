@@ -60,6 +60,35 @@ with tempfile.TemporaryDirectory() as tmp:
 
     wave = [round(1700000 * math.sin(2 * math.pi * i / 120)) for i in range(4800)]
     assert not any(call(process, State(), Params(*knobs), [fs, -fs] * 8))
+
+    def harmonics(gain, volts, oversample):
+        # 400 Hz, PA off. Check weak notes separately from chord peaks.
+        p = knobs.copy()
+        p[0], p[10] = gain, oversample
+        period = [round(fs * volts / 1.62 * math.sin(math.tau * i / 120)) for i in range(120)]
+        y = render(period * 80, p)[-120:]
+        def magnitude(h):
+            angle = math.tau * h / 120
+            return math.hypot(sum(v * math.sin(i * angle) for i, v in enumerate(y)),
+                              sum(v * math.cos(i * angle) for i, v in enumerate(y)))
+        fundamental = magnitude(1)
+        thd = math.hypot(*(magnitude(h) for h in range(2, 13))) / fundamental
+        return thd, magnitude(3) / fundamental
+
+    for oversample in (0, 1):
+        assert harmonics(20, .24, oversample)[0] < .02
+        assert .02 < harmonics(40, .24, oversample)[0] < .035
+        assert .20 < harmonics(70, .24, oversample)[0] < .35
+        assert .35 < harmonics(100, .24, oversample)[0] < .49
+        # The previous maximum is now at 70. Even at 60 mV peak the
+        # upper range should reach crunch, then clean up on the decay.
+        assert .075 < harmonics(70, .06, oversample)[0] < .11
+        thd, third = harmonics(90, .06, oversample)
+        assert .15 < thd < .23 and third > .12
+        thd, third = harmonics(100, .06, oversample)
+        assert .23 < thd < .34 and third > .20
+        assert harmonics(90, .01, oversample)[0] < .06
+
     # No dummy alignment in native or JAZZ. In 2X, the linear response
     # passes through the five-frame delay before its first large sample.
     impulse = [10000] + [0] * 31

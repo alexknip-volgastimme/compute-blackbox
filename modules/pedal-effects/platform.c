@@ -81,11 +81,23 @@ INLINE void configure(Platform *s, unsigned tone_changed)
             passive(&s->stack.passive,p[TONESTACK]==MARSHALL,b,m,t);
         }
     }
-    // Static insertion and drive trims. Volume is strictly downstream.
-    float g=.01f*p[GAIN], d=.13f+1.44f*g*g;
+    // RV4 audio taper (10% at noon). Keep a clean floor at Gain 0.
+    // Static makeup follows the pot, independent of the input envelope.
+    float g=.01f*p[GAIN], d, level=.60f+g;
+    if (p[JAZZ]) {
+        d=.13f+1.44f*g*g;
+    } else {
+        float tap=g/(9.f-8.f*g);
+        // Open up the upper range for low-output pickups. Drive VL1.2 /
+        // VL3.1 before PA and compensate only at the output.
+        float upper=g>.4f ? g-.4f : 0.f;
+        float boost=84.f*upper*upper;
+        d=.13f+9.5f*tap+boost;
+        level*=1.f+.55f*tap*tap+.12f*boost;
+    }
     float trim=p[TONESTACK]==FENDER ? 12.f : p[TONESTACK]==MARSHALL ? 2.24f : 1.f;
     s->drive=trim*d;
-    s->level=(.60f+g)*(.02f*p[VOLUME])/d;
+    s->level=level*(.02f*p[VOLUME])/d;
     if (p[PA]) {
         s->presence=.52f*shelf(p[PRESENCE]);
         s->depth=.45f*shelf(p[DEPTH]);
@@ -103,7 +115,7 @@ INLINE float lp(float x, float *z, float k)
 INLINE float plate(float x, float skew)
 {
     if (x>1.f) x=1.f;
-    if (x< -1.f) x=-1.f;
+    else if (x< -1.f) x=-1.f;
     float q=x*x;
     return x*(1.f+q*(-2.f/3.f+.2f*q))-skew*q*(1.f-.5f*q);
 }
@@ -144,7 +156,13 @@ INLINE float stages(Platform *s, float x, unsigned power, float dt, float high, 
     float e=x-.48f;
     e=e<0.f ? 0.f : e>.8f ? .8f : e;
     float bias=lp(e,&l->charge,dt*(e>l->charge?.012f:.00052f));
-    x=plate(x-.22f*bias,.115f);
+    // Combined VL1.2 / VL3.1. Integrate (1-x²)(1-0.9x) for a monotone,
+    // asymmetric knee with a stronger second harmonic and flat endpoints.
+    x-=.22f*bias;
+    if (x>1.f) x=1.f;
+    else if (x< -1.f) x=-1.f;
+    float q=x*x;
+    x=x+q*(-.45f+x*(-1.f/3.f+.225f*x));
     if (power) {
         // Keep both feedback corners fixed when the stage runs at 96 kHz.
         float hi=x-lp(x,&l->high,high);
@@ -156,7 +174,7 @@ INLINE float stages(Platform *s, float x, unsigned power, float dt, float high, 
         float sag=lp(demand,&l->sag,dt*(demand>l->sag?.0026f:.00026f));
         x*=1.f-.32f*sag;
         if (x>.95f) x=.95f;
-        if (x< -.95f) x=-.95f;
+        else if (x< -.95f) x=-.95f;
         x*=1.f-.37f*x*x;
     }
     return x;
