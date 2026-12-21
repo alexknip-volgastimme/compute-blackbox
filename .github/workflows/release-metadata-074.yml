@@ -1,0 +1,81 @@
+name: Publish existing COMPUTE 0.7.4 release metadata
+on:
+  push:
+    branches: [release-metadata-074]
+    paths: ['.github/workflows/release-metadata-074.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the already-published installer pair
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, urllib.request
+          root = 'https://alexknip-volgastimme.github.io/compute-blackbox/'
+          manifest_url = root + 'firmware/0.7.4/manifest.json'
+          def download(url):
+              with urllib.request.urlopen(url, timeout=15) as result:
+                  return result.read()
+          manifest = download(manifest_url)
+          assert hashlib.sha256(manifest).hexdigest() == '4f9dbb3657d7e0bc51e20c9b068e1b904599383796e3209c6766b0cac0a78fde'
+          m = json.loads(manifest)
+          assert m['version'] == '0.7.4' and m['build'] == '9289aecb37cb'
+          assert {p['profile'] for p in m['packages']} == {'Legacy', 'Modern'}
+          for p in m['packages']:
+              b = download(root + 'firmware/0.7.4/' + p['file'])
+              assert len(b) == p['size'] and hashlib.sha256(b).hexdigest() == p['sha256']
+              print(p['profile'], p['size'], p['sha256'], 'verified')
+          PY
+  release:
+    needs: verify-live
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Publish development preview notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view 0.7.4 >/dev/null 2>&1; then
+            echo "Release already exists"
+            exit 0
+          fi
+          cat > "${RUNNER_TEMP}/notes.md" <<'EOF'
+          COMPUTE 0.7.4 is the recommended development firmware for both Legacy and Modern Black Box hardware.
+          
+          [Install or update in the browser](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.4) · [Project website](https://alexknip-volgastimme.github.io/compute.html) · [Documentation and measurements](https://github.com/alexknip-volgastimme/compute-blackbox/blob/64d19201c1d1a0f6d478801f72634900320f3c95/docs/evidence/074/README.md)
+          
+          - Recall Scene: Always A by default, or Last Used per preset.
+          - Live FSW: optional automatic switching based on an active BLE MIDI connection, with a MIDI status indicator.
+          - Both settings are accessible from the Sound Editor and included in backups.
+          - LCD font storage optimization frees 4,048 bytes of application space per profile. LLFX ABI 1.4 and LIB5 remain unchanged.
+          
+          Back up before updating. For an in-place LIB5 update, leave Clean install off and uncheck Install basic modules to keep your effects. The installer distributes the verified Legacy and Modern packages. Physical testing of BLE reconnection, sustained audio and listening remains open.
+          EOF
+          gh release create 0.7.4 --target 64d19201c1d1a0f6d478801f72634900320f3c95 --prerelease --title "COMPUTE 0.7.4 · Development Preview" --notes-file "${RUNNER_TEMP}/notes.md"
+  verify-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify VOLGASTIMME sitemap and SEO files
+        run: |
+          python3 - <<'PY'
+          import urllib.request, xml.etree.ElementTree as ET
+          root = 'https://alexknip-volgastimme.github.io/'
+          def get(path):
+              with urllib.request.urlopen(root + path, timeout=15) as result:
+                  return result.read()
+          assert b'Sitemap: ' + (root + 'sitemap.xml').encode() in get('robots.txt')
+          ns = {'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
+          urls = {e.text for e in ET.fromstring(get('sitemap.xml')).findall('s:url/s:loc', ns)}
+          assert all(root + p in urls for p in ['compute.html', 'stimmverk.html', 'llfx.html', 'compute-blackbox/editor.html'])
+          assert b'M-VAVE Black Box Custom Firmware' in get('compute.html')
+          print('Public sitemap, robots.txt and COMPUTE title verified:', len(urls), 'URLs')
+          PY
