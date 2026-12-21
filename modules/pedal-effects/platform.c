@@ -88,8 +88,12 @@ INLINE void configure(Platform *s, unsigned tone_changed)
         d=.13f+1.44f*g*g;
     } else {
         float tap=g/(9.f-8.f*g);
-        d=.13f+9.5f*tap;
-        level*=1.f+.55f*tap*tap;
+        // Open up the upper range for low-output pickups. Drive VL1.2 /
+        // VL3.1 before PA and compensate only at the output.
+        float upper=g>.4f ? g-.4f : 0.f;
+        float boost=84.f*upper*upper;
+        d=.13f+9.5f*tap+boost;
+        level*=1.f+.55f*tap*tap+.12f*boost;
     }
     float trim=p[TONESTACK]==FENDER ? 12.f : p[TONESTACK]==MARSHALL ? 2.24f : 1.f;
     s->drive=trim*d;
