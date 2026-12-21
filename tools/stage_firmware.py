@@ -23,8 +23,8 @@ def main():
     experimental = args.experimental or args.hardware_dsp
     check = args.check
     refresh = args.refresh_build
-    if refresh and (check or experimental):
-        parser.error("--refresh-build applies only to the current release")
+    if refresh and (check or args.hardware_dsp):
+        parser.error("--refresh-build cannot be combined with --check or --hardware-dsp")
     version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
     if args.hardware_dsp:
         version += ".hwdsp.1"
@@ -82,7 +82,8 @@ def main():
             raise SystemExit("Staged release differs from fresh builds")
     elif refresh:
         old_digest = hashlib.sha256(prior).hexdigest()
-        if source[start:end] != f'  release("{version}", "{old_digest}"),\n':
+        prior_row = f'  release("{version}", "{old_digest}"),\n'
+        if source[start:end].count(prior_row) != 1 or (not experimental and source[start:end] != prior_row):
             raise SystemExit("The current catalog does not match the previous manifest")
         archived_manifest = dest / f'manifest-{prior_meta["build"]}.json'
         if prior_meta["build"] == common["build"] or archived_manifest.exists() or any(
@@ -91,7 +92,7 @@ def main():
         archived_manifest.write_bytes(prior)
         for name, data in files.items():
             (dest / name).write_bytes(data)
-        catalog.write_text(source[:start] + row + "\n" + source[end:])
+        catalog.write_text(source[:start] + source[start:end].replace(prior_row, row + "\n") + source[end:])
     else:
         if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")

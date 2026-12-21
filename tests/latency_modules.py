@@ -27,6 +27,7 @@ def module(path, work, count_instructions=False):
     model = translate(blob[offset:offset+code], entry, work, capacity, 44 if blob[33]==3 else 16 if packed else 8,
                       count_instructions=count_instructions)
     process = model.process
+    process.restype = ct.c_uint32
     if count_instructions:
         process.instructions = ct.c_uint.in_dll(model, "instruction_count")
     return process, (ct.c_uint8 * capacity)

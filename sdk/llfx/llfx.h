@@ -5,7 +5,16 @@
 // LLFX 1.1: process 8 or 16 stereo frames in place before returning. All pointers are CPU0 SRAM. State starts zeroed.
 typedef void LlfxProcess(void *state, const uint8_t *parameters,
                          int32_t *stereo, unsigned frames);
+// ABI 1.4 synchronous opt-in. The return word is valid only for tagged images.
+typedef uint32_t LlfxLatencyProcess(void *state, const uint8_t *parameters,
+                                   int32_t *stereo, unsigned frames);
+#define LLFX_LATENCY_UNCHANGED UINT32_MAX
+#define LLFX_LATENCY_TAG "LLFX-LATENCY-R0\1"
+#if LLFX_DYNAMIC_LATENCY
+LlfxLatencyProcess llfx_process;
+#else
 LlfxProcess llfx_process;
+#endif
 
 // Graph audio uses codec PCM counts. Three guard bits permit +18.06 dB
 // between cooperating modules. The largest two-channel sum still fits int32.

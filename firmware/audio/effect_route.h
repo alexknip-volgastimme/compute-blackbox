@@ -30,7 +30,8 @@ typedef struct {
     // Up to 16 active slots. Keep the route descriptor at 40 bytes on pi32.
     uint8_t count, split, pre, post;
     uint16_t gain[2], attack_listeners;
-    uint8_t raw_input, delay_b;
+    uint8_t raw_input:1, delay_b:1;
+    uint8_t align_suspended;
     void *aux[2];
     int32_t *align8; // Previous eight stereo frames of the faster branch
     int position, target; // B gain, Q16

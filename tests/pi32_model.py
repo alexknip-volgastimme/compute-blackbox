@@ -11,6 +11,8 @@ import subprocess
 
 
 def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, count_instructions=False, raw_input=False, raw_input_offset=76):
+    if entry >= 16 and code.startswith(b"LLFX-LATENCY-R0\x01"):
+        code, entry = code[16:], entry-16
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home()/".jieli/toolchain"))
     (work/"text.bin").write_bytes(code)
     (work/"text.S").write_text('.text\n.globl module\n.type module,@function\nmodule:\n'
@@ -22,11 +24,11 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
     pcm_at = params_at + 128
     raw_at = pcm_at + max_frames*8
     stack_end = raw_at + (max_frames*8 if raw_input else 0) + 1024
-    save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return;'
+    save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return r0;'
     output = ['#include <stdint.h>', '#include <string.h>',
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
-              'void process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
+              'uint32_t process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
               f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']

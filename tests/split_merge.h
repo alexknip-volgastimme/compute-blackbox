@@ -7,8 +7,25 @@ static void route_probe(void *opaque,int32_t *pcm,unsigned frames)
     for (unsigned j=0;j<frames*2;++j) pcm[j]=p[1]*pcm[j]+p[2];
 }
 
+static uint32_t latency_probe(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
+{
+    (void)p; (void)pcm; (void)frames;
+    return *(uint32_t *)state;
+}
+
 static void split_pcm(void)
 {
+    uint32_t latency=LLFX_LATENCY_UNCHANGED;
+    FxInstance live={.state=(uint8_t *)&latency,.process_latency=latency_probe,
+                     .dynamic_latency=1,.latency_frames=9};
+    fx_sync_process(&live,NULL,8);
+    assert(live.latency_frames==9);
+    latency=65536;
+    fx_sync_process(&live,NULL,8);
+    assert(live.latency_frames==latency);
+    latency=0;
+    fx_sync_process(&live,NULL,8);
+    assert(live.latency_frames==0);
     int probe[][3]={{0,1,100},{0,2,0},{0,1,-50},{0,-1,0},{0,1,25},{0,3,-10}};
     EffectInstance active[6];
     for (int i=0;i<6;++i) active[i]=(EffectInstance){route_probe,probe[i]};
@@ -56,6 +73,15 @@ static void split_pcm(void)
     for (int i=0;i<32;++i) tx[i]=i+1;
     effect_chain_process(&r,tx,tx,16);
     for (int i=0;i<32;++i) assert(tx[i]==(i<16 ? 0 : i-15));
+    // A nonzero dynamic declaration suspends NAM alignment. The existing
+    // ring keeps the last eight frames for a gap-free return to zero.
+    r.align_suspended=1;
+    for (int i=0;i<32;++i) tx[i]=i+100;
+    effect_chain_process(&r,tx,tx,16);
+    for (int i=0;i<32;++i) assert(tx[i]==i+100);
+    r.align_suspended=0;
+    effect_chain_process(&r,tx,tx,8);
+    for (int i=0;i<16;++i) assert(tx[i]==i+116);
 }
 
 static int split_model(const char *file)

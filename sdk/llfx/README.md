@@ -183,6 +183,19 @@ The following table describes ABI 1.1. For ABI 1.4 see [Extended controls](CONTR
 
 The package builder checks the ELF architecture, allocated sections, relocations, entry symbol, sizes and control ranges. The loader independently validates the received file, CRC, versions, audio profile, declared resources, entry bounds and control metadata. Each changed ABI profile requires an explicit compatibility decision. Identical complete images share one immutable copy.
 
+## Dynamic latency on synchronous ABI 1.4
+
+Set `"dynamic_latency": true` and include `llfx.h`. The SDK defines `LLFX_DYNAMIC_LATENCY=1` and checks the return type. Supply `uint32_t llfx_process(void *state, const uint8_t *parameters, int32_t *stereo, unsigned frames)`. The argument registers stay r0–r3. On return, r0 holds one of these values.
+
+- `LLFX_LATENCY_UNCHANGED` (`UINT32_MAX`) keeps the last value.
+- Any other value sets the absolute algorithmic delay in 48 kHz stereo frames for this instance. Zero clears a previous delay. Exclude DMA and transport latency.
+
+Start with the u16 `latency_frames` at offset 36. Report an effective change when audio switches paths, including the first call after a fresh start or a state scrub. Keep returning the sentinel while a pending control edit fades out the old path. PLATFORM v1 reports 5 for 2× oversampling and 0 for native or JAZZ. Use Library → PLATFORM → More → Reinstall to replace an earlier v1.
+
+The SDK prefixes native text with the 15 ASCII bytes `LLFX-LATENCY-R0` and version byte `0x01`. The length and entry offset include this descriptor. Legacy hosts jump directly to the same aligned code and ignore r0. New hosts bind a returning entry only for that descriptor on synchronous CPU0 modules. Untagged images retain their void signature. Wet workers, split entries and NAM keep their original contracts.
+
+The existing NAM eight-frame alignment applies only while other active branch processors declare zero delay. No general delay line is added. COMPUMULATOR exposes `slot0.latency_frames` and `slot0.dynamic_latency` through the matching ELF, likewise for the other slots.
+
 ## Native ABI and host services
 
 Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. ABI 1.1 passes u8 values in declaration order. ABI 1.4 uses the bit positions in its descriptors. Input words are sign-extended. The default audio contract uses −8388608 to +8388607. Modules declaring `audio_headroom` use the signed graph range documented in [Gain staging](GAIN-STAGING.md). Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.

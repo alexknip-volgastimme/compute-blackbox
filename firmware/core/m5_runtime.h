@@ -57,10 +57,16 @@ enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE,
        FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING, FX_INSTANCE_LIMIT=21, FX_AUX_BUSY };
 typedef struct {
     const uint8_t *image;
-    LlfxProcess *process;
+    union {
+        LlfxProcess *process;
 #if COMPUTE_M7
-    LlfxHeadProcess *head;
+        LlfxLatencyProcess *process_latency;
+        LlfxHeadProcess *head;
+#endif
+    };
+#if COMPUTE_M7
     LlfxTailProcess *tail;
+    uint32_t latency_frames;
 #endif
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
@@ -79,6 +85,7 @@ typedef struct {
     uint8_t peak_request, peak_field;
     // A worker cannot borrow the synchronous input_peak pointer.
     union { uint16_t peak_skip, blocked_mode; };
+    uint8_t dynamic_latency;
     uint32_t midi_read, midi_reset;
     uint8_t midi_flags, category;
     uint8_t free_rate_field;
@@ -189,6 +196,15 @@ static __attribute__((noinline,minsize)) const uint8_t *fx_payload(const uint8_t
     unsigned end=68+24*image[32]+fx_u32(image+64);
     return image+((end+15u)&~15u);
 }
+
+#if COMPUTE_M7
+static int fx_dynamic_latency(const uint8_t *image)
+{
+    // Called only after validating the code range and entry offset.
+    return image[6]==4 && !image[35] && fx_u16(image+28)>=16 &&
+        !memcmp(fx_payload(image),LLFX_LATENCY_TAG,16);
+}
+#endif
 
 static __attribute__((noinline,minsize)) unsigned fx_state_bytes(const uint8_t *image)
 {
@@ -642,6 +658,9 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
     if (container==2 && bank_bytes<10) return FX_FORMAT;
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + bank_bytes + 4 != n) return FX_BOUNDS;
+#if COMPUTE_M7
+    if (fx_dynamic_latency(p) && (entry<16 || fx_nam(p))) return FX_ABI;
+#endif
     if (fx_sequence(p)) {
         const int8_t *patterns=(const int8_t *)(p+end+code);
         for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
@@ -809,6 +828,34 @@ static unsigned fx_worker_port_bytes(const uint8_t *image)
 #if COMPUTE_M7
 #include "split_lane.h"
 #include "nam_lane.h"
+
+// Re-evaluate the existing NAM-only policy at a report or publication.
+// Keep the bank and its eight-frame history stable during admission/rollback.
+static __attribute__((noinline)) void fx_alignment(EffectRoute *r)
+{
+    unsigned end=r->count-r->post;
+    for (unsigned i=r->pre;i<end;++i) {
+        const FxInstance *inst=r->active[i].state;
+        if (inst->dynamic_latency && inst->latency_frames) {
+            r->align_suspended=1;
+            return;
+        }
+    }
+    r->align_suspended=0;
+}
+
+static inline void fx_sync_process(FxInstance *inst,int32_t *pcm,unsigned frames)
+{
+    if (!inst->dynamic_latency) {
+        inst->process(inst->state,inst->value,pcm,frames);
+        return;
+    }
+    uint32_t latency=inst->process_latency(inst->state,inst->value,pcm,frames);
+    if (latency!=LLFX_LATENCY_UNCHANGED && latency!=inst->latency_frames) {
+        inst->latency_frames=latency;
+        if (guitar_route.align8) fx_alignment(&guitar_route);
+    }
+}
 #endif
 #include "wet_lane.h"
 #endif
@@ -846,7 +893,11 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     }
     uint32_t begin=fm1_ticks();
 #endif
+#if COMPUTE_M7
+    fx_sync_process(inst,stereo,frames);
+#else
     inst->process(inst->state, inst->value, stereo, frames);
+#endif
 #if COMPUTE_ADAPTIVE
     fx_budget_observe(inst,frames,fm1_ticks()-begin,key);
 #endif
@@ -991,8 +1042,9 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
             branch+=slots[i].enabled && i<route_mid(next);
             merge+=slots[i].enabled && i<route_end(next);
             if (slots[i].enabled && i>=next->pre && i<route_end(next)) {
-                if (nam_effect(next->slot[i])) alignment=i<route_mid(next) ? 1 : -1;
-                else if (fx_u16(next->slot[i]->image+36)) unknown=1;
+                const FxInstance *inst=next->slot[i];
+                if (nam_effect(inst)) alignment=i<route_mid(next) ? 1 : -1;
+                else if (!inst->dynamic_latency && inst->latency_frames) unknown=1;
             }
         }
         if (slots[i].enabled) {
@@ -1319,6 +1371,11 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     }
 #endif
     CpuStamp begin = cpu_stamp();
+#if COMPUTE_M7
+    // Profiling consumes scratch state. Only live calls publish latency.
+    if (inst->dynamic_latency) inst->process_latency(inst->state,params,signal,frames);
+    else
+#endif
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();
 #if COMPUTE_M7
@@ -1600,6 +1657,8 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
 #endif
     fresh->image = image;
 #if COMPUTE_M7
+    fresh->latency_frames=fx_u16(image+36);
+    fresh->dynamic_latency=fx_dynamic_latency(image);
     fresh->category=llfx_category(image+40);
     fresh->value[LLFX_BPM]=master_bpm;
     fx_bind_sidechain(fresh);
@@ -1645,6 +1704,8 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         fresh->head=(LlfxHeadProcess *)(text+fx_u16(image+30));
         fresh->tail=(LlfxTailProcess *)(text+fx_u16(d+10));
 #endif
+    } else if (fresh->dynamic_latency) {
+        fresh->process_latency=(LlfxLatencyProcess *)(fx_payload(image)+fx_u16(image+30));
     } else
 #endif
     fresh->process = FX_BIND(fx_payload(image), fx_u16(image+28), fx_u16(image+30));

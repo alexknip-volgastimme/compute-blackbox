@@ -1,5 +1,6 @@
 """PLATFORM v1 package regression. Run python3 tests/platform_amp.py."""
 
+import ctypes as ct
 from itertools import product
 import math
 from pathlib import Path
@@ -22,6 +23,27 @@ knobs = [40, 50, 50, 50, 50, 0, 50, 50, 0, 0, 0]
 
 with tempfile.TemporaryDirectory() as tmp:
     process, State = module(package, Path(tmp) / "pi32")
+
+    # Observe the actual pi32v2 return register through the instruction model.
+    unchanged = 0xffffffff
+    for n in (8, 16):
+        pcm = (ct.c_int32 * (2*n))()
+        p = Params(*knobs)
+        s = State()
+        def block():
+            return process(s, p, pcm, n)
+
+        assert block() == unchanged
+        for index, value, latency in [(10,1,5), (8,1,unchanged), (9,1,0),
+                                      (9,0,5), (10,0,0)]:
+            p[index] = value
+            assert [block() for _ in range(64//n)] == [unchanged]*(64//n)
+            assert block() == latency
+            assert all(block() == unchanged for _ in range(64//n))
+        p[10] = 1
+        assert process(State(), p, pcm, n) == 5
+        p[9] = 1
+        assert process(State(), p, pcm, n) == unchanged
 
     def render(x, p=knobs, n=8, state=None):
         state = State() if state is None else state

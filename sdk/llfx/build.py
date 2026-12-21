@@ -569,17 +569,33 @@ def build(module, source, output, defines, version):
     if split is not None and (wet or rate != 48000 or spec["latency_frames"] != 0):
         raise ValueError("Split processing requires synchronous 48 kHz head with zero latency")
 
+    dynamic = spec.get("dynamic_latency", False)
+    if type(dynamic) is not bool or (dynamic and (
+            minor != 4 or wet is not None or split is not None or spec.get("nam_layer_split")
+            or rate != 48000)):
+        raise ValueError("dynamic_latency requires synchronous CPU0 ABI 1.4 at 48 kHz")
+    if any(d.split("=")[0] == "LLFX_DYNAMIC_LATENCY" for d in defines):
+        raise ValueError("set dynamic_latency in the module manifest")
+    defines = [*defines, f"LLFX_DYNAMIC_LATENCY={int(dynamic)}"]
+
     def compile_entry(path, symbol):
         with tempfile.TemporaryDirectory() as tmp:
             obj = Path(tmp) / "module.o"
             subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
                             ("-O3" if optimize == "speed" else "-Os"), "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
                             *(["-fno-jump-tables"] if no_jump_tables else []),
+                            *(["-include", "llfx.h"] if dynamic else []),
                             "-I", Path(__file__).parent, *["-D" + d for d in defines],
                             f"-DLLFX_SAMPLE_RATE={rate}", "-c", path, "-o", obj], check=True)
             return native_text(obj.read_bytes(), symbol)
 
     code, entry = compile_entry(source, "llfx_head" if split is not None else "llfx_process")
+    if dynamic:
+        # Entry-relative code stays aligned. Old loaders jump over the
+        # descriptor and ignore r0, as for any other synchronous entry.
+        tag = b"LLFX-LATENCY-R0\x01"
+        assert len(tag) == 16
+        code, entry = tag + code, entry + len(tag)
     extension = constants = b""
     if split is not None:
         params_spec = spec["parameters"]
