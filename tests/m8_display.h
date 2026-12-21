@@ -115,24 +115,21 @@ static void test_home_with_effects(void)
     assert(!llp_write(0,0,&p));
     store_resume_audio(mode);
     assert(!llp_apply(0));
-    panel_home(); service=PRESET_SERVICE;
-    panel_turn(1); assert(service==CHAIN_SERVICE);
-    panel_turn(1); assert(service==PLAY_GATE_SERVICE);
+    panel_default_page();
+    assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
+    unsigned writes=mutations;
+    panel_push(); assert(page==LLP_VIEW && llp_field==LLP_SAVE);
+    panel_push(); assert(page==CHAIN_VIEW && writes==mutations);
+    panel_turn(1); assert(chain_cursor==0);
+    panel_turn(-1); panel_turn(-1); assert(chain_cursor==CH_INPUT);
     unsigned gate_enabled=gate.enabled;
     gate.enabled=0; frame(10,50);
-    assert(!strcmp(glass[4][0].text,"Smart Gate") && !strcmp(glass[4][1].text,"OFF"));
-    gate.enabled=1; panel_dirty=1; frame(20,50); assert(!strcmp(glass[4][1].text,"ON"));
+    assert(!strcmp(glass[4][0].text,"Smart Gate") && !strcmp(glass[1][1].text,"Gate OFF"));
+    gate.enabled=1; panel_dirty=1; frame(20,50); assert(!strcmp(glass[1][1].text,"Gate ON"));
     gate.enabled=gate_enabled;
     panel_push(); assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && !in_setup);
     for (unsigned f=THRESHOLD; f<=RELEASE; ++f) {panel_turn(1); assert(field==f);}
-    chain_panel_back(); assert(page==PLAY && service==PLAY_GATE_SERVICE);
-    panel_turn(1); assert(service==SETUP_SERVICE);
-    panel_push(); panel_push(); panel_turn(1); panel_push();
-    assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && in_setup);
-    chain_panel_back(); assert(page==SETTINGS_GROUP);
-    panel_home(); service=PLAY_GATE_SERVICE;
-    panel_turn(1); assert(service==SETUP_SERVICE);
-    panel_turn(1); assert(service==FX_SERVICE && fx_selected==0);
+    chain_panel_back(); assert(page==CHAIN_VIEW && chain_cursor==CH_INPUT);
     static const unsigned shortcuts[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     for (unsigned i=0;i<6;++i) {
         keys_at(shortcuts[i],i*100); keys_at(0,i*100+40);
@@ -143,26 +140,24 @@ static void test_home_with_effects(void)
     panel_shortcut(1); // AMP is open. FX navigates to its assigned drive.
     keys_at(KEY_FX,620); keys_at(0,660);
     assert(fx_selected==0 && fx_live.enabled==11);
-    keys_at(KEY_FX,940); keys_at(0,980); assert(fx_selected==1);
-    keys_at(KEY_FX,1060); keys_at(0,1100); assert(fx_selected==2 && !(fx_live.enabled&4));
-    keys_at(KEY_FX,1200); keys_at(KEY_FX,1899); assert(fx_live.enabled==11);
-    keys_at(KEY_FX,1900); keys_at(0,1925); assert(fx_selected==2 && fx_live.enabled==15);
-    shortcut_hold(0); assert(fx_live.enabled==11);
-    shortcut_tap(0); assert(fx_selected==3);
-    shortcut_tap(0); assert(fx_selected==0);
-    shortcut_tap(5); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==5);
-    shortcut_tap(5); assert(page==FX_VIEW && fx_selected==0); // Wrap over unoccupied slots.
+    keys_at(KEY_FX,940); keys_at(0,980); assert(fx_selected==0);
+    keys_at(KEY_MOD,1060); keys_at(0,1100); assert(fx_selected==2 && !(fx_live.enabled&4));
+    keys_at(KEY_MOD,1200); keys_at(KEY_MOD,1900); assert(fx_live.enabled==11);
+    keys_at(0,1925); assert(fx_selected==2 && fx_live.enabled==15);
+    shortcut_hold(2); assert(fx_live.enabled==11);
+    shortcut_tap(5); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==4);
+    panel_push(); assert(direct_level==DIRECT_ADD && !add_candidate(direct_choice));
     shortcut_tap(1); assert(fx_selected==1);
     for (unsigned i=0;i<6;++i) {
         unsigned t=3000+1700*i;
         panel_home();
         keys_at(shortcuts[i],t); keys_at(shortcuts[i],t+699);
-        assert(page==PLAY);
+        assert(page==CHAIN_VIEW);
         keys_at(shortcuts[i],t+700);
         if (i<4) {
-            assert(page==PLAY && !mod_replace_preview && fx_live.enabled==11);
+            assert(page==CHAIN_VIEW && !mod_replace_preview && fx_live.enabled==11);
             keys_at(shortcuts[i],t+1399);
-            assert(page==PLAY && !mod_replace_preview);
+            assert(page==CHAIN_VIEW && !mod_replace_preview);
             keys_at(shortcuts[i],t+1400);
             if (shortcuts[i]==KEY_MOD) {
                 frame(t+1401,50); assert(!strcmp(glass[0][0].text,"REPLACE FX"));
@@ -175,25 +170,28 @@ static void test_home_with_effects(void)
     }
     panel_effect_open(0);
     keys_at(KEY_FX,13500); keys_at(KEY_FX,14199); assert(fx_live.enabled==11);
-    keys_at(KEY_FX,14200); assert(fx_live.enabled==10);
+    keys_at(KEY_FX,14200); assert(fx_live.enabled==11);
     keys_at(KEY_FX,14899); assert(page==FX_VIEW);
     keys_at(KEY_FX,14900);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==0);
-    keys_at(0,14920); assert(fx_live.enabled==10 && direct_level==DIRECT_REPLACE);
+    keys_at(0,14920); assert(fx_live.enabled==11 && direct_level==DIRECT_REPLACE);
     direct_back(); assert(page==FX_VIEW && fx_selected==0);
     keys_at(KEY_FX,15000); keys_at(KEY_FX,15700); keys_at(0,15720);
-    assert(fx_live.enabled==11);
+    assert(fx_live.enabled==10); shortcut_hold(0);
     panel_home();
     keys_at(KEY_MOD,16000); keys_at(KEY_MOD,17400); assert(mod_replace_preview);
     assert(panel_shift(KEY_MOD,1));
-    keys_at(0,17440); assert(page==PLAY && !mod_replace_preview);
+    keys_at(0,17440); assert(page==CHAIN_VIEW && !mod_replace_preview);
     shortcut_tap(2); shortcut_tap(2);
-    assert(page==FX_VIEW && fx_selected==3);
+    assert(page==FX_VIEW && fx_selected==2);
     keys_at(KEY_MOD,18000); keys_at(KEY_MOD,19400);
-    assert(fx_live.enabled==11 && mod_replace_preview && mod_replace_slot==3);
+    assert(fx_live.enabled==11 && mod_replace_preview && mod_replace_slot==2);
     keys_at(0,19420);
-    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==3 && fx_live.enabled==3);
-    direct_back(); assert(!fx_toggle(3));
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==2 && fx_live.enabled==11);
+    direct_back();
+    keys_at(KEY_FX,20000);
+    assert(!llp_apply(0));
+    keys_at(0,20900); assert(fx_live.enabled==11); // cancelled, even on same-address recall
     // Redirect DLY to a bypassed slot while slot 4 remains on.
     page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);
@@ -211,10 +209,10 @@ static void test_home_with_effects(void)
     assert(!llp_apply(0));
     assert(assigned_slot(3)<0 && shortcut_slot(3)==3);
     assert(!fx_toggle(2));
-    puts("PASS positional recall, bypass, scene LEDs and manual priority");
+    puts("PASS category recall, bypass, scene LEDs and manual priority");
     for (unsigned i=0;i<2;++i) {
         assert(!set_latency(i ? DMA48_8 : DMA48_16,80));
-        page=PLAY; service=CHAIN_SERVICE; panel_push();
+        chain_panel_open();
         clock_display=1;
         unsigned start=2000+500*i, prev=opens, faults=dma.stats->faults;
         frame(start,51);
@@ -222,7 +220,7 @@ static void test_home_with_effects(void)
         double_home();
         frame(start+100,51);
         clock_display=0;
-        assert(page==PLAY && dma.stats->transfers>transfers && dma.stats->faults==faults && opens==prev);
+        assert(page==LLP_VIEW && dma.stats->transfers>transfers && dma.stats->faults==faults && opens==prev);
         printf("PASS CHAIN/HOME with Gate + KENTAUR + RITMIK + MISTRESS + CPU1 Delay at DMA%u\n",dma.mode->frames);
     }
     unsigned bytes=read_file("web/modules/pedal-effects-v1/orange-squeezer.llfx",fx_transfer,sizeof fx_transfer);
@@ -243,7 +241,7 @@ static void test_home_with_effects(void)
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
     panel_push(); panel_push();
     assert(fx_live.slot[15] && fx_selected==15 && !fx_live.slot[5]);
-    shortcut_tap(0); assert(fx_selected==0);
+    shortcut_tap(0); assert(fx_selected==15);
     assert(!chain_move(15,6) && shortcut_slot(0)==6);
     assert(!llp_save(0,0) && !llp_apply(0) && shortcut_slot(0)==6);
     page=EDIT_VALUE; button_index=0; button_target=0; button_assign_push();
@@ -251,31 +249,23 @@ static void test_home_with_effects(void)
     assert(!chain_remove(6));
     FxInstance *first=fx_live.slot[0];
     assert(!chain_move(0,1) && fx_live.slot[1]==first);
-    shortcut_tap(0); assert(fx_selected==0 && fx_live.slot[0]!=first);
-    shortcut_tap(1); assert(fx_selected==1);
-    assert(!chain_remove(1));
-    panel_home(); shortcut_tap(1); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==1);
+    panel_home(); shortcut_tap(0); assert(fx_selected==1 && fx_live.slot[1]==first);
+    assert(!chain_remove(4) && !chain_add(0,4)); panel_home(); shortcut_tap(0);
+    shortcut_tap(0); assert(fx_selected==4); // two copies keep separate identities
+    shortcut_tap(0); assert(fx_selected==1);
+    shortcut_tap(1); assert(fx_selected==0);
+    assert(!chain_remove(0));
+    panel_home(); shortcut_tap(1); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
     panel_lights(14500); assert(leds_byte&4);
-    shortcut_tap(5); assert(direct_level==DIRECT_EMPTY && direct_slot==5);
-    panel_push();
-    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
+    panel_push(); assert(direct_choice==LLFX_CAT_AMP);
     panel_push(); panel_push();
-    assert(fx_selected==5 && fx_live.slot[5] && !fx_live.slot[1]);
-    llp_capture(&llp_edit);
-    assert(assigned_slot(5)<0 && shortcut_slot(5)==5);
-    shortcut_tap(1); frame(14550,50); assert(!strcmp(glass[1][1].text,"Slot 2"));
-    panel_push();
-    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
-    panel_push(); panel_push();
-    assert(fx_selected==1 && slot_id(1)==slot_id(5));
-    shortcut_tap(1); assert(fx_selected==2);
-    shortcut_tap(5); assert(fx_selected==5);
-    shortcut_tap(5); assert(fx_selected==0);
+    assert(fx_selected==5 && fx_live.slot[5] && !fx_live.slot[0]);
+    shortcut_tap(5); assert(direct_level==DIRECT_EMPTY && direct_slot==6);
     keys_at(ROM_KEYS,15000);
     assert(!panel_buttons(ROM_KEYS,16999u*1000u*FM1_TICKS_PER_US));
     assert(panel_buttons(ROM_KEYS,17000u*1000u*FM1_TICKS_PER_US));
     keys_at(0,17010);
-    puts("PASS repeated category, positional move/remove, empty CAB, manual slots 16/7 and reset");
+    puts("PASS repeated category, instance move/remove, empty CAB, manual slots 16/7 and reset");
     assert(!set_latency(-1,80));
 }
 
@@ -501,14 +491,16 @@ static void test_direct_access(void)
     assert((leds_byte&64) && !(leds_byte&8) && !(leds_byte&2));
     unsigned enabled=fx_live.enabled;
     keys_at(KEY_FX,4300); keys_at(KEY_FX,5010); keys_at(0,5040);
-    assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==enabled);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==(enabled^1));
+    assert(!fx_toggle(0));
+    shortcut_tap(0); assert(fx_selected==0);
     keys_at(KEY_FX,5050); keys_at(0,5090);
     assert(fx_selected==1 && !(fx_live.enabled&2)); // same key cycles through bypassed instances
     keys_at(KEY_CAB,5150); keys_at(0,5190);
     assert(fx_selected==4 && fx_live.enabled==enabled);
     chain_panel_open();
     assert(chain_cursor==4 && shortcut_slot(0)==0 && shortcut_slot(2)==0);
-    shortcut_hold(5);
+    keys_at(KEY_CAB,5200); keys_at(KEY_CAB,6600); keys_at(0,6620);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4 && picking_category);
     chain_panel_back();
     assert(fx_selected==4 && chain_cursor==4 && !(fx_live.enabled&16));
@@ -519,12 +511,12 @@ static void test_direct_access(void)
     llp_learning=0;
 
     keys_at(KEY_CAB,6500); keys_at(0,6540);
-    assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==enabled);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==enabled);
     keys_at(KEY_CAB,6700); keys_at(0,6740);
-    assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==enabled);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==enabled);
     for (int active=1;active>=0;--active) {
         if (!!(fx_live.enabled&16)!=active) assert(!fx_toggle(4));
-        panel_home(); service=FX_SERVICE+4;
+        panel_effect_open(4);
         unsigned t=7000+(1-active)*1000;
         keys_at(KEY_PUSH,t); keys_at(KEY_PUSH,t+700); keys_at(0,t+730);
         assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && direct_slot==4);
@@ -559,8 +551,8 @@ static void test_direct_access(void)
     chain_panel_back(); assert(picking_category && direct_choice==LLFX_CAT_MOD);
     panel_push(); panel_push();
     assert(page==CONFIRM_VIEW && confirm_choice==0 && slot_id(4)!=fx_u32(mistress_file+12));
-    panel_turn(1); panel_push(); assert(page==DIRECT_VIEW && !picking_category && fx_live.slot[4]==managed);
-    panel_push(); panel_push();
+    panel_push(); assert(page==DIRECT_VIEW && !picking_category && fx_live.slot[4]==managed);
+    panel_push(); panel_turn(1); panel_push();
     assert(page==FX_VIEW && fx_selected==4 && chain_cursor==4 && slot_id(4)==fx_u32(mistress_file+12));
     scenes[llp_edit.scene]|=16; // Pedal Replace enables only the working scene.
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && (fx_live.enabled&16));
@@ -580,13 +572,13 @@ static void test_direct_access(void)
         assert(page==EDIT_VALUE && service==DEFAULT_PAGE_SERVICE);
         panel_turn(1); panel_push();
         unsigned live=i==0;
-        assert(live_mode==live && page==PLAY);
+        assert(live_mode==live && page==(live ? PLAY:CHAIN_VIEW));
         live_mode=default_live=!live;
         int mode=store_pause_audio();
         prefs_load();
         store_resume_audio(mode);
         panel_default_page();
-        assert(live_mode==live && page==PLAY && logo_enabled);
+        assert(live_mode==live && page==(live ? PLAY:CHAIN_VIEW) && logo_enabled);
     }
     puts("PASS direct FX add, bound/bypassed access, repeated taps, replace/remove, preserved library and default Chain/Live recall");
 }
@@ -606,7 +598,7 @@ static void test_preset_review(void)
     assert(!llp_scene((scene+1)%4) && !fx_toggle(0) && !sound_changed());
     assert(!llp_scene(scene));
 
-    panel_home(); live_mode=1;
+    live_mode=1; panel_home();
     assert(!editor_action(ED_PARAM,gain,sizeof gain) && sound_changed());
     unsigned writes=mutations,opened=opens;
     panel_turn(1);
@@ -623,7 +615,7 @@ static void test_preset_review(void)
     panel_push(); panel_turn(-1); assert(confirm_choice==2);
     panel_push(); assert(llp_active==(int)destination && !sound_changed());
     assert(!llp_apply(preset) && fx_get(fx_live.slot[0],0)==old);
-    panel_home(); live_mode=0;
+    live_mode=0; panel_home();
     assert(!editor_action(ED_PARAM,gain,sizeof gain));
     keys_at(FOOT_UP,15000); keys_at(0,15050);
     assert(page==CONFIRM_VIEW && confirm_save && !confirm_choice);
@@ -641,8 +633,7 @@ static void test_preset_review(void)
 
     llp_panel_open(); llp_field=LLP_SAVE_AS; panel_push(); llp_value=destination;
     writes=mutations;
-    panel_push(); assert(editing_copy_name()); name_done();
-    panel_turn(1);
+    panel_push(); assert(llp_editing==AS_OPTIONS);
     panel_push(); assert(page==CONFIRM_VIEW && !confirm_choice && !confirm_save);
     panel_push(); assert(page==LLP_VIEW && llp_editing && preset==(unsigned)llp_active && mutations==writes);
     // Confirming Save As commits the complete working sound to a different slot.
@@ -652,7 +643,10 @@ static void test_preset_review(void)
     assert(!editor_action(ED_PRESET_COLOR,&pick,1) && sound_changed());
     llp_panel_open(); llp_field=LLP_SAVE_AS; panel_push(); llp_value=destination;
     panel_push(); assert(draft_color==2);
-    memcpy(name_draft,"Stage 2",8); name_done(); panel_turn(1);
+    panel_turn(1); panel_push(); assert(editing_copy_name());
+    memcpy(name_draft,"Stage 2",8); name_done();
+    panel_turn(-1); panel_push(); assert(llp_editing==AS_COLOR);
+    panel_turn(1); panel_push();
     LlpPreset expected=llp_edit;
     llp_capture(&expected);
     set_preset_color(&expected,3);
@@ -662,7 +656,7 @@ static void test_preset_review(void)
     int storage=store_supported; store_supported=0;
     assert(confirm_push()==FX_IO && llp_active==(int)preset && preset_color(&llp_edit)==2);
     store_supported=storage;
-    assert(page==LLP_VIEW && llp_editing==AS_COLOR && draft_color==3 && !strcmp(name_draft,"Stage 2"));
+    assert(page==LLP_VIEW && llp_editing==AS_OPTIONS && draft_color==3 && !strcmp(name_draft,"Stage 2"));
     panel_push(); panel_turn(1); panel_push();
     assert(llp_active==(int)destination && !memcmp(&expected,&llp_edit,sizeof expected) && !sound_changed());
     assert(!llp_apply(preset) && !memcmp(&source_record,&saved_sound,sizeof saved_sound));
@@ -699,8 +693,9 @@ static void test_working_preset(void)
     unsigned gen=llp_generation;
     llp_panel_open();
     frame(16000,50);
-    assert(llp_field==LLP_NEW_EMPTY && !strcmp(glass[2][0].text,"New empty preset") &&
+    assert(llp_field==LLP_SAVE && !strcmp(glass[2][0].text,"SAVE") &&
            glass[2][0].bg==YEL);
+    panel_turn(1); panel_turn(1);
     assert(!llp_set_bpm(156) && sound_changed());
     panel_push();
     assert(page==CONFIRM_VIEW && confirm_kind==ASK_NEW);
@@ -766,9 +761,9 @@ static void test_working_preset(void)
                llp_edit.scene==3 && sound_changed() && !strcmp(work_restore,"Restored TEMP"));
     }
     // SAVE from 00 opens the destination picker, including occupied slots.
-    llp_panel_open(); llp_field=LLP_SAVE;
+    llp_panel_open(); assert(llp_field==LLP_SAVE_AS);
     panel_push(); assert(llp_editing==AS_SLOT);
-    llp_value=dst; panel_push(); name_done(); panel_push();
+    llp_value=dst; panel_push(); panel_push();
     assert(page==CONFIRM_VIEW && confirm_kind==ASK_SAVE_AS && llp_active==LLP_TEMP);
     panel_turn(1); panel_push();
     assert(llp_active==(int)dst && !sound_changed());
@@ -1212,16 +1207,16 @@ static void test_display(void)
     keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
     assert(page==CHAIN_VIEW);
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
-    assert(page==PLAY && !live_mode);
-    llp_panel_open();
-    const unsigned actions[]={LLP_NEW_EMPTY,LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_SAVE_AS,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
+    assert(page==PLAY && live_mode);
+    double_home(); assert(page==LLP_VIEW);
+    const unsigned actions[]={LLP_SAVE,LLP_LOAD,LLP_NEW_EMPTY,LLP_SAVE_AS,LLP_NAME,LLP_COLOR,LLP_SCENE,LLP_COPY_SCENE,LLP_BACK};
     for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
         assert(llp_field==actions[i]);
         panel_turn(1);
     }
-    assert(llp_field==LLP_NEW_EMPTY);
+    assert(llp_field==LLP_SAVE);
     panel_turn(-1); assert(llp_field==LLP_BACK);
-    panel_home();
+    live_mode=0; panel_home();
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);
     assert(page==SETTINGS_HUB && !live_mode);
     panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
@@ -1233,9 +1228,7 @@ static void test_display(void)
     unsigned channel=llp_edit.channel;
     panel_turn(1); chain_panel_back();
     assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
-    while (setup_item(setup_cursor)->service!=ROUTE_SETTING) panel_turn(1);
-    panel_push(); assert(page==CHAIN_VIEW); panel_turn(1); chain_panel_back();
-    assert(page==SETTINGS_GROUP && !fx_live.parallel);
+    for (unsigned i=0;i<setup_count();++i) assert(strcmp(setup_item(i)->name,"Effect chain"));
     chain_panel_back(); assert(page==SETTINGS_HUB);
     panel_turn(1); panel_push(); panel_push();
     assert(page==EDIT_VALUE && service==LOGO_SERVICE);
@@ -1248,11 +1241,11 @@ static void test_display(void)
     panel_push(); assert(page==SETTINGS_HUB && setup_group==ABOUT_ENTRY);
     frame(1940,50); check_frame(2000,50);
     keys_at(KEY_HOME,2300); keys_at(0,2340); keys_at(0,2620);
-    assert(page==PLAY && !live_mode);
-    panel_effect_open(0); live_mode=1;
+    assert(page==CHAIN_VIEW && !live_mode);
+    panel_effect_open(0);
     keys_at(KEY_HOME,2700); keys_at(0,2740); keys_at(0,3020);
-    assert(page==PLAY && !live_mode);
-    keys_at(KEY_FX,3100); keys_at(KEY_FX,3810); assert(page==PLAY);
+    assert(page==CHAIN_VIEW && !live_mode);
+    keys_at(KEY_FX,3100); keys_at(KEY_FX,3810); assert(page==CHAIN_VIEW && chain_cursor==0);
     keys_at(KEY_FX,4510); keys_at(0,4540);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==(unsigned)shortcut_slot(0));
     keys_at(FEET,4600); keys_at(FEET,5310); keys_at(0,5350);
@@ -1264,7 +1257,7 @@ static void test_display(void)
     tuner.note=69; tuner.cents=-3;
     assert(!editor_exchange(cp,sizeof cp,snap,&snap_size) && snap[1]==69 && (int8_t)snap[2]==-3 && fx_u16(snap+3)==440);
     cp[0]=CP_ACTION; cp[5]=CP_TUNER_OFF;
-    assert(!editor_exchange(cp,sizeof cp,snap,&snap_size) && !tuning && page==PLAY && snap_size==39 && !snap[0]);
+    assert(!editor_exchange(cp,sizeof cp,snap,&snap_size) && !tuning && page==CHAIN_VIEW && snap_size==39 && !snap[0]);
     cp[5]=CP_TUNER_ON;
     assert(!editor_exchange(cp,sizeof cp,snap,&snap_size) && tuning && snap_size==5 && snap[1]==255);
     keys_at(FOOT_UP,3600); keys_at(0,3650);
@@ -1350,7 +1343,7 @@ static void test_display(void)
     frame(100,50); ui_pixels=0;
     frame(200,50); assert(!ui_pixels);
     frame(300,51); assert(!ui_pixels); // Master changes only its transient status field.
-    panel_push(); assert(page==CHAIN_VIEW); frame(400,51);
+    chain_panel_open(); assert(page==CHAIN_VIEW); frame(400,51);
     while (chain_cursor!=0) panel_turn(1);
     panel_push(); panel_push();
     assert(page==FX_VIEW); frame(500,51);
@@ -1361,19 +1354,19 @@ static void test_display(void)
     ui_pixels=0;
     clock_display=1;
     double_home();
-    assert(page==PLAY);
+    assert(page==LLP_VIEW);
     peak=frame(800,51);
     clock_display=0;
     assert(peak<22000 && ui_pixels<51840 && opens==opened && dma.stats->faults==faults);
     assert(active_mode==DMA48_8 && dma.stats->transfers>transfers && back_paint_ticks && !back_paint_pending);
-    printf("HOME chain -> play: %u total pixels, %u max per pass, %u DMA8 transfers during LCD writes, no new faults\n",
+    printf("HOME chain -> presets: %u total pixels, %u max per pass, %u DMA8 transfers during LCD writes, no new faults\n",
         ui_pixels,peak,dma.stats->transfers-transfers);
     unsigned back_total=ui_pixels;
     check_frame(860,51);
-    chain_panel_back(); frame(900,51); assert(ui_screen==4);
+    frame(900,51); assert(ui_screen==4);
     llp_field=LLP_LOAD; llp_panel_push(); llp_value=39;
     frame(1000,51); assert(strstr(glass[3][0].text,"39"));
-    panel_home(); service=SETUP_SERVICE; panel_push(); frame(1100,51);
+    keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240); frame(1100,51);
     assert(ui_screen==5 && page==SETTINGS_HUB);
     panel_push(); while (setup_item(setup_cursor)->service!=BUTTON_SERVICE) panel_turn(1);
     panel_push(); button_index=5; panel_push();
@@ -1424,7 +1417,7 @@ static void test_display(void)
     for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
-    assert(!strcmp(glass[0][0].text,"Slots 13-16") && strstr(glass[1][1].text,"16/16"));
+    assert(glass[0][1].text[0] && strstr(glass[1][1].text,"16/16"));
     assert(glass[2][3].bar_color==glass[2][3].bg);
     check_frame(1230,51);
     fx_live=saved_setup;
@@ -1433,6 +1426,6 @@ static void test_display(void)
     chain_panel_open();
     while (chain_cursor!=FX_SLOTS-1) panel_turn(1);
     frame(1320,51); assert(!strcmp(glass[4][0].text,"Missing LLFX"));
-    fx_live.parallel=1; frame(1400,51); assert(!strcmp(glass[0][1].text,"Parallel"));
+    fx_live.parallel=1; chain_cursor=CH_TITLE; panel_dirty=1; frame(1400,51); assert(!strcmp(glass[1][1].text,"Parallel"));
     printf("PASS five graphical views, all slots, buttons and incremental back (%u pixels)\n",back_total);
 }

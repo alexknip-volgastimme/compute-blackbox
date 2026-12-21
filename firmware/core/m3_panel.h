@@ -65,7 +65,7 @@ static void tap_reset(void);
 static int tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
-enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW };
+enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL };
 enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
 static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
 static unsigned confirm_foot;
@@ -84,8 +84,8 @@ static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_NEW_EMPTY, LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
-       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
+enum { LLP_SAVE, LLP_LOAD, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_NAME, LLP_COLOR, LLP_SCENE, LLP_COPY_SCENE, LLP_BACK, LLP_MENU_COUNT,
+       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP,
 #if COMPUTE_BLE
@@ -98,7 +98,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -106,7 +106,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
-    {ROUTE_SETTING,0,"Effect chain"},{USB_SERVICE,USB_SEND,"USB send"},
+    {USB_SERVICE,USB_SEND,"USB send"},
     {USB_SERVICE,OUTPUT,"USB output"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LLP_SETTING,LLP_COLOR,"Color"},
@@ -147,13 +147,9 @@ static void master_eq_push(void);
 static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
-static void panel_shortcut(unsigned key);
-static unsigned shortcut_slot(unsigned key);
-static int shortcut_replaces(unsigned key);
-static int shortcut_current(unsigned key);
-static void shortcut_replace_current(unsigned key);
-static void shortcut_hold(unsigned key);
-static void shortcut_tap(unsigned key);
+static void shortcut_gesture(unsigned key,int down,int released,uint32_t duration);
+static void working_page(void);
+static int working_screen(void);
 static void direct_manage(void);
 static void direct_turn(int step);
 static void direct_push(void);
@@ -207,11 +203,13 @@ static void panel_notice(const char *text)
 }
 enum { BUTTON_NONE=6 };
 static unsigned fx_from_chain, direct_key=BUTTON_NONE;
+// A retired instance can be replaced at exactly the same SRAM address.
+static unsigned shortcut_owner;
 static void panel_default_page(void);
 static void pref_saved(unsigned logo,unsigned value);
 static void chain_panel_back(void);
-static void llp_panel_draw(void);
 static void chain_panel_open(void);
+static void chain_recalled(void);
 static int chain_present(unsigned slot);
 static void chain_panel_turn(int step);
 static void chain_panel_push(void);
@@ -249,8 +247,10 @@ static void panel_home(void)
     fx_from_chain=in_setup=0;
     save_then_load=-1;
     direct_key=BUTTON_NONE;
-#endif
+    working_page();
+#else
     page = PLAY;
+#endif
     panel_dirty = 1;
 }
 
@@ -485,7 +485,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     }
 #if COMPUTE_M5
 #if COMPUTE_M7
-    if (page==PLAY && live_mode) { live_bank_open(step); return; }
+    if (page==PLAY) { live_bank_open(step); return; }
     if (page==LIVE_BANK) {live_bank_turn(step); panel_dirty=1; return;}
     if (page==CONFIRM_VIEW) {
         confirm_choice=wrapped(confirm_choice,step,confirm_save ? 3 : 2);
@@ -517,18 +517,13 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
         return;
     }
     if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, modifiers);
+#if !COMPUTE_M7
     else if (page == PLAY) {
-        do service = wrapped(service, step, SERVICE_COUNT);
-        while (
-#if COMPUTE_M7
-               (service>=FX_SERVICE && !chain_present(service-FX_SERVICE))
-               || service<PRESET_SERVICE || service==BUTTON_SERVICE || service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE
-#else
-               (service>=FX_SERVICE && !fx_live.slot[service-FX_SERVICE])
-#endif
-        );
-        if (service >= FX_SERVICE) fx_selected = service - FX_SERVICE;
+        do service=wrapped(service,step,SERVICE_COUNT);
+        while (service>=FX_SERVICE && !fx_live.slot[service-FX_SERVICE]);
+        if (service>=FX_SERVICE) fx_selected=service-FX_SERVICE;
     }
+#endif
 #else
     if (page == PLAY) service = wrapped(service, step, SERVICE_COUNT);
 #endif
@@ -581,12 +576,9 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-    else if (page==PLAY && live_mode) live_bank_open(0);
+    else if (page==PLAY) live_bank_open(0);
     else if (page==CONFIRM_VIEW) confirm_push();
     else if (page==LIVE_BANK) llp_panel_push();
-    else if (page==PLAY && service==SETUP_SERVICE) {
-        page=SETTINGS_HUB; in_setup=1; setup_group=PRESET_GROUP;
-    }
 #if COMPUTE_BLE
     else if (page==SETTINGS_HUB && setup_group==BT_ENTRY) bt_open_menu();
     else if (page==BT_VIEW) bt_menu_apply();
@@ -596,7 +588,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==SETTING_PICK) setup_pick_apply();
     else if (page==MASTER_EQ_VIEW) master_eq_push();
-    else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
+    else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==SETTINGS || page==EDIT_VALUE)) {
         unsigned is_logo=service==LOGO_SERVICE;
         unsigned current=is_logo ? logo_enabled : default_live;
         pref_error=0;
@@ -610,22 +602,16 @@ static __attribute__((noinline,minsize)) void panel_push(void)
             page=in_setup && !pref_error ? SETTINGS_GROUP : SETTINGS;
         }
     }
-    else if (service==BUTTON_SERVICE && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) button_assign_push();
-    else if (page == PLAY && service == PRESET_SERVICE) llp_panel_open();
+    else if (service==BUTTON_SERVICE && (page==SETTINGS || page==EDIT_VALUE)) button_assign_push();
     else if (page == LLP_VIEW) llp_panel_push();
-    else if (page == PLAY && service == CHAIN_SERVICE) chain_panel_open();
-    else if (page == PLAY && service == PLAY_GATE_SERVICE) {
-        service=GATE_SERVICE; field=GATE_ON; page=SETTINGS; in_setup=0;
-    }
     else if (page == CHAIN_VIEW) chain_panel_push();
     else if (page == DIRECT_VIEW) direct_push();
 #endif
-    else if (page == PLAY && service >= FX_SERVICE) {
+#if !COMPUTE_M7
+    else if (page==PLAY && service>=FX_SERVICE) {
         if (fx_live.slot[service-FX_SERVICE]) panel_effect_open(service-FX_SERVICE);
-#if COMPUTE_M7
-        else { service=CHAIN_SERVICE; chain_panel_open(); }
-#endif
     }
+#endif
     else if (page == FX_VIEW || page == FX_EDIT) {
         if (!fx_live.slot[fx_selected]) panel_home();
 
@@ -703,11 +689,10 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
-    static uint32_t home_release, key_since[6], push_since;
-    static uint8_t held_fx[6];
+    static uint32_t home_release, key_since, push_since;
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
-    static unsigned replace_keys, tap_entry; // The current press opened TAP or AUTO TAP.
+    static unsigned tap_entry; // The current press opened TAP or AUTO TAP.
     static uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode
     static unsigned drain_keys;
     drain_keys &= keys;
@@ -717,12 +702,8 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static unsigned pending_tap, second_tap;
     if (page!=SEQUENCE_VIEW && pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
-        int cycle=page==PLAY;
-        unsigned was_live=live_mode;
+        if (working_screen()) live_mode^=1;
         panel_home();
-        service=CHAIN_SERVICE;
-        live_mode=cycle && !was_live;
-        if (cycle && was_live) chain_panel_open();
     }
 #endif
 #if COMPUTE_M7
@@ -874,7 +855,9 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
         if (second_tap) {
             second_tap=0;
-            chain_panel_back();
+            if (working_screen()) llp_panel_open();
+            else chain_panel_back();
+            panel_dirty=1;
             back_paint_page=page;
             back_paint_pending=1;
         } else { pending_tap=1; home_release=ticks; }
@@ -919,11 +902,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #endif
                     if (name_is_open()) name_done();
                     else if (page==FX_EDIT || page==FX_VIEW) direct_manage();
-                    else if (page==PLAY && !live_mode && service>=FX_SERVICE &&
-                             fx_live.slot[service-FX_SERVICE]) {
-                        panel_effect_open(service-FX_SERVICE);
-                        direct_manage();
-                    }
+
                 }
             }
         }
@@ -933,37 +912,14 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         unsigned bit=key_bits[i];
         if (!((keys|up) & bit)) continue;
         if (down & bit) {
-            key_since[i]=ticks;
+            key_since=ticks;
             held &= ~bit;
-            replace_keys=(replace_keys & ~bit) | (shortcut_replaces(i) ? bit : 0);
-            held_fx[i]=shortcut_current(i) ? fx_selected : FX_SLOTS;
         }
-        int replace=!!(replace_keys & bit);
-        uint32_t duration=ticks-key_since[i];
-        uint32_t threshold=replace ? REPLACE_HOLD_TICKS : PANEL_HOLD_TICKS;
-        int replace_current=duration>=REPLACE_HOLD_TICKS && held_fx[i]==fx_selected && shortcut_current(i);
-        if ((keys & bit) && duration>=threshold) {
-            if (!(held & bit)) {
-                held |= bit;
-                if (bit!=KEY_MOD && replace==shortcut_replaces(i)) shortcut_hold(i);
-            }
-            // MOD stays available as Shift until release.
-            if (bit==KEY_MOD && !mod_used && (replace_current || (replace && shortcut_replaces(i)))) {
-                mod_replace_slot=replace_current ? fx_selected : shortcut_slot(i);
-                mod_replace_preview=1;
-            } else if (bit!=KEY_MOD && replace_current) {
-                held_fx[i]=FX_SLOTS;
-                shortcut_replace_current(i);
-            }
-        }
-        if (up & bit) {
-            if (bit==KEY_MOD && mod_consumed) continue;
-            if ((held & bit) || duration>=threshold) {
-                if ((!(held & bit) || bit==KEY_MOD) && replace==shortcut_replaces(i))
-                    shortcut_hold(i);
-                if (replace_current) shortcut_replace_current(i);
-            } else shortcut_tap(i);
-        }
+        if (held & bit) continue;
+        uint32_t duration=ticks-key_since;
+        if (bit==KEY_MOD && (mod_consumed || mod_used)) {held|=bit; continue;}
+        shortcut_gesture(i,down & bit,up & bit,duration);
+        if ((up & bit) || (bit!=KEY_MOD && duration>=REPLACE_HOLD_TICKS)) held|=bit;
     }
     if (mod_used || !(keys & KEY_MOD)) mod_replace_preview=0;
 #else
@@ -1063,6 +1019,8 @@ static void panel_line(unsigned y, const char *text)
     lcd_text(8, y, text, WHT, BLK, 1);
 }
 
+#if !COMPUTE_M7
+// M7 always uses tuner_view(), including when audio is stopped.
 static void panel_pitch(void)
 {
     static const char *const names[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -1096,6 +1054,8 @@ static void panel_pitch(void)
         lcd_rect(x-3, 115, 7, 10, cents > -5 && cents < 5 ? GRN : YEL);
     }
 }
+
+#endif
 
 static const char *panel_value(void)
 {
@@ -1143,7 +1103,9 @@ static unsigned painted = ~0u;
 static void panel_render(int diagnostics)
 {
     static unsigned last_service = ~0u;
+#if !COMPUTE_M7
     static int shown_reference;
+#endif
     static int last_diagnostics = -1;
 #if COMPUTE_M5
     if ((page==FX_VIEW || page==FX_EDIT) && !fx_live.slot[fx_selected]) panel_home();
@@ -1164,12 +1126,14 @@ static void panel_render(int diagnostics)
 #else
         lcd_rect(160, 102, 72, 29, BLK);
 #endif
+#if !COMPUTE_M7
         if (page == TUNER) {
             lcd_rect(8, 46, 224, 21, GRN);
             lcd_text(12, 46, "TUNER", BLK, GRN, 1);
-        }
+        } else
+#endif
 #if COMPUTE_M5
-        else if (page == FX_VIEW || page == FX_EDIT) {
+        if (page == FX_VIEW || page == FX_EDIT) {
             const uint8_t *name = fx_live.slot[fx_selected]->image + 40;
             char title[24];
             unsigned i = 0;
@@ -1182,9 +1146,9 @@ static void panel_render(int diagnostics)
                 do { title[j+2] = name[j]; } while (name[j++]);
             }
             lcd_text(8, 47, title, WHT, BLK, 1);
-        }
+        } else
 #endif
-        else lcd_text(8, 47, page == PLAY ? "Master" : panel_service_name(), WHT, BLK, 1);
+        lcd_text(8, 47, page == PLAY ? "Master" : panel_service_name(), WHT, BLK, 1);
         painted = page;
     }
 #if COMPUTE_M5
@@ -1255,6 +1219,7 @@ static void panel_render(int diagnostics)
         }
     }
 #endif
+#if !COMPUTE_M7
     if (page == TUNER) {
         int hz=TUNE_A4_DEFAULT+tuner.reference_offset;
         if (changed_page || shown_reference!=hz) {
@@ -1266,6 +1231,7 @@ static void panel_render(int diagnostics)
         }
         panel_pitch();
     }
+#endif
     if (page == SETTINGS || page == EDIT_VALUE) {
         lcd_rect(8, 69, 151, 59, BLK);
         lcd_text(8, 69, fields[field], WHT, BLK, 1);
@@ -1348,7 +1314,6 @@ static void panel_render(int diagnostics)
 #endif
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
 #if COMPUTE_M7
-    if (page == LLP_VIEW) llp_panel_draw();
     if (page == CHAIN_VIEW) chain_panel_draw();
 #endif
     last_service = service;

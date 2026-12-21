@@ -35,20 +35,18 @@ static int test_pitch_chain(char **argv)
     next.enabled &= ~(1u << 4);
     probe_on = 0;
     assert(!fx_publish(&next));
-    assert(shortcut_slot(0)==0 && shortcut_slot(3)==3);
+    assert(shortcut_slot(0)==0 && shortcut_slot(3)==FX_SLOTS);
     assert(!fx_toggle(0));
     panel_lights(100);
-    assert((leds_byte&2) && !(leds_byte&16));
+    assert((leds_byte&2) && (leds_byte&16));
     panel_home(); panel_shortcut(0);
     assert(page==FX_VIEW && fx_selected==0);
     shortcut_tap(0);
-    assert(page==FX_VIEW && fx_selected==1);
-    shortcut_tap(3);
     assert(page==FX_VIEW && fx_selected==3);
-    shortcut_hold(3);
+    shortcut_hold(0);
     panel_lights(200);
-    assert(leds_byte&16);
-    shortcut_hold(3);
+    assert(leds_byte&2);
+    shortcut_hold(0);
     assert(!fx_toggle(0));
     panel_home();
     for (unsigned j = 1; j <= 5; ++j) {
@@ -72,7 +70,7 @@ static int test_pitch_chain(char **argv)
     harmony_probe=1;
     assert(!fx_install(harmony_image,harmony_bytes,3,0));
     FxInstance *h=fx_live.slot[3];
-    assert(h->process==timed_harmony && shortcut_slot(3)==3);
+    assert(h->process==timed_harmony && shortcut_slot(3)==FX_SLOTS);
     assert(harmony_probe==1+2*12288 && h->ticks16>=600 && h->ticks8>=600);
     assert(h->window_ticks[2]>=h->ticks16 && h->window_ticks[2]<8*h->ticks16);
     next=fx_live;

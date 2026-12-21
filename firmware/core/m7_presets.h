@@ -259,11 +259,12 @@ static void llp_removing(unsigned id)
 {
     llp_capture(&llp_edit);
     for (unsigned i=0;i<FX_SLOTS;++i)
-        if (llp_edit.slot[i].id==id) llp_missing|=1u<<i;
+        if (llp_edit.slot[i].id==id) {llp_missing|=1u<<i; shortcut_owner=BUTTON_NONE;}
 }
 
 static void llp_forget(unsigned i)
 {
+    shortcut_owner=BUTTON_NONE;
     llp_missing &= ~(1u<<i);
     if (llp_learn_slot==i) llp_learning=0;
     memset(llp_edit.extra[i],0,sizeof llp_edit.extra[i]);
@@ -776,7 +777,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
     llp_capture(&saved_sound); // normalize legacy controls
     llp_learning=0;
     if (page==DIRECT_VIEW) panel_home();
-    if (page==CHAIN_VIEW) chain_panel_open();
+    chain_recalled();
     if (page==FX_VIEW || page==FX_EDIT) {
         if (fx_live.slot[fx_selected]) panel_effect_open(fx_selected);
         else panel_select_remaining();

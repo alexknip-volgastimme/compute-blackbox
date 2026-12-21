@@ -61,8 +61,9 @@ static __attribute__((noinline,minsize)) unsigned chain_order(FxSetup *next,cons
     if (entry<STORE_SLOTS) {
         fx_upload.id=0;
         rc=store_read_module(entry);
-        if (!rc) rc=fx_stage(next,fx_transfer,library.entries[entry].size,insert,1);
+        if (!rc) rc=fx_stage(next,fx_transfer,library.entries[entry].size,insert,next->parallel);
         if (!rc) rc=fx_publish_loaded(next);
+        if (rc) fade_from_silence();
     } else rc=fx_publish_route(next,DMA_TOPOLOGY);
     if (rc) return rc;
 
@@ -87,38 +88,87 @@ static __attribute__((noinline,minsize)) unsigned chain_order(FxSetup *next,cons
     return FX_OK;
 }
 
-enum { CH_SPLIT=FX_SLOTS, CH_MERGE, CH_INSERT, CH_ITEMS=CH_INSERT+4 };
+enum { CH_SPLIT=FX_SLOTS, CH_MERGE, CH_INSERT, CH_ITEMS=CH_INSERT+4, CH_TITLE=CH_ITEMS, CH_INPUT, CH_BEFORE=32 };
 static unsigned route_part(unsigned slot)
 {
     return slot<fx_live.pre ? 0 : slot<route_mid(&fx_live) ? 1 : slot<route_end(&fx_live) ? 2 : 3;
 }
 
-// Move the source to a physical slot or append it to a section, including Dry.
-// Removing and inserting one position changes only the two section lengths.
+static unsigned chain_count(void)
+{
+    unsigned n=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) n+=!!chain_present(i);
+    return n;
+}
+
+// Legacy direct uploads and activation also pass through this guard.
+// Preset recall stages an existing graph independently of the edit limit.
+static int chain_accepts(unsigned slot)
+{
+    return (fx_live.parallel && chain_present(slot)) ||
+           chain_count()+!chain_present(slot)<=FX_SLOTS-2;
+}
+
+static int chain_room(void)
+{
+    return chain_count()<FX_SLOTS-2*fx_live.parallel;
+}
+
+// Use the first trailing gap in the section, then borrow a gap after it
+// (or before it when the physical tail is occupied). Missing IDs count.
+static unsigned chain_gap(unsigned lo,unsigned hi)
+{
+    while (hi>lo && !chain_present(hi-1)) --hi;
+    for (unsigned i=hi;i<FX_SLOTS;++i) if (!chain_present(i)) return i;
+    while (hi) if (!chain_present(--hi)) return hi;
+    return FX_SLOTS;
+}
+
+// A physical destination takes that index. CH_INSERT appends to a lane.
+// CH_BEFORE+i inserts immediately before i, even across a section boundary.
 static unsigned chain_destination(FxSetup *g,unsigned from,unsigned to)
 {
-    if (!g->parallel) return to;
+    int before=to>=CH_BEFORE;
+    if (before) to-=CH_BEFORE;
     unsigned part=to>=CH_INSERT ? to-CH_INSERT : route_part(to);
+    if (to>=CH_INSERT && part==3) {
+        to=FX_SLOTS;
+        while (to>route_end(g) && !chain_present(to-1)) --to;
+        before=1;
+    }
+    unsigned dest=before ? to-(from<to) : to;
+    if (!g->parallel) return dest;
     unsigned edge[]={g->pre,route_mid(g),route_end(g),FX_SLOTS};
     for (unsigned j=0;j<4;++j) edge[j]=edge[j]-(from<edge[j])+(part<=j);
-    // The final branch position cannot cross out of the group. Remove it first.
-    if (edge[0]!=edge[2]) {
-        g->pre=edge[0]; g->mid=edge[1]; g->end=edge[2];
-        g->mix_code=route_balance(g)+1;
-    } else return FX_SLOTS;
-    return to>=CH_INSERT ? edge[part]-1 : to;
+    g->pre=edge[0]; g->mid=edge[1]; g->end=edge[2];
+    g->mix_code=route_balance(g)+1;
+    return before || to<FX_SLOTS ? dest : edge[part]-1;
 }
 
 static unsigned chain_transfer(unsigned from,unsigned to,unsigned entry)
 {
-    if (from>=FX_SLOTS || (to>=FX_SLOTS && (!fx_live.parallel || to<CH_INSERT || to>=CH_ITEMS)))
-        return FX_BOUNDS;
+    if (from>=FX_SLOTS || (to>=FX_SLOTS && !(to>=CH_BEFORE && to<CH_BEFORE+FX_SLOTS)
+        && (!fx_live.parallel || to<CH_INSERT || to>=CH_ITEMS))) return FX_BOUNDS;
     FxSetup next=fx_live;
     to=chain_destination(&next,from,to);
     if (to>=FX_SLOTS) return FX_PARALLEL;
     ChainOrder order;
     for (unsigned i=0;i<FX_SLOTS;++i) order.dest[i]=moved_slot(i,from,to);
-    return chain_order(&next,&order,entry,to);
+    // Old LLP readers require pre < end. Rotate a free position into a
+    // completely dry fork as part of this same atomic permutation.
+    if (next.parallel && next.pre==next.end) {
+        unsigned gap=0;
+        while (gap<FX_SLOTS && (gap==from || chain_present(gap))) ++gap;
+        if (gap==FX_SLOTS) return FX_PARALLEL;
+        gap=order.dest[gap];
+        next.pre-=gap<next.pre;
+        next.mid=next.end=next.pre+1;
+        for (unsigned i=0;i<FX_SLOTS;++i) order.dest[i]=moved_slot(order.dest[i],gap,next.pre);
+        to=order.dest[from];
+    }
+    unsigned rc=chain_order(&next,&order,entry,to);
+    if (!rc && entry<STORE_SLOTS) fx_selected=to;
+    return rc;
 }
 
 static unsigned chain_move(unsigned from,unsigned to)
@@ -155,11 +205,17 @@ static unsigned chain_add(unsigned entry,unsigned slot)
     if (!store_ready) return FX_IO;
     if (entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_NOT_INSTALLED;
     if (store_damaged[entry]) return FX_DAMAGED;
+    if (!chain_room()) return FX_SLOT_USED;
+    if (slot>=CH_BEFORE && slot<CH_BEFORE+FX_SLOTS) {
+        unsigned at=slot-CH_BEFORE;
+        return chain_transfer(chain_gap(at,at),slot,entry);
+    }
     if (fx_live.parallel && slot>=CH_INSERT && slot<CH_ITEMS) {
-        for (unsigned i=FX_SLOTS;i--;) {
-            if (!fx_live.slot[i] && !(llp_missing & (1u<<i))) return chain_transfer(i,slot,entry);
-        }
-        return FX_SLOT_USED;
+        unsigned edge[]={0,fx_live.pre,route_mid(&fx_live),route_end(&fx_live),FX_SLOTS};
+        unsigned part=slot-CH_INSERT, hi=edge[part+1];
+        unsigned gap=chain_gap(edge[part],hi);
+        if (gap<edge[part] || gap>=hi) return chain_transfer(gap,slot,entry);
+        slot=gap;
     }
     if (slot>=FX_SLOTS) return FX_BOUNDS;
     if (fx_live.slot[slot] || (llp_missing & (1u<<slot))) return FX_SLOT_USED;
@@ -198,6 +254,7 @@ static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned e
         next.enabled &= ~bit;
         rc=fx_publish_retiring(&next,active_mode>=0 ? DMA_HOLD : DMA_TOPOLOGY);
         if (rc) return rc;
+        shortcut_owner=BUTTON_NONE;
         // Publication forbids new jobs for old. Finish an outstanding loan
         // before fx_stage collects the completed wet/split banks.
         if (worker_busy() && (spl.job_owner==old || nam_lane.job==old ||
@@ -237,8 +294,15 @@ static unsigned chain_replace(unsigned entry,unsigned slot,int enable)
     return rc;
 }
 
+static int same_fork(unsigned parallel,unsigned pre,unsigned mid,unsigned end)
+{
+    return parallel && fx_live.parallel && pre==fx_live.pre &&
+           mid==route_mid(&fx_live) && end==route_end(&fx_live);
+}
+
 static unsigned chain_split(unsigned parallel,unsigned pre,unsigned mid,unsigned end,unsigned balance)
 {
+    if (parallel && !fx_live.parallel && chain_count()>FX_SLOTS-2) return FX_SLOT_USED;
     if (parallel>1 || pre>mid || mid>end || end>FX_SLOTS || pre==end || balance>100) return FX_BOUNDS;
     FxSetup next=fx_live;
     next.parallel=parallel;
@@ -246,8 +310,7 @@ static unsigned chain_split(unsigned parallel,unsigned pre,unsigned mid,unsigned
     next.mid=parallel ? mid : 0;
     next.end=parallel ? end : 0;
     next.mix_code=parallel ? balance+1 : 0;
-    if (parallel && fx_live.parallel && pre==fx_live.pre &&
-        mid==route_mid(&fx_live) && end==route_end(&fx_live)) {
+    if (same_fork(parallel,pre,mid,end)) {
         // Both branches always run. No resource or DMA change on a fader edit.
         unsigned gain=(balance*65536+50)/100;
         fm1_irq_off();

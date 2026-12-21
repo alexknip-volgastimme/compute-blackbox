@@ -71,18 +71,21 @@ static int split_model(const char *file)
     fx_selected=1;
     chain_panel_open();
     assert(chain_para_gesture(1,PARA_WAIT) && chain_para_gesture(0,PARA_LONG));
-    while (chain_field!=CH_CREATE) chain_panel_turn(1);
+    while (chain_field!=CH_ADD) chain_panel_turn(1);
+    chain_panel_push(); chain_panel_turn(-1); assert(chain_choice==LLFX_CAT_COUNT);
     chain_panel_push();
-    assert(chain_cursor==CH_SPLIT && fx_live.pre==1 && fx_live.mid==2 && fx_live.end==2);
+    assert(chain_cursor==CH_SPLIT && fx_live.pre==1 && fx_live.mid==2 && fx_live.end==3);
     frame(12100,50);
-    assert(!strcmp(glass[3][1].text,"Dry"));
+    assert(!strcmp(glass[3][1].text,"DRV"));
     chain_panel_turn(1); assert(chain_cursor==1);
     chain_panel_turn(1); assert(chain_cursor==CH_INSERT+1);
-    chain_panel_turn(1); assert(chain_cursor==CH_INSERT+2);
+    chain_panel_turn(1); assert(chain_cursor==2);
+    assert(!chain_remove(2));
+    chain_cursor=CH_INSERT+2;
     assert(!chain_add(0,chain_cursor));
     FxInstance *b=fx_live.slot[2],*post=fx_live.slot[3];
-    assert(fx_live.end==3 && b!=post && fx_live.slot[4]);
-    chain_cursor=CH_MERGE;
+    assert(fx_live.end==3 && b!=post && post);
+    chain_panel_open(); chain_cursor=CH_MERGE;
     chain_panel_push();
     assert(chain_level==CH_BALANCE);
     GraphTiming *history=observing;
@@ -144,6 +147,34 @@ static int split_model(const char *file)
     }
     copy.slot[2].id=0x33445566;
     assert(!llp_valid(&copy));
+    // Empty and single-effect forks use the existing LLP boundary encoding.
+    assert(!llp_new() && !create_split(0));
+    assert(fx_live.parallel && !chain_count() && route_balance(&fx_live)==50);
+    assert(!chain_add(0,CH_INSERT+1));
+    assert(!chain_route(0) && !create_split(0));
+    assert(fx_live.mid==1 && fx_live.end==1);
+    FxInstance *only=fx_live.slot[0];
+    assert(!chain_move(0,CH_INSERT+3) && fx_live.slot[fx_live.end]==only);
+    assert(!chain_move(fx_live.end,CH_INSERT+1));
+    assert(!chain_route(0) && !chain_add(0,CH_BEFORE));
+    assert(fx_live.slot[1]==only && fx_live.slot[0]!=only);
+    // Import a full older route. Missing LLFX must count and round-trip too.
+    assert(!create_split(0));
+    copy=llp_edit;
+    llp_capture(&copy);
+    for (unsigned used=14;used<=16;++used) {
+        for (unsigned j=2;j<used;++j) copy.slot[j].id=0x77550000+j;
+        copy.enabled[2]=(1u<<used)-1;
+        assert(llp_valid(&copy) && !llp_import(used,llp_generation,&copy));
+        assert(!llp_apply(used) && chain_count()==used && !chain_room());
+        assert(chain_add(0,CH_INSERT+2)==FX_SLOT_USED);
+        assert(!editor_action(ED_PARAM,(uint8_t[]){0,0,42,0},4));
+        assert(!chain_merge(2) && !llp_save(used,0) && !llp_apply(used));
+        assert(fx_live.parallel && fx_get(fx_live.slot[0],0)==42);
+        assert(chain_count()==used && llp_edit.enabled[2]==(1u<<used)-1);
+        assert(!chain_route(0));
+        assert(create_split(0)==(used==14 ? FX_OK : FX_SLOT_USED));
+    }
     puts("PASS stereo Split/Merge, ramp, alignment, live gestures, move B, assignments, LLP and scene recall");
     return 0;
 }

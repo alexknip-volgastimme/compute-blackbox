@@ -21,11 +21,24 @@ static void panel_lights(unsigned now)
     static unsigned last;
     if (!panel_dirty && now-last<50) return;
     last=now;
-    unsigned lit=live_mode;
-    for (unsigned key=0;key<BUTTON_NONE;++key) {
-        unsigned slot=shortcut_slot(key);
-        if (fx_live.slot[slot] && (fx_live.enabled & (1u<<slot))) lit |= 1u<<(1+key);
+    // Resolve all six LEDs in one pass. The lowest slot wins, with
+    // manual assignments taking precedence over the browsed instance.
+    unsigned automatic=0,assigned=0,overrides=0;
+    for (unsigned i=fx_live.enabled ? FX_SLOTS : 0;i--;) {
+        unsigned mask=slot_buttons(&llp_edit.slot[i]);
+        overrides|=mask;
+        int on=fx_live.slot[i] && (fx_live.enabled & (1u<<i));
+        assigned=on ? assigned|mask : assigned&~mask;
+        if (fx_live.slot[i]) {
+            unsigned bit=1u<<llfx_categories[fx_live.slot[i]->category].button;
+            automatic=on ? automatic|bit : automatic&~bit;
+        }
     }
+    if ((page==FX_VIEW || page==FX_EDIT) && direct_key<BUTTON_NONE && shortcut_match(fx_selected,direct_key)) {
+        unsigned bit=1u<<direct_key;
+        automatic=(fx_live.enabled & (1u<<fx_selected)) ? automatic|bit : automatic&~bit;
+    }
+    unsigned lit=live_mode | ((assigned | (automatic & ~overrides))<<1);
     uint8_t wire=(uint8_t)~lit;
     if (wire!=leds_byte) leds_write(wire);
 }

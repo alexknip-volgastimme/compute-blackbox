@@ -461,7 +461,7 @@ static __attribute__((minsize)) void run(void)
                 previous_phase=startup_step(now-splash_at,previous_phase);
                 continue;
             }
-            if (!configured || page!=PLAY) {
+            if (!configured || (page!=PLAY && page!=CHAIN_VIEW)) {
                 lcd_rect(0,24,240,216,BLK);
                 lcd_text(8,25,"COMPUTE " COMPUTE_VERSION,YEL,BLK,1);
             }
@@ -473,7 +473,7 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_BLE
              || bt.prompt || page==BT_VIEW || page==SETTINGS_HUB
 #endif
-             || page==TUNER || page==SEQUENCE_VIEW || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,configured ? faults-dma_meter.fault_base : 0,now)) {
+             || page==LLP_VIEW || page==TUNER || page==SEQUENCE_VIEW || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,configured ? faults-dma_meter.fault_base : 0,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }

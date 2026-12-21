@@ -385,8 +385,9 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         return FX_OK;
     }
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
+    int fader=index==ED_ROUTE && n==16 && same_fork(p[11],p[12],p[13],p[14]);
     unsigned rc=editor_action(index,p+11,n-11);
-    if (!rc && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
+    if (!rc && !fader && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
         index==ED_REPLACE || index==ED_REMOVE)) chain_panel_open();
     if (!rc) {
         if (quick) {

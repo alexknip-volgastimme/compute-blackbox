@@ -263,3 +263,58 @@ static int test_menu_update(const char *file)
     puts("PASS active KENTAUR upgrade with distinct presentation-only controls");
     return 0;
 }
+
+// Capture the production renderer on a populated pedal, including transitions.
+static int test_chain_screens(char **files)
+{
+    memset(nor,0xff,sizeof nor);
+    store_supported=require_drained=1;
+    assert(!store_mount());
+    for (unsigned i=0;i<2;++i) {
+        unsigned size=read_file(files[i],fx_transfer,sizeof fx_transfer);
+        assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,size,0));
+    }
+    boot_with_presets(0);
+    assert(!llp_new());
+    assert(!chain_add(0,0) && !chain_add(1,1));
+    assert(!rename_preset((const uint8_t *)"Glass Echo",10));
+    assert(!llp_save(0,1));
+    panel_default_page();
+    assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
+    menu_frame("ui-chain");
+    chain_panel_turn(1);
+    assert(chain_cursor==0);
+    menu_frame("ui-serial");
+    live_mode=1; panel_home();
+    menu_frame("ui-live");
+    live_mode=0; panel_home();
+    double_home();
+    assert(page==LLP_VIEW && llp_field==LLP_SAVE);
+    menu_frame("ui-presets");
+    for (int i=0;i<3;++i) llp_panel_turn(1,0);
+    assert(llp_field==LLP_SAVE_AS && !llp_panel_push());
+    menu_frame("ui-save-as");
+    assert(!llp_panel_push());
+    menu_frame("ui-save-copy");
+    panel_home();
+    replace_from_chain(0);
+    direct_push(); direct_push();
+    assert(page==CONFIRM_VIEW && !confirm_choice);
+    menu_frame("ui-replace");
+    panel_home();
+    assert(!create_split(0));
+    chain_cursor=0;
+    menu_frame("ui-parallel");
+    assert(!chain_add(0,CH_INSERT+1) && !chain_add(0,CH_INSERT+2));
+    chain_panel_open();
+    assert(fx_live.mid==2 && fx_live.end==4);
+    menu_frame("ui-pairs");
+    chain_cursor=CH_SPLIT;
+    menu_frame("ui-split");
+    chain_cursor=CH_MERGE;
+    menu_frame("ui-merge");
+    chain_panel_push();
+    for (int i=0;i<12;++i) chain_panel_turn(-1);
+    menu_frame("ui-balance");
+    return 0;
+}

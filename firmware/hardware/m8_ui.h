@@ -7,7 +7,7 @@
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, FX_TITLE };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -58,10 +58,33 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
     ft_box(x+2,ty,w-4,c->text,font,c->fg,c->bg,1);
     lcd_rect(x+2,ty+font->h,w-4,bottom-ty-font->h,c->bg);
     lcd_rect(x,bottom,w,MARK_GAP+MARK_HEIGHT,BLK);
+    if (c->shape==PATH_LANE) {
+        lcd_rect(x,y+h/2-2,2,2,UI_DIM);
+        lcd_rect(x+w-2,y+h/2-2,2,2,UI_DIM);
+    }
     if (c->bar_color) lcd_rect(x+(w-36)/2,y+h-MARK_HEIGHT,36,MARK_HEIGHT,c->bar_color);
 }
 static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
 {
+    if (c->shape==DOWN_ARROW) {
+        lcd_rect(x,y,c->width,h,BLK);
+        lcd_rect(x+14,y+6,4,13,c->fg);
+        for (unsigned i=0;i<5;++i) lcd_rect(x+7+2*i,y+17+2*i,18-4*i,2,c->fg);
+        return;
+    }
+    if (c->shape==JUNCTION) {
+        unsigned w=c->width, cy=y+h/2-2, left=x==0;
+        unsigned node=left ? x+11 : x+w-13;
+        lcd_rect(x,y,w,h,BLK);
+        lcd_rect(left ? node : x,cy,w-11,2,c->fg);
+        lcd_rect(node,y==108 ? cy : y,2,y==108 ? y+h-cy : cy-y+2,c->fg);
+        if (y==108) {
+            lcd_rect(x,cy,w,2,c->fg);
+            lcd_rect(node-4,cy-4,10,10,c->fg);
+        }
+        if (left) ft_box(x+22,cy-FT_SM.h/2,18,c->text,&FT_SM,c->fg,BLK,1);
+        return;
+    }
     if (c->shape==FX_TITLE) {
         unsigned font=c->font, w=c->width;
         while (font>SMALL && ft_width(faces[font],c->text)>w-12) --font;
@@ -185,83 +208,73 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
     if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
 
-static __attribute__((noinline,minsize)) void signal_path(unsigned focus,int editing)
+// Render only occupied positions, plus a single add target. The two
+// branch windows scroll independently when the focused item moves.
+static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,unsigned add)
 {
-    unsigned slots[FX_SLOTS],n=0,at=0;
-    unsigned limit=FX_SLOTS;
-    for (unsigned pos=0;pos<limit;++pos) {
-
-        if (pos==focus) at=n;
-        slots[n++]=pos;
+    uint8_t visible[FX_SLOTS+1];
+    unsigned n=0,at=0;
+    int room=fx_live.parallel ? chain_room() : add<FX_SLOTS;
+    for (unsigned i=lo;i<hi;++i) {
+        if (!chain_present(path_source(i))) continue;
+        if (i==focus) at=n;
+        visible[n++]=i;
     }
-    if (!editing && !fx_live.parallel && !has_chain()) {line(2,"IN  >  Dry thru  >  OUT",MEDIUM,UI_DIM,BLK); return;}
-    if (fx_live.parallel) {
-        FxSetup view=fx_live;
-        if (editing && chain_level==CH_DEST) focus=chain_destination(&view,chain_cursor,chain_choice);
-        unsigned pre=view.pre, mid=route_mid(&view), end=route_end(&view);
-        if (editing && chain_level==CH_BOUNDARY) {
-            if (chain_cursor==CH_SPLIT) pre=chain_choice;
-            else {end=chain_choice+(end-mid); mid=chain_choice;}
+    unsigned cols=lane ? 2 : fx_live.parallel ? 3 : 4;
+    if (focus==add) at=n;
+    unsigned first=at ? at-1 : 0;
+    if (focus==CH_MERGE || (focus!=add && first+cols>n))
+        first=n>cols ? n-cols : 0;
+    for (unsigned j=0;j<cols;++j) {
+        unsigned col=j+(lane || (fx_live.parallel && lo!=0));
+        if (first+j<n) {
+            unsigned pos=visible[first+j];
+            path_tile(col,pos,pos==focus,lane);
+        } else {
+            int active=add==focus && first+j==n;
+            const char *label=lane && !n && !j ? (room ? "DRY +" : "DRY") : room ? "+" : "";
+            if (!lane && first+j!=n) label="";
+            cell(lane ? 1+lane : 2,col,lane ? 69 : 60,label,MEDIUM,
+                 active ? BLK:UI_DIM,active ? YEL:UI_CARD,lane ? PATH_LANE : PATH_TILE);
         }
-        if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
-            focus==CH_INSERT+1 || focus==CH_INSERT+2) {
-            for (unsigned lane=1;lane<=2;++lane) {
-                unsigned row=1+lane, lo=lane==1 ? pre : mid, hi=lane==1 ? mid : end;
-                unsigned start=focus==CH_MERGE || focus==CH_INSERT+lane ? hi :
-                    focus>=lo && focus<hi ? focus : lo;
-                if (start>lo) --start;
-                cell(row,0,51,lane==1 ? "A >":"B >",MEDIUM,focus==CH_SPLIT ? BLK:UI_DIM,focus==CH_SPLIT ? YEL:BLK,FLAT);
-                for (unsigned j=0;j<2;++j) {
-                    unsigned pos=start+j;
-                    if (pos<hi) path_tile(j+1,pos,pos==focus,lane);
-                    else cell(row,j+1,69,pos==hi ? (lo==hi ? "Dry" : "+") : "",MEDIUM,
-                              focus==CH_INSERT+lane && pos==hi ? BLK:WHT,
-                              focus==CH_INSERT+lane && pos==hi ? YEL:BLK,PATH_LANE);
-                }
-                cell(row,3,51,"> M",MEDIUM,focus==CH_MERGE ? BLK:UI_DIM,focus==CH_MERGE ? YEL:BLK,FLAT);
-            }
-            return;
-        }
-        int before=focus==CH_INSERT || focus<pre;
-        if (focus>=CH_INSERT) focus=before ? pre : end;
-        unsigned lo=before ? 0 : end, hi=before ? pre : FX_SLOTS;
-        unsigned first=focus>lo ? focus-1 : lo;
-        for (unsigned j=0;j<3;++j) {
-            unsigned col=lo ? j+1 : j;
-            if (first+j<hi) path_tile(col,first+j,focus==first+j,0);
-            else cell(2,col,60,"",SMALL,WHT,BLK,FLAT);
-        }
-        cell(2,lo ? 0 : 3,60,lo ? "MRG" : "SPL",SMALL,YEL,BLK,FLAT);
+    }
+}
+
+static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
+{
+    if (!fx_live.parallel) {
+        path_window(0,FX_SLOTS,focus,0,chain_gap(0,FX_SLOTS));
         return;
     }
-    unsigned cols=COLS;
-    unsigned first=at>0 ? at-1 : 0;
-    if (editing && chain_level==CH_DEST) {
-        // Keep the shifted neighbours on the side the moving block came from.
-        if (chain_cursor<focus) first=at>=cols-1 ? at-cols+1 : 0;
-        else if (chain_cursor>focus) first=at;
+    FxSetup view=fx_live;
+    if (chain_level==CH_DEST) focus=chain_destination(&view,chain_cursor,chain_choice);
+    unsigned pre=view.pre, mid=route_mid(&view), end=route_end(&view);
+    if (chain_level==CH_BOUNDARY) {
+        if (chain_cursor==CH_SPLIT) pre=chain_choice;
+        else {end=chain_choice+(end-mid); mid=chain_choice;}
     }
-    if (first+cols>n) first=n>cols ? n-cols : 0;
-    if (editing && chain_level==CH_BLOCKS && focus<FX_SLOTS) {
-        char visible[16]="Slots ";
-        char *end=slot_number(visible+6,slots[first]+1);
-        *end++='-';
-        slot_number(end,slots[first+cols-1]+1);
-        cell(0,0,150,visible,NAME,WHT,BLK,FLAT);
-    }
-    for (unsigned col=0;col<cols;++col) {
-        unsigned i=first+col,w=240/cols;
-        if (i<n) path_tile(col,slots[i],slots[i]==focus,0);
-        else cell(2,col,w,"",SMALL,WHT,BLK,FLAT);
+    if (focus==CH_TITLE || focus==CH_INPUT) focus=pre ? 0 : CH_SPLIT;
+    if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
+        focus==CH_INSERT+1 || focus==CH_INSERT+2) {
+        for (unsigned lane=1;lane<=2;++lane) {
+            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? YEL:UI_DIM,BLK,JUNCTION);
+            path_window(lane==1 ? pre : mid,lane==1 ? mid : end,focus,lane,CH_INSERT+lane);
+            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? YEL:UI_DIM,BLK,JUNCTION);
+        }
+    } else {
+        int before=focus==CH_INSERT || focus<pre;
+        path_window(before ? 0 : end,before ? pre : FX_SLOTS,focus,0,CH_INSERT+(before ? 0 : 3));
+        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,YEL,BLK,FLAT);
     }
 }
 
 static __attribute__((noinline,minsize)) void preset_top(unsigned index,const char *name)
 {
     char num[]="--";
+    int selected=chain_cursor==CH_TITLE;
     slot_number(num,index);
-    cell(0,0,92,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
-    cell(0,1,148,name,NAME,WHT,BLK,ft_width(&FT_SM,name)>136 ? WRAPPED : FLAT);
+    cell(0,0,74,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
+    cell(0,1,166,name,NAME,selected ? BLK:WHT,selected ? YEL:BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
 }
 
 // EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.
@@ -395,34 +408,6 @@ static __attribute__((noinline,minsize)) void live_view(unsigned faults)
     }
 }
 
-static __attribute__((noinline,minsize)) void play_view(unsigned volume,unsigned clip,unsigned faults)
-{
-    char name[17],value[16],scene[]="SCENE A";
-    preset_name(&llp_edit,name);
-    preset_top(llp_active,*name ? name : llp_has_working() ? "Untitled" : "Live chain");
-    scene[6]+=llp_edit.scene;
-    cell(1,0,156,fx_live.parallel?"IN > A || B > OUT":"IN > SERIAL > OUT",SMALL,UI_DIM,BLK,FLAT);
-    cell(1,1,84,llp_active>=0?scene:"Live chain",SMALL,YEL,BLK,FLAT);
-    signal_path(service>=FX_SERVICE ? fx_selected : FX_SLOTS,0);
-    const char *focus=service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name();
-    int missing=service>=FX_SERVICE && !fx_live.slot[fx_selected];
-    cell(4,0,178,focus,NAME,service==CHAIN_SERVICE ? COMPUTE_CYAN : missing ? UI_DIM : WHT,UI_CARD,ft_width(&FT_SM,focus)>166 ? WRAPPED : FLAT);
-    const char *state="OPEN";
-    if (missing) state="-";
-    else if (service>=FX_SERVICE) state=fx_live.enabled&(1u<<fx_selected) ? "ON" : "BYP";
-    else if (service==PLAY_GATE_SERVICE) state=gate.enabled ? "ON" : "OFF";
-    cell(4,1,62,state,MEDIUM,YEL,UI_CARD,FLAT);
-    const char *receipt=playing_receipt();
-    if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
-    else if (receipt) line(5,receipt,MEDIUM,WHT,BLK);
-    else {
-        cell(5,0,142,"Feet: presets",SMALL,UI_DIM,BLK,FLAT);
-        memcpy(value,"CLIP ",5);
-        if (clip) memcpy(number(value+5,volume),"%",2);
-        cell(5,1,98,clip?value:"PARA open",SMALL,clip?RED:UI_DIM,BLK,FLAT);
-    }
-}
-
 static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
 {
     unsigned next=add_step(choice,1);
@@ -431,6 +416,10 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
         if (step && (at==choice || (step<0 && at==next))) continue;
         const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
         unsigned category=entry ? add_category : at;
+        if (category==LLFX_CAT_COUNT) {
+            line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:YEL);
+            continue;
+        }
         const char *label=entry ? (const char *)STORE_NAME(entry) : llfx_categories[category].name;
         line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
              step?BLK:llfx_categories[category].color);
@@ -443,14 +432,16 @@ static uint16_t shortcut_color(unsigned key)
     return llfx_categories[accents[key]].color;
 }
 
-static __attribute__((noinline,minsize)) void chain_view(void)
+static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
 {
     unsigned slot=chain_level==CH_DEST ? chain_choice : chain_cursor;
     unsigned source=slot<FX_SLOTS ? path_source(slot) : FX_SLOTS;
     int moving=chain_level==CH_DEST;
     int loaded=source<FX_SLOTS && fx_live.slot[source];
-    cell(0,0,150,moving?"MOVE FX":chain_level==CH_LIBRARY?"ADD FX":"CHAIN",NAME,WHT,BLK,FLAT);
-    cell(0,1,90,fx_live.parallel?"Parallel":"Serial",MEDIUM,YEL,BLK,FLAT);
+    char name[17];
+    preset_name(&llp_edit,name);
+    if (moving) line(0,"MOVE FX",NAME,WHT,BLK);
+    else preset_top(llp_active,*name ? name : llp_has_working() ? "Untitled":"Live chain");
     char desc[32]="";
     static const char *const parts[]={"PRE","A","B","POST"};
     if (chain_level==CH_BOUNDARY) {
@@ -484,7 +475,10 @@ static __attribute__((noinline,minsize)) void chain_view(void)
         const char *state=loaded ? (fx_live.enabled&(1u<<source) ? " ON":" BYP") : "";
         while ((*end++=*state++)) {}
     }
-    cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,UI_DIM,BLK,FLAT);
+    if (slot==CH_TITLE) memcpy(desc,fx_live.parallel?"Parallel":"Serial",fx_live.parallel?9:7);
+    if (slot==CH_INPUT) memcpy(desc,gate.enabled?"Gate ON":"Gate OFF",gate.enabled?8:9);
+    cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,
+         slot==CH_INPUT ? BLK:UI_DIM,slot==CH_INPUT ? YEL:BLK,FLAT);
     cell(1,1,139,desc,MEDIUM,YEL,BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
@@ -493,7 +487,16 @@ static __attribute__((noinline,minsize)) void chain_view(void)
         line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
         return;
     }
-    signal_path(slot,1);
+    if (chain_level==CH_BALANCE) {
+        line(1,"MERGE",MEDIUM,UI_DIM,BLK);
+        line(2,"Balance",MEDIUM,YEL,UI_CARD);
+        line(3,desc,NAME,WHT,UI_CARD);
+        target[3][0].bar=1+228*route_balance(&fx_live)/100;
+        target[3][0].bar_color=YEL;
+        line(5,"Turn: mix   Push: done",SMALL,UI_DIM,BLK);
+        return;
+    }
+    signal_path(slot);
     const char *label=chain_action_label();
     uint16_t fg=BLK,bg=YEL;
     if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
@@ -502,7 +505,8 @@ static __attribute__((noinline,minsize)) void chain_view(void)
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
-    line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : chain_level==CH_BALANCE ? "Turn: mix   Push: done" :
+    if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
+    else line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : slot==CH_TITLE ? "PARA presets   HOME live" :
         chain_level==CH_BOUNDARY ? "Push: apply   2xHOME back" :
         chain_level==CH_BLOCKS && slot==CH_MERGE ? "Tap: balance  Hold: menu" :
         chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Hold: menu" : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
@@ -682,7 +686,14 @@ static __attribute__((noinline,minsize)) void presets_view(void)
             cell(1,0,154,"Name preset",MEDIUM,YEL,BLK,FLAT);
             memcpy(number(buf,name_at+1),"/16",4);
             cell(1,1,86,buf,MEDIUM,WHT,BLK,FLAT);
-        } else if (llp_field==LLP_SAVE_AS) line(1,"Copy color",MEDIUM,WHT,BLK);
+        } else if (save_as && llp_editing==AS_OPTIONS) {
+            line(1,*name_draft ? name_draft : "Untitled",MEDIUM,preset_palette[draft_color],BLK);
+            for (unsigned i=0;i<3;++i)
+                line(i+2,i ? llp_labels[LLP_NAME+i-1] : "SAVE COPY",MEDIUM,
+                     i==copy_action ? BLK:WHT,i==copy_action ? YEL:BLK);
+            line(5,llp_message ? llp_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+            return;
+        } else if (save_as) line(1,"Copy color",MEDIUM,WHT,BLK);
         else line(1,llp_labels[llp_field],MEDIUM,YEL,BLK);
     }
     else {
@@ -691,14 +702,23 @@ static __attribute__((noinline,minsize)) void presets_view(void)
         memcpy(buf,"Scene A",8); buf[6]+=llp_edit.scene;
         cell(1,1,76,buf,SMALL,YEL,BLK,FLAT);
     }
-    unsigned first=llp_field ? llp_field-1 : 0;
-    if (first>LLP_MENU_COUNT-3) first=LLP_MENU_COUNT-3;
+    if (!llp_editing) {
+        if (llp_message) line(1,llp_message,MEDIUM,YEL,BLK);
+        unsigned selected=preset_row();
+        unsigned first=selected ? selected-1 : 0;
+        if (first>preset_rows()-4) first=preset_rows()-4;
+        for (unsigned i=0;i<4;++i) {
+            unsigned row=preset_action(first+i);
+            int sel=row==llp_field;
+            line(i+2,llp_labels[row],MEDIUM,sel?BLK:WHT,sel?YEL:BLK);
+        }
+        return;
+    }
     for (int i=0;i<3;++i) {
         unsigned r=2+i;
-        int selected=llp_editing ? i==1 : first+i==llp_field;
+        int selected=i==1;
         const char *text="";
-        if (!llp_editing) text=llp_labels[first+i];
-        else if (bank) {
+        if (bank) {
             unsigned slot=wrapped(llp_value,i-1,LLP_SLOTS);
             slot_number(buf,slot);
             uint16_t bg=selected ? UI_CARD : BLK;
@@ -716,8 +736,9 @@ static __attribute__((noinline,minsize)) void presets_view(void)
                     if (j==name_at) *end++=']';
                 }
                 *end=0;
-            } else if (llp_field==LLP_SAVE_AS) {
-                line(r,preset_colors[draft_color],NAME,preset_palette[draft_color],BLK);
+            } else if (save_as || llp_field==LLP_COLOR) {
+                unsigned color=save_as ? draft_color : llp_value;
+                line(r,preset_colors[color],NAME,preset_palette[color],BLK);
                 continue;
             } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) {
                 memcpy(buf,"Scene A",8); buf[6]+=llp_value;
@@ -726,8 +747,8 @@ static __attribute__((noinline,minsize)) void presets_view(void)
         }
         line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }
-    line(5,llp_message ? llp_message : bank ? (llp_field==LLP_LOAD ? "Turn: preset    Push: load" : "Slot: turn   Push: name") :
-         name_is_open() ? "Push: next   Hold: done" : llp_editing && llp_field==LLP_SAVE_AS ? "Turn: color   Push: save" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,llp_message ? llp_message : bank ? (llp_field==LLP_LOAD ? "Turn: preset    Push: load" : "Turn: slot   Push: select") :
+         name_is_open() ? "Push: next   Hold: done" : llp_editing && llp_field==LLP_SAVE_AS ? "Turn: color   Push: set" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static const char *bank_name(unsigned slot)
@@ -739,10 +760,22 @@ static const char *bank_name(unsigned slot)
 
 static __attribute__((noinline,minsize)) void confirmation_view(void)
 {
-    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","Replace FX","New preset"};
+    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
     char info[40], *end=info;
-    if (confirm_kind==ASK_NEW) memcpy(info,"00",3);
+    if (confirm_kind==ASK_REPLACE) {
+        line(1,slot_title(confirm_slot),MEDIUM,WHT,UI_CARD);
+        cell(2,0,32,"",SMALL,YEL,BLK,DOWN_ARROW);
+        cell(2,1,208,"Replace with",MEDIUM,UI_DIM,BLK,FLAT);
+        const char *name=add_candidate(direct_choice) ? (const char *)STORE_NAME(&library.entries[add_modules[direct_choice]]) : "Changed";
+        line(3,name,MEDIUM,BLK,llfx_categories[add_category].color);
+        cell(4,0,120,"Cancel",MEDIUM,confirm_choice ? WHT:BLK,confirm_choice ? UI_CARD:YEL,FLAT);
+        cell(4,1,120,"Replace",MEDIUM,confirm_choice ? BLK:WHT,confirm_choice ? YEL:UI_CARD,FLAT);
+        line(5,"PARA select and confirm",SMALL,UI_DIM,BLK);
+        return;
+    }
+    if (confirm_kind==ASK_NEW) memcpy(info,"New empty preset",17);
+    else if (confirm_kind==ASK_SERIAL) memcpy(info,"Keep FX in A > B order",23);
     else if (confirm_kind<=ASK_SAVE_AS) {
         if (confirm_kind==ASK_SAVE_AS || confirm_save) {
             end=slot_number(end,llp_active);
@@ -760,10 +793,9 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
     }
     line(1,info,MEDIUM,YEL,BLK);
     if (ft_width(&FT_SM,info)>228) target[1][0].shape=WRAPPED;
-    const char *accept=confirm_kind==ASK_SAVE_AS ? "Overwrite slot" : confirm_kind==ASK_REPLACE ? "Replace module" :
+    const char *accept=confirm_kind==ASK_SAVE_AS ? "Overwrite slot" : confirm_kind==ASK_SERIAL ? "Return to Serial" :
         confirm_kind==ASK_CREATE ? "Create empty" : confirm_kind==ASK_LOAD ? "Load preset" : "Remove all scenes";
     const char *options[3]={"Cancel",accept,0};
-    if (confirm_kind==ASK_REPLACE) {options[0]=accept; options[1]="Cancel";}
     if (confirm_save) {
         int create=confirm_kind==ASK_CREATE || confirm_kind==ASK_NEW;
         options[1]=create ? "Save + create" : "Save + load";
@@ -773,8 +805,6 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         if (!options[i]) {
             if (confirm_kind==ASK_SAVE_AS)
                 line(4,*name_draft ? name_draft : "Untitled",MEDIUM,preset_palette[draft_color],BLK);
-            if (confirm_kind==ASK_REPLACE && !picking_category && add_candidate(direct_choice))
-                line(4,(const char *)STORE_NAME(&library.entries[add_modules[direct_choice]]),MEDIUM,YEL,BLK);
             break;
         }
         line(2+i,options[i],MEDIUM,i==confirm_choice?BLK:WHT,i==confirm_choice?YEL:UI_CARD);
@@ -795,11 +825,10 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
         number(buf,value); return buf;
     }
     switch (item->service) {
-    case ROUTE_SETTING: return fx_live.parallel?"Parallel":"Serial";
     case GATE_SERVICE: return gate.enabled?"ON":"OFF";
     case USB_SERVICE: return item->field==OUTPUT ? (reamp?"USB return":"Analog") : send_gated?"Post gate":"Raw DI";
     case LOGO_SERVICE: return logo_enabled?"ON":"OFF";
-    case DEFAULT_PAGE_SERVICE: return default_live?"Live":"Main";
+    case DEFAULT_PAGE_SERVICE: return default_live?"Live":"Chain";
     case LATENCY_SERVICE:
         if (item->field==LATENCY_MODE) return latency_labels[latency_index()];
         memcpy(number(buf,dsp_limit),"%",2); return buf;
@@ -887,7 +916,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
         int logo=service==LOGO_SERVICE;
         unsigned v=page==EDIT_VALUE ? pref_edit : logo ? logo_enabled : default_live;
         line(2,logo?"On next startup":"Startup page",MEDIUM,UI_DIM,BLK);
-        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Main"),NAME,
+        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Chain"),NAME,
              page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
         line(4,pref_error?"Flash write failed":"",SMALL,YEL,BLK);
     } else {
@@ -1119,6 +1148,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
 
 static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
+    (void)position; (void)clipped; // The status bar owns volume and clip.
     static unsigned due;
     static uint32_t updated;
 #if COMPUTE_BLE
@@ -1151,12 +1181,10 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {
-            if (live_mode) {
-                line(0,"LIVE CHAIN",NAME,WHT,BLK);
-                line(1,"No saved preset",MEDIUM,UI_DIM,BLK);
-                line(3,"Presets",NAME,BLK,YEL);
-                line(5,"PARA: presets",SMALL,WHT,BLK);
-            } else play_view(position,clipped,faults);
+            line(0,"LIVE CHAIN",NAME,WHT,BLK);
+            line(1,"No saved preset",MEDIUM,UI_DIM,BLK);
+            line(3,"Presets",NAME,BLK,YEL);
+            line(5,"PARA: presets",SMALL,WHT,BLK);
         }
 #if FM1_CPU1_RECORD
         if (screen==13) cpu1_view();
@@ -1169,7 +1197,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
             line(5,"Turn and press PARA",SMALL,UI_DIM,BLK);
         }
 #endif
-        if (screen==2) chain_view();
+        if (screen==2) chain_view(faults);
         if (screen==3) edit_view();
         if (screen==4) presets_view();
         if (screen==5) settings_view();

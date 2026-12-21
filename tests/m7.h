@@ -199,7 +199,7 @@ static void test_full_bank(const uint8_t *bytes)
     assert(!rename_preset(name,16));
     FxInstance *first=fx_live.slot[0], *second=fx_live.slot[1];
     unsigned mask=fx_live.enabled;
-    page=PLAY; service=CHAIN_SERVICE; panel_push();
+    chain_panel_open();
     assert(page==CHAIN_VIEW);
     // Select slot 1, then Move in its action list, then slot 2.
     while (chain_cursor!=0) panel_turn(1);
@@ -487,17 +487,17 @@ static int test_presets(unsigned k)
     assert(!store_mount());
     assert(!store_change(fx_u32(kentaur+12),kentaur,k,0));
     assert(!store_change(fx_u32(delay_file+12),delay_file,delay_size,0));
-    // Start with a genuinely empty graph; PARA targets the sixteenth position.
-    fx_selected=0;
-    chain_panel_open();
-    for (unsigned i=1;i<FX_SLOTS;++i) chain_panel_turn(1);
-    assert(chain_cursor==15);
+    // Empty positions are collapsed. Sparse positions remain addressable over USB.
+    panel_default_page();
+    assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
+    panel_turn(1); assert(chain_cursor==0);
     chain_panel_push(); assert(chain_level==CH_LIBRARY && picking_category);
     chain_panel_push(); assert(!picking_category);
     chain_panel_back(); assert(picking_category);
     chain_panel_push();
     unsigned choice=add_modules[chain_choice];
-    chain_panel_push(); assert(fx_live.slot[15] && !fx_live.slot[0]);
+    chain_panel_push(); assert(fx_live.slot[0]);
+    assert(!chain_move(0,15) && fx_live.slot[15] && !fx_live.slot[0]);
     assert(chain_add(choice,15)==FX_SLOT_USED);
     uint8_t add[9];
     memcpy(add,&library.entries[choice].id,4);
@@ -551,11 +551,11 @@ static int test_presets(unsigned k)
     assert(master_bpm==97 && llfx_master_bpm(delay->value)==97);
     gate.threshold=4; gate.attack=4; gate.enabled=1;
     assert(!set_latency(DMA48_16,77));
-    page=PLAY; service=PRESET_SERVICE; panel_push();
+    llp_panel_open();
     assert(page==LLP_VIEW);
     for (unsigned i=1;i<4;++i) llp_edit.enabled[i]=fx_live.enabled;
     while (llp_field!=LLP_SAVE_AS) panel_turn(1);
-    panel_push(); panel_push(); assert(editing_copy_name()); name_done(); panel_push();
+    panel_push(); panel_push(); assert(llp_editing==AS_OPTIONS); panel_push();
     assert(llp_active==0 && llp_bank.used==1);
     assert(!llp_scene(1));
     assert(!fx_toggle(0) && !fx_toggle(2));
@@ -771,7 +771,8 @@ static int test_presets(unsigned k)
     // Exercise the panel command from a populated preset with saved assignments.
     LlpPreset previous=llp_bank.preset[0];
     llp_panel_open();
-    assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New empty preset"));
+    assert(llp_field==LLP_SAVE); panel_turn(1); panel_turn(1);
+    assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"NEW EMPTY"));
     panel_push();
     assert(llp_active==LLP_TEMP && llp_selected==0 && !llp_exists(2));
     assert(page==CHAIN_VIEW && chain_level==CH_BLOCKS && chain_cursor==0);

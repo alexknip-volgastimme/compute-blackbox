@@ -1743,8 +1743,14 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     return FX_OK;
 }
 
+#if COMPUTE_M7
+static int chain_accepts(unsigned slot);
+#endif
 static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
 {
+#if COMPUTE_M7
+    if (parallel && !chain_accepts(slot)) return FX_SLOT_USED;
+#endif
     FxSetup next = fx_live;
     unsigned rc = fx_stage(&next, file, len, slot, parallel);
     return rc ? rc : fx_publish_loaded(&next);
