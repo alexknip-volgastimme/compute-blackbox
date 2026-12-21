@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=header-links-073">
+<link rel="stylesheet" href="editor.css?v=gate-slider">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -134,7 +134,10 @@
       <section id="block" class="block" aria-label="Selected effect"></section>
       <div class="sound-tools"><details><summary>Noise gate</summary>
         <label>Gate <input type="checkbox" id="live-gate"></label>
-        <label>Threshold <select id="live-threshold"></select></label><label>Attack <select id="live-attack"></select></label>
+        <label>Threshold <input type="range" id="live-threshold" min="0" max="25" step="1" value="0" aria-valuetext="AUTO">
+          <span id="live-threshold-value" class="value" aria-hidden="true">AUTO</span>
+        </label>
+        <label>Attack <select id="live-attack"></select></label>
         <label>Release <select id="live-release"></select></label>
       </details><details><summary>Latency</summary>
         <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
@@ -291,4 +294,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=panel-075"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=gate-slider"></script></body></html>

@@ -15,24 +15,24 @@
     },
     {
       "id": 1178948675,
-      "version": 4,
+      "version": 5,
       "name": "FET COMP",
       "category": "Comp",
       "panelButton": "FX",
       "file": "fet-comp.llfx",
-      "sha256": "eba96190a8b6a36ca5bbcb77b3647a2d9f70c284c3ea386d4966d20f9b4eb309",
+      "sha256": "7818b35b80d327b2ced7d02748804ba3365252068dc1ecc86d18757cbd072043",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
     },
     {
       "id": 1330664515,
-      "version": 4,
+      "version": 5,
       "name": "OPTO COMP",
       "category": "Comp",
       "panelButton": "FX",
       "file": "opto-comp.llfx",
-      "sha256": "3309381fef7a04bf61316606c0f2e482607061355130fb44810d16f43a3d833a",
+      "sha256": "0a599498a21f0c9192a7b20b3fc89e19e991df541d62448f12362203919a38b4",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
