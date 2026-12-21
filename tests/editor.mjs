@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
 import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
 
+import {supported} from "../web/split-merge.js";
+
+for (const version of ["0.6.0-parallel","0.6.1-parallel"])
+  assert.equal(supported({firmwareInfo:{version}}),true);
+assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
+assert.equal(supported({}),false);
+
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
 const lookedUp=new Set();

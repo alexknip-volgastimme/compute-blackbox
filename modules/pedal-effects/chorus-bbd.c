@@ -113,7 +113,8 @@ INLINE void update(Chorus *s,const uint8_t *p,unsigned cold)
     float manual=p[2]*.01f;
     float ms=.2f+manual*(.5f+34.56f*manual);
     float hz=clip(llfx_sync_hz(p,.5f*exp2_control(.0373335434f*p[0])),.01f,50.f);
-    float depth=.1f*p[1], width=depth>0.f ? .05f*p[6] : 0.f;
+    // Factor the conversion so multiples of ten reproduce v1 float values.
+    float depth=.1f*(.1f*p[1]), width=p[1] ? .05f*(.1f*p[6]) : 0.f;
     float oldWidth=s->width;
     s->manual=cold ? ms : approach(s->manual,ms,.12f);
     s->rate=cold ? hz : approach(s->rate,hz,.08f);
@@ -124,7 +125,7 @@ INLINE void update(Chorus *s,const uint8_t *p,unsigned cold)
     if(width>0.f) s->width=s->stereo>0.f && !cold ? approach(oldWidth,width,.004f) : width;
     else if(!s->stereo) s->width=0.f;
     Motion m=motion(s->manual,s->depth,s->rate);
-    if(!s->stereo && width>0.f) {
+    if(!s->stereo && s->width>0.f) {
         s->right.lag=trajectory(m,wrap1(s->phase+s->width));
         s->right.dark=s->left.dark;
         for(unsigned j=0;j<3;j++) {
@@ -192,7 +193,7 @@ INLINE void reset_tap(Tap *t)
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Chorus *s=state;
-    float mix=.01f*p[3], knob=.1f*p[4], mode=p[7], sat=.1f*p[8], clean=p[9];
+    float mix=.01f*p[3], knob=.1f*(.1f*p[4]), mode=p[7], sat=.1f*p[8], clean=p[9];
     // Map the upper part of the pedal pot over a wider travel.
     float fb=knob*(1.35f-.39f*knob);
     unsigned cold=!s->running || p[LLFX_RESET];
@@ -226,10 +227,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->wetDC+=.012f*(send-s->wetDC);
         float raw=read_tap(s,&s->left);
         float left=color(&s->left,raw), right=left;
-        if(s->width>0.f && (s->stereo>0.f || (p[6] && p[1]))) {
+        if(s->width>0.f) {
             s->stereo=approach(s->stereo,p[6] && p[1] ? 1.f : 0.f,1.f/256);
             float second=color(&s->right,read_tap(s,&s->right));
             right=blend(left,second,s->stereo);
+            if(!s->stereo) s->width=0.f;
         }
         s->feedback=approach(s->feedback,fb,1.f/512);
         s->flanger=approach(s->flanger,mode,1.f/256);

@@ -17,10 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "modules/pedal-effects/chorus-bbd.c"
 SPEC = json.loads(SRC.with_suffix(".json").read_text())
 FS = 1 << 23
-DEFAULT = [28, 7, 42, 50, 5, 60, 0, 0, 10, 1, 0]
+DEFAULT = [28, 70, 42, 50, 50, 60, 0, 0, 10, 1, 0]
 
 
-def params(rate=21, depth=5, manual=50, mix=50, feedback=2, volume=50,
+def params(rate=21, depth=50, manual=50, mix=50, feedback=20, volume=50,
            stereo=0, mode=0, sat=10, clean=0):
     return Params(rate, depth, manual, mix, feedback, volume, stereo, mode, sat, clean)
 
@@ -57,7 +57,7 @@ def verify(fn, State):
     assert render(fn, State(), params(), zeros) == zeros
     assert render(fn, State(), params(mix=0, clean=1), noise) == noise
     assert render(fn, State(), params(volume=0), noise) == zeros
-    p = params(mix=100, stereo=10, feedback=10, depth=10)
+    p = params(mix=100, stereo=100, feedback=100, depth=100)
     y = render(fn, State(), p, noise)
     assert y == render(fn, State(), p, noise, 8)
     p[9] = 1
@@ -66,7 +66,7 @@ def verify(fn, State):
     mono = render(fn, State(), p, noise)
     assert y[::2] == mono[::2] == mono[1::2]
     assert y[::2] != y[1::2]
-    p[6] = 10
+    p[6] = 100
     s = State()
     render(fn, s, p, noise)
     p[6] = 0
@@ -77,12 +77,19 @@ def verify(fn, State):
     p[16] = 0
     assert render(fn, s, p, zeros) == zeros
 
+    # Adjacent v2 positions between the old marks must move the sound.
+    for field in (1, 4, 6):
+        p = params(mix=100, stereo=52, feedback=53, depth=54)
+        before = render(fn, State(), p, noise)
+        p[field] += 1
+        assert render(fn, State(), p, noise) != before, field
+
     # Static endpoints, full line history and no modulation at Depth zero.
     x = [FS//2]*2 + [0]*16382
     for manual, ms in [(0, .2), (50, 9.09), (100, 35.26)]:
         p = params(mix=100, manual=manual, depth=0, feedback=0, sat=0)
         out = render(fn, State(), p, x)
-        p[0], p[6] = 100, 10
+        p[0], p[6] = 100, 100
         assert render(fn, State(), p, x) == out
         peak = max(range(8192), key=lambda i: abs(out[2*i]))
         assert abs(peak-48*ms) < 4, peak
@@ -101,7 +108,7 @@ def verify(fn, State):
     # colored return attenuates bass relative to the neutral return.
     bass = []
     for mode in (0, 1):
-        p = params(mix=100, manual=46, depth=0, feedback=10, mode=mode, sat=0)
+        p = params(mix=100, manual=46, depth=0, feedback=100, mode=mode, sat=0)
         s = State()
         y = render(fn, s, p, x)[::2]
         bass.append(harmonic(y[700:1020], 600)/harmonic(y[700:1020], 3700))
@@ -113,8 +120,8 @@ def verify(fn, State):
     # Subdivisions, live changes and opposite head phases across ring wrap.
     a, b = State(), State()
     for i in range(512):
-        p = params(i%101, i%11, i*7%101, i*13%101, i%11, i*3%101,
-                   i*5%11, (i//24)%2, (i//12)%11, i%2)
+        p = params(i%101, i%101, i*7%101, i*13%101, i%101, i*3%101,
+                   i*5%101, (i//24)%2, (i//12)%11, i%2)
         struct.pack_into("<f", p, 28, 50. if i > 256 else .5)
         block = noise[i*32:(i+1)*32]
         assert render(fn, a, p, block, 8) == render(fn, b, p, block)
@@ -126,8 +133,8 @@ def sweep(fn, State):
     # ring precedes four u32 counters, followed by the left tap in frames.
     offset = 5120*2 + 4*4
     for rate, depth, manual, limits in [
-        (21, 5, 50, (10.45, 11.95)), (21, 10, 50, (11.51, 24.56)),
-        (100, 10, 50, (13.44, 17.12)), (21, 10, 100, (43.61, 98.32))
+        (21, 50, 50, (10.45, 11.95)), (21, 100, 50, (11.51, 24.56)),
+        (100, 100, 50, (13.44, 17.12)), (21, 100, 100, (43.61, 98.32))
     ]:
         state = State()
         p = params(rate=rate, depth=depth, manual=manual, sat=0)
@@ -143,7 +150,7 @@ def sweep(fn, State):
 
 def costs(fn, State):
     totals = []
-    for stereo, sat in [(0, 0), (0, 10), (10, 10)]:
+    for stereo, sat in [(0, 0), (0, 10), (100, 10)]:
         p = params(stereo=stereo, sat=sat)
         s = State()
         count = []

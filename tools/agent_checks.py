@@ -14,7 +14,8 @@ import agent_limits
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
-PROFILE = "m12-nor-dump"
+LIB5_PROFILES = ("m12-unified", "m12-modern")
+PROFILE = LIB5_PROFILES[0]
 MODULE_GOALS = [
     "pedal-effects",
     "streckwerk",
@@ -306,7 +307,11 @@ def snapshot(cwd, manifests, system, profile):
         metrics = {manifest: values[pkg] for manifest, pkg in selected.items()}
     fw = build_firmware(cwd, profile) if system else None
     if fw:
-        size = next(fw.parent.glob("COMPUTE-*.bin")).stat().st_size
+        # Multiple releases may have been built in the same profile directory.
+        version = json.loads((fw.parent / "manifest.json").read_bytes())["version"]
+        app = (fw.parent / f"COMPUTE-{version}.bin" if isinstance(version, str)
+               else next(fw.parent.glob("COMPUTE-*.bin")))
+        size = app.stat().st_size
         linkmap = (fw.parent / "compute.map").read_text()
         slot = int(re.search(r"^XIP\s+0x\w+\s+(0x\w+)\s", linkmap, re.MULTILINE)[1], 16)
         metrics["firmware"] = {
@@ -437,6 +442,9 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
         renders.append(out / tag / "report.json")
     reports = [json.loads(path.read_bytes()) for path in renders]
     exact = args.exact_pcm or (args.dsp and not args.allow_sound_change)
+    for key in ("last_dma_frames", "peak_dma_frames"):
+        if reports[0].get(key) != reports[1].get(key):
+            raise ValueError(f"{key} differs, repeat at a common FIXED size before comparing load")
     checks = agent_limits.timing_checks(*reports, args.limits)
     same_pcm = reports[0]["output_sha256"] == reports[1]["output_sha256"]
     if exact:
@@ -499,6 +507,14 @@ def verify(plan, args, base):
             before, base_fw = snapshot(
                 old, manifests, system, args.base_profile or args.profile
             )
+            # Exercise both real slots without rebuilding the module inventory.
+            images = [fw] if system else []
+            if system and args.profile in LIB5_PROFILES:
+                other, = (p for p in LIB5_PROFILES if p != args.profile)
+                extra, companion = snapshot(ROOT, [], True, other)
+                prior, _ = snapshot(old, [], True, other)
+                before[other], after[other] = prior["firmware"], extra["firmware"]
+                images.append(companion)
             delta = {
                 k: {
                     n: v - before[k][n]
@@ -530,7 +546,8 @@ def verify(plan, args, base):
                 agent_limits.memory_checks(before, after, args.limits),
             )
             if "release" in groups:
-                gate(check_release, old, ROOT, fw)
+                for image in images:
+                    gate(check_release, old, ROOT, image)
             if manifests:
                 gate(check_identities, old, manifests)
             if system or args.dsp:
@@ -574,12 +591,16 @@ def verify(plan, args, base):
     if system:
         check("make", "-k", "m9-ble-test", "CC=gcc")
         check("make", "-k", *SYSTEM_HOST)
-        if args.profile in ("m12-nor-dump", "m12-restore"):
+        if args.profile in (*LIB5_PROFILES, "m12-nor-dump", "m12-restore"):
             if check(
                 "cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"
             ):
                 check("node", "tests/nor_dump.mjs", out / "nor-model")
-            check(PY, "tests/nor_dump_compumulator.py", fw, out / "nor")
+            for image in images:
+                check(PY, "tests/nor_dump_compumulator.py", image, out / ("nor-" + image.parent.name))
+                if image.parent.name in LIB5_PROFILES:
+                    check(PY, "tests/dma_fixed_nam_compumulator.py", image,
+                          out / ("cold-" + image.parent.name), "--cold-only")
         for name in SYSTEM_MODEL:
             check(PY, f"tests/{name}.py", fw, out / name)
         check(
@@ -694,6 +715,9 @@ def main():
         "--paths", nargs="+", help="explicit scenario paths in place of Git discovery"
     )
     args = p.parse_args()
+    if (args.profile in LIB5_PROFILES and args.base_profile in LIB5_PROFILES
+            and args.profile != args.base_profile):
+        p.error("Legacy and Modern have different XIP slots. Compare the same profile.")
     if args.allow_sound_change is not None and (
         not args.dsp or not args.allow_sound_change.strip()
     ):

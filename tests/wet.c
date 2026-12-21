@@ -104,6 +104,20 @@ static void test_nam_lane(const char *file)
     assert(micro_apply(inst,&capture)==FX_NOT_INSTALLED);
     FxSetup g={.slot={inst},.enabled=1};
     assert(plan_graph(&g,0,-1,90).mode>=0);
+    // A held CC must not keep remuting a graph after a real failed
+    // probe. Explicit edits and a retry after scratch exhaustion may probe.
+    GraphKey key=graph_key(&g,0);
+    GraphTiming *history=timing_for(&key);
+    history->faults=history->probe_failed=1u<<DMA48_8;
+    history->retry=1;
+    active_mode=DMA48_8;
+    DmaDecision held=plan_graph_for(&g,0,DMA48_8,90,0,DMA_TOGGLE);
+    assert(held.mode<0 && !dma_can_probe(&held,0));
+    assert(plan_graph(&g,0,DMA48_8,90).probe_modes==(1u<<DMA48_8));
+    history->retry_ram=1;
+    assert(plan_graph_for(&g,0,DMA48_8,90,0,DMA_HOLD).probe_modes==(1u<<DMA48_8));
+    memset(history,0,sizeof *history);
+    active_mode=-1;
     online=0;
     DmaDecision denied=plan_graph(&g,0,-1,90);
     assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1 offline"));

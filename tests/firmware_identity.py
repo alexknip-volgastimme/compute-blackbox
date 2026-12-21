@@ -74,7 +74,7 @@ def check(browser, editor, wireless=False):
         expect(picker).to_have_value(default_version)
         expect(page.locator("#basic-modules")).to_be_checked()
         page.locator("#basic-modules").uncheck()
-        for target in ("0.6.0-parallel", "0.5.2-dma2", "0.5.2-dma", default_version):
+        for target in ("0.6.1-parallel", "0.5.2-dma2", "0.5.2-dma", default_version):
             picker.select_option(target)
             expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target)
             expect(page.locator("#basic-modules")).not_to_be_checked()
