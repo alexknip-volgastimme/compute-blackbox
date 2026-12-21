@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // In-memory editor peer. No Web MIDI, Bluetooth, audio, or browser storage.
 // Uses the same LLFX file validation and editor messages as the real client.
-import {checkModule} from "./module-library.js?v=ui-063";
+import {checkModule} from "./module-library.js?v=midi-070";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
-import {edit} from "./llfx.js?v=ui-063";
+import {edit} from "./llfx.js?v=midi-070";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -104,9 +104,9 @@ function controlValues(module,instance) {
   });
 }
 
-import {insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=ui-063";
+import {insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=midi-070";
 function fresh(name="Demo") {
-  return {name,color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
+  return {name,maps:Array(8).fill(null),color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
 }
 function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[true,true,true,true]};}
@@ -116,7 +116,7 @@ export class DemoPedal {
     this.modules=new Map();this.impulses=new Map();this.micros=new Map();
     this.rev=1;this.bank=1;this.library=1;this.generation=0;this.active=0;this.dirty=false;
     this.working=fresh();this.presets=Array(40).fill(null);this.presets[0]=copy(this.working);
-    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=0;
+    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[0,16,128,128,128,128,128,128];
   }
   objects() {
     return [...this.modules.values(),...this.impulses.values(),...(this.microStorage ? [this.microStorage] : [])];
@@ -179,6 +179,7 @@ export class DemoPedal {
   }
   edit(op,data) {
     const w=this.working,i=data[0],s=w.slots[i],m=this.modules.get(s?.id);
+    const original=w.slots.slice();
     switch(op) {
       case edit.param: {
         const p=m?.params[data[1]], val=get16(data,2);
@@ -237,6 +238,10 @@ export class DemoPedal {
       case edit.midiBpm: this.midiBpm=i;break;
       case edit.midiConfig: this.midiClock=i;this.midiThru=data[1];break;
       case edit.longTapMute: this.longTapMute=i;break;
+      case edit.globalCc:
+        if(i && data[1]<128 && this.globalCc.some((cc,k)=>k && k!==i && cc===data[1])) throw Error("CC already assigned.");
+        this.globalCc[i]=data[1];this.change(false);return;
+      case edit.map: w.maps[i]=data.length===1 ? null : Array.from(data.slice(1));break;
       case edit.sceneCc: this.sceneCc=i;break;
       case edit.overclock: w.overclock=i;break;
       case edit.presetColor: w.color=i;break;
@@ -251,13 +256,22 @@ export class DemoPedal {
       }
       default:throw Error("Operation not available in the demo.");
     }
+    if ([edit.remove,edit.move,edit.replace,edit.add,edit.route].includes(op)) {
+      w.maps=w.maps.map(map=>{
+        if (!map) return null;
+        const slot=w.slots.indexOf(original[map[0]]);
+        if (slot>=0) return [slot,...map.slice(1)];
+        return op===edit.replace && map[1]===255 ? map : null;
+      });
+    }
     this.change();
   }
   micro(index,data) {
     const [s,m]=this.slot(index),op=data[4],id=data[5],users=this.micros.get(m.id)||[];
     const rows=[...m.factory,...users],item=rows.find(x=>x.id===id);
     if(op===0)return [rows.length,...rows.slice(id,id+7).flatMap(x=>[x.id,...fixed(x.name,16)])];
-    if(op===2 && item)s.values=item.values.slice();
+    if(op===2 && item)s.values=item.values.map((value,k)=>
+      ["FOOT SOURCE","FOOT CC"].includes(m.params[k]?.name) ? s.values[k] : value);
     else if(op===3) {
       const next=Array.from({length:80},(_,i)=>128+i).find(i=>!users.some(x=>x.id===i));
       const count=[...this.micros.values()].reduce((sum,list)=>sum+list.length,0);
@@ -288,7 +302,8 @@ export class DemoPedal {
     switch(op) {
       case 9: result=index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
-        if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
+        if(index===9)result=[...this.globalCc,0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0))];
+        else if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
         else result=data.length&&get32(data)===this.rev?empty:this.state(index);
         break;
       case 37:

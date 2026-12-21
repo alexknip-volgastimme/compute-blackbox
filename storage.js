@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=ui-063";
-import {downloadModule,checkModule} from "./module-library.js?v=ui-063";
+import {compatibleModule} from "./foot-compat.js?v=midi-070";
+import {midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=midi-070";
+import {downloadModule,checkModule} from "./module-library.js?v=midi-070";
 import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
@@ -52,7 +53,7 @@ async function entry(kind,id,version,bytes) {
 // reuses the live audio transfer buffer. Verify the device's LLP CRC here.
 function checkExport(bytes) {
   const size=bytes.length;
-  const magic=size===712 ? 0x34504c4c : size===584 ? 0x33504c4c : 0;
+  const magic=size===748 ? 0x35504c4c : size===712 ? 0x34504c4c : size===584 ? 0x33504c4c : 0;
   if (!magic || word(bytes,0)!==magic || word(bytes,4)!==size ||
       word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
 }
@@ -83,7 +84,7 @@ export async function makeBackup(link,status) {
     status("Reading preset "+presetNumber(slot-1));
     const bytes=await readPreset(link,slot,bank.generation,45);
     checkExport(bytes);
-    files.push(await entry("preset",slot,bytes.length===712 ? 4 : 3,bytes));
+    files.push(await entry("preset",slot,bytes.length===748 ? 5 : bytes.length===712 ? 4 : 3,bytes));
   }
   if ((await effectCapabilities(link)).workingPreset) {
     const meta=await request(link,54);
@@ -92,7 +93,7 @@ export async function makeBackup(link,status) {
       const bytes=await workingPreset(link,meta);
       checkExport(bytes);
       if (String(await request(link,54))!==String(meta)) throw Error("Working preset changed during backup. Retry.");
-      files.push({...await entry("working",0,4,bytes),origin:meta[0],dirty:meta[1]});
+      files.push({...await entry("working",0,bytes.length===748 ? 5 : 4,bytes),origin:meta[0],dirty:meta[1]});
     }
   }
   const end=await info(link), last=await presetBank(link);
@@ -101,6 +102,7 @@ export async function makeBackup(link,status) {
   const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
   const content={format:packed ? 2 : 1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
+  if (device.build.startsWith("0.7.0-midi ")) content.midi=(await midiState(link,(await editorState(link)).rev)).global;
   if (packed) content.layout="LIB5";
   // STORAGE_INFO exposes the raw NOR word even when prefs_load() uses
   // defaults. Keep the original as metadata only. Never send it to the settings writer.
@@ -130,6 +132,9 @@ export async function parseBackup(file) {
   if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5")) || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
+  if (b.midi!==undefined && (!Array.isArray(b.midi) || b.midi.length!==8 ||
+      b.midi.some((n,i)=>!Number.isInteger(n) || n<0 || n>(i ? 128 : 16) ||
+        (i && n<128 && b.midi.indexOf(n,1)!==i)))) throw Error("Invalid MIDI settings");
   if (!validPrefs(b.prefs)) {
     if (!Number.isInteger(b.prefs) || b.prefs<0 || b.prefs>0xffffffff) throw Error("Invalid panel settings word.");
     b.sourcePrefs=b.prefs;
@@ -150,9 +155,9 @@ export async function parseBackup(file) {
     } else if (f.kind==="ir") {
       if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
     } else if (f.kind==="working") {
-      if (f.id!==0 || f.version!==4 || f.bytes.length!==712 || !Number.isInteger(f.origin) ||
+      if (f.id!==0 || !((f.version===4 && f.bytes.length===712) || (f.version===5 && f.bytes.length===748)) || !Number.isInteger(f.origin) ||
           f.origin<0 || f.origin>40 || ![0,1].includes(f.dirty)) throw Error("Invalid working preset.");
-    } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
+    } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===5 && f.bytes.length===748) || (f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
       throw Error("Invalid preset record.");
   }
   const work=b.files.find(f=>f.kind==="working");
@@ -188,6 +193,7 @@ async function checkArchiveLayout(link,archive) {
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const packed=await checkArchiveLayout(link,b);
+  if (b.midi && !d.build.startsWith("0.7.0-midi ")) throw Error("Update firmware to restore global MIDI settings.");
   if (taggedPrefs(b.prefs) && latencyPrefs(b.prefs)) {
     const caps=await effectCapabilities(link);
     if (!caps.globalMidi || (await editorState(link,false,false,false,false,null,true)).latencyOverride===undefined)
@@ -237,6 +243,7 @@ export async function restore(link,b,status) {
     if (f.kind==="preset") await writePreset(link,f.id,(await presetBank(link)).generation,f.bytes);
   }
   await request(link,49,0,le32(b.prefs));
+  if (b.midi) await editorEdit(link,(await editorState(link)).rev,edit.globalCc,b.midi);
   if (b.active!==null) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
@@ -248,8 +255,8 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="fa8986ff868f578106452185fa4ee163d4e2fd93ad7be1fe936cef716d3c811b";
-export async function basicFiles() {
+const basicManifestSHA256="ea6783c91ca73785c3bf9e525e1214174729e7efe1e5be7f65c81249fc56c2d8";
+export async function basicFiles(version) {
   const dir=new URL("./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);
   manifest.searchParams.set("sha256",basicManifestSHA256);
@@ -260,7 +267,10 @@ export async function basicFiles() {
   if (await sha256hex(bytes)!==basicManifestSHA256) throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
   if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
-  return Promise.all(m.modules.map(async e=>({...e,kind:"fx",bytes:await downloadModule({...e,url:new URL(e.file,dir)})})));
+  return Promise.all(m.modules.map(async entry=>{
+    const e=compatibleModule({...entry,url:new URL(entry.file,dir)},version);
+    return {...e,kind:"fx",bytes:await downloadModule(e)};
+  }));
 }
 export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);

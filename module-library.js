@@ -215,7 +215,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if (b[33]<3 || (native & flag) || min!==Number(sequencePort && unit===6) || (max!==(unit===6 ? 18 : 1) && !(unit===7 && max===2)) || step!==1 ||
           (packed && v.getUint16(offset+22,true))) throw new Error("Invalid native clock or hold control");
       native|=flag;
-    } else if (tails) throw new Error("Unexpected control after Tails");
+    } else if (tails && !(packed && i+2>=b[32] &&
+        new TextDecoder().decode(b.subarray(offset,offset+(i+1===b[32] ? 7 : 11)))===(i+1===b[32] ? "FOOT CC" : "FOOT SOURCE"))) throw new Error("Unexpected control after Tails");
     else if (wide && b[values+7]===5) {
       if (min!==0 || max!==100 || step!==1) throw new Error("Invalid LLFX pitch range");
       if (!pitchUnits) throw new Error("Pitch display requires firmware m8-polyharm-01 or later");

@@ -1,13 +1,14 @@
-import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=ui-063";
+import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=midi-070";
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=ui-063";
+import {fetchDevPreset} from "./dev-preset.js?v=midi-070";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-063";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-063";
+import {compatibleModule} from "./foot-compat.js?v=midi-070";
+import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=midi-070";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=midi-070";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -100,9 +101,93 @@ export async function updateInstalled(link,catalog,device,status,send) {
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
+  let catalog=[];
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
+  let midi=null, midiKey="";
+  const midiSchemas=new Map();
+  function learnButton(kind,slot,field) {
+    const button=h("button",{type:"button",className:"midi-learn",disabled:!!selectedDevice.demo,
+      title:selectedDevice.demo ? "Connect a pedal to learn" : "Move a controller connected to the pedal"});
+    button.refresh=()=>{
+      const armed=midi?.learn===kind && midi.field===field && (kind!==3 || midi.slot===slot);
+      button.textContent=armed ? "Cancel" : "Learn";
+      button.setAttribute("aria-pressed",armed);
+      button.onclick=e=>{e.preventDefault();send(edit.learn,armed ? [0,0,0] : [kind,slot,field]);};
+    };
+    button.refresh();
+    return button;
+  }
+  function paintMidi(s) {
+    const key=JSON.stringify([midi,s.ids,s.missing,s.library,s.active]);
+    if (key===midiKey) return;
+    midiKey=key;
+    for (const button of $("block").querySelectorAll(".midi-learn")) button.refresh();
+    const pick=(name,items,value,change)=>{
+      const select=h("select",{ariaLabel:name});
+      options(select,items,value);
+      select.onchange=()=>{const v=Number(select.value);select.value=value;change(v);};
+      return select;
+    };
+    const ccs=Array.from({length:128},(_,n)=>["CC "+n,n]);
+    const globals=["RX Channel","Scene Select","Scene Prev","Scene Next","Preset Prev","Preset Next","Tap Tempo","Tuner"];
+    const channels=Array.from({length:16},(_,n)=>[String(n+1),n]).concat([["OMNI",16]]);
+    const globalRows=globals.map((name,i)=>{
+      const input=pick(name,i ? [["Off",128],...ccs] : channels,midi.global[i],n=>send(edit.globalCc,[i,n]));
+      if (i) for (const option of input.options)
+        option.disabled=+option.value!==128 && midi.global.some((cc,j)=>j && i!==j && cc===+option.value);
+      return h("div",{className:"midi-line"},h("label",{},name,input),...(i ? [learnButton(2,0,i)] : []));
+    });
+    $("midi-commands").replaceChildren(...globalRows);
+    const slots=s.ids.flatMap((id,n)=>!id || (s.missing & (1<<n)) ? [] :
+      [[(n+1)+" · "+(installed.find(e=>e.id===id)?.name || "LLFX"),n]]);
+    const rows=[];
+    const write=(row,{slot,field=255,cc=0,custom=0,lo=0,hi=0})=>
+      send(edit.map,[row,slot,field,cc,custom,lo&255,lo>>8,hi&255,hi>>8]);
+    midi.maps.forEach((map,row)=>{
+      if (!map) return;
+      const change=patch=>write(row,{...map,...patch});
+      const params=midiSchemas.get(map.slot)?.params || [];
+      const targets=[["Bypass",255],...params.flatMap((p,k)=>p.readOnly || p.hidden || p.name==="FOOT CC" || p.name==="FOOT SOURCE" ? [] : [[p.name,k]])];
+      const slotList=slots.some(([,n])=>n===map.slot) ? slots : [["Missing FX",map.slot],...slots];
+      if (!targets.some(([,k])=>k===map.field)) targets.push([params[map.field]?.name || "Unavailable",map.field]);
+      const card=h("div",{className:"midi-map"},
+        h("div",{className:"midi-line"},h("strong",{},"#"+(row+1)),
+          pick("Assignment CC",ccs,map.cc,cc=>change({cc})),learnButton(4,0,row),
+          h("button",{type:"button",onclick:()=>send(edit.map,[row])},"Delete")),
+        h("div",{className:"midi-line"},
+          pick("FX slot",slotList,map.slot,slot=>write(row,{slot,cc:map.cc})),
+          pick("Target",targets,map.field,field=>write(row,{slot:map.slot,field,cc:map.cc}))));
+      if (map.field===256) {
+        card.querySelector('[aria-label="Assignment CC"]').disabled=true;
+        card.append(h("small",{},"Original parameter unavailable"));
+      } else if (map.field===255) {
+        card.append(pick("Bypass mode",[["Direct",0],["Toggle",1]],map.custom,custom=>change({custom})));
+      } else if (params[map.field]) {
+        const p=params[map.field], lo=map.custom ? map.lo : p.min, hi=map.custom ? map.hi : p.max;
+        const endpoint=(label,value,update)=>{
+          let input;
+          if (p.choices) input=pick(label,p.choices.map((name,k)=>[name,p.min+k*p.step]),value,update);
+          else {
+            input=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value,required:true});
+            input.onchange=()=>{if (input.reportValidity()) update(Number(input.value));else input.value=value;};
+          }
+          return h("label",{},label,input);
+        };
+        card.append(h("div",{className:"midi-line"},endpoint("MIN",lo,n=>change({custom:1,lo:n,hi})),
+          endpoint("MAX",hi,n=>change({custom:1,lo,hi:n})),h("button",{type:"button",onclick:()=>change({custom:0})},"Full")));
+      }
+      if (midi.global.slice(1).includes(map.cc)) card.append(h("small",{},"Global command has priority"));
+      rows.push(card);
+    });
+    const row=midi.maps.indexOf(null);
+    if (row!==-1) rows.push(h("button",{type:"button",disabled:!slots.length,onclick:()=>{
+      const slot=slots.find(([,n])=>n===focusSlot)?.[1] ?? slots[0][1];
+      write(row,{slot,cc:ccs.find(([,cc])=>!midi.global.slice(1).includes(cc) && !midi.maps.some(m=>m?.cc===cc))[1]});
+    }},"+ Assignment"));
+    $("midi-rows").replaceChildren(...rows);
+  }
   let namModels=null, namModelsRevision=null, namModelsDevice=null;
   const definitions=new Map(), samples=new Map(), intents=new Map();
   const manualTalk=new Map();
@@ -277,6 +362,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     $("system-controls").disabled=!ready;
+    $("midi-global").disabled=$("midi-preset").disabled=!ready;
+    const showMidi=!!selectedDevice && (selectedDevice.demo || selectedDevice.firmwareInfo?.version==="0.7.0-midi");
+    $("midi-global").hidden=$("midi-preset").hidden=!showMidi;
+    $("legacy-scene-cc").hidden=showMidi;
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
 
@@ -342,6 +431,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
+    midi=null; midiSchemas.clear(); midiKey="";
     rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
     document.body.classList.remove("inspecting");
     lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
@@ -363,6 +453,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
       if (current) cacheOwner=current.inputId;
       selectedDevice=current;
+      online=catalog.map(row=>compatibleModule(row,current?.firmwareInfo?.version));
       manualTalk.clear();
       reset();
       memory.update(current);
@@ -1066,6 +1157,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const widget=widgets[k];
       if (!widget) continue;
       widget.dataset.controlIndex=k;
+      if (midi && p.name==="FOOT CC" && params[k-1]?.name==="FOOT SOURCE")
+        widget.append(learnButton(3,i,k));
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
       if (step>=0) {
@@ -1393,6 +1486,20 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!fast) return updateReadouts(link,device,s);
       return;
     }
+    if (device.demo || device.firmwareInfo?.version==="0.7.0-midi") {
+      const next=await midiState(link,s.rev);
+      if (device!==selectedDevice) return;
+      if (s.library!==state?.library || s.active!==state?.active || s.ids.some((id,i)=>id!==state?.ids[i]))
+        midiSchemas.clear();
+      for (const map of next.maps) {
+        if (!map || !s.ids[map.slot] || (s.missing & (1<<map.slot)) || midiSchemas.has(map.slot)) continue;
+        const schema=await editorSlot(link,map.slot,s.rev,true,true,true);
+        if (device!==selectedDevice) return;
+        midiSchemas.set(map.slot,schema);
+      }
+      midi=next;
+      paintMidi(s);
+    }
     // Physical switches and parameter changes normally leave the bank and chain intact.
     if (device.incremental && state && Object.keys(s).every(key=>{
       if (["rev","masks","scene","dirty"].includes(key)) return true;
@@ -1564,7 +1671,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
-    if (![448,456,584,712].includes(file?.size)) {status("Select an LLP preset file.");return;}
+    if (![448,456,584,712,748].includes(file?.size)) {status("Select an LLP preset file.");return;}
     if (names[slot]!==null && !confirm("Replace saved preset "+presetNumber(slot)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
   };
@@ -1926,7 +2033,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     controls();
     try {
       const list=await moduleCatalog(catalogUrl);
-      online=orderedModules(list,list);
+      catalog=orderedModules(list,list);
+      online=catalog.map(row=>compatibleModule(row,selectedDevice?.firmwareInfo?.version));
       renderCatalog();
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
