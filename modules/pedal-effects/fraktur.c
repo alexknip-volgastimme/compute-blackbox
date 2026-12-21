@@ -91,13 +91,14 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             volume = s->volume + dv*t;
             mix = s->mix + dm*t;
         }
-        float wet = shape(llfx_mono(pcm) * drive, stages, threshold) * volume;
-        if (mix == 1.f) {
-            pcm[0] = pcm[1] = llfx_audio_sample(wet);
-        } else if (mix != 0.f) {
+        if (mix != 0.f) {
             float dry = 1.f - mix;
-            pcm[0] = llfx_audio_sample(pcm[0]*dry + wet*mix);
-            pcm[1] = llfx_audio_sample(pcm[1]*dry + wet*mix);
+            for (unsigned channel = 0; channel < 2; ++channel) {
+                float input = pcm[channel];
+                float wet = shape(input * drive, stages, threshold) * volume;
+                float output = mix == 1.f ? wet : input * dry + wet * mix;
+                pcm[channel] = llfx_audio_sample(output);
+            }
         }
         pcm += 2;
     }
