@@ -52,7 +52,9 @@ button,summary {cursor:pointer}
 .tabs {gap:3px}
 #editor-view .tabs :is(button,a) {display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:3px 14px;text-decoration:none;border:0;color:var(--ink)}
 #editor-view .tabs button[aria-pressed=true] {color:var(--bg);background:var(--ink)}
-.appbar>nav:last-child {margin-left:auto}
+.appbar>nav:last-child {margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px}
+.appbar>nav:last-child>a {white-space:nowrap}
+.appbar a[href="chocolate.html"]:not(:hover) {color:var(--dim)}
 .appbar>nav:last-child>a {font:normal 1.28rem/1.12 var(--compute-font)}
 .device-bar {padding:8px 0}
 .pill {font:inherit;border:0;color:var(--dim);padding:0}

@@ -233,7 +233,7 @@ def verify_midi(browser, bluetooth):
         page.wait_for_function("(i)=>!document.querySelector('#midi-preset').disabled",arg=label)
         expect(endpoint).to_have_value(value)
     assignment = pedal.row.copy()
-    expect(page.locator('#midi-global a[href="chocolate.html"]')).to_have_attribute("target", "_blank")
+    expect(page.locator('.appbar a[href="chocolate.html"]')).to_have_attribute("target", "_blank")
     page.locator("#midi-defaults").click()
     expect(channel).to_have_value("0")
     assert pedal.config == [0,16,20,21,22,23,17,24] and pedal.row == assignment

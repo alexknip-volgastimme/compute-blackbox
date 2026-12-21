@@ -215,7 +215,8 @@ assert.equal(el("mode-label").hidden,true);
   window.showDirectoryPicker=()=>{ throw Error("Unexpected folder request"); };
   globalThis.requestAnimationFrame=callback=>callback();
   let confirms=0, attempt, restarted=false, moduleWrites=0;
-  const expectedModules=JSON.parse(await readFile(new URL("basic/manifest.json",root),"utf8")).modules.length;
+  const kit=JSON.parse(await readFile(new URL("basic/manifest.json",root),"utf8")).modules;
+  const expectedModules=kit.length;
   globalThis.confirm=message=>{ assert.match(message,/^Clean Install deletes/); confirms++; return true; };
   output.send=frame=>{
     if (frame.join()===UPGRADE.join()) return;
@@ -229,7 +230,13 @@ assert.equal(el("mode-label").hidden,true);
     else if (restarted && h[0]===12) payload=[];
     else if (restarted && h[0]===32) payload=[1,0,0,0,40,0,0,0,0,0,255,0];
     else if (restarted && [1,2,4,48].includes(h[0])) {
-      if (h[0]===4) moduleWrites++;
+      if (h[0]===4) {
+        assert.match(el("steps").innerHTML,/class="on">Installing Basic Pack…/);
+        assert.doesNotMatch(el("steps").innerHTML,/Completed/);
+        assert.equal(el("msg").textContent,"Please wait. Do not disconnect USB. · "+(moduleWrites+1)+"/"+expectedModules+" · "+kit[moduleWrites].name);
+        assert.ok(parseFloat(el("bar").style.width)<100);
+        moduleWrites++;
+      }
       payload=[];
     }
     else if (h[0]===61 && page===65535) payload=[20,96,133,0,0,0,16,0,4];
@@ -291,6 +298,7 @@ assert.equal(el("mode-label").hidden,true);
     assert.ok(el("msg").textContent.includes(current.version));
     assert.equal(confirms,1);
     assert.equal(moduleWrites,expectedModules);
+    assert.equal(el("bar").style.width,"100.0%");
   } finally {
     output.send=send;
     Updater.prototype.serve=serve;
@@ -369,6 +377,15 @@ assert.equal(el("storage-status").textContent,"Cancelled.");
 globalThis.confirm = () => { throw Error("Unexpected confirmation"); };
 await el("install").onclick();
 assert.equal(installs, 1);
+assert.match(el("msg").textContent,/Completed · Package sent/);
+el("basic-modules").checked=true;
+el("storage-confirm").showModal=()=>{
+  assert.match(el("msg").textContent,/Do not disconnect USB/);
+  el("storage-confirm").onclose();
+};
+await el("install").onclick();
+assert.equal(el("msg").textContent,"Firmware installed. Basic Pack installation cancelled.");
+el("basic-modules").checked=false;
 const telemetry=[];
 globalThis.localStorage={getItem:()=>null};
 globalThis.fetch=async (path,options)=>{
