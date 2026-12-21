@@ -35,8 +35,8 @@ assert.equal(byId.size,rows.length,"Publish one version per module ID");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
-assert.deepEqual(rows.filter(row=>row.name==="UNI-VIBE").map(row=>[row.id,row.version,row.origin]),
-  [[0x55564231,1,"COMPUTE"]]);
+assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
+  [[0x55564231,2,"COMPUTE"]]);
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
 for (const file of await readdir(root,{recursive:true})) {

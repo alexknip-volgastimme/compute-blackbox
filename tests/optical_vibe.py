@@ -109,7 +109,7 @@ def optics(lib, hz, depth):
 
 
 def gestures(lib):
-    q = Processor(lib)
+    q = Processor(lib, LATCH=1)
     assert abs(q.advance(7)[1]-.9)<1e-5
     q.p[19] = 1
     mid = q.advance(19200)
@@ -139,7 +139,7 @@ def gestures(lib):
     assert q.advance(8)[1]==50
     q.set(SYNC=0)
     assert abs(q.advance(1)[1]-5.5)<1e-5
-    q=Processor(lib, **{"SPEED A":131, "SPEED B":130,"RAMP":100})
+    q=Processor(lib, LATCH=1, **{"SPEED A":131, "SPEED B":130,"RAMP":100})
     assert q.advance(8)[1]==10
     q.p[19]=1
     assert abs(q.advance(120000)[1]-9.95)<.00001

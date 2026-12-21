@@ -11,9 +11,10 @@ LIB = ROOT / "web/modules/pedal-effects-v1"
 VIBE = ROOT / "build/modules/pedal-effects/optical-vibe.llfx"
 
 
-def budget_key(stereo):
+def budget_key(stereo, latch):
     params = json.loads((ROOT / "modules/pedal-effects/optical-vibe.json").read_text())["parameters"]
-    snapshot = bytes(stereo if p["name"] == "STEREO" else p["default"] for p in params).ljust(16, b"\0")
+    overrides = {"STEREO": stereo, "LATCH": latch}
+    snapshot = bytes(overrides.get(p["name"], p["default"]) for p in params).ljust(16, b"\0")
     h = 2166136261
     for word in (*struct.unpack("<4I", snapshot), 120):
         h = ((h ^ word) * 16777619) & 0xffffffff
@@ -23,8 +24,9 @@ def budget_key(stereo):
 def run_case(firmware, work, mode, name, live):
     modules = [] if name == "empty" else [VIBE]
     parameters = {}
+    latch = int(name == "footswitch")
     if modules:
-        parameters["0"] = {"STEREO": 100 if "stereo" in name else 0}
+        parameters["0"] = {"STEREO": 100 if "stereo" in name else 0, "LATCH": latch}
     spec = {"dma": mode, "overclock": "off", "parameters": parameters}
     if "chain" in name:
         modules += [LIB / "NAM-DUAL.llfx", LIB / "CAB-IR.llfx"]
@@ -33,7 +35,7 @@ def run_case(firmware, work, mode, name, live):
     mask = (1 << len(modules)) - 1
     expect = {"fx_live.enabled": mask, "llp_missing": 0}
     if modules:
-        expect["slot0.budget_key"] = budget_key(parameters["0"]["STEREO"])
+        expect["slot0.budget_key"] = budget_key(parameters["0"]["STEREO"], latch)
     if len(modules) == 3:
         expect.update({"spl.bound": 1, "spl.long_on": 0})
     spec.update(modules=[str(x) for x in modules], require_execution=[x.name for x in modules],
@@ -41,7 +43,7 @@ def run_case(firmware, work, mode, name, live):
     if live:
         spec["mappings"] = [[21, 0, 40, "stable"]]
         spec["events"] += [{"frame": 1200, "cc": 21, "value": 127},
-                           {"frame": 4000, "expect": dict(expect, **{"slot0.budget_key": budget_key(100)})},
+                           {"frame": 4000, "expect": dict(expect, **{"slot0.budget_key": budget_key(100, latch)})},
                            {"frame": 6200, "cc": 21, "value": 0},
                            {"frame": 10000, "expect": expect}]
     if name == "footswitch":

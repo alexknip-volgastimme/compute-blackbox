@@ -13,7 +13,7 @@ This source collection contains native 48 kHz effects, including circuit-inspire
 | Dimension | Four original modes, mix |
 | Phase 90 | Speed, depth |
 | Small Stone | Rate, color (feedback), depth |
-| [UNI-VIBE](../../docs/evidence/optical-vibe.md) | Speed A, Intensity, Mode, Volume, Bias, Stereo, Speed B, Ramp |
+| [ROTOVIBE](../../docs/evidence/optical-vibe.md) | Speed A, Intensity, Mode, Volume, Bias, Stereo, Speed B, Ramp |
 | Squash | Sustain, attack, level. One detector and gain stage process the mono sum. |
 | Muff Pro | Sustain, filter, level, parallel mix. The 54.3 Green Russian Muff circuit retains both diode stages, the RAT output filter and 4× oversampling. |
 | [Triangle Muff](../../web/modules/pedal-effects-v1/triangle-muff.llfx) | Sustain, tone, volume. Triangle Standard fuzz with two silicon feedback clippers and the loaded 100 kΩ bass/treble pot. |
