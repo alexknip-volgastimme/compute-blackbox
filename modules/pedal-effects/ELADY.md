@@ -13,7 +13,7 @@ ELAD explicitly when replacing the effect in a chain.
 | 1 | Rate | 32 | 0.045–11.48 Hz exponential, with host Sync |
 | 1 | Range | 75 | Sets the sweep in Normal and comb position in Filter |
 | 1 | Color | 50 | Raises wet gain and positive, band-limited feedback |
-| 2 | Mix | 50 | Stereo dry at 0, measured balance at 50, wet only at 100 |
+| 2 | Mix | 50 | Clean stereo dry at 0, dry/wet blend at 50, wet only at 100 |
 | 2 | Volume | 50 | Linear output trim, 50 is unity |
 | 2 | Mode | Normal | Filter holds the delay fixed |
 | 2 | Manual | 50 | Multiplies the delay by 0.8–1.2 in both modes |
@@ -21,8 +21,9 @@ ELAD explicitly when replacing the effect in a chain.
 
 As in Chorus BBD, two modulated reads share one mono history and one
 feedback source. Stereo zero and Filter use one read after the crossfade.
-The model normalizes the pedal's common polarity inversion to keep the
-dry signal in phase with bypass. Both branches retain their relative sign.
+Version 2 sends each dry channel directly to the mix with only Mix and
+Volume scaling. At Mix 0 and Volume 50 the full internal signal passes
+bit for bit. The wet path retains its v1 polarity and BBD filters.
 The design omits noise, nonlinear processing and self-oscillation.
 
 ## Measurement basis
@@ -56,8 +57,8 @@ digital control to 0.935 before filtering. The loudest physical resonances
 are deliberately reduced, by up to about 14 dB RMS in these blocks.
 
 On the reserved chord probes (29 Normal and 30 Filter), the host render
-differed from the raw return by +0.21 and +1.18 dB RMS respectively.
-Individual third-octave bands in Filter differed by up to 10.1 dB.
+differed from the raw return by −0.16 and +0.78 dB RMS respectively.
+Individual third-octave bands in Filter differed by up to 10.4 dB.
 Comb notches are sensitive to hand positioning, and oscillator phase was
 free-running. These are aggregate checks, with listening on hardware pending.
 
@@ -66,9 +67,9 @@ Run `make build/modules/pedal-effects/elady.llfx` and
 
 ## Execution budget
 
-State 2,168 bytes including the float history, package 3,566 bytes.
+State 2,152 bytes including the float history, package 3,190 bytes.
 COMPUMULATOR strict, BlackBox Legacy 0.7.4, 360 MHz, DMA8, 12,000
-frames of the default impulse/pluck. The full audio IRQ occupied 9.47%
-CPU0 at defaults and 11.33% with Rate, Range, Color and Stereo at 100.
-IRQ peaks were 25.85 and 29.03 µs. Both runs held DMA8 with zero late,
+frames of the default impulse/pluck. The full audio IRQ occupied 8.47%
+CPU0 at defaults and 10.39% with Rate, Range, Color and Stereo at 100.
+IRQ peaks were 22.95 and 26.26 µs. Both runs held DMA8 with zero late,
 overwritten or masked blocks. These figures include the audio engine.

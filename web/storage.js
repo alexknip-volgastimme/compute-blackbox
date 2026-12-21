@@ -267,7 +267,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="8f6fe3751cd9bd583705b1b0ac4d2ccf6e7be278afb07be76c2441750e4ed4d4";
+const basicManifestSHA256="8b13d1cab8a463233d3640ab1ebaea915811a4da6a93d1cd3dda22005e2fe1f9";
 export async function basicFiles(version) {
   const dir=new URL("./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);

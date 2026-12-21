@@ -7,16 +7,14 @@ enum { SIZE=512, MASK=SIZE-1, TICK=16 };
 typedef struct {
     float lag, step, high, low, shelf;
 } Tap;
-typedef struct { float high, low; } Direct;
 typedef struct {
     float line[SIZE];
     unsigned write, age, tick, running;
     Tap left, right;
-    Direct dry[2];
     LlfxVolume volume;
     float phase, hz, width, stereo, mix, gain, boost, feedback;
 } Mistress;
-_Static_assert(sizeof(Mistress)==2168, "update manifest");
+_Static_assert(sizeof(Mistress)==2152, "update manifest");
 
 INLINE float move(float x, float goal, float step)
 {
@@ -30,15 +28,6 @@ INLINE float low(float *state, float x, float p, float b)
     float y=*state+(1.f-b)*a;
     *state=b*a+p*y;
     return y;
-}
-
-INLINE float direct(Direct *s, float x, float mix)
-{
-    float high=x-low(&s->high,x,.99818f,.5f);
-    float dry=low(&s->low,high,.07679f,.6781f);
-    // Fade the measured dry EQ out towards a transparent Mix 0.
-    float amount=mix<.5f ? mix*2.f : 1.f;
-    return x+amount*(1.17856f*dry-x);
 }
 
 // Four-point Lagrange interpolation. Reset invalidates history in constant time.
@@ -122,7 +111,6 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->running=1;
         s->write=s->age=s->tick=0;
         s->left.high=s->left.low=s->left.shelf=0.f;
-        s->dry[0].high=s->dry[0].low=s->dry[1].high=s->dry[1].low=0.f;
         s->phase=.253f;
         s->feedback=s->width=s->stereo=0.f;
         s->volume.phase=0;
@@ -150,8 +138,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->write=(s->write+1)&MASK;
         if(s->age<SIZE) ++s->age;
         float vol=llfx_volume_tick(&s->volume);
+        if(s->mix==0.f && vol==1.f) continue;
         float a=vol*(1.f-s->mix), b=vol*2.f*s->mix*s->boost;
-        pcm[0]=llfx_audio_sample(a*direct(&s->dry[0],pcm[0],s->mix)+b*left);
-        pcm[1]=llfx_audio_sample(a*direct(&s->dry[1],pcm[1],s->mix)+b*right);
+        pcm[0]=llfx_audio_sample(a*pcm[0]+b*left);
+        pcm[1]=llfx_audio_sample(a*pcm[1]+b*right);
     }
 }

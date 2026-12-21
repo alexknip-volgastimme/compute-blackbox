@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x454c4144",
-  "version": 1,
+  "version": 2,
   "name": "MISTRESS",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 2168,
+  "state_bytes": 2152,
   "latency_frames": 0,
   "parameters": [
     {

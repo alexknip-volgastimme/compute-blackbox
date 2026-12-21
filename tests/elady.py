@@ -25,7 +25,14 @@ def verify():
     rng = random.Random(49000)
     noise = [rng.randrange(-2**21, 2**21) for _ in range(8192)]
     assert render(settings(mix=0), noise) == noise
+    wide = [rng.randrange(-2**26, 2**26) for _ in range(512)]
+    assert render(settings(mix=0), wide) == wide
     assert not any(render(settings(volume=0), noise))
+    # Anti-phase input cancels at the wet send. Only Mix scales the dry pair.
+    side = [x for v in noise[::2] for x in (4*v, -4*v)]
+    for mix in (25, 50, 75, 100):
+        expected = [v*(100-mix)//100 for v in side]
+        assert render(settings(mix=mix, stereo=100, color=100), side) == expected
     mono = render(settings(mix=100), noise)
     stereo = render(settings(mix=100, stereo=100), noise)
     assert stereo[::2] == mono[::2] == mono[1::2]
