@@ -387,13 +387,15 @@
     },
     {
       "id": 1161953792,
-      "version": 1,
+      "version": 2,
       "name": "OCTAVER",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "octaver.llfx",
-      "sha256": "577f551f0349ae1bf6a5efc8c7bfdd65aa8214898f9875b5b9df02ea9d23f947",
-      "origin": "LEGACY"
+      "sha256": "dae9c83482a8bd68d7baa19ad23f9b3125b2eaf584046bf8e741ccaa9d3e2c2b",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
     },
     {
       "id": 1347441492,

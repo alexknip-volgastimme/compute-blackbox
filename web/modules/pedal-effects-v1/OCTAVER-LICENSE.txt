@@ -1,0 +1,61 @@
+COMPUTE OCTAVER v2
+SPDX-License-Identifier: GPL-3.0-only
+Source and build instructions
+https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/modules/pedal-effects/OCTAVER.md
+GNU General Public License version 3
+https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/LICENSE
+
+The tracker adapts the COMPUTE MIDIMASCHINE edge detector and the
+normalized lag error used in polyharm/yin.h (GPL-3.0-or-later).
+The switched divider uses the OC-2 topology and gain ratios documented
+by Understudy, Copyright (C) 2026 Dataforte (GPL-2.0-or-later).
+https://github.com/dataforte-audio/understudy/tree/493fb2ba8d5455d60aa0ecbda933772462ede6d2
+
+Cycfi Q, bitstream autocorrelation and edge timing
+https://github.com/cycfi/q/tree/b813c798bd0c12e02c7b8f0abe4944fb17cb8458
+MIT License
+
+Copyright (c) 2014-2026 Joel de Guzman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+LEAF, C bitstream autocorrelation reference
+https://github.com/spiricom/LEAF/tree/b15fafff98ee28f23dab41c7c6ea0eae2bc393be
+MIT License
+
+Copyright (c) 2020 Jeff Snyder
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

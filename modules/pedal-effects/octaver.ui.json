@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "primary": [
+    "DRY",
+    "SUB -1",
+    "SUB -2",
+    "UP +1",
+    "TONE",
+    "RANGE",
+    "SHAPE",
+    "VOLUME"
+  ],
+  "controls": {
+    "DRY": {
+      "widget": "slider"
+    },
+    "SUB -1": {
+      "widget": "slider"
+    },
+    "SUB -2": {
+      "widget": "slider"
+    },
+    "UP +1": {
+      "widget": "slider"
+    },
+    "VOLUME": {
+      "widget": "slider"
+    }
+  }
+}
