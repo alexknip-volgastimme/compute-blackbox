@@ -392,7 +392,7 @@
       "category": "Pitch",
       "panelButton": "FX",
       "file": "octaver.llfx",
-      "sha256": "ad5bd8954eccefd8fee74da777d2105b5e82086bb2bed02082699e775114adf7",
+      "sha256": "01450d05052461236c359cc418f77d00d2485855e85d52b95432e8afbafb1440",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

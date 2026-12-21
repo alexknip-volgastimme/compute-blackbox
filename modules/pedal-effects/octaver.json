@@ -12,7 +12,7 @@
       "name": "DRY",
       "min": 0,
       "max": 100,
-      "default": 35,
+      "default": 50,
       "step": 1,
       "bits": 8
     },

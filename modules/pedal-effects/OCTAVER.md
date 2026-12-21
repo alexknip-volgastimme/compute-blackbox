@@ -6,7 +6,7 @@ has a period and follow the input envelope. Leave headroom when adding voices.
 
 | Page | Controls in order | Defaults |
 | --- | --- | --- |
-| 1 | DRY, SUB -1, SUB -2, UP +1, TONE | 35, 50, 0, 0, 40 |
+| 1 | DRY, SUB -1, SUB -2, UP +1, TONE | 50, 50, 0, 0, 40 |
 | 2 | RANGE, SHAPE, VOLUME | GUITAR, 55, 50 |
 
 All five level controls use linear gain from 0 to 100. At 0 the level is
