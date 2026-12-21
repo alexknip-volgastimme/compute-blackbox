@@ -111,12 +111,12 @@
     },
     {
       "id": 1162625348,
-      "version": 1,
+      "version": 2,
       "name": "MISTRESS",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "elady.llfx",
-      "sha256": "d7709b171b352dacfb5aab22ff74fbb7de5fd4e3aee3771864bb936f99f2f25b",
+      "sha256": "d7748a935bb2812ead7e58fd27279581234976c02431b39f0fc7eb3a31942351",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
