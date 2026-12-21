@@ -92,7 +92,8 @@ static __attribute__((noinline,minsize)) unsigned llp_import(unsigned slot, unsi
         if (!rc) ++preset_epoch;
         if (!rc && (int)slot==llp_active) {
             saved_sound=*preset;
-            llp_quiet_frames=-1;
+            llp_scene_pending=0;
+            if (!keep_last_state) llp_quiet_frames=-1;
             panel_dirty=1;
         }
     }
@@ -143,7 +144,7 @@ static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p,
         if (rc) return rc;
     }
     LlpPreset preset=llp_bank.preset[slot%LLP_PER_GROUP];
-    if (p[0]==STORAGE_PRESET) preset.scene=!keep_last_state && (int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
+    if (p[0]==STORAGE_PRESET) preset.scene=llp_scene_pending && (int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
     unsigned format=llp_extended(&preset);
     unsigned file_size=format==3 ? LLP5_FILE_BYTES : format==2 ? LLP4_FILE_BYTES : format || p[0]==STORAGE_PRESET ?
                        LLP3_FILE_BYTES : LLP2_FILE_BYTES;

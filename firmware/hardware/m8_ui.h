@@ -344,7 +344,7 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
     const uint8_t *bits=f->bits+f->off[glyph];
     lcd_win(x,y,w,36);
     for (unsigned r=0;r<36;++r) {
-        unsigned pos=(3+r/2)*advance;
+        unsigned pos=f->row[3+r/2]*advance;
         for (unsigned col=0;col<w;++col) {
             if (col<pad || col>=pad+2*advance) lcd_px(bg);
             else {
@@ -418,7 +418,7 @@ static __attribute__((noinline,minsize)) void live_view(unsigned faults)
         return;
     }
     const char *receipt=playing_receipt();
-    const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : live_fsw ? "PRESET" : "SCENE";
+    const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : live_preset_feet() ? "PRESET" : "SCENE";
     if (!(valid&32) || hint!=last_hint || (hint==preset_receipt && last_receipt!=preset_epoch)) {
         unsigned y=LIVE_TOP+2*LIVE_TILE_H;
         ft_box(0,y,240,hint,&FT_SM,(adaptive_warning || faults)?YEL:UI_DIM,BLK,1);
@@ -994,7 +994,7 @@ static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
         unsigned width=FT_XL.adv[glyph];
         const uint8_t *bits=FT_XL.bits+FT_XL.off[glyph];
         for (unsigned x=0;x<width;++x) {
-            unsigned bit=(y/scale)*width+x;
+            unsigned bit=(y/scale<FT_XL.h ? FT_XL.row[y/scale] : 0)*width+x;
             uint16_t color=y/scale<FT_XL.h && (bits[bit/8] & (128u>>(bit%8))) ? fg : BLK;
             lcd_px(color);
             if (scale==2) lcd_px(color);

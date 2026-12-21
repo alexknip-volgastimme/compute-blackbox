@@ -23,6 +23,11 @@ static struct {
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
+static int external_midi_ready(void)
+{
+    // Radio stack RAM is initialized only when a role starts.
+    return bt.mode && bt_radio_ready();
+}
 volatile uint32_t bt_active_cookie __attribute__((section(".noinit")));
 #ifndef BT_COOKIE_SYNC
 #define BT_COOKIE_SYNC() __asm__ volatile("csync" ::: "memory")

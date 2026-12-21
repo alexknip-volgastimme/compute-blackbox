@@ -563,6 +563,9 @@ static void menu_press(unsigned action)
 static void menu_tests(void)
 {
     bt.settings=bt_defaults;
+    link.ready=1;
+    assert(!bt.mode && !external_midi_ready());
+    link.ready=0;
     unsigned starts=test_starts;
     bt_open_menu();
     bt_view();
@@ -659,7 +662,7 @@ static void menu_tests(void)
     assert(bt.saved.device.valid && test_saves==saves+1 && link.reconnect && menu_has(BT_DISCONNECT));
     bt_menu_back();
     bt_menu_back();
-    assert(link.ready && page==SETTINGS_HUB);
+    assert(link.ready && external_midi_ready() && page==SETTINGS_HUB);
     bt_open_menu();
     menu_press(BT_SETTINGS);
     menu_press(BT_DISCONNECT);

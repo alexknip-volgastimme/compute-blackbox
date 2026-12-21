@@ -354,6 +354,7 @@ static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigne
         if (keep_last_state!=keep) {
             keep_last_state=keep;
             llp_work_observe(0);
+            if (!keep) llp_quiet_frames=llp_scene_pending ? 0 : -1;
         }
     }
     if (!rc) llp_work_checkpoint(1);
@@ -442,6 +443,7 @@ static unsigned global_value(unsigned item)
     case 2: return midi_clock_source;
     case 3: return midi_thru;
     case GLOBAL_FSW: return live_fsw;
+    case GLOBAL_RECALL: return recall_last;
     case GLOBAL_LATENCY: return latency_override;
     default: return master_range;
     }
@@ -456,7 +458,9 @@ static const char *global_label(unsigned item,unsigned value)
                                       "BLE (reserved)"
 #endif
     };
-    if (item==GLOBAL_FSW) return value ? "PRESETS" : "SCENES";
+    static const char *const feet[]={"SCENES","PRESETS","PRESETS IF EXT","SCENES IF EXT"};
+    if (item==GLOBAL_FSW) return feet[value];
+    if (item==GLOBAL_RECALL) return value ? "LAST USED" : "ALWAYS A";
     if (item==0) return preset_change_labels[value];
     if (item==2) return clocks[value];
     static const char *const ranges[]={"-12 dB","-6 dB","0 dB","+6 dB","+12 dB"};
@@ -1067,7 +1071,7 @@ static void setup_pick_turn(int step,int shifted)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
-    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : (item->field==GLOBAL_FSW || item->field%2) ? 2 : 3);
+    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : item->field==GLOBAL_FSW ? 4 : item->field%2 ? 2 : 3);
     else llp_panel_turn(step,shifted);
     llp_message=0;
 }
@@ -1082,8 +1086,8 @@ static void setup_pick_apply(void)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
-    if (item->service==GLOBAL_PICK && (item->field==GLOBAL_LATENCY || item->field==GLOBAL_FSW)) {
-        unsigned rc=item->field==GLOBAL_FSW ? set_live_fsw(llp_value) : set_latency_override(llp_value);
+    if (item->service==GLOBAL_PICK && item->field>=GLOBAL_LATENCY) {
+        unsigned rc=item->field==GLOBAL_LATENCY ? set_latency_override(llp_value) : set_panel_option(item->field,llp_value);
         if (rc) {llp_panel_result(rc); return;}
     } else if (item->service==GLOBAL_PICK) {
         unsigned change=item->field==0 ? llp_value : preset_change;

@@ -673,6 +673,9 @@ static void test_preset_review(void)
     assert(page==LLP_VIEW && llp_editing==AS_OPTIONS && draft_color==3 && !strcmp(name_draft,"Stage 2"));
     panel_push(); panel_turn(1); panel_push();
     assert(llp_active==(int)destination && !memcmp(&expected,&llp_edit,sizeof expected) && !sound_changed());
+    // LAST USED commits only the outgoing scene, never the edited sound.
+    assert(recall_last);
+    stored_source.scene=source_record.scene=expected.scene;
     assert(!llp_apply(preset) && !memcmp(&source_record,&saved_sound,sizeof saved_sound));
     assert(!memcmp(&stored_source,&llp_bank.preset[preset%8],sizeof stored_source));
     assert(!llp_apply(destination) && !memcmp(&expected,&saved_sound,sizeof saved_sound));
@@ -682,6 +685,7 @@ static void test_preset_review(void)
 
 static void test_working_preset(void)
 {
+    assert(!set_panel_option(GLOBAL_RECALL,0));
     unsigned prior=llp_active, dst=next_used_preset(prior,1);
     assert(dst<LLP_SLOTS && dst!=prior);
     for (unsigned live=0;live<2;++live) for (unsigned mode=0;mode<3;++mode) {
@@ -712,6 +716,20 @@ static void test_working_preset(void)
     keys_at(FOOT_DOWN,19900); keys_at(0,19940);
     assert(page==PLAY && llp_active==(int)prior);
     frame(19950,50); check_frame(19960,50);
+    for (live_fsw=0;live_fsw<4;++live_fsw) {
+        for (int ext=0;ext<2;++ext) {
+            assert(!llp_apply(prior) && !llp_edit.scene);
+            unsigned epoch=preset_epoch;
+            model_ext_ready=ext;
+            int presets=live_fsw==1 || (live_fsw==2 && ext) || (live_fsw==3 && !ext);
+            assert(live_preset_feet()==presets && epoch==preset_epoch);
+            unsigned t=20100+500*live_fsw+200*ext;
+            keys_at(FOOT_UP,t); keys_at(0,t+40);
+            assert(page==PLAY && llp_active==(int)(presets ? dst : prior));
+            assert(llp_edit.scene==!presets);
+        }
+    }
+    model_ext_ready=0;
     live_mode=live_fsw=0;
     panel_home();
 
@@ -827,7 +845,13 @@ static void test_working_preset(void)
            !strcmp(work_restore,"Restored preset") && fixed_mode==DMA48_16);
     assert(!llp_apply(prior)); // Explicit reload discards the old checkpoint.
     assert(store_pause_audio()!=-2 && llp_boot() && preset_bpm!=141 && !sound_changed());
-    assert(!strcmp(work_restore,"Checkpoint outdated"));
+    assert(!strcmp(work_restore,"Checkpoint outdated") && !llp_edit.scene);
+    assert(!set_panel_option(GLOBAL_RECALL,1));
+    assert(!llp_scene(2) && !llp_apply(dst) && !llp_scene(1));
+    assert(!editor_action(ED_LOAD,(uint8_t[]){prior},1) && llp_edit.scene==2);
+    assert(!llp_apply(dst) && llp_edit.scene==1);
+    assert(!set_panel_option(GLOBAL_RECALL,0));
+    assert(!llp_apply(prior) && !llp_edit.scene);
     assert(!prefs_save_all(logo_enabled,default_live,PRESET_FOOT_CONFIRM,0));
     irq_input_level=previous_input;
     assert(store_pause_audio()!=-2 && llp_boot() && llp_active==(int)prior && preset_bpm!=141 && !sound_changed());

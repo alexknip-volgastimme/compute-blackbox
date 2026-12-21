@@ -19,13 +19,6 @@ static uint32_t ft_width(const op_font *f, const char *s)
     while (*s) w += f->adv[ft_glyph(f, *s++)];
     return w;
 }
-static uint16_t ft_mix(uint16_t fg, uint16_t bg, uint32_t a)   /* a = 0..15 */
-{
-    uint32_t r = (((fg >> 11) & 31u) * a + ((bg >> 11) & 31u) * (15u - a)) / 15u;
-    uint32_t g = (((fg >> 5) & 63u) * a + ((bg >> 5) & 63u) * (15u - a)) / 15u;
-    uint32_t b = ((fg & 31u) * a + (bg & 31u) * (15u - a)) / 15u;
-    return (uint16_t)((r << 11) | (g << 5) | b);
-}
 static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
                        uint16_t fg, uint16_t bg, int align, uint32_t first, uint32_t end)
 {
@@ -44,7 +37,7 @@ static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, c
         for (uint32_t k = 0; k < n; k++) {
             uint32_t a = f->adv[gi[k]];
             const uint8_t *b = f->bits + f->off[gi[k]];
-            uint32_t p = r * a;
+            uint32_t p = f->row[r] * a;
             for (uint32_t c = 0; c < a; c++, p++) lcd_px((b[p >> 3] & (128u >> (p & 7u))) ? fg : bg);
         }
         for (uint32_t i = 0; i < rpad; i++) lcd_px(bg);

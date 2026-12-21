@@ -55,7 +55,6 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
         if (!home) ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
-        else lcd_rect(133,4,50,FT_SM.h,BLK);
         last_middle[0]=0;
         last_mode=-2;
         last_title=title;
@@ -70,12 +69,15 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         ft_box(home ? 4 : 78,4,home ? 74 : 49,middle,&FT_SM,clip?RED:WHT,BLK,!home);
         memcpy(last_middle,middle,sizeof middle);
     }
-    if (mode!=last_mode) {
+    int ext=home && external_midi_ready();
+    int mode_key=mode+(ext ? 256 : 0);
+    if (mode_key!=last_mode) {
         char label[9]="DMA--";
         if (mode>=0) number(label+3,modes[mode].frames);
         ft_box(home ? 78 : 128,4,55,label,&FT_SM,UI_DIM,BLK,1);
         if (!home) lcd_rect(127,4,1,FT_SM.h,BLK);
-        last_mode=mode;
+        if (home) ft_box(133,4,50,ext ? "MIDI" : "",&FT_SM,YEL,BLK,1);
+        last_mode=mode_key;
     }
     char right[16]="B --";
     if (volume_at && now-volume_at<1000) {

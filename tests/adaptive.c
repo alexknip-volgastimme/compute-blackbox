@@ -177,12 +177,14 @@ static void lcd_cmd(uint8_t cmd,const uint8_t *data,uint32_t n)
     lcd_last=cmd;
 }
 #endif
+static int model_ext_ready;
+#define external_midi_ready() model_ext_ready
 #include "../firmware/core/m3_panel.h"
 #include "m6_nor.h"
 #include "../firmware/core/m5_upload.h"
 #if COMPUTE_M7
 #include "../firmware/core/m7_presets.h"
-static void model_midi_reset(void) {live_fsw=0; midi_global=midi_defaults; midi_saved=1;}
+static void model_midi_reset(void) {live_fsw=recall_last=0; midi_global=midi_defaults; midi_saved=1;}
 static int midi_save(void) {midi_saved=1; return 0;}
 #include "../firmware/core/midi_service.h"
 #include "../firmware/usb/midi_transport.h"

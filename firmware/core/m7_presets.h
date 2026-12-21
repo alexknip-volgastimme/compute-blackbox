@@ -290,12 +290,22 @@ static void llp_forget(unsigned i)
 
 static int llp_pause(void) { return store_supported ? store_pause_audio() : -2; }
 
+// KEEP owns the quiet counter while checkpointing. Track scene changes
+// separately so leaving a preset can still flush them during the same pause.
+static uint8_t llp_scene_pending;
+static void llp_track_scene(void)
+{
+    llp_scene_pending=recall_last && llp_active>=0 &&
+        (!llp_ready || llp_last_scene(llp_active)!=llp_edit.scene);
+    if (!keep_last_state) llp_quiet_frames=llp_scene_pending ? 0 : -1;
+}
+
 // Foreground, with Flash already safe to access.
 static unsigned llp_flush_scene(void)
 {
-    if (keep_last_state || llp_quiet_frames<0 || llp_active<0) return FX_OK;
+    if (!llp_scene_pending || !recall_last || llp_active<0) return FX_OK;
     unsigned rc=llp_write(llp_active,llp_edit.scene,0);
-    if (!rc) llp_quiet_frames=-1;
+    if (!rc) llp_track_scene();
     return rc;
 }
 
@@ -303,7 +313,7 @@ static void llp_work_idle(void);
 static void llp_idle_service(void)
 {
     if (keep_last_state) {llp_work_idle(); return;}
-    if (llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
+    if (!recall_last || llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
         usb_audio.capture.enabled || usb_audio.playback.enabled) return;
     FxInstance *owner=wet.owner;
     if (owner && (!wet.active || llp_quiet_frames < (int)(48*fx_u16(owner->image+62) + 2*wet.frames))) return;
@@ -339,7 +349,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
     if (previous==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
     if (!rc && (slot>=LLP_SLOTS || (create && llp_exists(slot)))) rc=FX_ORDER;
-    if (!rc && !name && (int)slot!=llp_active) rc=llp_flush_scene();
+    if (!rc && (int)slot!=llp_active) rc=llp_flush_scene();
     if (!rc) {
         LlpPreset p=llp_edit;
         llp_capture(&p);
@@ -350,7 +360,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
         if (create && llp_active!=LLP_TEMP)
             for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
         rc=llp_write(slot,p.scene,&p);
-        if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_quiet_frames=-1; }
+        if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_track_scene(); }
     }
     return preset_resume(previous,rc);
 }
@@ -706,6 +716,10 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
 {
     LlpPreset p=*preset;
     unsigned target_scene=remember ? llp_last_scene(slot) : 0;
+    // Loading A changes only the working copy. Preserve the bank cursor's
+    // scene, and never override a recovered working snapshot.
+    unsigned cursor_scene=p.scene;
+    if (remember && !recall_last) p.scene=0;
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
     FxSetup next={.enabled=0};
@@ -723,7 +737,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         // one new audio epoch. A rejected route restores the previous cursor.
         unsigned old_slot=llp_selected;
         unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
-        int changed=remember && (old_slot!=(unsigned)slot || target_scene!=p.scene);
+        int changed=remember && (old_slot!=(unsigned)slot || target_scene!=cursor_scene);
         SmartGate previous_gate=gate;
         // A successful explicit reload of the same slot invalidates an
         // earlier working snapshot of its discarded edits.
@@ -738,7 +752,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         } else if (wet_max && modes[target_mode].frames>wet_max) {
             adaptive_notice("Wet block limit");
             rc=FX_MODE;
-        } else rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
+        } else rc=remember ? llp_write_cursor(slot,cursor_scene,create_empty ? &p : NULL,force) : FX_OK;
         if (!rc) {
             llp_settings(&p);
             unsigned previous_clock=clock_domain;
@@ -775,6 +789,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
     ++preset_epoch;
     llp_active=slot;
     llp_edit=p;
+    llp_track_scene();
     // Old releases saved inferred category bindings and manual choices
     // identically. Discard incomplete tables only in the working copy.
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -888,7 +903,7 @@ static __attribute__((noinline,minsize)) void llp_work_checkpoint(int flash_read
     uint32_t hash=llp_work_hash(&work);
     int known=work_known && work_saved_bank==work.bank;
     int bank_has_state=llp_active>=0 && llp_selected==(unsigned)llp_active &&
-        llp_last_scene(llp_active)==work.preset.scene && !work.dirty;
+        (recall_last ? llp_last_scene(llp_active) : 0)==work.preset.scene && !work.dirty;
     if ((known && hash==work_saved) || (!known && bank_has_state)) {
         work_wait="Up to date";
         if (llp_work_quiet_limit) llp_work_observe(0);
@@ -1004,8 +1019,7 @@ static unsigned llp_scene(unsigned scene)
     fm1_irq_on();
     llp_edit.scene=scene;
     llp_learning=0;
-    if (!keep_last_state)
-        llp_quiet_frames=llp_active<0 || (llp_ready && llp_last_scene(llp_active)==scene) ? -1 : 0;
+    llp_track_scene();
     return FX_OK;
 }
 
@@ -1022,6 +1036,7 @@ static int llp_boot(void)
     fixed_mode=effective_fixed(preset_fixed_mode);
     saved_sound=llp_edit;
     llp_active=-1;
+    llp_scene_pending=0;
     llp_quiet_frames=-1;
     llp_missing=llp_learning=0;
     memset(llp_groups,0,sizeof llp_groups);

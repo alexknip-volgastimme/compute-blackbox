@@ -64,7 +64,7 @@ static void auto_tap_service(void);
 static void tap_reset(void);
 static int tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
-static unsigned analog_key, live_mode, logo_enabled=1, default_live, live_fsw, pref_edit, pref_error;
+static unsigned analog_key, live_mode, logo_enabled=1, default_live, live_fsw, recall_last, pref_edit, pref_error;
 enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL };
 enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
 static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
@@ -98,7 +98,19 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6, GLOBAL_FSW=6 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7 };
+#ifndef external_midi_ready
+#if COMPUTE_BLE
+static int external_midi_ready(void);
+#else
+#define external_midi_ready() 0
+#endif
+#endif
+static int live_preset_feet(void)
+{
+    if (live_fsw<2) return live_fsw;
+    return live_fsw==2 ? external_midi_ready() : !external_midi_ready();
+}
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -114,7 +126,7 @@ static const SetupItem preset_items[]={
 };
 static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},
+    {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},{GLOBAL_PICK,GLOBAL_RECALL,"RECALL SCENE"},
     {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
@@ -967,7 +979,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         else if (page==CONFIRM_VIEW) preset_confirm_foot(up & FEET);
         else {
             int step=up & FOOT_UP ? 1 : -1;
-            if (live_mode && !(page==PLAY && live_fsw)) { if (llp_active_for_feet()) llp_panel_foot(step); }
+            if (live_mode && !(page==PLAY && live_preset_feet())) { if (llp_active_for_feet()) llp_panel_foot(step); }
             else preset_step(step);
         }
 #else
