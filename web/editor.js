@@ -1332,6 +1332,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
       h("div",{className:tree?"params menu-ui":"params"},...widgets.filter(Boolean)));
   }
+  function showGateThreshold() {
+    const slider=$("live-threshold");
+    const index=slider.valueAsNumber;
+    const label=index===0 ? "AUTO" : (-84+(index-1)*3)+" dBFS";
+    $("live-threshold-value").textContent=label;
+    slider.setAttribute("aria-valuetext",label);
+  }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
     if (activeChanged) junction=null;
@@ -1369,6 +1376,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }));
     $("live-gate").checked=!!s.gate[0];
     ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
+    showGateThreshold();
     $("live-latency").value=String(s.latency);
     const override=$("latency-override"), overrideNote=$("live-latency-override");
     override.disabled=s.latencyOverride===undefined;
@@ -1721,8 +1729,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const limit=$("live-limit");
     if (limit.reportValidity() && limit.value!=="") send(edit.latency,[Number($("live-latency").value),Number(limit.value)]);
   };
-  for (const [key,labels] of [["threshold",["AUTO",...Array.from({length:25},(_,i)=>(-84+i*3)+" dBFS")]],
-      ["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
+  $("live-threshold").oninput=showGateThreshold;
+  for (const [key,labels] of [["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],
+      ["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
     options($("live-"+key),labels.map((x,i)=>[x,i]),0);
   }
   $("long-tap-mute").onchange=()=>send(edit.longTapMute,[+$("long-tap-mute").checked]);

@@ -14,6 +14,7 @@ class EventPedal:
         self.rev, self.value, self.scene, self.mask, self.active = 1, 10, 0, 1, 0
         self.token, self.sequence = 0, 0
         self.ops, self.writes = [], []
+        self.gate, self.gate_writes = [0, 0, 0, 0], []
         self.reply_bytes = 0
         self.move_between_reads = False
 
@@ -42,6 +43,7 @@ class EventPedal:
                 data = bytearray(132)
                 struct.pack_into("<III", data, 0, self.rev, 1, 1)
                 data[16:18] = bytes([self.active, self.scene])
+                data[21:25] = bytes(self.gate)
                 struct.pack_into("<H", data, 26 + 2*self.scene, self.mask)
                 struct.pack_into("<I", data, 53, 101)
         elif op == 37:
@@ -65,6 +67,10 @@ class EventPedal:
                 self.value = int.from_bytes(body[-2:], "little")
                 self.rev += 1
                 self.writes.append(self.value)
+            elif kind == 13:
+                self.gate = body[11:]
+                self.gate_writes.append(self.gate)
+                self.rev += 1
             else:
                 raise AssertionError(kind)
             if index & 0x8000:
@@ -625,6 +631,63 @@ def verify_memory(browser, bluetooth):
     page.close()
 
 
+def verify_gate(browser, bluetooth):
+    pedal = EventPedal()
+    pedal.gate = [1, 1, 2, 3]
+    page, errors = connect(browser, bluetooth, pedal)
+    page.expose_function("gateWriteCount", lambda: len(pedal.gate_writes))
+    def wait_for_gate_write(count):
+        page.evaluate("""async count => {
+            const deadline=performance.now()+5000;
+            while (await gateWriteCount()<count) {
+                if (performance.now()>deadline) throw Error("No gate write");
+                await new Promise(resolve=>setTimeout(resolve,16));
+            }
+        }""", count)
+        expect(page.locator("#live-controls")).to_be_enabled()
+
+    if bluetooth:
+        page.locator("#block .close-effect").tap()
+    page.get_by_text("Noise gate", exact=True).click()
+    slider = page.get_by_role("slider", name="Threshold", exact=True)
+    readout = page.locator("#live-threshold-value")
+    expect(slider).to_have_value("1")
+    expect(readout).to_have_text("-84 dBFS")
+    slider.scroll_into_view_if_needed()
+    box = slider.bounding_box()
+    y = box["y"] + box["height"]/2
+    if bluetooth:
+        slider.tap(position={"x": box["width"] - 2, "y": box["height"]/2})
+    else:
+        page.mouse.move(box["x"] + box["width"]*0.06, y)
+        page.mouse.down()
+        page.mouse.move(box["x"] + box["width"] - 2, y, steps=10)
+        expect(readout).to_have_text("-12 dBFS")
+        assert pedal.gate_writes == []
+        page.mouse.up()
+    wait_for_gate_write(1)
+    assert pedal.gate_writes == [[1, 25, 2, 3]], (
+        pedal.gate_writes, pedal.ops[-12:], errors, page.locator("#sound-feedback-text").text_content()
+    )
+    expect(slider).to_have_attribute("aria-valuetext", "-12 dBFS")
+    if bluetooth:
+        slider.tap(position={"x": 2, "y": box["height"]/2})
+    else:
+        slider.press("Home")
+    wait_for_gate_write(2)
+    assert pedal.gate_writes[-1] == [1, 0, 2, 3], pedal.gate_writes
+    expect(readout).to_have_text("AUTO")
+
+    pedal.gate = [1, 2, 2, 3]
+    pedal.rev += 1
+    pedal.emit(page, bluetooth)
+    expect(slider).to_have_value("2")
+    expect(readout).to_have_text("-81 dBFS")
+    assert len(pedal.gate_writes) == 2 and not errors, (pedal.gate_writes, errors)
+    page.close()
+    print(f"PASS noise gate slider over {'BLE' if bluetooth else 'USB'}")
+
+
 def verify_report(browser):
     class Diagnostics(EventPedal):
         reads = 0
@@ -700,6 +763,7 @@ if __name__ == "__main__":
         verify_midi(browser, False, legacy=True)
         verify_midi(browser, True, legacy=True)
         for bluetooth in (False, True):
+            verify_gate(browser, bluetooth)
             verify_midi(browser, bluetooth)
             verify_routes(browser, bluetooth)
             verify_sync(browser, bluetooth)
