@@ -568,15 +568,20 @@ export async function editorEventStats(link) {
   return [0,4,8].map(i=>view.getUint32(i,true));
 }
 
-export async function midiState(link,rev,panel=false) {
-  const b=await exchange(link,transaction()(35,panel ? 10 : 9),le32(rev));
-  if (b.length!==(panel ? 85 : 83) || b[83]>1 || b[84]>1) throw Error("Incomplete MIDI settings");
+export function midiPage(version) {
+  if (version==="0.7.4") return 11;
+  if (version==="0.7.3") return 10;
+  return ["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(version) ? 9 : 0;
+}
+export async function midiState(link,rev,page=9) {
+  const b=await exchange(link,transaction()(35,page),le32(rev));
+  if (b.length!==(page===11 ? 86 : page===10 ? 85 : 83) || b[83]>1 || b[84]>(page===11 ? 3 : 1) || b[85]>1) throw Error("Incomplete MIDI settings");
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const maps=Array.from({length:8},(_,row)=>{
     const i=11+9*row;
     return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
   });
-  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84]};
+  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {

@@ -80,8 +80,10 @@
     <legend>Global Settings</legend>
     <div class="row">
       <label>Default Page <select id="default-page"><option value="0">Chain</option><option value="1">Live</option></select></label>
-      <label>Live FSW <select id="live-fsw"><option value="0">Scenes</option><option value="1">Presets</option></select></label>
+      <label>Live FSW <select id="live-fsw"><option value="0">Scenes</option><option value="1">Presets</option><option value="2">Presets if Ext</option><option value="3">Scenes if Ext</option></select></label>
+      <label id="recall-setting">Recall Scene <select id="recall-scene"><option value="0">Always A</option><option value="1">Last Used</option></select></label>
     </div>
+    <small id="ext-hint">Ext means a connected BLE MIDI controller. An editor connection alone does not count.</small>
   </fieldset>
   <fieldset class="card" id="midi-global" hidden disabled>
     <legend>Global Settings · MIDI</legend>
@@ -289,4 +291,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=header-links-073"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=panel-074"></script></body></html>

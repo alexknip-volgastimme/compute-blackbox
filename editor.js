@@ -1,5 +1,5 @@
-import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=live-073";
-const hasPanel=device=>device?.demo || device?.firmwareInfo?.version==="0.7.3";
+import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=panel-074";
+const settingsPage=device=>device?.demo ? 11 : midiPage(device?.firmwareInfo?.version);
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 import {midiDefaults} from "./midi-defaults.js";
@@ -9,7 +9,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=midi-list-072";
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=live-073";
+import {midiPage,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=panel-074";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=midi-list-072";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -121,10 +121,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     button.refresh();
     return button;
   }
-  ["default-page","live-fsw"].forEach((id,i)=>{
+  ["default-page","live-fsw","recall-scene"].forEach((id,i)=>{
     $(id).onchange=()=>{
       const value=Number($(id).value);
-      $(id).value=i ? midi.liveFsw : midi.defaultLive;
+      $(id).value=[midi.defaultLive,midi.liveFsw,midi.recallScene][i];
       send(edit.panel,[i,value]);
     };
   });
@@ -136,6 +136,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (midi.liveFsw!==undefined) {
       $("default-page").value=midi.defaultLive;
       $("live-fsw").value=midi.liveFsw;
+      if (midi.recallScene!==undefined) $("recall-scene").value=midi.recallScene;
     }
     for (const button of $("block").querySelectorAll(".midi-learn")) button.refresh();
     const pick=(name,items,value,change)=>{
@@ -376,10 +377,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     $("system-controls").disabled=!ready;
-    $("panel-global").hidden=!hasPanel(selectedDevice);
+    const page=settingsPage(selectedDevice);
+    $("panel-global").hidden=page<10;
+    $("recall-setting").hidden=$("ext-hint").hidden=page<11;
+    for (const option of $("live-fsw").options)
+      if (option.index>=2) option.disabled=option.hidden=page<11;
     $("panel-global").disabled=!ready;
     $("midi-global").disabled=$("midi-preset").disabled=!ready;
-    const showMidi=!!selectedDevice && (selectedDevice.demo || ["0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3"].includes(selectedDevice.firmwareInfo?.version));
+    const showMidi=page!==0;
     $("midi-global").hidden=$("midi-preset").hidden=!showMidi;
     $("legacy-scene-cc").hidden=showMidi;
     const used=names[Number($("live-presets").value)]!=null;
@@ -1502,8 +1507,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!fast) return updateReadouts(link,device,s);
       return;
     }
-    if (device.demo || ["0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3"].includes(device.firmwareInfo?.version)) {
-      const next=await midiState(link,s.rev,hasPanel(device));
+    if (settingsPage(device)) {
+      const next=await midiState(link,s.rev,settingsPage(device));
       if (device!==selectedDevice) return;
       if (s.library!==state?.library || s.active!==state?.active || s.ids.some((id,i)=>id!==state?.ids[i]))
         midiSchemas.clear();
