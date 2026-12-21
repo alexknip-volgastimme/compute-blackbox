@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4f505443",
-  "version": 4,
+  "version": 5,
   "name": "OPTO COMP",
   "category": "CMP",
   "origin": "COMPUTE",
@@ -282,6 +282,7 @@
     },
     {
       "name": "MIX",
+      "lcd_name": "DRY LEVEL",
       "min": 0,
       "max": 200,
       "default": 0,
