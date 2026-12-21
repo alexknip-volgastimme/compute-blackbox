@@ -119,6 +119,13 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         ft_box(x+6,y+(h-2*FT_SM.h)/2+FT_SM.h,w-12,c->text+n,&FT_SM,c->fg,c->bg,0);
         return;
     }
+    if (c->font==DIGITS) {
+        unsigned pad=(h-FT_XL.h)/2;
+        lcd_rect(x,y,c->width,pad,BLK);
+        ft_box(x,y+pad,c->width,c->text,&FT_XL,c->fg,BLK,1);
+        lcd_rect(x,y+pad+FT_XL.h,c->width,h-pad-FT_XL.h,BLK);
+        return;
+    }
     unsigned w=c->width, pad=w==60 ? 3 : 6;
     if (c->bar && old->bar && old->shape==FLAT && w==old->width &&
         c->fg==old->fg && c->bg==old->bg && c->font==old->font &&
@@ -284,9 +291,9 @@ static __attribute__((noinline,minsize)) void preset_top(unsigned index,const ch
     char num[]="--";
     int selected=chain_cursor==CH_TITLE;
     slot_number(num,index);
-    cell(0,0,62,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
-    cell(0,1,12,"",SMALL,BLK,selected ? chain_color():BLK,FLAT);
-    cell(0,2,166,name,NAME,WHT,BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
+    cell(0,0,82,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
+    cell(0,1,10,"",SMALL,BLK,selected ? chain_color():BLK,FLAT);
+    cell(0,2,148,name,NAME,WHT,selected ? 0x1082 : BLK,ft_width(&FT_SM,name)>136 ? WRAPPED : FX_TITLE);
 }
 
 // EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.
@@ -514,7 +521,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (loaded && (chain_level==CH_BLOCKS || moving))
         path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
-    if (slot==CH_TITLE) {fg=0xce59; bg=UI_CARD;}
+    if (slot==CH_TITLE && chain_level==CH_BLOCKS) {label=""; bg=BLK;}
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);

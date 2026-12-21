@@ -118,7 +118,8 @@ static void test_home_with_effects(void)
     panel_default_page();
     assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
     frame(0,50);
-    assert(glass[0][2].fg==WHT && glass[0][2].bg==BLK && glass[0][1].bg==chain_color() && glass[4][0].bg==UI_CARD);
+    assert(glass[0][2].fg==WHT && glass[0][2].bg==0x1082 && glass[0][1].bg==chain_color());
+    assert(!glass[4][0].text[0] && glass[4][0].bg==BLK);
     unsigned writes=mutations;
     panel_push(); assert(page==LLP_VIEW && llp_field==LLP_SAVE);
     panel_push(); assert(page==CHAIN_VIEW && writes==mutations);
@@ -1302,7 +1303,7 @@ static void test_display(void)
         status_bar(78,mode_order[i],i==2,50,1000+i);
         memcpy(reference_frame,framebuffer,sizeof framebuffer);
         assert(ft_width(&FT_SM,labels[i])<=55);
-        ft_box(page==PLAY ? 4 : 128,4,page==PLAY ? 74 : 55,labels[i],&FT_SM,UI_DIM,BLK,page!=PLAY);
+        ft_box(page==PLAY ? 78 : 128,4,55,labels[i],&FT_SM,UI_DIM,BLK,1);
         assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
