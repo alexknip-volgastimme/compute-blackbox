@@ -239,6 +239,9 @@ export class DemoPedal {
       case edit.midiConfig: this.midiClock=i;this.midiThru=data[1];break;
       case edit.longTapMute: this.longTapMute=i;break;
       case edit.globalCc:
+        if(data.length===8) {
+          this.globalCc=Array.from(data);this.change(false);return;
+        }
         if(i && data[1]<128 && this.globalCc.some((cc,k)=>k && k!==i && cc===data[1])) throw Error("CC already assigned.");
         this.globalCc[i]=data[1];this.change(false);return;
       case edit.map: w.maps[i]=data.length===1 ? null : Array.from(data.slice(1));break;

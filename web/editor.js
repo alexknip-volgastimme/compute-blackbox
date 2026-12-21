@@ -1,6 +1,7 @@
 import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=midi-list-072";
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
+import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 import {fetchDevPreset} from "./dev-preset.js?v=midi-list-072";
 // SPDX-License-Identifier: GPL-3.0-only
@@ -119,6 +120,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     button.refresh();
     return button;
   }
+  $("midi-defaults").onclick=()=>send(edit.globalCc,midiDefaults);
   function paintMidi(s) {
     const key=JSON.stringify([midi,s.ids,s.missing,s.library,s.active]);
     if (key===midiKey) return;

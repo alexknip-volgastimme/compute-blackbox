@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04070d">
+<title>COMPUTE — Chocolate Editor</title>
+<link rel="stylesheet" href="compute.css?v=terminal">
+<link rel="stylesheet" href="editor.css?v=midi-list-072">
+<link rel="stylesheet" href="chocolate/style.css">
+</head>
+<body>
+<main class="wrap" id="editor-view">
+  <header class="appbar">
+    <div><h1>COMPUTE</h1><span>Chocolate Editor</span></div>
+    <nav><a href="editor.html">Sound Editor ↗</a></nav>
+  </header>
+  <fieldset id="workspace">
+    <div class="device-bar">
+      <button class="go" id="connect">Connect</button>
+      <span class="pill" id="state">Offline</span>
+      <span id="hint">M-VAVE Chocolate Plus · USB mode U</span>
+      <div class="tools">
+        <button id="read" disabled>Read from Device</button>
+        <button id="write" disabled>Write to Device</button>
+      </div>
+    </div>
+    <div id="ports" class="line" hidden></div>
+    <div class="toolbar">
+      <div class="line" id="templates"><h2>COMPUTE</h2></div>
+      <div class="tools">
+        <button id="load">Load Settings</button><input id="file" type="file" accept=".json,.fcp" hidden>
+        <button id="save">Save Settings</button><button id="fcp" title="Export complete CubeSuite image">Export .fcp</button>
+      </div>
+    </div>
+    <p id="status" role="status">Offline example · Scenes. Connect to read your settings, or edit and save a file.</p>
+    <section class="card" aria-label="Controller">
+      <div class="line" id="controls"></div>
+      <div id="switches"></div>
+      <div class="line" id="group-options"></div>
+    </section>
+    <div id="panels">
+      <section class="card" id="detail" aria-label="Footswitch settings"></section>
+      <section class="card" id="expression" aria-label="Expression and TRS"></section>
+    </div>
+    <p id="help">Templates replace the selected Advanced group and set Expression to CC11. All sets groups 1–3. Only Write to Device changes the controller.</p>
+  </fieldset>
+  <footer>
+    <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/CHOCOLATE.md" target="_blank" rel="noopener">Connection &amp; presets</a>
+    <a href="NOTICE.txt">Credits &amp; licenses</a>
+    <button id="backup" hidden>Download first backup</button>
+    <button id="latest" hidden>Download latest session backup</button>
+  </footer>
+</main>
+<script type="module" src="chocolate/editor.js"></script>
+</body>
+</html>

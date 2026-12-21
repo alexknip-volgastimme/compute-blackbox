@@ -172,7 +172,10 @@ class MidiPedal(RoutePedal):
             if op == 38 and index in (30,31,32):
                 assert int.from_bytes(body[7:11],"little")==self.rev
                 if index == 30:
-                    self.config[body[11]] = body[12]
+                    if len(body) == 19:
+                        self.config = list(body[11:])
+                    else:
+                        self.config[body[11]] = body[12]
                 elif index == 31:
                     assert body[11] == 0
                     self.row = [1,*body[12:]] if len(body)>12 else bytes(9)
@@ -216,6 +219,12 @@ def verify_midi(browser, bluetooth):
         endpoint.press("Tab")
         page.wait_for_function("(i)=>!document.querySelector('#midi-preset').disabled",arg=label)
         expect(endpoint).to_have_value(value)
+    assignment = pedal.row.copy()
+    expect(page.locator('#midi-global a[href="chocolate.html"]')).to_have_attribute("target", "_blank")
+    page.locator("#midi-defaults").click()
+    expect(channel).to_have_value("0")
+    assert pedal.config == [0,16,20,21,22,23,17,24] and pedal.row == assignment
+    assert not page.evaluate('performance.getEntriesByType("resource").some(r=>r.name.includes("chocolate"))')
     page.locator(".midi-map").get_by_text("Delete").click()
     expect(page.locator(".midi-map")).to_have_count(0)
     assert not errors, errors

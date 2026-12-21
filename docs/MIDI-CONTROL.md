@@ -22,6 +22,8 @@
 
 ## Global Settings → MIDI
 
+Для Chocolate Plus доступен отдельный [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html). [Инструкция и шаблоны](CHOCOLATE.md) описывают карту **Load MIDI Defaults**. Таблица ниже показывает исходные заводские значения до применения карты.
+
 Удерживайте HOME, выберите Global Settings и откройте MIDI. Для обучения выберите LEARN в списке значений CC. В редакторе откройте **Settings → Global Settings · MIDI**. У каждого CC есть кнопка Learn.
 
 | Поле | По умолчанию | Действие |
