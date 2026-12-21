@@ -1,0 +1,68 @@
+{
+  "audio_headroom": true,
+  "id": "0x4d554636",
+  "version": 6,
+  "name": "MUFF PRO",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 260,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "SUSTAIN",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TONE",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "FILTER",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "PRO",
+        "MUFF"
+      ]
+    },
+    {
+      "name": "LOW CUT",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "PRO",
+        "MUFF"
+      ]
+    },
+    {
+      "name": "DRY MIX",
+      "min": 0,
+      "max": 200,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}

@@ -45,6 +45,53 @@ def band_power(rendered, hz):
     return power
 
 
+def muff_pro_response(process, State, spec):
+    fields = spec["parameters"]
+    assert [f["name"] for f in fields] == [
+        "SUSTAIN", "TONE", "VOLUME", "FILTER", "LOW CUT", "DRY MIX"]
+    assert [f["default"] for f in fields[3:]] == [0, 0, 0]
+    assert [f["choices"] for f in fields[3:5]] == [["PRO", "MUFF"]]*2
+    assert fields[5]["max"] == 200 and spec["latency_frames"] == 7
+
+    def render(data, values, state=None):
+        p = controls(spec, "default")
+        p[:6] = values
+        if state is None:
+            state = State()
+        out = []
+        for i in range(0, len(data), 32):
+            out.extend(call(process, state, p, data[i:i+32]))
+        return out
+
+    source = [2100000, -900000]+[0]*62
+    for mix in (0, 100, 200):
+        dry = render(source, [50, 50, 0, 0, 0, mix])
+        assert dry == [0]*14 + [v*mix//100 for v in source[:-14]]
+    params = [50, 50, 100, 0, 0]
+    wet = render(source, params+[0])
+    assert render(source, params+[100]) == [
+        a+b for a, b in zip(wet, [0]*14+source[:-14])]
+
+    def energy(hz, sustain=50, tone=50, stock=0, bass=0):
+        mono = [round(1600*math.sin(math.tau*hz*i/48000)) for i in range(9600)]
+        out = render([v for x in mono for v in (x, x)],
+                     [sustain, tone, 100, stock, bass, 0])
+        return sum(x*x for x in out[9600::2])
+
+    assert energy(640, 100) > 10*energy(640, 0)
+    for stock in (0, 1):
+        assert energy(4000, tone=100, stock=stock) > 8*energy(4000, tone=0, stock=stock)
+        assert energy(80, stock=stock, bass=1) > 2*energy(80, stock=stock)
+    assert energy(120, stock=0, tone=100) > 4*energy(120, stock=1, tone=100)
+    state = State()
+    for v in (0, 1, 0):
+        render([4000000]*512, [100, 0, 100, v, v, 0], state)
+    mute = render([0]*1024, [0, 100, 0, 0, 0, 0], State.from_buffer_copy(state))
+    assert not any(mute[512:])
+    tail = render([0]*48000, [0, 100, 100, 0, 0, 0], state)
+    assert any(tail[:512]) and not any(tail[-2000:])
+
+
 def pitch_range(process, State, p):
     # Two independent notes exercise a polyphonic input at both extremes.
     # Each shifted note must dominate its original frequency at 100% MIX.
@@ -279,7 +326,7 @@ def check(path, work):
             p = controls(spec, "min")
         p[16] = int(wet and k in (0, blocks//2))
         data = [rng.randint(-8388608, 8388607) for _ in range(2*frames)]
-        if path.stem == "muff-pro" and k < 60:
+        if path.stem == "muff-pro-6" and k < 60:
             data[1::2] = data[::2]
         y = call(native, actual, p, data)
         if path.stem in ("poly-pitch-st", "poly-octave"):
@@ -320,6 +367,8 @@ def check(path, work):
         assert tail_energy > 0, (path.stem, "missing wet return")
     else:
         assert bytes(actual) == bytes(short), path.stem
+    if path.stem == "muff-pro-6":
+        muff_pro_response(native, State, spec)
     if path.stem == "triangle-muff":
         triangle_response(native, State)
     if path.stem == "poly-pitch-st":

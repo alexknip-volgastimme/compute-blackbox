@@ -202,16 +202,16 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1297434192,
-      "version": 5,
+      "id": 1297434166,
+      "version": 6,
       "name": "MUFF PRO",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/muff-pro.llfx",
-      "sha256": "779fa2a279577d2e52ccd05c76223dae2d94b14eefb91cd3a076689a3f5c80b6",
+      "sha256": "42e4d5c046ba85126b421c9aab34ba3aafc9c69eedd9e2444fddb3ce5f8b29ae",
       "origin": "COMPUTE",
-      "packageBytes": 3466,
-      "stateBytes": 104,
+      "packageBytes": 3352,
+      "stateBytes": 260,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5"

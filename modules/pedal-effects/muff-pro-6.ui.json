@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "primary": [
+    "SUSTAIN",
+    "TONE",
+    "VOLUME",
+    {
+      "title": "MORE",
+      "fields": [
+        "FILTER",
+        "LOW CUT",
+        "DRY MIX"
+      ]
+    }
+  ]
+}

@@ -43,7 +43,7 @@ The CPU1 mailbox, entry and stack setup in `firmware/hardware/bsp/fm1_cpu1.{h,S}
 The M8 live editor adapts the dynamic controls and session handling of EttoreBox. The Black Box battery gauge uses its PC9 ADC conversion and calibration. The startup wordmark was rasterized from the supplied Pono _048 face. [EttoreBox reference](https://github.com/alexknip-producer/pitschmaschine/tree/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8)
 ## LLFX pedal effects
 
-The Church Organ, modulation, Squash, Reverse Delay and eight reverb algorithms in `modules/pedal-effects/` adapt OpenPocket and Pitschmaschine DSP under GPL-3.0-or-later. Muff Pro adapts the 54.3 Green Russian Muff with RAT filter, including the GPL-3.0-only Pocket-Onyx diode code credited to 28spawn. [Pitschmaschine DSP](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c)
+The Church Organ, modulation, Squash, Reverse Delay and eight reverb algorithms in `modules/pedal-effects/` adapt OpenPocket and Pitschmaschine DSP under GPL-3.0-or-later. The [archived MUFF PRO v5](archive/llfx/muff-pro) adapts the 54.3 Green Russian Muff with RAT filter, including the GPL-3.0-only Pocket-Onyx diode code credited to 28spawn. [Pitschmaschine DSP](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c)
 
 Poly Pitch and Poly Octave use the pitchmaschine-v44 Whammy and POLY OCTAVE mappings and its SOLA shifter. POLYHARM ports Pitschmaschine HARMONY, including its YIN detector, musical mappings and phase-aligned shift heads. These sources carry GPL-3.0-or-later. [Pitchmaschine DSP](https://github.com/alexknip-producer/pitchmaschine/blob/3440f7d1d48a10b82fb78ec883e34ae602848a10/engine/px_dsp.c) · [Pitschmaschine HARMONY](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c)
 
@@ -65,7 +65,7 @@ Triangle Muff is an independent, reduced-circuit DSP implementation. Component r
 
 ## OP AMP MUFF
 
-OP AMP MUFF adapts the op-amp and tone transfer functions and the clipping curve from Dave Mollen's GPL-3.0 dm-BigMuff v0.0.9. The COMPUTE implementation follows the upstream circuit model's high-pass input stage and uses the 2× MUFF PRO resampler. Its binary and corresponding source use GPL-3.0-only. [Upstream source and license](https://github.com/davemollen/dm-BigMuff/tree/v0.0.9) · [COMPUTE source](modules/pedal-effects/opamp-muff.c) · [License](LICENSE)
+OP AMP MUFF adapts the op-amp and tone transfer functions and the clipping curve from Dave Mollen's GPL-3.0 dm-BigMuff v0.0.9. The COMPUTE implementation follows the upstream circuit model's high-pass input stage and uses the 2× MUFF PRO v5 resampler. Its binary and corresponding source use GPL-3.0-only. [Upstream source and license](https://github.com/davemollen/dm-BigMuff/tree/v0.0.9) · [COMPUTE source](modules/pedal-effects/opamp-muff.c) · [License](LICENSE)
 
 ## NEBELMASCHINE
 
