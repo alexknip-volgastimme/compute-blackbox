@@ -3,7 +3,7 @@
 // Uses the same LLFX file validation and editor messages as the real client.
 import {checkModule} from "./module-library.js?v=nam-4";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
-import {edit} from "./llfx.js?v=parallel-1";
+import {edit} from "./llfx.js?v=parallel-2";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -104,7 +104,7 @@ function controlValues(module,instance) {
   });
 }
 
-import {insert,destination,validateRoute} from "./split-merge.js";
+import {insert,destination,validateRoute} from "./split-merge.js?v=parallel-2";
 function fresh(name="Demo") {
   return {name,color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
