@@ -167,9 +167,9 @@ class MidiPedal(RoutePedal):
         if len(body) >= 7:
             op, index = body[0], int.from_bytes(body[5:7], "little")
             if op == 9 and index == 1:
-                version = "0.7.3" if self.panel else "0.7.2"
+                version = {0:"0.7.2",2:"0.7.3",3:"0.7.4"}[len(self.panel)]
                 return [*body[:7],0,*f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
-            if op == 35 and index == (10 if self.panel else 9):
+            if op == 35 and index == (8+len(self.panel) if self.panel else 9):
                 return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63),*self.panel]
             if op == 38 and index in (30,31,32,33):
                 assert int.from_bytes(body[7:11],"little")==self.rev
@@ -190,20 +190,28 @@ class MidiPedal(RoutePedal):
         return super().request(body)
 
 
-def verify_midi(browser, bluetooth):
+def verify_midi(browser, bluetooth, legacy=False):
     pedal = MidiPedal()
-    if not bluetooth:
-        pedal.panel = [0,0]
+    if not legacy or not bluetooth:
+        pedal.panel = [0,0] if legacy else [0,0,0]
     page, errors = connect(browser, bluetooth, pedal)
     if bluetooth:
         page.locator(".close-effect").click()
     page.locator("#tab-settings").click()
     expect(page.locator("#midi-global")).to_be_visible()
     if pedal.panel:
-        for i, name in enumerate(("default-page","live-fsw")):
+        if legacy:
+            expect(page.locator("#recall-scene")).to_be_hidden()
+            assert page.locator("#live-fsw option[value='2']").evaluate("o=>o.disabled && o.hidden")
+        for i, name in enumerate(("default-page","live-fsw","recall-scene")[:len(pedal.panel)]):
             page.locator("#"+name).select_option("1")
             expect(page.locator("#"+name)).to_have_value("1")
             assert pedal.panel[i] == 1
+        if not legacy:
+            for value in ("2","3"):
+                page.locator("#live-fsw").select_option(value)
+                expect(page.locator("#live-fsw")).to_have_value(value)
+                assert pedal.panel[1] == int(value)
     else:
         expect(page.locator("#panel-global")).to_be_hidden()
     channel = page.get_by_label("RX Channel", exact=True)
@@ -689,6 +697,8 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         verify_report(browser)
+        verify_midi(browser, False, legacy=True)
+        verify_midi(browser, True, legacy=True)
         for bluetooth in (False, True):
             verify_midi(browser, bluetooth)
             verify_routes(browser, bluetooth)

@@ -15,6 +15,12 @@ All multibyte fields are little-endian. Existing transaction headers, acknowledg
 
 USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
 
+## Global panel controls in 0.7.4
+
+Op 35 index 11 takes the same revision and returns 86 bytes. Bytes 0–82 match index 9. Byte 83 is Default Page, 84 is LIVE FSW (0 Scenes, 1 Presets, 2 Presets if Ext, 3 Scenes if Ext), 85 is Recall Scene (0 Always A, 1 Last Used). Op 38 index 33 accepts fields 0, 1 and 2 in that order. The existing editor revision covers all three settings. Request index 10 for 0.7.3 and index 9 for earlier supported MIDI versions. Index 10 reports zero for conditional modes.
+
+The MID1 record retains its 24-byte size and CRC. Offsets 12 and 16 store LIVE FSW and Recall Scene as little-endian 32-bit words. Old padding decodes as zero. LIB5 backups carry optional `liveFsw` and `recallScene`. Restore checks compatibility before clearing storage and applies the options before recalling a preset.
+
 ## Global panel controls in 0.7.3
 
 With firmware identity 0.7.3, op 35 index 10 accepts the current revision (u32 LE) and returns the unchanged 83-byte index 9 MIDI response followed by Default Page (0 Chain, 1 Live) and LIVE FSW (0 Scenes, 1 Presets). Older clients can still request index 9. Op 38 index 33 uses the standard revision prefix followed by field (0 Default Page, 1 LIVE FSW) and value, both u8. Each edit persists immediately and changes the revision. The editor hides the new controls on older firmware.

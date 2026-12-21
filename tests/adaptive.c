@@ -176,9 +176,9 @@ static void lcd_cmd(uint8_t cmd,const uint8_t *data,uint32_t n)
     ++lcd_commands;
     lcd_last=cmd;
 }
-#endif
 static int model_ext_ready;
 #define external_midi_ready() model_ext_ready
+#endif
 #include "../firmware/core/m3_panel.h"
 #include "m6_nor.h"
 #include "../firmware/core/m5_upload.h"

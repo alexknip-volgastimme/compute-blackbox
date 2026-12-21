@@ -1,5 +1,14 @@
 # COMPUTE changelog
 
+## 0.7.4
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.4) · [Panel captures, memory and DMA8](docs/evidence/074/README.md)
+
+- **Recall Scene** defaults to **Always A** on panel, editor and MIDI preset loads. **Last Used** remembers the scene for each preset independently of Keep Last State. Startup recovery still restores the working snapshot.
+- **Live FSW** adds **Presets if Ext** and **Scenes if Ext**. The CHAIN and LIVE status bars show **MIDI** when BLE MIDI is ready in either role. LIVE shows the current short-press action.
+- Sound Editor and backups support both settings. Existing Scenes and Presets choices remain valid. No clean install is required. Leave **Install basic modules** off to keep your effects.
+- LCD fonts share identical scanlines. Flash layout, LLFX ABI 1.4 and DSP remain unchanged.
+
 ## 0.7.3
 
 **Build 0d103ed3526a** clears the previous CHAIN number when using **New empty preset** in Sound Editor. The preset list and search use the VT323 navigation font. To update an earlier 0.7.3 installation, reinstall with **Clean install** and **Install basic modules** off.
