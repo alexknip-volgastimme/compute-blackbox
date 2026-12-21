@@ -440,7 +440,8 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   await el("connect").onclick();
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
-for (const [query, expected] of [
+// Each import URL initializes the installer once. The candidate can already be in the picker.
+for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", "0.6.1-parallel"], ["?version="+experiment, experiment], ["?version=0.5.2-dma", "0.5.2-dma"], ["?version="+previousBuild, defaultBuild],
   ["?version="+candidate,staged?candidate:defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
@@ -450,7 +451,7 @@ for (const [query, expected] of [
   ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
   ["?version=unknown", defaultBuild],
   ["?version="+hardwareDspBuild,defaultBuild]
-]) {
+])) {
   window.location.search = query;
   const url = new URL(entry, root);
   url.searchParams.set("scenario", expected + query);
