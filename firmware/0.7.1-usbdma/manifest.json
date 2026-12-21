@@ -1,0 +1,32 @@
+{
+  "version": "0.7.1-usbdma",
+  "label": "COMPUTE 0.7.1-usbdma",
+  "product": "COMPUTE",
+  "build": "144a2317f678",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.7.1-usbdma-Legacy-BlackBox.fwsc",
+      "size": 303941,
+      "sha256": "c366448fa7460132576e7309b31cc2979e5f1899584876735566a727ffb8005f",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS5",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.7.1-usbdma-Modern-BlackBox.fwsc",
+      "size": 303940,
+      "sha256": "d1bdfcb372ea9ed45b455594a74c54f2516f5360a64a0c116ce509a440a3ca95",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS6",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}

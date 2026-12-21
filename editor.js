@@ -1,14 +1,14 @@
-import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=midi-070";
+import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=usbdma-071";
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=midi-070";
+import {fetchDevPreset} from "./dev-preset.js?v=usbdma-071";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {compatibleModule} from "./foot-compat.js?v=midi-070";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=midi-070";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=midi-070";
+import {compatibleModule} from "./foot-compat.js?v=usbdma-071";
+import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=usbdma-071";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=usbdma-071";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -363,7 +363,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-controls").disabled=!ready;
     $("system-controls").disabled=!ready;
     $("midi-global").disabled=$("midi-preset").disabled=!ready;
-    const showMidi=!!selectedDevice && (selectedDevice.demo || selectedDevice.firmwareInfo?.version==="0.7.0-midi");
+    const showMidi=!!selectedDevice && (selectedDevice.demo || ["0.7.0-midi","0.7.1-usbdma"].includes(selectedDevice.firmwareInfo?.version));
     $("midi-global").hidden=$("midi-preset").hidden=!showMidi;
     $("legacy-scene-cc").hidden=showMidi;
     const used=names[Number($("live-presets").value)]!=null;
@@ -1486,7 +1486,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!fast) return updateReadouts(link,device,s);
       return;
     }
-    if (device.demo || device.firmwareInfo?.version==="0.7.0-midi") {
+    if (device.demo || ["0.7.0-midi","0.7.1-usbdma"].includes(device.firmwareInfo?.version)) {
       const next=await midiState(link,s.rev);
       if (device!==selectedDevice) return;
       if (s.library!==state?.library || s.active!==state?.active || s.ids.some((id,i)=>id!==state?.ids[i]))
