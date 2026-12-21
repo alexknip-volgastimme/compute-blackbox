@@ -9,8 +9,8 @@ from pathlib import Path
 from latency_modules import Params, call, module
 
 FS=8388608
-def settings(c=35,a=62,r=25,v=0):
-    return Params(c,a,r,v+18)
+def settings(c=35,a=62,r=25,v=0,mix=0):
+    return Params(c,a,r,v+18,mix)
 
 with tempfile.TemporaryDirectory() as work:
     root=Path(work)
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as work:
         model=ct.CDLL(str(lib))
         process=model.llfx_process
         process.argtypes=[ct.c_void_p,ct.c_void_p,ct.POINTER(ct.c_int32),ct.c_uint]
-        State=ct.c_uint8*52
+        State=ct.c_uint8*56
 
     def render(src,p,block=16,state=None):
         state=State() if state is None else state
@@ -45,6 +45,24 @@ with tempfile.TemporaryDirectory() as work:
     wide=[rng.randrange(-8*FS,8*FS) for _ in range(2048)]
     assert render(wide,settings(0))==wide
     assert render([0]*2048,settings(100,0,0,12))==[0]*2048
+    # TOMMY-style additive dry gain, independent of wet volume.
+    stereo_probe=[v for i,x in enumerate(sine(-24,.04)[::2]) for v in (x,i-x//2)]
+    for volume in (-18,0,12):
+        wet=render(stereo_probe,settings(75,v=volume))
+        for mix in (50,100,200):
+            out=render(stereo_probe,settings(75,v=volume,mix=mix))
+            assert all(abs(y-w-x*mix*.01)<=2 for x,w,y in zip(stereo_probe,wet,out))
+    # At zero dry restore the exact wet path after a smooth live edit.
+    def mix_edit(block):
+        st=State()
+        src=[100000,-200000]*4096
+        render(src,settings(0),block,st)
+        up=render(src,settings(0,mix=200),block,st)
+        down=render(src,settings(0),block,st)
+        assert 100000<up[0]<102000 and up[-2]==300000
+        assert 298000<down[0]<300000 and down[-2:]==src[-2:]
+        return up,down
+    assert mix_edit(8)==mix_edit(16)==mix_edit(32)
     for level in (-48,-24,-12,-6):
         src=sine(level)
         out=render(src,settings(100,0,25))
@@ -114,4 +132,4 @@ with tempfile.TemporaryDirectory() as work:
             call(process,st,p,note[i:i+16])
             counts.append(process.instructions.value)
         print("DMA8 PI32 instructions max / steady",max(counts),max(counts[1:]))
-    print("FET COMP unity/headroom, ratio, attack, program release, stereo, DMA8/16/32 and live edits passed")
+    print("FET COMP unity/headroom, ratio, attack, program release, stereo, DMA8/16/32 and MIX live edits passed")

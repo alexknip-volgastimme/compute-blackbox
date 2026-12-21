@@ -7,9 +7,10 @@ typedef struct {
     float hp_l, hp_r, reduction, memory, envelope;
     float threshold, threshold_target, makeup, makeup_target;
     float attack, release, slow_release, enable, enable_target;
+    float mix;
     uint32_t settings;
 } OptoComp;
-_Static_assert(sizeof(OptoComp)==60, "manifest state size");
+_Static_assert(sizeof(OptoComp)==64, "manifest state size");
 
 // log2(x) for normal positive floats. Mantissa cubic, exact at powers of two.
 INLINE float log2_peak(float x)
@@ -40,6 +41,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     OptoComp *s=state;
     unsigned comp=p[0], a=p[1], r=p[2], vol=p[3];
+    float mix_target=.01f*p[4];
     uint32_t key=1u+comp+(a<<8)+(r<<16)+(vol<<24);
     if (key!=s->settings) {
         // Stronger COMP range: -24 dBFS at 25%, -48 dBFS at 100%.
@@ -61,13 +63,19 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             s->threshold=s->threshold_target;
             s->enable=s->enable_target;
             s->makeup=s->makeup_target;
+            s->mix=mix_target;
         }
         s->settings=key;
     }
     float hl=s->hp_l, hr=s->hp_r, gr=s->reduction, mem=s->memory;
     float th=s->threshold, en=s->enable, mk=s->makeup, env=s->envelope;
+    float mix=s->mix;
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         // Smooth knob edits at audio rate, not per DMA block.
+        if (mix!=mix_target) {
+            float delta=mix_target-mix;
+            mix=__builtin_fabsf(delta)<.00005f ? mix_target : mix+.004158f*delta;
+        }
         th+=(s->threshold_target-th)*.004158f;
         en+=(s->enable_target-en)*.004158f;
         mk+=(s->makeup_target-mk)*.004158f;
@@ -95,17 +103,22 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         if (mem<.000001f || en==0.f) mem=0.f;
         // Fade out applied reduction, not only its target, on COMP=0.
         // Explicit neutral path preserves all integer guard bits.
+        float gain;
         if (!comp && vol==18 && en==0.f && __builtin_fabsf(mk-1.f)<.00001f) {
             mk=1.f; gr=0.f; mem=0.f;
-            continue;
+            gain=1.f;
+        } else {
+            float reduction=.65f*gr+.35f*mem;
+            gain=reduction>0.f && en>0.f ? exp2_control(-reduction*en)*mk : mk;
         }
-        float reduction=.65f*gr+.35f*mem;
-        float gain=reduction>0.f && en>0.f ? exp2_control(-reduction*en)*mk : mk;
+        // Like TOMMY, add the dry input independently of the wet volume.
+        // Both paths use the same sample, so sum the gains before scaling.
+        gain+=mix;
         if (gain!=1.f) {
             pcm[0]=pcm24(pcm[0]*gain);
             pcm[1]=pcm24(pcm[1]*gain);
         }
     }
     s->hp_l=hl; s->hp_r=hr; s->reduction=gr; s->memory=mem;
-    s->threshold=th; s->enable=en; s->makeup=mk; s->envelope=env;
+    s->threshold=th; s->enable=en; s->makeup=mk; s->mix=mix; s->envelope=env;
 }
