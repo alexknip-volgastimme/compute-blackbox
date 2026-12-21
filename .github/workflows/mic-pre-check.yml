@@ -1,0 +1,66 @@
+name: MIC PRE isolated build and cost
+on:
+  push:
+    branches: [build/mic-pre-v1-42200e1]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sh tools/setup-toolchain.sh
+      - run: |
+          set -e
+          file=build/modules/pedal-effects/mic-pre.llfx
+          make "$file"
+          echo LLFXDATA=$(base64 -w0 "$file")
+          sha256sum "$file"
+          clang -std=c11 -O2 -Wall -Werror -fPIC -shared -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx modules/pedal-effects/mic-pre.c -o build/mic.so
+          python3 - <<'PY'
+          import ctypes as c, math
+          lib=c.CDLL('./build/mic.so')
+          state=c.create_string_buffer(148)
+          def run(g,e,q,v,n=8):
+              p=(c.c_ubyte*3)(g,e,q)
+              a=(c.c_int32*(n*2))(*([v,-v]*n))
+              lib.llfx_process(state,p,a,n)
+              assert a[-2]==-a[-1]
+              return a[-2]
+          assert run(0,0,0,33763219)==33763219
+          for g in [30,48]:
+              assert abs(20*math.log10(run(g,0,0,10000)/10000)-g)<.001
+          assert run(30,0,0,500000)>8388608
+          for level in [838860,4194304]:
+              for i in range(600): out=run(0,0,100,level)
+              print("SQUASH",20*math.log10(out/8388608))
+              assert abs(20*math.log10(out/8388608)+10)<.01
+          for eq in (1,100):
+              for f in (20,70,200,550,1000,3800,12500,18000):
+                  c.memset(state,0,148)
+                  a=b=0
+                  for i in range(9600):
+                      x=int(1000000*math.sin(math.tau*f*i/48000))
+                      y=run(0,eq,0,x,1)
+                      if i>=4800: a+=x*x;b+=y*y
+                  print("EQ",eq,f,round(10*math.log10(b/a),2))
+          assert run(0,0,0,-18431211)==-18431211
+          print('MIC PRE SMOKE PASS')
+          PY
+          fw=$(ls web/firmware/0.7.0-midi/*-Legacy-*.fwsc | head -1)
+          for mode in dry default; do
+            opts=()
+            if [ "$mode" = default ]; then opts=(--module build/modules/pedal-effects/mic-pre.llfx); fi
+            sh tools/compumulator.sh run --mode strict --dma 8 --mhz 360 --firmware "$fw" "${opts[@]}" --out "build/bench-$mode" || test -s "build/bench-$mode/report.json"
+            jq -c '{frames,capture_clock_mhz,irq_peak_us,cpu0_irq_percent,late_blocks,requested_dma,failures,problems}' "build/bench-$mode/report.json"
+          done
+      - run: |
+          python3 tools/agent_checks.py --base 42200e1afa062b009d8d7a134fd508ba712f6850 --plan
+          python3 tools/agent_checks.py --base 42200e1afa062b009d8d7a134fd508ba712f6850 --paths modules/pedal-effects/mic-pre.json
