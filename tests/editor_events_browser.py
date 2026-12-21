@@ -166,7 +166,7 @@ class MidiPedal(RoutePedal):
         if len(body) >= 7:
             op, index = body[0], int.from_bytes(body[5:7], "little")
             if op == 9 and index == 1:
-                return [*body[:7],0,*b"COMPUTE|0.7.0-midi|Legacy|LIB5|1.4|5d80b381524c"]
+                return [*body[:7],0,*b"COMPUTE|0.7.1-usbdma|Legacy|LIB5|1.4|5d80b381524c"]
             if op == 35 and index == 9:
                 return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63)]
             if op == 38 and index in (30,31,32):

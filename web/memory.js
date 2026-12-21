@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {storageRequest} from "./llfx.js?v=unified-3";
 import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
-import {categoryColor,categoryName} from "./module-library.js?v=midi-070";
+import {categoryColor,categoryName} from "./module-library.js?v=usbdma-071";
 
 const headerBytes=7, entryBytes=37;
 const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free space"};

@@ -1,7 +1,7 @@
-import {validateRoute,supported} from "./split-merge.js?v=midi-070";
+import {validateRoute,supported} from "./split-merge.js?v=usbdma-071";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=midi-070";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=usbdma-071";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";

@@ -41,6 +41,25 @@ Hold HOME and select **Preset Settings** or **Global Settings** with PARA. The p
 
 Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. A change to synchronous effects smooths the processed signal over 32 samples. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
 
+## USB Audio
+
+In **Preset Settings**, choose the recording source with **USB send** and the playback destination with **USB return**.
+
+| Setting | Signal |
+| --- | --- |
+| SEND · RAW DI | Analog input before Smart Gate (default) |
+| SEND · POST GATE | Analog input after Smart Gate and before effects |
+| SEND · OUTPUT | Stereo chain including tails and Master EQ, before USB output monitoring and physical Master volume |
+| RETURN · OFF | No USB playback in the analog mix (default) |
+| RETURN · INPUT | Add playback after the gate and before the effects |
+| RETURN · OUTPUT | Add playback after Master EQ and before physical Master volume |
+
+The analog instrument stays connected. A module that claims an AUX direction takes priority for that direction. OUTPUT send with INPUT return records processed playback too. Disable software monitoring of the recorded track in the DAW when using this combination to prevent feedback. Lower playback gain if the sum clips.
+
+Save on the pedal to keep the routing. Old presets with USB reamp enabled now recall OUTPUT monitoring alongside the instrument. The existing per-bank preference journal and working checkpoint store the extra choices on the device. Portable LLP files retain their original two USB bits. After file transfer or backup restore, reselect SEND OUTPUT (falls back to RAW DI) and RETURN INPUT (falls back to OFF) if used.
+
+USB Audio locks the running DMA while the host keeps an audio interface open, even when the track is silent. Stop and release the audio device in the DAW to unlock it. USB MIDI and the editor alone leave MINIMAL free to choose a size.
+
 ## Module micro presets
 
 On firmware supporting the m8-micro-01 feature, open an effect and hold PARA to enter **Manage FX → Preset**, or use the selected effect's **Micro Preset** controls in the editor. Factory rows are shipped in compatible LLFX files; user rows can be managed separately from the LLP bank. Load a row into an instance, edit its controls and save the complete LLP preset normally. Loading a micro preset does not create four independent parameter sets for the four scenes. PITSCHMASCHINE's factory patterns are editable after loading. The SDK describes the separate format, compatibility checks and user storage limit. [Micro preset format](../sdk/llfx/README.md#module-micro-presets)

@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-**COMPUTE 0.7.0-midi** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/070-midi/README.md)
+**COMPUTE 0.7.1-usbdma** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. See [USB routing](docs/LLP.md#usb-audio) and [DMA measurements](docs/evidence/071-usbdma/README.md). Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/070-midi/README.md)
 
-**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.0-midi](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.0-midi)
+**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.1-usbdma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.1-usbdma)
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
@@ -197,7 +197,7 @@ COMPUTE targets compatible AC791N M-VAVE Black Box units with 1 MiB NOR. Both Le
 **Development preview, not a stable release.** Hardware testing of every route and the following subsystems remains open:
 
 - **NAM:** activation, CPU1 resource contention and sustained playback. Some captures can report NAM needs CPU1; not all captures and graphs are supported.
-- **MIDI and USB Audio:** full under-load timing, BLE pairing/reconnection, USB duplex, reamp and failure recovery require further physical qualification.
+- **MIDI and USB Audio:** full under-load timing, BLE pairing/reconnection, USB duplex, return mixing and failure recovery require further physical qualification.
 - **DSP and UI:** sustained worst-case workloads, analog latency across chains, physical LCD/encoder response and radio coexistence are not all qualified.
 - **Firmware recovery:** changing the boot layout is not power-loss atomic. Verified backups do not guarantee recovery if a damaged bootloader cannot expose MIDI or ROM. Keep USB/power connected throughout an update; use the [Restore guide](docs/RESTORE-STOCK.md) for normal migration and [ROM recovery](docs/RECOVERY.md) only for the engineering recovery path.
 

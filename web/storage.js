@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {compatibleModule} from "./foot-compat.js?v=midi-070";
+import {compatibleModule} from "./foot-compat.js?v=usbdma-071";
 import {midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=midi-070";
-import {downloadModule,checkModule} from "./module-library.js?v=midi-070";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=usbdma-071";
+import {downloadModule,checkModule} from "./module-library.js?v=usbdma-071";
 import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
 import {readUsage} from "./memory.js?v=lib5-1";
 import {planPacked} from "./lib5-space.js";
 
+const hasMidi=build=>["0.7.0-midi","0.7.1-usbdma"].includes(build.split(" ")[0]);
 const encode=new TextEncoder(), decode=new TextDecoder();
 const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
 const digest=value=>sha256hex(encode.encode(JSON.stringify(value)));
@@ -102,7 +103,7 @@ export async function makeBackup(link,status) {
   const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
   const content={format:packed ? 2 : 1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
-  if (device.build.startsWith("0.7.0-midi ")) content.midi=(await midiState(link,(await editorState(link)).rev)).global;
+  if (hasMidi(device.build)) content.midi=(await midiState(link,(await editorState(link)).rev)).global;
   if (packed) content.layout="LIB5";
   // STORAGE_INFO exposes the raw NOR word even when prefs_load() uses
   // defaults. Keep the original as metadata only. Never send it to the settings writer.
@@ -193,7 +194,7 @@ async function checkArchiveLayout(link,archive) {
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const packed=await checkArchiveLayout(link,b);
-  if (b.midi && !d.build.startsWith("0.7.0-midi ")) throw Error("Update firmware to restore global MIDI settings.");
+  if (b.midi && !hasMidi(d.build)) throw Error("Update firmware to restore global MIDI settings.");
   if (taggedPrefs(b.prefs) && latencyPrefs(b.prefs)) {
     const caps=await effectCapabilities(link);
     if (!caps.globalMidi || (await editorState(link,false,false,false,false,null,true)).latencyOverride===undefined)
