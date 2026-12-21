@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-3cfdedce53a3";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-a92c260e643c";
 import * as midi from "./stock-midi.js?v=lib5-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=universal-9";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-fd835d7d4df5";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-5f5ca8197d63";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-fd835d7d4df5";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-5f5ca8197d63";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];

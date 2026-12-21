@@ -69,7 +69,8 @@ static int test_metadata_update(const char *path)
     assert(!editor_exchange(q,17,response,&count) && count && fx_u16(response+9+3*5)==96);
     assert(!llp_save(0,1));
     llp_learn_slot=0; llp_learn_control=0;
-    assert(!llp_bind(21) && llp_edit.midi[0].used==2);
+    const unsigned cc=26; // CC21 is reserved for Scene Next in the factory map.
+    assert(!llp_bind(cc) && llp_edit.midi[0].used==2);
     uint16_t enabled[4];
     memcpy(enabled,llp_edit.enabled,sizeof enabled);
     MicroRecord row;
@@ -85,7 +86,7 @@ static int test_metadata_update(const char *path)
     }
     first=fx_live.slot[0];
     assert(!micro_apply(first,&row) && fx_get(first,1)==2 && fx_get(first,3)==80);
-    llp_midi(0x7f15b00b);
+    llp_midi(0x7f00b00b | (cc<<16));
     assert(fx_get(first,1)==14 && fx_get(first,0)==7);
     assert(!llp_save(0,0) && !llp_apply(0));
     first=fx_live.slot[0];

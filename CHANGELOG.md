@@ -1,5 +1,13 @@
 # COMPUTE changelog
 
+## 0.7.5
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.5) · [Panel captures](docs/evidence/075/README.md)
+
+- Outside LIVE, four squares replace the small preset and scene label in the status bar. The active scene uses its LIVE color. CHAIN keeps the large preset number.
+- **Replace FX** opens with **Replace** selected. Press PARA to confirm or turn to **Cancel** first. Other confirmation defaults are unchanged.
+- The update keeps the existing audio engine, DMA policy, diagnostics, LIB5 layout and LLFX ABI 1.4. No clean install is required.
+
 ## 0.7.4
 
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.4) · [Panel captures, memory and DMA8](docs/evidence/074/README.md)

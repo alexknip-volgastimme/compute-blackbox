@@ -54,7 +54,7 @@ const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
 for (const [base,target,prior] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
   ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],
   [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel],[ui,ui,"3e770e183227"],
-  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],["0.7.2",defaultVersion],["0.7.3",defaultVersion],["0.7.3","0.7.3","86c8d6fe264a"],[dma3,defaultVersion],[defaultVersion,dma3]])
+  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],["0.7.2",defaultVersion],["0.7.3",defaultVersion],["0.7.4",defaultVersion],["0.7.3","0.7.3","86c8d6fe264a"],[dma3,defaultVersion],[defaultVersion,dma3]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   let previous;

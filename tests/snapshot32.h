@@ -16,7 +16,7 @@ static int test_snapshot32(const char *file)
     assert(!micro_row(inst,0,&row) && row.reserved[1] && !micro_apply(inst,&row));
     for (unsigned i=0;i<226;++i) assert(fx_get(inst,i)==fx_control(bytes,i).max);
     llp_learn(0,226); // Descriptor 225 with the reserved positional bypass skipped.
-    unsigned pkt=0x0015b00b | (llp_edit.channel<<8);
+    unsigned pkt=0x001ab00b | (llp_edit.channel<<8); // CC26, outside the global MIDI map.
     llp_midi(pkt);
     assert(llp_edit.midi[0].control==248 && llp_edit.midi[0].used==2);
     llp_midi(pkt | (0x4bu<<24));
