@@ -284,6 +284,24 @@ static int test_chain_screens(char **files)
     menu_frame("ui-chain");
     model_ext_ready=1;
     menu_frame("ui-chain-midi");
+    for (unsigned s=0;s<4;++s) {
+        const char *names[]={"ui-scene-a","ui-scene-b","ui-scene-c","ui-scene-d"};
+        assert(!llp_scene(s));
+        menu_frame(names[s]);
+        for (unsigned i=0;i<4;++i) {
+            assert(framebuffer[11][11+i*16]==(i==s ? llp_edit.scene_color[s] : UI_TRACK));
+            assert(framebuffer[11][4+i*16]==(i==s ? llp_edit.scene_color[s] : BLK));
+        }
+        unsigned pixels=ui_pixels;
+        status_bar(78,DMA48_8,0,50,menu_time+1);
+        assert(ui_pixels==pixels);
+    }
+    memcpy(reference_frame,framebuffer,sizeof framebuffer);
+    status_bar(78,DMA48_8,1,50,menu_time+1);
+    assert(memcmp(reference_frame,framebuffer,sizeof framebuffer));
+    status_bar(78,DMA48_8,0,50,menu_time+2);
+    assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
+    assert(!llp_scene(0));
     model_ext_ready=0;
     assert(!editor_action(ED_TEMP,NULL,0) && llp_active==LLP_TEMP);
     menu_frame("ui-editor-empty");
@@ -330,7 +348,7 @@ static int test_chain_screens(char **files)
     panel_home();
     replace_from_chain(0);
     direct_push(); direct_push();
-    assert(page==CONFIRM_VIEW && !confirm_choice);
+    assert(page==CONFIRM_VIEW && confirm_kind==ASK_REPLACE && confirm_choice==1);
     menu_frame("ui-replace");
     panel_home();
     assert(!create_split(0));

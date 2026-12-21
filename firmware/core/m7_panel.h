@@ -1544,7 +1544,7 @@ static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigne
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=0;
+    confirm_choice=kind==ASK_REPLACE;
     confirm_foot=0;
     confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW) && sound_changed();
     confirm_revision=confirmation_revision();

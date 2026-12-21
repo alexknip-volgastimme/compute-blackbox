@@ -24,17 +24,36 @@ static unsigned startup_step(unsigned elapsed,unsigned previous)
     return phase;
 }
 
+// Write the whole strip in one LCD window, including the gaps between squares.
+static void scene_strip(unsigned x,unsigned side,unsigned active,uint16_t color)
+{
+    unsigned width=4*(side+2)-2;
+    lcd_win(x,4,width,FT_SM.h);
+    for (unsigned y=0;y<FT_SM.h;++y) {
+        for (unsigned i=0;i<4;++i) {
+            unsigned inset=i==active ? 0 : (side==14 ? 2 : 1);
+            unsigned top=(FT_SM.h-side)/2+inset;
+            uint16_t fill=i==active ? color : UI_TRACK;
+            if (i) {lcd_px(BLK); lcd_px(BLK);}
+            for (unsigned col=0;col<side;++col)
+                lcd_px(y>=top && y<top+side-2*inset && col>=inset && col<side-inset ? fill : BLK);
+        }
+    }
+    lcd_end();
+}
+
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
     static unsigned last_volume=UINT32_MAX;
     static uint32_t volume_at, checked;
     static const char *last_title;
-    static char last_middle[12], last_right[16];
+    static unsigned last_middle;
+    static char last_right[16];
     static int last_mode=-2;
     if (tap_mode || page==TUNER || page==SEQUENCE_VIEW) {
         if (tap_mode && ui_screen!=TAP_SCREEN) lcd_rect(0,0,240,24,BLK);
         last_title=0;
-        last_middle[0]=last_right[0]=0;
+        last_middle=last_right[0]=0;
         last_mode=-2;
         return;
     }
@@ -55,19 +74,37 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
         if (!home) ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
-        last_middle[0]=0;
+        last_middle=0;
         last_mode=-2;
         last_title=title;
     }
-    char middle[12]={0};
-    char *end=slot_number(middle,llp_active);
-    if (ui_unsaved || llp_active==LLP_TEMP) *end++='*';
-    if (llp_has_working()) {*end++='/'; *end++='A'+llp_edit.scene;}
-    *end=0;
-    if (clip) memcpy(middle,"CLIP",5);
-    if (memcmp(middle,last_middle,sizeof middle)) {
-        ft_box(home ? 4 : 78,4,home ? 74 : 49,middle,&FT_SM,clip?RED:WHT,BLK,!home);
-        memcpy(last_middle,middle,sizeof middle);
+    int dirty=ui_unsaved || llp_active==LLP_TEMP;
+    unsigned scene=llp_has_working() ? llp_edit.scene : 4;
+    uint16_t color=scene<4 ? llp_edit.scene_color[scene] : 0;
+    int live=page==PLAY && live_mode && llp_has_working();
+    // In LIVE keep the slot label. Elsewhere only the scene color affects the strip.
+    unsigned key=(scene+1)<<16 | (dirty<<20) | (live<<21);
+    key|=live ? (uint16_t)llp_active : color;
+    if (clip) key=1;
+    char *end;
+    if (key!=last_middle) {
+        unsigned x=home ? 4 : 78, w=home ? 74 : 49;
+        if (clip || live) {
+            char middle[8]="CLIP";
+            if (!clip) {
+                end=slot_number(middle,llp_active);
+                if (dirty) *end++='*';
+                if (scene<4) {*end++='/'; *end++='A'+scene;}
+                *end=0;
+            }
+            ft_box(x,4,w,middle,&FT_SM,clip?RED:WHT,BLK,!home);
+        } else {
+            unsigned side=home ? 14 : 8;
+            unsigned span=4*side+6;
+            scene_strip(x,side,scene,color);
+            ft_box(x+span,4,w-span,dirty ? "*" : "",&FT_SM,WHT,BLK,1);
+        }
+        last_middle=key;
     }
     int ext=home && external_midi_ready();
     int mode_key=mode+(ext ? 256 : 0);

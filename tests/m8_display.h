@@ -564,16 +564,18 @@ static void test_direct_access(void)
     panel_push(); assert(!picking_category);
     chain_panel_back(); assert(picking_category && direct_choice==LLFX_CAT_MOD);
     panel_push(); panel_push();
-    assert(page==CONFIRM_VIEW && confirm_choice==0 && slot_id(4)!=fx_u32(mistress_file+12));
+    assert(page==CONFIRM_VIEW && confirm_choice==1 && slot_id(4)!=fx_u32(mistress_file+12));
+    panel_turn(-1); assert(!confirm_choice);
     panel_push(); assert(page==DIRECT_VIEW && !picking_category && fx_live.slot[4]==managed);
-    panel_push(); panel_turn(1); panel_push();
+    panel_push(); assert(confirm_choice==1);
+    panel_push();
     assert(page==FX_VIEW && fx_selected==4 && chain_cursor==4 && slot_id(4)==fx_u32(mistress_file+12));
     scenes[llp_edit.scene]|=16; // Pedal Replace enables only the working scene.
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && (fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
     keys_at(KEY_PUSH,9820); keys_at(KEY_PUSH,10530); keys_at(0,10560);
     panel_turn(1); panel_push();
-    assert(page==CONFIRM_VIEW && fx_live.slot[4]);
+    assert(page==CONFIRM_VIEW && !confirm_choice && fx_live.slot[4]);
     panel_turn(1); panel_push();
     assert(page==CHAIN_VIEW && !fx_live.slot[4] && assigned_slot(5)<0);
     assert(!llp_edit.midi[7].used && library.revision==library_revision);
