@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "primary": [
+    "SPEED A",
+    "DIV A",
+    "INTENSITY",
+    "MODE",
+    "VOLUME",
+    "BIAS",
+    "STEREO",
+    "SPEED B",
+    "DIV B",
+    "RAMP"
+  ],
+  "controls": {
+    "SPEED A": {
+      "visible": [
+        "SYNC",
+        0
+      ],
+      "widget": "slider"
+    },
+    "DIV A": {
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "SPEED B": {
+      "visible": [
+        "SYNC",
+        0
+      ],
+      "widget": "slider"
+    },
+    "DIV B": {
+      "visible": [
+        "SYNC",
+        1
+      ]
+    },
+    "VOLUME": {
+      "widget": "slider"
+    },
+    "BIAS": {
+      "widget": "slider"
+    },
+    "STEREO": {
+      "widget": "slider"
+    },
+    "INTENSITY": {
+      "widget": "slider"
+    }
+  },
+  "setup": {
+    "sync": "SYNC",
+    "fields": [
+      "LATCH"
+    ]
+  }
+}

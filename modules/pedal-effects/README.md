@@ -13,7 +13,7 @@ This source collection contains native 48 kHz effects, including circuit-inspire
 | Dimension | Four original modes, mix |
 | Phase 90 | Speed, depth |
 | Small Stone | Rate, color (feedback), depth |
-| Uni-Vibe | Speed, intensity, mix |
+| [UNI-VIBE](../../docs/evidence/optical-vibe.md) | Speed A, Intensity, Mode, Volume, Bias, Stereo, Speed B, Ramp |
 | Squash | Sustain, attack, level. One detector and gain stage process the mono sum. |
 | Muff Pro | Sustain, filter, level, parallel mix. The 54.3 Green Russian Muff circuit retains both diode stages, the RAT output filter and 4× oversampling. |
 | [Triangle Muff](../../web/modules/pedal-effects-v1/triangle-muff.llfx) | Sustain, tone, volume. Triangle Standard fuzz with two silicon feedback clippers and the loaded 100 kΩ bass/treble pot. |
@@ -38,7 +38,7 @@ The synchronous modules process the current 8 or 16 stereo frames and retain per
 The fixed SOLA pitch shifters run one pass per voice over the available frames. The original 44.1 kHz grain durations and glide times are scaled to 48 kHz, which processes 8.84% more samples per second. The standard 512-offset SOLA search still uses a 64-sample correlation window and the same coarse and fine strides. Splitting candidates across frames bounds the search to 24 sample pairs per voice per frame. `make pitch-test` exercises the warmed modules and KENTAUR → RITMIK LEAD → CAB OPEN → POLYPITCH through all five DMA sizes. The PI32 model counts instructions. TIMER4 on the pedal measures deadlines and includes interrupt and memory timing in the live graph.
 
 
-KENTAUR, RITMIK AMP, both Muffs, MISTRESS, SQUASH, the three pitch modules, Church Organ and CAB OPEN feed their mono circuit with (L+R)/2. A fully wet mono circuit sends its result to both outputs. The three pitch modules mix the dry signal in mono and send the result to both outputs. The other modules with a separate dry or Mix control retain the input channels in the dry portion. CE Chorus, Dimension, Phase 90, Small Stone and Uni-Vibe retain the donor's stereo modulation. GLITSCHMASCHINE captures stereo material. Digital and Reverse Delay use one feedback line and the Pitschmaschine stereo return, with a 273-frame side tap at 48 kHz. The stereo side cancels when summed to mono.
+KENTAUR, RITMIK AMP, both Muffs, MISTRESS, SQUASH, the three pitch modules, Church Organ and CAB OPEN feed their mono circuit with (L+R)/2. A fully wet mono circuit sends its result to both outputs. The three pitch modules mix the dry signal in mono and send the result to both outputs. The other modules with a separate dry or Mix control retain the input channels in the dry portion. CE Chorus, Dimension, Phase 90 and Small Stone retain the donor's stereo modulation. GLITSCHMASCHINE captures stereo material. Digital and Reverse Delay use one feedback line and the Pitschmaschine stereo return, with a 273-frame side tap at 48 kHz. The stereo side cancels when summed to mono.
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 applies Dry immediately and adds the stereo return at the Wet level two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. CPU1 wet work is subject to the firmware's worker-admission limits; active or ringing effects compete with other CPU1 clients. See the build-specific scheduler evidence. A dropped job invalidates histories without clearing the audio rings in the callback.
 
