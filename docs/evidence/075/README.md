@@ -32,3 +32,15 @@ The release keeps LIB5 and LLFX ABI 1.4. The pedal display and encoder still nee
 ## Validation notes
 
 Both profiles passed the host loader upgrade from 0.7.4 with the existing boot area and user library preserved. The LLFX metadata and snapshot regressions used CC21 for individual mappings. They also failed on 0.7.4 because the global Scene Next command takes priority. Both tests now use CC26. Firmware MIDI defaults and dispatch are unchanged.
+
+## 0.7.5 refresh
+
+The refresh restores the context-dependent hold from 0.5.0-alpha. A hold on the open effect's button toggles bypass once. On CHAIN, the longer hold opens the replacement picker. The model tests cover both thresholds, a MOD hold and release, and MOD used as Shift. Short taps still cycle through effects in the same category.
+
+The red dot beside the battery indicates unsaved edits. The model checks its appearance, its position outside the scene strip, and that it clears when the edit is undone.
+
+| CHAIN with unsaved edits | Effect with unsaved edits |
+| --- | --- |
+| ![Red dot beside the battery on CHAIN](ui-chain-dirty.png) | ![Red dot beside the battery on the effect screen](ui-fx-dirty.png) |
+
+Build `dfcef753285d` occupies 264,436 bytes per profile. Legacy has 11,852 bytes of free XIP and Modern has 3,660. The same-version firmware update was checked on the host NOR model for both profiles.
