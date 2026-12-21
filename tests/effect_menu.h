@@ -282,6 +282,10 @@ static int test_chain_screens(char **files)
     panel_default_page();
     assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
     menu_frame("ui-chain");
+    assert(!editor_action(ED_TEMP,NULL,0) && llp_active==LLP_TEMP);
+    menu_frame("ui-editor-empty");
+    assert(!llp_apply(0));
+    menu_frame(NULL);
     chain_panel_turn(1);
     assert(chain_cursor==0);
     menu_frame("ui-serial");

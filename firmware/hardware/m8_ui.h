@@ -138,7 +138,8 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
     unsigned font=c->font;
     while (font>SMALL && ft_width(faces[font],c->text)>w-2*pad) --font;
     const op_font *f=faces[font];
-    int fresh=c->bg!=old->bg || c->shape!=old->shape || w!=old->width;
+    // DIGITS is centered across the full cell, outside the padded text box.
+    int fresh=old->font==DIGITS || c->bg!=old->bg || c->shape!=old->shape || w!=old->width;
     unsigned room=w-2*pad, tw=ft_width(f,c->text);
     if (tw>room) tw=room;
     unsigned ty=y+(h-f->h)/2-(c->bar && h>=f->h+6u ? 3:0);
