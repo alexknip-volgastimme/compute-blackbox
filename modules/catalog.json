@@ -509,6 +509,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1128350286,
+      "version": 1,
+      "name": "CABINET",
+      "category": "Cab",
+      "panelButton": "CAB",
+      "file": "pedal-effects-v1/CABINET.llfx",
+      "sha256": "b8594f97b5cf6b619e66943507308918e4db2bd5b2226843ac863893b914f33c",
+      "packageBytes": 5536,
+      "stateBytes": 2368,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1162949442,
       "version": 2,
       "name": "3 BAND EQ",
