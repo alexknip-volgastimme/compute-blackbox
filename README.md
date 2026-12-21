@@ -20,9 +20,9 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-**COMPUTE 0.6.3-ui** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. On 0.6.3-ui the pedal starts on CHAIN. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/062-ui/README.md)
+**COMPUTE 0.7.0-midi** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/070-midi/README.md)
 
-**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route. [Recommended firmware · 0.6.3-ui](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.6.3-ui)
+**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.0-midi](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.0-midi)
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
@@ -36,7 +36,7 @@ Recent milestones:
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
 - **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
 - **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
-- **Direct access in 0.6.3-ui** — FX, AMP, MOD, DLY, REV and CAB cycle through their assigned LLFX categories. A manual Panel Buttons assignment selects one instance instead.
+- **Direct access in 0.7.0-midi** — FX, AMP, MOD, DLY, REV and CAB cycle through their assigned LLFX categories. A manual Panel Buttons assignment selects one instance instead.
 - **Migration Tool:** browser-based installation, stock restoration, full backups and backup restoration. V20 ↔ V23 boot-layout migration is now physically verified on the owner's pedal, including the 009 workflow without a pre-existing backup.
 
 ## Install, migrate and return to stock

@@ -179,6 +179,7 @@ export class DemoPedal {
   }
   edit(op,data) {
     const w=this.working,i=data[0],s=w.slots[i],m=this.modules.get(s?.id);
+    const original=w.slots.slice();
     switch(op) {
       case edit.param: {
         const p=m?.params[data[1]], val=get16(data,2);
@@ -255,13 +256,22 @@ export class DemoPedal {
       }
       default:throw Error("Operation not available in the demo.");
     }
+    if ([edit.remove,edit.move,edit.replace,edit.add,edit.route].includes(op)) {
+      w.maps=w.maps.map(map=>{
+        if (!map) return null;
+        const slot=w.slots.indexOf(original[map[0]]);
+        if (slot>=0) return [slot,...map.slice(1)];
+        return op===edit.replace && map[1]===255 ? map : null;
+      });
+    }
     this.change();
   }
   micro(index,data) {
     const [s,m]=this.slot(index),op=data[4],id=data[5],users=this.micros.get(m.id)||[];
     const rows=[...m.factory,...users],item=rows.find(x=>x.id===id);
     if(op===0)return [rows.length,...rows.slice(id,id+7).flatMap(x=>[x.id,...fixed(x.name,16)])];
-    if(op===2 && item)s.values=item.values.slice();
+    if(op===2 && item)s.values=item.values.map((value,k)=>
+      ["FOOT SOURCE","FOOT CC"].includes(m.params[k]?.name) ? s.values[k] : value);
     else if(op===3) {
       const next=Array.from({length:80},(_,i)=>128+i).find(i=>!users.some(x=>x.id===i));
       const count=[...this.micros.values()].reduce((sum,list)=>sum+list.length,0);
