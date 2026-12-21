@@ -9,7 +9,7 @@ const builds = [
   release("0.5.2-dma3", "4b64bdf207b8e8e1ca141b2e4106fe9a5036e603b8c2c492fdfe5e9fe9a28cf3"),
 ];
 const experiments = [
-  release("0.6.2-ui", "ab6642e4c76b0bc94a6e47ba6c34c84510654996b354b25089087e3c3340ecbd"),
+  release("0.6.2-ui", "e3a438d7de0a5fea53b93fd8d58078fea0647b95b46cf61366ad6e8c637fd02e"),
   release("0.6.1-parallel", "a127585369948d07f6d01a94d086e44a4e503ce80b45f9b7fef6d906d2b4e183"),
   release("0.5.2-dma2", "c8f87c767e83f975bdbb76e1ca6b81e68a3b8ddb8fb0e9a74fede2337d38857c"),
   release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),

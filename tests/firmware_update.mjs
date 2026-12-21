@@ -6,7 +6,7 @@ import {spawn} from "node:child_process";
 import {once} from "node:events";
 import assert from "node:assert/strict";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
-import {ufwEntries} from "../web/pxpkg.js";
+import {ufwEntries,verifyPackage} from "../web/pxpkg.js";
 import {pack7,unpack7,HS_QUERY} from "../web/pxota.js";
 import {main} from "../tools/flash.mjs";
 
@@ -53,10 +53,17 @@ const rollback="0.5.0-blefix";
 const parallel="0.6.1-parallel", ui="0.6.2-ui";
 for (const [base,target] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
   ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],
-  [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel]])
+  [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel],[ui,ui]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
-  const previous=await loadBuild(base,modern);
+  let previous;
+  if (base===ui && target===ui) {
+    const dir="web/firmware/"+ui+"/";
+    const earlier=JSON.parse(read(dir+"manifest-3e770e183227.json"));
+    const entry=earlier.packages.find(item=>item.profile===current.profile);
+    previous=await verifyPackage(new Uint8Array(read(dir+entry.file)),entry);
+    assert.notEqual(earlier.build,current.build);
+  } else previous=await loadBuild(base,modern);
   const lib4=await loadBuild(rollback,modern);
   const other=await loadBuild(target,!modern);
   await dryRun(current);
