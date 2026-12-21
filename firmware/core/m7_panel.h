@@ -1241,6 +1241,14 @@ static void direct_library(unsigned level)
 {
     direct_page(level);
     direct_choice=add_menu_open(level==DIRECT_REPLACE && fx_live.slot[direct_slot] ? direct_id : 0);
+    if (level==DIRECT_ADD && assigned_slot(direct_key)<0) {
+        for (unsigned c=0;c<LLFX_CAT_COUNT;++c) {
+            if (llfx_categories[c].button==direct_key && add_candidate(c)) {
+                direct_choice=c;
+                break;
+            }
+        }
+    }
     if (direct_choice==LLFX_CAT_COUNT) direct_message="No modules available";
 }
 

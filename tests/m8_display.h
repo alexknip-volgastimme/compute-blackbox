@@ -426,7 +426,7 @@ static void test_library_categories(void)
 {
     StoreDirectory saved=library;
     static const char entries[][20]={
-        "STUDIO\0CMP", "MISTRESS\0MOD", "Z PITCH\0PITCH", "COMPUTRESSOR\0COMP", "A PITCH\0PIT"
+        "STUDIO\0CMP", "MISTRESS\0MOD", "Z PITCH\0PITCH", "COMPUTRESSOR\0COMP", "A PITCH\0PIT", "Test Drive\0DRV"
     };
     memset(library.entries,0,sizeof library.entries);
     for (unsigned i=0;i<sizeof entries/sizeof *entries;++i) {
@@ -436,7 +436,7 @@ static void test_library_categories(void)
     ++library.revision;
     direct_key=0;
     direct_library(DIRECT_ADD);
-    unsigned expected[]={LLFX_CAT_CMP,LLFX_CAT_PIT,LLFX_CAT_MOD};
+    unsigned expected[]={LLFX_CAT_CMP,LLFX_CAT_DRV,LLFX_CAT_PIT,LLFX_CAT_MOD};
     for (unsigned i=0;i<sizeof expected/sizeof *expected;++i) {
         assert(add_candidate(direct_choice) && direct_choice==expected[i]);
         frame(3800+100*i,50);
@@ -453,10 +453,18 @@ static void test_library_categories(void)
     assert(add_modules[direct_choice]==3);
     chain_panel_back();
     assert(picking_category && direct_choice==LLFX_CAT_CMP);
-    panel_turn(1); panel_push();
+    panel_turn(1); panel_turn(1); panel_push();
     assert(!picking_category && add_modules[direct_choice]==4);
     panel_turn(1);
     assert(add_modules[direct_choice]==2);
+    direct_key=2;
+    direct_library(DIRECT_ADD);
+    assert(direct_choice==LLFX_CAT_MOD);
+    while (direct_choice!=LLFX_CAT_DRV) panel_turn(-1);
+    panel_push();
+    frame(4400,50);
+    assert(!picking_category && add_modules[direct_choice]==5);
+    assert(!strcmp(glass[3][0].text,"TEST DRIVE"));
     assert(ft_width(&FT_SM,llfx_categories[LLFX_CAT_MOD].name)<98);
     library=saved;
     panel_home();
