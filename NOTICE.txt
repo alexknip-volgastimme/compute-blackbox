@@ -118,3 +118,32 @@ the Uni-Vibe Effects Pedal”, DAFx-19, 2019 (CC BY 3.0).
 https://ccrma.stanford.edu/~champ/files/DAFx2019_paper_31.pdf
 https://creativecommons.org/licenses/by/3.0/
 The VOLGASTIMME implementation derives its own filter and optical model.
+
+Chocolate Editor — packet codec, configuration layout and test vectors adapted from
+https://github.com/yudaikobayashi/chocolate-midi-editor (7e92ab6)
+https://github.com/matheus3301/chocolate-studio (2b21211)
+Advanced Custom layout also credited by chocolate-midi-editor to
+https://github.com/jonpikereally/ChocoEdit (MIT, Copyright (c) 2026 Jon Pike).
+
+MIT License
+
+Copyright (c) 2026 Yudai Kobayashi
+Copyright (c) 2026 Matheus Monteiro and Chocolate Studio contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
