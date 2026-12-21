@@ -1,7 +1,7 @@
-import {validateRoute,supported} from "./split-merge.js?v=parallel-2";
+import {validateRoute,supported} from "./split-merge.js?v=ui-063";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=nam-4";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-063";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -319,7 +319,7 @@ export async function installedEffects(link, paged = true, op = 5) {
     for (let i = 0; i < bytes.length; i += 33) {
       const [name, category=""] = new TextDecoder().decode(bytes.subarray(i+13, i+33)).split("\0");
       entries.push({id: view.getUint32(i, true), version: view.getUint32(i+4, true),
-        generation: view.getUint32(i+8, true), name, category, damaged: bytes[i+12]===1, incompatible: bytes[i+12]===2});
+        generation: view.getUint32(i+8, true), name: name.toUpperCase(), category, damaged: bytes[i+12]===1, incompatible: bytes[i+12]===2});
     }
     if (!paged || bytes.length < 132) return entries;
   } while (entries.length <= 144);
@@ -665,7 +665,7 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false,def
     }
     if (bytes.length) layout=decodeModuleUI(bytes,count);
   }
-  return {name,category,params,features,layout,ir,longIR};
+  return {name:name.toUpperCase(),category,params,features,layout,ir,longIR};
 }
 
 export async function editorValues(link,slot,rev,previous,context=[]) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compile experimental preset JSON against exact published LLFX descriptors.
-import {validateRoute} from "./split-merge.js?v=parallel-2";
+import {validateRoute} from "./split-merge.js?v=ui-063";
 import {moduleCatalog,downloadModule,checkModule} from "./module-library.js?v=fft-3";
 export const devPresetURL="https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/dev-preset/dev-preset.json";
 const fail=message=>{throw Error("Dev preset: "+message);};

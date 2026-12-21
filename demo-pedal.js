@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // In-memory editor peer. No Web MIDI, Bluetooth, audio, or browser storage.
 // Uses the same LLFX file validation and editor messages as the real client.
-import {checkModule} from "./module-library.js?v=nam-4";
+import {checkModule} from "./module-library.js?v=ui-063";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
-import {edit} from "./llfx.js?v=parallel-2";
+import {edit} from "./llfx.js?v=ui-063";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -104,7 +104,7 @@ function controlValues(module,instance) {
   });
 }
 
-import {insert,destination,validateRoute} from "./split-merge.js?v=parallel-2";
+import {insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=ui-063";
 function fresh(name="Demo") {
   return {name,color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
@@ -189,12 +189,12 @@ export class DemoPedal {
       case edit.remove: w.slots[i]=null;break;
       case edit.add: case edit.replace: {
         const x=this.modules.get(get32(data)),pos=data[8];
+        if(op===edit.add && !room(w)) throw Error("Chain full.");
         if(!x||x.generation!==get32(data,4)||(op===edit.add&&w.slots[pos]))throw Error("Invalid virtual module or slot.");
         if(pos>=insert && op===edit.add) {
-          const from=w.slots.findLastIndex(value=>!value);
-          const {slot,...bounds}=destination(w,from,pos);
-          w.slots.splice(from,1);w.slots.splice(slot,0,instance(x));
-          Object.assign(w,bounds);
+          const {from,slot}=insertion(w,pos);
+          if (from===undefined) w.slots[slot]=instance(x);
+          else transfer(w,from,pos,instance(x));
         } else {
           if(pos>=16) throw Error("Invalid slot");
           const next=instance(x);
@@ -206,8 +206,8 @@ export class DemoPedal {
       case edit.move: {
         const to=data[1];
         if(!s) throw Error("Empty slot");
-        const {slot,...bounds}=destination(w,i,to);
-        w.slots.splice(i,1);w.slots.splice(slot,0,s);Object.assign(w,bounds);break;
+        transfer(w,i,to,s);
+        break;
       }
       case edit.route: {
         if(i===2 && w.parallel) {
@@ -217,7 +217,7 @@ export class DemoPedal {
           w.slots.splice(mid,0,...b);w.mid=mid;w.end=mid+width;
         } else {
           const [,pre=0,mid=1,end=2,balance=50]=data;
-          if(i>1) throw Error("Invalid route");
+          if(i>1 || (i && !w.parallel && w.slots.filter(Boolean).length>14)) throw Error("Invalid route");
           validateRoute(pre,mid,end,balance);
           Object.assign(w,{parallel:i,pre,mid,end,balance});
         }
