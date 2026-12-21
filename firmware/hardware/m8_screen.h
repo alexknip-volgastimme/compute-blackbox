@@ -42,15 +42,13 @@ static void scene_strip(unsigned x,unsigned side,unsigned active,uint16_t color)
     lcd_end();
 }
 
-static void status_dirty_dot(unsigned x,unsigned width,int dirty)
+static void status_dirty_dot(int dirty)
 {
-    unsigned left=width-9;
-    lcd_win(x,4,width,FT_SM.h);
-    for (unsigned y=0;y<FT_SM.h;++y)
-        for (unsigned col=0;col<width;++col) {
-            int inside=y>=5 && y<10 && col>=left && col<left+5;
-            int corner=(y==5 || y==9) && (col==left || col==left+4);
-            lcd_px(dirty && inside && !corner ? RED : BLK);
+    lcd_win(185,9,5,5);
+    for (unsigned y=0;y<5;++y)
+        for (unsigned col=0;col<5;++col) {
+            int corner=(y==0 || y==4) && (col==0 || col==4);
+            lcd_px(dirty && !corner ? RED : BLK);
         }
     lcd_end();
 }
@@ -62,12 +60,13 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     static const char *last_title;
     static unsigned last_middle;
     static char last_right[16];
-    static int last_mode=-2;
+    static int last_mode=-2,last_dirty=-1;
     if (tap_mode || page==TUNER || page==SEQUENCE_VIEW) {
         if (tap_mode && ui_screen!=TAP_SCREEN) lcd_rect(0,0,240,24,BLK);
         last_title=0;
         last_middle=last_right[0]=0;
         last_mode=-2;
+        last_dirty=-1;
         return;
     }
     if ((ui_screen==TUNER_SCREEN || ui_screen==SEQ_SCREEN) && !last_title) lcd_rect(0,0,240,24,BLK);
@@ -96,7 +95,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     uint16_t color=scene<4 ? llp_edit.scene_color[scene] : 0;
     int live=page==PLAY && live_mode && llp_has_working();
     // In LIVE keep the slot label. Elsewhere only the scene color affects the strip.
-    unsigned key=(scene+1)<<16 | (dirty<<20) | (live<<21);
+    unsigned key=(scene+1)<<16 | (live<<21);
     key|=live ? (uint16_t)llp_active : color;
     if (clip) key=1;
     char *end;
@@ -110,11 +109,11 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
                 if (scene<4) {*end++='/'; *end++='A'+scene;}
                 *end=0;
             }
-            ft_box(x,4,clip ? w : label_width,middle,&FT_SM,clip?RED:WHT,BLK,!home);
+            ft_box(x,4,w,middle,&FT_SM,clip?RED:WHT,BLK,!home);
         } else {
             scene_strip(x,home ? 14 : 8,scene,color);
+            lcd_rect(x+label_width,4,w-label_width,FT_SM.h,BLK);
         }
-        if (!clip) status_dirty_dot(x+label_width,w-label_width,dirty);
         last_middle=key;
     }
     int ext=home && external_midi_ready();
@@ -127,7 +126,11 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         if (home) ft_box(133,4,50,ext ? "MIDI" : "",&FT_SM,YEL,BLK,1);
         last_mode=mode_key;
     }
-    char right[16]="B --";
+    if (dirty!=last_dirty) {
+        status_dirty_dot(dirty);
+        last_dirty=dirty;
+    }
+    char right[16]="B--";
     if (volume_at && now-volume_at<1000) {
         if (!volume) memcpy(right,"MUTE",5);
         else {
@@ -138,9 +141,9 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
             end=number(end,((db<0 ? -db : db)+5)/10);
             memcpy(end,"dB",3);
         }
-    } else if (battery>=0) {end=number(right+2,battery); memcpy(end,"%",2);}
+    } else if (battery>=0) {end=number(right+1,battery); memcpy(end,"%",2);}
     if (memcmp(right,last_right,sizeof right)) {
-        ft_box(184,4,54,right,&FT_SM,UI_DIM,BLK,2);
+        ft_box(191,4,47,right,&FT_SM,UI_DIM,BLK,2);
         memcpy(last_right,right,sizeof right);
     }
 }
