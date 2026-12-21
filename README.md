@@ -1,12 +1,12 @@
 # <img src="docs/screenshots/compute-wordmark.svg" width="264" alt="COMPUTE" />
 
-**Not an emulation.**
+**Built for the lowest possible latency on the M-VAVE Black Box.**
 
-Open-source, low-latency modular firmware for the M-VAVE Black Box. Build a guitar, bass or experimental sound-processing instrument from individually installable native effects.
+Open-source firmware for guitar, bass and experimental sound processing. [**0.792 ms from analog input to analog output**](#ll-modular-engine) in a hardware test with three effects active at 48 kHz.
 
 **48 kHz · LL Modular Engine · LLFX · Legacy & Modern**
 
-[**COMPUTE website**](https://alexknip-volgastimme.github.io/compute.html) · [**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Restore guide**](docs/RESTORE-STOCK.md)
+[**COMPUTE website**](https://alexknip-volgastimme.github.io/compute.html) · [**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Chocolate Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html) · [**Restore guide**](docs/RESTORE-STOCK.md)
 
 <p align="center">
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
@@ -14,7 +14,9 @@ Open-source, low-latency modular firmware for the M-VAVE Black Box. Build a guit
 
 <p align="center"><sub>Photo-based illustration of COMPUTE on the Black Box.</sub></p>
 
-COMPUTE turns the existing pedal into a modular instrument rather than a fixed collection of effects. Keep the fundamental audio path short, install only the DSP you need, and move between conventional amp-and-cab rigs, polyphonic resynthesis, pitch sequencing, granular textures, glitch and formant synthesis.
+Choose from over 120 independently installable LLFX modules. Run a hand-built distortion into a clean amp, add a cabinet and a bucket-brigade chorus, or take the same guitar into polyphonic resynthesis, pitch sequencing, granular processing and formant synthesis. [Explore the hardware models](#circuit-profiling)
+
+**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 30 effects to build with.
 
 [**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
 
@@ -30,7 +32,7 @@ The installer checks whether the update can keep user data. **Clean Install** er
 
 Recent milestones:
 
-- **Circuit Profiling:** compact, measurement-driven models of analog pedals, including the original Ampere Distortion, Tommy OD and RED LLAMA. [Modeling and hardware calibration](#circuit-profiling)
+- **Circuit Profiling:** measurements of real pedals and amplifiers inform the drive, amp and modulation models, including AMPERE DISTORTION, TOMMY OD, RED LLAMA, JVM AMP and CHORUS BBD. [Modeling and hardware calibration](#circuit-profiling)
 - **Master EQ:** three selectable global output EQ settings, independent of the installed effect chain. [Controls](#master-eq)
 - **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
@@ -107,17 +109,29 @@ Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation a
 - On iPhone or iPad, open the editor inside [Bluefy](https://apps.apple.com/app/id1492822055), or enable [beacio](https://beacio.com/) in Safari Extensions and grant access for this site. Reload the page and follow the same Bluetooth steps. Both routes are experimental. Safari alone lacks Web Bluetooth.
 - Copy **Settings → Diagnostics → Bluetooth Connection Log** before reloading, even if connection failed. [Bluetooth procedure and diagnostics](docs/BLE-FIRST-CONNECTION.md)
 
+### Chocolate Editor
+
+The standalone [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html) configures the **M-VAVE Chocolate Plus** over USB (mode **U**, Chrome or Edge). The **Performance** template puts previous and next scene on A and B and two effect footswitches on C and D. **Scenes** selects scenes A–D directly. **Presets** gives you previous and next preset, tap tempo and tuner.
+
+Edit templates offline and save projects as JSON. Before writing to the controller, read its settings and export a full `.fcp` backup. Hardware verification is still in progress. [Connection, templates and matching MIDI defaults](docs/CHOCOLATE.md)
+
 ## LLFX · the effects library
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has 119 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has over 120 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
 ### Circuit Profiling
 
-Circuit Profiling combines circuit topology with measured input and output signals. Parameters are fitted offline, producing compact native DSP models with adjustable controls and low CPU usage on COMPUTE.
+We use circuit diagrams and measurements of real hardware to build compact, adjustable models. The fitting happens offline. The pedal runs the resulting DSP directly, so you can turn the controls while you play.
 
-**AMPERE DISTORTION** — An original analog distortion/fuzz pedal designed and hand-built by Alex Knip, existing as a single physical unit. It features highly asymmetrical, remarkably musical saturation with an amp-like character and expressive dynamics. The LLFX version combines circuit modeling with measurements of the original hardware, bringing the distinctive character of this pedal to COMPUTE.
+**AMPERE DISTORTION** — Alex Knip built exactly one AMPERE DISTORTION. We measured that pedal to capture its asymmetric clipping and the way it responds to a light touch or a hard pick attack.
+
+**[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — We measured how the delay time sweeps through a full cycle on Alex Knip’s hand-built bucket-brigade chorus. The model follows that uneven sweep and the loss of high frequencies as the delay gets longer. The stereo control takes it beyond the original mono pedal.
+
+**[JVM AMP](modules/pedal-effects/jvm-od1.c)** — Recordings from the preamp and speaker outputs of a Marshall JVM helped us model the OD1 channel. Turn up Master to push the power stage, then use Volume to set the output level. Add your own cabinet after the amp.
+
+**[PLATFORM](modules/pedal-effects/platform.c)** — A clean amp for your pedals, with three tone stacks and enough gain to reach the edge of breakup. Switch on Jazz to keep the EQ and bypass the nonlinear stages.
 
 **[Tommy OD v3](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. The custom 1N34A germanium mode now approaches the original silicon level. Stereo Dry Mix reaches +6.02 dB at 200.
 
@@ -126,8 +140,6 @@ Circuit Profiling combines circuit topology with measured input and output signa
 The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at digital full scale** for circuit models, so the analog input level and modeled circuit thresholds use a common scale. [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
 [Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [Tommy OD source](modules/pedal-effects/tommy-od/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
-
-Future work will focus on profiling physical guitar and bass pedals and amplifiers. Measurements of real hardware and available circuit schematics will inform compact, adjustable DSP models.
 
 ### Selected effects
 
