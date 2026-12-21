@@ -42,6 +42,19 @@ static void scene_strip(unsigned x,unsigned side,unsigned active,uint16_t color)
     lcd_end();
 }
 
+static void status_dirty_dot(unsigned x,unsigned width,int dirty)
+{
+    unsigned left=width-9;
+    lcd_win(x,4,width,FT_SM.h);
+    for (unsigned y=0;y<FT_SM.h;++y)
+        for (unsigned col=0;col<width;++col) {
+            int inside=y>=5 && y<10 && col>=left && col<left+5;
+            int corner=(y==5 || y==9) && (col==left || col==left+4);
+            lcd_px(dirty && inside && !corner ? RED : BLK);
+        }
+    lcd_end();
+}
+
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
     static unsigned last_volume=UINT32_MAX;
@@ -89,21 +102,19 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     char *end;
     if (key!=last_middle) {
         unsigned x=home ? 4 : 78, w=home ? 74 : 49;
+        unsigned label_width=home ? 62 : 38;
         if (clip || live) {
             char middle[8]="CLIP";
             if (!clip) {
                 end=slot_number(middle,llp_active);
-                if (dirty) *end++='*';
                 if (scene<4) {*end++='/'; *end++='A'+scene;}
                 *end=0;
             }
-            ft_box(x,4,w,middle,&FT_SM,clip?RED:WHT,BLK,!home);
+            ft_box(x,4,clip ? w : label_width,middle,&FT_SM,clip?RED:WHT,BLK,!home);
         } else {
-            unsigned side=home ? 14 : 8;
-            unsigned span=4*side+6;
-            scene_strip(x,side,scene,color);
-            ft_box(x+span,4,w-span,dirty ? "*" : "",&FT_SM,WHT,BLK,1);
+            scene_strip(x,home ? 14 : 8,scene,color);
         }
+        if (!clip) status_dirty_dot(x+label_width,w-label_width,dirty);
         last_middle=key;
     }
     int ext=home && external_midi_ready();

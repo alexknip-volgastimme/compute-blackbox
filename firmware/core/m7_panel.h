@@ -1297,40 +1297,50 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
 {
     // A second panel key supersedes the first. Chords have already been
     // claimed by the special handlers before arriving here.
-    static unsigned epoch,target,bypass_done;
+    static unsigned epoch,target,pressed_effect;
     static FxInstance *pressed;
+    unsigned effect=(page==FX_VIEW || page==FX_EDIT) ? fx_selected : FX_SLOTS;
     unsigned slot=shortcut_slot(key);
+    // An effect opened from CHAIN can be a later instance of the same category.
+    if (effect<FX_SLOTS && slot!=effect && assigned_slot(key)<0 && shortcut_match(effect,key))
+        slot=effect;
     FxInstance *inst=slot<FX_SLOTS ? fx_live.slot[slot] : NULL;
     if (down) {
         shortcut_owner=key;
         target=slot;
+        pressed_effect=effect;
         epoch=preset_epoch;
         pressed=inst;
-        bypass_done=0;
         return;
     }
     if (shortcut_owner!=key) return;
-    if (target!=slot || epoch!=preset_epoch || pressed!=inst) {
+    if (target!=slot || pressed_effect!=effect || epoch!=preset_epoch || pressed!=inst) {
         shortcut_owner=BUTTON_NONE;
         if (key==2) mod_replace_preview=0;
         return;
     }
-    if (duration>=REPLACE_HOLD_TICKS && !chain_present(slot)) {
-        if (key!=2 || released) panel_shortcut(key);
-    } else if (duration>=REPLACE_HOLD_TICKS) {
-        if (key==2 && !released) {mod_replace_slot=slot; mod_replace_preview=1;}
-        else {
-            if (page==TUNER) panel_home();
-            quick_replace_open(slot,key,page==CHAIN_VIEW || fx_from_chain);
+    int replace=effect==FX_SLOTS && chain_present(slot);
+    unsigned threshold=replace ? REPLACE_HOLD_TICKS : PANEL_HOLD_TICKS;
+    if (duration<threshold) {
+        if (released) {
+            shortcut_owner=BUTTON_NONE;
+            shortcut_tap(key);
         }
-    } else if (duration>=PANEL_HOLD_TICKS) {
-        if (!bypass_done && (released || (pressed && key!=2))) {
-            shortcut_hold(key,slot);
-            bypass_done=1;
-        }
-    } else if (released) {
-        shortcut_tap(key);
+        return;
     }
+    if (key==2 && !released) {
+        if (replace) {
+            mod_replace_slot=slot;
+            mod_replace_preview=1;
+        }
+        return;
+    }
+    shortcut_owner=BUTTON_NONE;
+    if (replace) {
+        if (page==TUNER) panel_home();
+        quick_replace_open(slot,key,page==CHAIN_VIEW || fx_from_chain);
+    } else if (effect<FX_SLOTS && slot==effect) shortcut_hold(key,slot);
+    else panel_shortcut(key);
 }
 
 static int micro_panel_current(void)
