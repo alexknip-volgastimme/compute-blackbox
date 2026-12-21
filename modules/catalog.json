@@ -802,16 +802,16 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1296651092,
-      "version": 4,
+      "id": 1162625348,
+      "version": 1,
       "name": "MISTRESS",
       "category": "Modulation",
       "panelButton": "MOD",
-      "file": "pedal-effects-v1/MISTRESS.llfx",
-      "sha256": "28dd7ef9ba46bde721981aaa5e4474f2a500aa6bce82b13d33af7c74a8d727c8",
+      "file": "pedal-effects-v1/elady.llfx",
+      "sha256": "d7709b171b352dacfb5aab22ff74fbb7de5fd4e3aee3771864bb936f99f2f25b",
       "origin": "COMPUTE",
-      "packageBytes": 1468,
-      "stateBytes": 2356,
+      "packageBytes": 3566,
+      "stateBytes": 2168,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5"
