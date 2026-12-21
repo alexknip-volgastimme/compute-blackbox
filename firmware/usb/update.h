@@ -135,7 +135,8 @@ static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,siz
 enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d, MIDI_TAG=0x3144494d };
 typedef struct {
     uint32_t tag;
-    union { MasterEqPrefs prefs; MidiGlobal midi; };
+    // Legacy MIDI records have zero-filled padding. Keep their size and CRC.
+    union { MasterEqPrefs prefs; struct { MidiGlobal midi; uint32_t fsw; }; };
     uint32_t crc;
 } MasterEqRecord;
 _Static_assert(sizeof(MasterEqRecord)==24, "Global EQ record layout");
@@ -148,6 +149,7 @@ static uint32_t master_eq_crc(const MasterEqRecord *record)
 
 static void master_eq_prefs_read(void)
 {
+    live_fsw=0;
     midi_global=midi_defaults;
     midi_saved=0;
     master_eq_saved=master_eq_defaults;
@@ -167,6 +169,7 @@ static void master_eq_prefs_read(void)
         if (written) master_eq_flash_next=off+sizeof record;
         if (record.tag==MIDI_TAG && record.crc==master_eq_crc(&record) && midi_valid(&record.midi)) {
             midi_global=record.midi;
+            live_fsw=record.fsw==1;
             midi_saved=1;
         }
         if (record.tag==MASTER_EQ_TAG && master_eq_valid(&record.prefs) &&
@@ -178,7 +181,7 @@ static int master_eq_program(const MasterEqPrefs *prefs)
 {
     MasterEqRecord record={.tag=prefs ? MASTER_EQ_TAG : MIDI_TAG}, check;
     if (prefs) record.prefs=*prefs;
-    else record.midi=midi_global;
+    else {record.midi=midi_global; record.fsw=live_fsw;}
     record.crc=master_eq_crc(&record);
     unsigned off=master_eq_flash_next;
     master_eq_flash_next+=sizeof record;
@@ -243,7 +246,10 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
     bt.flash_next=BT_FLASH_FIRST;
 #endif
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
-    if (eq && midi_saved && master_eq_program(NULL)) return -1;
+    // A reset may be followed by a preset import before the next boot.
+    // Mark the factory map as saved so it cannot look like pre-MIDI storage.
+    if (!eq) {midi_global=midi_defaults; live_fsw=0;}
+    if ((!eq || midi_saved) && master_eq_program(NULL)) return -1;
     if (eq && memcmp(eq,&master_eq_defaults,sizeof *eq) && master_eq_program(eq)) return -1;
 #if COMPUTE_BLE
     if (settings) {

@@ -417,10 +417,17 @@ static __attribute__((noinline,minsize)) void live_view(unsigned faults)
         return;
     }
     const char *receipt=playing_receipt();
-    const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : "Feet: scenes   PARA: bank";
+    const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : live_fsw ? "PRESET" : "SCENE";
     if (!(valid&32) || hint!=last_hint || (hint==preset_receipt && last_receipt!=preset_epoch)) {
         unsigned y=LIVE_TOP+2*LIVE_TILE_H;
         ft_box(0,y,240,hint,&FT_SM,(adaptive_warning || faults)?YEL:UI_DIM,BLK,1);
+        if (!adaptive_warning && !faults && !receipt) {
+            for (unsigned i=0;i<8;++i) {
+                unsigned top=y+FT_SM.h/2-i;
+                lcd_rect(77+i,top,1,1+2*i,UI_DIM);
+                lcd_rect(162-i,top,1,1+2*i,UI_DIM);
+            }
+        }
         lcd_rect(0,y+FT_SM.h,240,240-y-FT_SM.h,BLK);
         last_hint=hint; last_receipt=preset_epoch; valid|=32;
     }

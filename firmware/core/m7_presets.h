@@ -3,8 +3,9 @@
 enum { MIDI_RX_CHANNEL, MIDI_SELECT, MIDI_SCENE_PREV, MIDI_SCENE_NEXT, MIDI_PRESET_PREV,
        MIDI_PRESET_NEXT, MIDI_TAP, MIDI_TUNER, MIDI_OFF=128, MIDI_LEARN=129 };
 typedef struct { uint8_t value[8]; } MidiGlobal;
-static const MidiGlobal midi_defaults={{0,16,128,128,128,128,128,128}};
-static MidiGlobal midi_global={{0,16,128,128,128,128,128,128}};
+#define MIDI_FACTORY {{0,16,20,21,22,23,17,24}}
+static const MidiGlobal midi_defaults=MIDI_FACTORY;
+static MidiGlobal midi_global=MIDI_FACTORY;
 static uint8_t midi_saved;
 static uint8_t midi_down[2][16] __attribute__((section(".fx_states")));
 static int midi_save(void);
@@ -1042,8 +1043,10 @@ static int llp_boot_chain(void)
 {
     int restored=llp_boot();
     if (!midi_saved && llp_ready && (!restored || llp_has_working())) {
-        midi_global.value[0]=llp_edit.channel;
-        midi_global.value[1]=llp_edit.scene_cc;
+        // Pre-global firmware stored channel and Scene Select in the preset.
+        // Keep its other commands off, even if the old scene CC is now a default.
+        if (restored) midi_global=(MidiGlobal){{llp_edit.channel,llp_edit.scene_cc,
+            MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF}};
         if (midi_save()) adaptive_notice("MIDI save failed");
     }
     // Recall mounts the library when it stages a preset. With no preset

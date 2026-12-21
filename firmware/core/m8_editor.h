@@ -3,7 +3,17 @@
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE,
-       ED_GLOBAL_CC, ED_MAP, ED_LEARN };
+       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL };
+
+static unsigned set_live_fsw(unsigned value)
+{
+    if (value>1) return FX_BOUNDS;
+    if (live_fsw==value) return FX_OK;
+    unsigned old=live_fsw;
+    live_fsw=value;
+    if (midi_save()) {live_fsw=old; return FX_IO;}
+    return FX_OK;
+}
 #if COMPUTE_BLE
 static unsigned editor_midi_config(unsigned clock,unsigned thru);
 #endif
@@ -14,7 +24,7 @@ static unsigned set_latency_override(unsigned value);
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
-    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override};
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override, default_live, live_fsw};
     uint32_t hash=preset_hash(2166136261u,stamp,sizeof stamp);
 #if COMPUTE_BLE
     unsigned midi=midi_clock_source | (midi_thru<<2);
@@ -46,6 +56,10 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_PANEL && n==2 && a<=1 && v[1]<=1) {
+        if (a) return set_live_fsw(v[1]);
+        return default_live!=v[1] && prefs_save(logo_enabled,v[1]) ? FX_IO : FX_OK;
+    }
     if (op==ED_GLOBAL_CC && n==8) {
         MidiGlobal next;
         memcpy(&next,v,sizeof next);
@@ -286,7 +300,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
-    if (p[0]==ED_STATE && index==9 && n==11) {
+    if (p[0]==ED_STATE && (index==9 || index==10) && n==11) {
         memcpy(out,&midi_global,8);
         out[8]=llp_learning; out[9]=llp_learn_slot; out[10]=llp_learn_control;
         for (unsigned i=0;i<8;++i) {
@@ -298,6 +312,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             memcpy(row+5,&llp_edit.range[i],4);
         }
         *size=83;
+        if (index==10) {out[83]=default_live; out[84]=live_fsw; *size=85;}
         return FX_OK;
     }
     if (p[0]==ED_STATE && index==6 && n==11) {
