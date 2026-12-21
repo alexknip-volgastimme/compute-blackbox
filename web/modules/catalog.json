@@ -114,21 +114,6 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1179798356,
-      "version": 2,
-      "name": "FRAKTUR",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/FRAKTUR-v2.llfx",
-      "sha256": "b22a37a695a70111d235329b5116b460ea6a95d4b653bea9dd03b3ac8aa3b649",
-      "origin": "COMPUTE",
-      "packageBytes": 1082,
-      "stateBytes": 20,
-      "splitStateBytes": 0,
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1296314929,
       "version": 2,
       "name": "MEGADRIVE",

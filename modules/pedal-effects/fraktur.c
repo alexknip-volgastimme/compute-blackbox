@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // FRAKTUR, adapted from Airwindows Fracture2. Copyright (c) 2018 Chris Johnson.
-// Upstream source and MIT notice: web/modules/pedal-effects-v1/FRAKTUR-LICENSE.txt
+// Upstream source and MIT notice: archive/llfx/fraktur/FRAKTUR-LICENSE.txt
 #include "llfx.h"
 
 #define INLINE static inline __attribute__((always_inline))
