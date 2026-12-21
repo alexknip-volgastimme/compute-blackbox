@@ -7,7 +7,7 @@ import tempfile
 from latency_modules import module, call
 
 with tempfile.TemporaryDirectory() as work:
-    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/percolator.llfx",Path(work)/"model",True)
+    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "archive/llfx/percolator/percolator-v2.llfx",Path(work)/"model",True)
     def render(size=8, hz=110, amp=1200000, **changes):
         settings=dict(drive=70,cut=0,bias=50,clip=0,tone=75,volume=60,dry=0,roll=0)
         settings.update(changes)

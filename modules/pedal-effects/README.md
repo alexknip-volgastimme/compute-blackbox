@@ -68,9 +68,9 @@ The tests execute the packaged pi32v2 instructions and compare them with a host 
 
 ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, AC coupling, 23× amplifier and asymmetric +3/−4.2 V swing. A positive half-wave detector drives the shunt conductance with nominal 6 ms charge and 200 ms discharge. Comp 50 sets unity detector sensitivity under the model assumption of 1 V peak at digital full scale. Original units vary with JFET bias and germanium leakage. Volume trims the mono wet return. Dry Level mixes each input channel independently. [DryBell circuit analysis](https://drybell.com/wp-content/uploads/2024/11/orange-squeezer-circuit-description-DM1044-written-by-drybell.pdf)
 
-### PERCOLATOR
+### HARMONIK FUZZ
 
-The buffered HARMONICS control feeds a reduced model of the stock HP-1 complementary 2N404A/2N3565 pair. BIAS changes the collector headroom. The germanium clipper includes the unequal shunt resistance. SI and LED use progressively higher symmetric knees, and OFF leaves the transistor stages active. LOW CUT bypasses at zero and rises to 640 Hz. TONE reduces the series resistance of the RAT-style 3.3 nF low-pass as it turns clockwise. VOLUME trims only the wet path. DRY LEVEL retains the two original input channels. [Stock schematic, page 6](https://aionfx.com/app/files/docs/particle_documentation.pdf)
+Alex Knip’s [measured four-knob fuzz](harmonik-fuzz/) adds a latency-matched digital DRY MIX. Keep [PERCOLATOR v2](../../archive/llfx/percolator/) installed for older presets.
 
 ### Ampere Distortion
 

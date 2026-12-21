@@ -1,0 +1,52 @@
+{
+  "audio_headroom": true,
+  "id": "0x484B4631",
+  "version": 1,
+  "name": "HARMONIK FUZZ",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 268,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "HARMONICS",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1
+    },
+    {
+      "name": "FAT",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "TONE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 90,
+      "step": 1
+    },
+    {
+      "name": "DRY MIX",
+      "bits": 8,
+      "min": 0,
+      "max": 200,
+      "default": 0,
+      "step": 1
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// HARMONIK FUZZ. Alex Knip's four-control pedal, UCX session 01.
+#include "calibration.h"
+#include "../dsp.h"
+#include "fit.h"
+
+typedef struct {
+    float bass, fat_k, edge, lead_k, drive;
+    float high_k, tone, tone_k, level, dry;
+} Control;
+typedef struct {
+    Control current, target;
+    float input, coupling, fat, lead, base, bulk, charge, body, inter, dc, high, tone;
+    float in[7], mid[7], delay[3];
+    int32_t dry[14];
+    unsigned index, key, dry_key, remaining;
+} Fuzz;
+_Static_assert(sizeof(Fuzz)==268,"manifest state size");
+
+INLINE float low(float x,float *s,float k)
+{
+    float d=k*(x-*s), y=*s+d;
+    *s=y+d;
+    return y;
+}
+
+INLINE float knee(float x)
+{
+    x=x>3.f ? 3.f : (x< -3.f ? -3.f : x);
+    float q=x*x;
+    return x*(27.f+q)/(27.f+9.f*q);
+}
+
+// Both controls affect the drive and spectral balance before saturation.
+INLINE float front(Fuzz *s,float x)
+{
+    Control *c=&s->current;
+    x-=low(x,&s->input,C0);
+    x-=low(x,&s->coupling,C1);
+    x+=c->bass*low(x,&s->fat,c->fat_k);
+    x+=c->edge*(x-low(x,&s->lead,c->lead_k));
+    return c->drive*low(x,&s->base,C7);
+}
+
+// Effective transistor compression, polarity-dependent charging and AC coupling.
+// Normalized internal swings. Voltage conversion is at the two ports only.
+INLINE float pair(Fuzz *s,float x)
+{
+    float shift=C26*low(__builtin_fabsf(x),&s->bulk,C27);
+    float v=C9*(x+shift-C8*s->charge);
+    float b=v/(1.f+__builtin_fabsf(v));
+    low(b+C10*__builtin_fabsf(b),&s->charge,C11);
+    float z=b+C12*low(b,&s->body,C13);
+    float t=knee(C15*z+C14)-BIAS_ZERO;
+    float u=t-C16*low(t,&s->inter,C17);
+    float h=C18*u;
+    return knee(h+C19*__builtin_fabsf(h))+C20*u+C28*b;
+}
+
+INLINE float output_stage(Fuzz *s,float u)
+{
+    u-=low(u,&s->dc,C21);
+    u=low(u,&s->high,s->current.high_k);
+    return s->current.level*u+s->current.tone*low(u,&s->tone,s->current.tone_k);
+}
+
+INLINE void configure(Fuzz *s,const uint8_t *p)
+{
+    unsigned key=1u+p[0]+(p[1]<<7)+(p[2]<<14)+(p[3]<<21);
+    if (s->key==key && s->dry_key==p[4]) return;
+    float h=p[0], f=p[1], t=p[2], v=p[3]*.01f;
+    Control *c=&s->target;
+    c->bass=C2(f); c->fat_k=C3(f);
+    c->edge=C4(h); c->lead_k=C5(h);
+    c->drive=exp2_control(C6(h))*FAT_SCALE(f);
+    c->high_k=C22(t); c->tone_k=C25(t);
+    // Common +0.83 dB RMS trim from stable training rows.
+    float volume=1.10f*v*(.83f+.17f*v);
+    // Ramp both output gains directly so a tone sweep cannot boost the lows.
+    c->level=C23(t)*volume;
+    c->tone=C24(t)*volume;
+    c->dry=.01f*p[4];
+    s->remaining=s->key?256:1;
+    s->key=key;
+    s->dry_key=p[4];
+}
+
+INLINE void advance(Fuzz *s)
+{
+    float f=1.f/s->remaining;
+#define MOVE(field) s->current.field+=f*(s->target.field-s->current.field)
+    MOVE(bass); MOVE(fat_k); MOVE(edge); MOVE(lead_k); MOVE(drive);
+    MOVE(high_k); MOVE(tone); MOVE(tone_k); MOVE(level); MOVE(dry);
+#undef MOVE
+    --s->remaining;
+}
+
+// Tommy OD's 15-tap half-band pair. The integer branch meets the
+// interpolated branch seven input frames later, including decimation.
+INLINE float halfway(float *h, float x)
+{
+    float y=.62403951f*(h[2]+h[3])-.16664168f*(h[1]+h[4])
+           +.06176405f*(h[0]+h[5])-.01916188f*(x+h[6]);
+    h[6]=h[5]; h[5]=h[4]; h[4]=h[3]; h[3]=h[2];
+    h[2]=h[1]; h[1]=h[0]; h[0]=x;
+    return y;
+}
+
+void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
+{
+    Fuzz *s=state;
+    configure(s,p);
+    for(unsigned i=0;i<frames;i++,pcm+=2){
+        if(s->remaining) advance(s);
+        float x=llfx_pcm_to_volts(llfx_mono(pcm));
+        float a=s->in[3], b=halfway(s->in,x);
+        __asm__ volatile("" : "+r"(a), "+r"(b));
+        a=front(s,a);
+        b=front(s,b);
+        a=pair(s,a);
+        b=pair(s,b);
+        a=output_stage(s,a);
+        b=output_stage(s,b);
+        float y=.5f*(s->delay[2]+halfway(s->mid,b));
+        s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=a;
+        int32_t wet=llfx_volts_to_pcm(y);
+        unsigned j=s->index;
+        float dry=s->current.dry;
+        int32_t l=wet,r=wet;
+        if(dry!=0.f){
+            l=llfx_audio_sample(wet+dry*s->dry[j]);
+            r=llfx_audio_sample(wet+dry*s->dry[j+1]);
+        }
+        s->dry[j]=pcm[0]; s->dry[j+1]=pcm[1];
+        s->index=j==12?0:j+2;
+        pcm[0]=l; pcm[1]=r;
+    }
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reduced stock Interfax HP-1, schematic in Aion FX Particle documentation.
-#include "../input-rolloff.h"
+#include "../../../../modules/pedal-effects/input-rolloff.h"
 
 typedef struct {
     float input_lp, coupling, collector, output_dc, tone_lp;

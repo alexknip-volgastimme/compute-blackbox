@@ -504,9 +504,9 @@ pedal-effects: build/modules/pedal-effects/orange-squeezer.llfx
 build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(ORANGE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-PERC_SRC := $(PEDAL_FX)/percolator
-pedal-effects: build/modules/pedal-effects/percolator.llfx
-build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(PERC_SRC)/module.ui.json
+HARMONIK_SRC := $(PEDAL_FX)/harmonik-fuzz
+pedal-effects: build/modules/pedal-effects/harmonik-fuzz.llfx
+build/modules/pedal-effects/harmonik-fuzz.llfx: $(HARMONIK_SRC)/module.json $(HARMONIK_SRC)/harmonik-fuzz.c $(HARMONIK_SRC)/fit.h sdk/llfx/calibration.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h $(HARMONIK_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 AMPERE_SRC := $(PEDAL_FX)/ampere-distortion
@@ -518,8 +518,6 @@ TOMMY_SRC := $(PEDAL_FX)/tommy-od
 pedal-effects: build/modules/pedal-effects/tommy-od.llfx
 build/modules/pedal-effects/tommy-od.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/tommy-od.c $(TOMMY_SRC)/core.h $(TOMMY_SRC)/tommy_cal.h sdk/llfx/calibration.h sdk/llfx/build.py sdk/llfx/llfx.h $(TOMMY_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
-
-build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
 
 STIMM_SRC := $(PEDAL_FX)/stimmaschine
 pedal-effects: build/modules/pedal-effects/stimmaschine.llfx
