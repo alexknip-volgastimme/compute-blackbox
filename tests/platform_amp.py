@@ -14,7 +14,7 @@ package = Path("web/modules/pedal-effects-v1/PLATFORM-v1.llfx")
 blob = package.read_bytes()
 assert blob == Path("build/modules/pedal-effects/platform.llfx").read_bytes()
 assert blob[32] == 11 and blob[34] & 128
-assert struct.unpack_from("<H", blob, 26)[0] == 192
+assert struct.unpack_from("<H", blob, 26)[0] == 208
 assert struct.unpack_from("<H", blob, 36)[0] == 0
 for i in range(11):
     assert blob[88 + 24 * i : 90 + 24 * i] == bytes([8 * i, 8])
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert out[::2] == out[1::2]
             assert all(-8 * fs <= v < 8 * fs for v in out)
             y.extend(out[::2])
-        assert not any(state[192:])
+        assert not any(state[208:])
         return y
 
     wave = [round(1700000 * math.sin(2 * math.pi * i / 120)) for i in range(4800)]
@@ -80,14 +80,37 @@ with tempfile.TemporaryDirectory() as tmp:
         assert .02 < harmonics(40, .24, oversample)[0] < .035
         assert .20 < harmonics(70, .24, oversample)[0] < .35
         assert .35 < harmonics(100, .24, oversample)[0] < .49
-        # The previous maximum is now at 70. Even at 60 mV peak the
-        # upper range should reach crunch, then clean up on the decay.
-        assert .075 < harmonics(70, .06, oversample)[0] < .11
-        thd, third = harmonics(90, .06, oversample)
-        assert .15 < thd < .23 and third > .12
-        thd, third = harmonics(100, .06, oversample)
-        assert .23 < thd < .34 and third > .20
-        assert harmonics(90, .01, oversample)[0] < .06
+        # A chord peak alone missed the loss of crunch on a quiet note.
+        # Check both 60 mV attacks and the much quieter sustain with PA off.
+        assert .065 < harmonics(70, .06, oversample)[0] < .10
+        assert .28 < harmonics(80, .06, oversample)[0] < .37
+        assert .39 < harmonics(100, .06, oversample)[0] < .47
+        assert harmonics(60, .012, oversample)[0] < .015
+        thd, third = harmonics(90, .012, oversample)
+        assert .19 < thd < .28 and third > .18
+        thd, third = harmonics(100, .005, oversample)
+        assert .20 < thd < .31 and third > .19
+        assert harmonics(100, .001, oversample)[0] < .02
+
+        # Turn the live control up and down without restarting the amp.
+        # A quiet held note must reach the same waveform as a fresh start.
+        note = [round(fs * .012 / 1.62 * math.sin(math.tau * i / 120)) for i in range(120)]
+        p = knobs.copy()
+        p[10] = oversample
+        state = State()
+        for gain in (40, 100, 40, 90):
+            p[0] = gain
+            out = render(note * 120, p, state=state)
+            fresh = render(note * 120, p)
+            assert max(abs(a - b) for a, b in zip(out[-120:], fresh[-120:])) < 256
+
+    # At high gain the 2X path must not bypass the clipped signal with
+    # a large high-frequency component of the interpolation residual.
+    p = knobs.copy()
+    p[0], p[10] = 100, 1
+    for hz in (17000, 20000):
+        treble = [round(fs * math.sin(math.tau * hz * i / 48000)) for i in range(4800)]
+        assert max(map(abs, render(treble, p))) < fs // 4
 
     # No dummy alignment in native or JAZZ. In 2X, the linear response
     # passes through the five-frame delay before its first large sample.

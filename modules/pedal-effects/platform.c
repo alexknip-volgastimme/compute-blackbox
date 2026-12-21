@@ -15,17 +15,17 @@ typedef struct {
     ToneMemory tone;
     float input, miller, coupling, bright, high, low, dc;
     float charge, sag;
-    float recovery;
+    float recovery, body, block;
     float up[5], down[5], delay[2];
 } Lane;
 
 typedef struct {
     Stack stack;
     Lane lane;
-    float drive, level, middle, presence, depth, fade;
+    float drive, level, middle, presence, depth, fade, push, mix;
     uint8_t knob[COUNT], ready;
 } Platform;
-_Static_assert(sizeof(Platform)==192, "manifest state");
+_Static_assert(sizeof(Platform)==208, "manifest state");
 
 // RITMIK / JVM OD1 three-loop trapezoidal network with Boiko RV1..RV4
 // or a cathode-follower Marshall. kOhm, uF, BLT constant 2*Fs.
@@ -88,11 +88,16 @@ INLINE void configure(Platform *s, unsigned tone_changed)
         d=.13f+1.44f*g*g;
     } else {
         float tap=g/(9.f-8.f*g);
-        // Open up the upper range for low-output pickups. Drive VL1.2 /
-        // VL3.1 before PA and compensate only at the output.
+        // Keep the clean range and the first recovery stage unchanged.
         float upper=g>.4f ? g-.4f : 0.f;
         float boost=84.f*upper*upper;
         d=.13f+9.5f*tap+boost;
+        // Drive the second triode independently above 60. Bring its
+        // soft knee in gradually so sustained notes survive knob edits.
+        float knee=g>.60f ? g-.60f : 0.f;
+        if (knee==0.f) s->lane.body=s->lane.block=0.f;
+        s->push=90.f*knee*knee;
+        s->mix=knee>.10f ? 1.f : 10.f*knee;
         level*=1.f+.55f*tap*tap+.12f*boost;
     }
     float trim=p[TONESTACK]==FENDER ? 12.f : p[TONESTACK]==MARSHALL ? 2.24f : 1.f;
@@ -156,13 +161,23 @@ INLINE float stages(Platform *s, float x, unsigned power, float dt, float high, 
     float e=x-.48f;
     e=e<0.f ? 0.f : e>.8f ? .8f : e;
     float bias=lp(e,&l->charge,dt*(e>l->charge?.012f:.00052f));
-    // Combined VL1.2 / VL3.1. Integrate (1-x²)(1-0.9x) for a monotone,
+    // VL1.2. Integrate (1-x²)(1-0.9x) for a monotone,
     // asymmetric knee with a stronger second harmonic and flat endpoints.
     x-=.22f*bias;
     if (x>1.f) x=1.f;
     else if (x< -1.f) x=-1.f;
     float q=x*x;
     x=x+q*(-.45f+x*(-1.f/3.f+.225f*x));
+    // AC-coupled drive into VL3.1. Limit the added gain to the guitar
+    // band and remove the first plate's rectified DC before boosting.
+    if (s->push>0.f) {
+        float body=lp(x,&l->body,.12f*dt);
+        body-=lp(body,&l->block,.011f*dt);
+        x+=s->push*body;
+        if (x>1.2f) x=1.2f;
+        else if (x< -1.2f) x=-1.2f;
+        x*=1.f-(1.f/(3.f*1.2f*1.2f))*s->mix*x*x;
+    }
     if (power) {
         // Keep both feedback corners fixed when the stage runs at 96 kHz.
         float hi=x-lp(x,&l->high,high);
@@ -181,7 +196,7 @@ INLINE float stages(Platform *s, float x, unsigned power, float dt, float high, 
 }
 
 // Native input triode and tone stack. 11-tap halfband,
-// even branch is a pure delay. Filter only the nonlinear residual.
+// even branch is a pure delay.
 INLINE float halfway(float *z, float x)
 {
     float y=.601f*(z[1]+z[2])-.122f*(z[0]+z[3])+.021f*(x+z[4]);
@@ -199,6 +214,9 @@ INLINE float overdrive(Platform *s, float x, unsigned power, unsigned twice,
     for (unsigned phase=0; ;phase++) {
         float z=stages(s,v,power,dt,high,low);
         if (!twice) return z;
+        // At high drive filter the entire clipped signal. Passing the
+        // linear reference around the FIR can leak large treble peaks.
+        v-=s->mix*v;
         if (phase) {
             float out=l->delay[1]+.5f*halfway(l->down,z-v);
             l->delay[1]=l->delay[0];

@@ -6,7 +6,7 @@
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 192,
+  "state_bytes": 208,
   "latency_frames": 0,
   "dynamic_latency": true,
   "metadata": {
