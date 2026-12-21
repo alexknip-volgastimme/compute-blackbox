@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {compatibleModule} from "./foot-compat.js?v=usbdma-071";
+import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
 import {midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=usbdma-071";
-import {downloadModule,checkModule} from "./module-library.js?v=usbdma-071";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=midi-list-072";
+import {downloadModule,checkModule} from "./module-library.js?v=midi-list-072";
 import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
 import {readUsage} from "./memory.js?v=lib5-1";
 import {planPacked} from "./lib5-space.js";
 
-const hasMidi=build=>["0.7.0-midi","0.7.1-usbdma"].includes(build.split(" ")[0]);
+const hasMidi=build=>["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(build.split(" ")[0]);
 const encode=new TextEncoder(), decode=new TextDecoder();
 const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
 const digest=value=>sha256hex(encode.encode(JSON.stringify(value)));
