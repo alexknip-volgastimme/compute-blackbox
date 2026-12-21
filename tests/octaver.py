@@ -25,21 +25,23 @@ def frequency(samples):
 
 def exercise(process, State):
     frame = [123456, -654321] + [0]*14
-    dry = Params(100, 0, 0, 0, 40, 0, 55, 100)
+    dry = Params(50, 0, 0, 0, 40, 0, 55, 50)
     assert call(process, State(), dry, frame) == frame
     for field in (0, 7):
-        dry[field] = 106
-        assert abs(call(process, State(), dry, frame)[0]/frame[0] - 10**.3) < .00002
+        dry[field] = 100
+        assert call(process, State(), dry, frame) == [2*x for x in frame]
+        dry[field] = 25
+        assert call(process, State(), dry, frame) == [int(x/2) for x in frame]
         dry[field] = 0
         assert not any(call(process, State(), dry, frame))
-        dry[field] = 100
+        dry[field] = 50
 
     # A stronger second harmonic should not become the octave source.
     for key in (21, 23, 28, 40, 52, 69, 84, 88):
         signal = pluck(key, 24000, bass=True)
         for voice, ratio in ((1, .5), (2, .25), (3, 2)):
-            controls = Params(0, 0, 0, 0, 60, key < 40, 0, 100)
-            controls[voice] = 100 if voice == 3 else 50
+            controls = Params(0, 0, 0, 0, 60, key < 40, 0, 50)
+            controls[voice] = 50
             state = State()
             audio = mono(process, state, controls, signal)
             assert audio == mono(process, State(), controls, signal, 16)
@@ -54,7 +56,7 @@ def exercise(process, State):
     # the exact dry stream, even with live envelope and filter history.
     signal = pluck(45, 12000)
     state = State()
-    controls = Params(0, 50, 25, 0, 80, 0, 0, 100)
+    controls = Params(0, 50, 25, 0, 80, 0, 0, 50)
     soft = mono(process, State(), controls, signal)
     controls[6] = 50
     middle = mono(process, State(), controls, signal)
@@ -66,14 +68,14 @@ def exercise(process, State):
 
     # A continuous fretless slide, vibrato and two legato intervals.
     for key, bass in ((23, 1), (45, 0)):
-        controls = Params(0, 50, 0, 0, 60, bass, 0, 100)
+        controls = Params(0, 50, 0, 0, 60, bass, 0, 50)
         def glide(t):
             return key + min(7, t*10) + .37*math.sin(2*math.pi*5*t)
         for pitch in (glide, lambda t: key + (0 if t < .3 else 5 if t < .6 else 2)):
             samples = pluck(pitch, 48000, bass)
             audio = mono(process, State(), controls, samples)
             # Estimate with the upper octave for enough cycles on low B.
-            up = Params(0, 0, 0, 100, 60, bass, 0, 100)
+            up = Params(0, 0, 0, 50, 60, bass, 0, 50)
             upper = mono(process, State(), up, samples)
             for end in (13200, 27600, 43200):
                 measured = frequency(upper[end-7200:end])
@@ -95,7 +97,7 @@ def di(process, State, folder):
         signal = array("h", raw)
         start = next(i for i, v in enumerate(signal) if abs(v) > 655)
         samples = [256*v for v in signal[:start+24000]]
-        controls = Params(0, 50, 0, 0, 60, key < 40, 0, 100)
+        controls = Params(0, 50, 0, 0, 60, key < 40, 0, 50)
         audio = mono(process, State(), controls, samples)[start:]
         times.append(next(i for i, v in enumerate(audio) if abs(v) > 2048)/48)
         errors.append(1200*math.log2(frequency(audio[-14400:])/(hz(key)*.5)))

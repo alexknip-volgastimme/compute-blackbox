@@ -1,4 +1,4 @@
-# OCTAVER v2
+# OCTAVER v3
 
 Play single notes. Use BASS for extended low strings down to A0 (27.5 Hz).
 DRY passes the input immediately. The octave voices fade in when the tracker
@@ -6,21 +6,19 @@ has a period and follow the input envelope. Leave headroom when adding voices.
 
 | Page | Controls in order | Defaults |
 | --- | --- | --- |
-| 1 | DRY, SUB -1, SUB -2, UP +1, TONE | −3.1 dB, 0 dB, off, off, 40 |
-| 2 | RANGE, SHAPE, VOLUME | GUITAR, 55, 0 dB |
+| 1 | DRY, SUB -1, SUB -2, UP +1, TONE | 35, 50, 0, 0, 40 |
+| 2 | RANGE, SHAPE, VOLUME | GUITAR, 55, 50 |
 
-All five level controls run from mute to +6 dB. VOLUME acts on the sum.
+All five level controls use linear gain from 0 to 100. At 0 the level is
+muted, 50 is unity and 100 doubles the amplitude (about +6 dB). VOLUME
+acts on the sum.
 TONE opens the wet low-pass filters. SHAPE blends the two sine suboctaves
 into saturated, asymmetric switched waveforms inspired by the Boss OC-2.
 The switches follow tracked phase to avoid false toggles on bright attacks.
 UP +1 is a separate sine voice.
 
-The [v1 archive](../../archive/llfx/octaver/) has the same ID 0x45420200.
-The first five byte offsets, 0–100 values and defaults remain valid. SUB -1
-and SUB -2 have unity at 50. DRY and UP +1 have unity at 100 and six new
-1 dB steps above it. VOLUME follows DRY. Missing page 2 values take the
-defaults above. Old presets recall their positions. The new synthesis and
-filters can change perceived loudness and timbre.
+The module ID is 0x45420200. Earlier presets can sound louder with
+the new scale. Check DRY, UP +1 and VOLUME when reopening them.
 
 ## Tracking
 
@@ -71,10 +69,9 @@ Those performances have no frame-by-frame pitch labels.
 
 Strict COMPUMULATOR, 0.7.4 Legacy, 360 MHz, DMA8, 48 kHz, 2,452 bytes of
 state. On 19,000 frames of Q low E2, CPU0 IRQ was 3.413% empty, 6.424%
-at defaults and 6.698% with SUB -2 at 35 and UP +1 at 65. The latter adds
+at the v2 defaults and 6.698% with SUB -2 at 35 and UP +1 at 65 on v2. The latter adds
 3.285 percentage points. No late blocks or DMA gaps occurred. Minimum
-slack across the runs was 147 µs. A five-field v1 P4 preset and its
-eight-field equivalent rendered identically through v2.
+slack across the runs was 147 µs.
 
 In separate strict runs, isolated SUB -1 tracked five DI plucks and two
 synthetic plucks with a dominant second harmonic without a sustained octave

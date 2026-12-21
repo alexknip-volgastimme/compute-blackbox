@@ -2,7 +2,6 @@
 // Edge timing and bitstream correlation adapted from MIDIMASCHINE / Cycfi Q
 // (Joel de Guzman, MIT). See OCTAVER.md and OCTAVER-LICENSE.txt.
 #include "dsp.h"
-#include "levels.h"
 
 enum { RING = 512, EDGES = 16 };
 typedef struct { unsigned time; float fraction; } Crossing;
@@ -194,15 +193,6 @@ INLINE float divider(float phase, float shape, unsigned second)
     return y + shape*(hot-y);
 }
 
-// Keep the legacy 0..100 positions. The dry and upper trims continue
-// above 100 in one-dB steps. The sub faders reach unity at mid travel.
-INLINE float level(unsigned value, unsigned unity)
-{
-    if (value <= unity) return value*(unity == 50 ? .02f : .01f);
-    if (unity == 50) return value < 100 ? value*.02f : llfx_level_gain(67);
-    return llfx_level_gain(61+value-100);
-}
-
 INLINE void configure(Octaver *s, const uint8_t *p)
 {
     unsigned changed = !s->initialized;
@@ -224,9 +214,10 @@ INLINE void configure(Octaver *s, const uint8_t *p)
     if (!s->gain[2]) s->sub2 = 0.f;
     if (!s->gain[3]) s->upper = 0.f;
     for (unsigned i=0; i<8; ++i) s->last[i] = p[i];
-    float volume = level(p[7],100);
+    // Standard LLFX linear level scale. A value of 50 is unity.
+    float volume = p[7]*.02f;
     for (unsigned i=0; i<4; ++i)
-        s->target[i] = volume*level(p[i], i == 1 || i == 2 ? 50 : 100);
+        s->target[i] = volume*(p[i]*.02f);
     float tone = p[4]*.01f;
     s->target[4] = .045f + .62f*tone*tone;
     s->target[5] = p[6]*.01f;
