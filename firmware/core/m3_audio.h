@@ -61,6 +61,11 @@ static volatile uint32_t clock_frame, clock_phase;
 #endif
 static SmartGate gate;
 static unsigned tuning, reamp, send_gated;
+#if COMPUTE_M7
+enum { SEND_RAW, SEND_GATE, SEND_OUTPUT };
+enum { RETURN_OFF, RETURN_INPUT, RETURN_OUTPUT };
+static uint8_t usb_return;
+#endif
 static Tuner tuner;
 static UsbAudio usb_audio;
 // Audio callback owns the fade. Its 0..128 level fits signed 24-bit PCM
@@ -72,7 +77,21 @@ static int32_t tuner_scale(int32_t sample, int level)
 }
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
+enum { LOAD_INPUT_MIX=64, LOAD_OUTPUT_MIX=128, LOAD_SEND_OUTPUT=256,
+       LOAD_USB_ROUTES=LOAD_INPUT_MIX|LOAD_OUTPUT_MIX|LOAD_SEND_OUTPUT };
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_M7
+static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
+{
+    if ((load&LOAD_IN) && send==SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
+    if (load&LOAD_OUT)
+        load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
+    return load;
+}
+static unsigned usb_services(unsigned load) { return usb_services_for(load,send_gated,usb_return); }
+#else
+static unsigned usb_services(unsigned load) { return load; }
+#endif
 // Only the foreground commits services. USB can request a new alternate
 // setting from TIMER5 while a graph transaction is draining the old route.
 static unsigned adaptive_services;
@@ -211,8 +230,51 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 }
 #endif
 
+static inline __attribute__((always_inline)) void usb_send_pcm(
+    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
+{
+    for (unsigned i=0;i<frames;++i) {
+        int32_t left=src[2*i], right=src[2*i+1];
+        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
+        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
+    }
+    usb_push(&usb_audio.capture,packet,frames);
+}
+
+#if COMPUTE_M7
+static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm(
+    const int32_t *src,int32_t *tx,uint32_t *packet,unsigned frames,int input)
+{
+    if (!usb_take_ready(&usb_audio.playback,packet,frames)) return src;
+    for (unsigned i=0;i<frames;++i) {
+        // Only DMA words require sign extension. Keep the processed
+        // signal's headroom until the physical Master applies gain.
+        int32_t left=src[2*i], right=src[2*i+1];
+        if (src!=tx) { left=pcm24(left); right=pcm24(right); }
+        left+=(int16_t)packet[i]*256;
+        right+=(int16_t)(packet[i]>>16)*256;
+        // Preserve the EQ bound through the largest Master gain.
+        const int hi=input ? 8388607 : 536870912;
+        const int lo=input ? -8388608 : -536870912;
+        tx[2*i]=left>hi ? hi : left<lo ? lo : left;
+        tx[2*i+1]=right>hi ? hi : right<lo ? lo : right;
+    }
+    return tx;
+}
+
+static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_output(
+    const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
+{
+    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1))
+        usb_send_pcm(rx,packet,frames,rx==tx);
+    if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
+        return usb_mix_pcm(rx,tx,packet,frames,0);
+    return rx;
+}
+#endif
+
 #if COMPUTE_BLE
-__attribute__((noinline))
+__attribute__((noinline,aligned(32)))
 #endif
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
@@ -247,7 +309,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
     uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
 #if COMPUTE_M7
-    // REAMP owns the physical output. Tuner keeps standard USB monitoring.
+    // An active AUX owner takes priority per direction.
     static void *previous[2];
     static unsigned xruns[2];
     unsigned routes=0;
@@ -268,28 +330,26 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         aux_pcm[0] : NULL;
     aux_slice.send_valid=aux_slice.send && usb_audio.capture.playing;
     aux_slice.input=NULL;
-    if (!(routes&1))
+    if (!(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
 #endif
-    if (processed_load & LOAD_IN) {
-        const int32_t *send = send_gated ? rx : raw;
-        for (unsigned i = 0; i < frames; ++i) {
-            int32_t left = send[2*i], right = send[2*i+1];
-            packet[i] = (uint16_t)(left >> 8) | (uint32_t)(uint16_t)(right >> 8) << 16;
-        }
-        usb_push(&usb_audio.capture, packet, frames);
-    }
+    if (processed_load & LOAD_IN)
+        usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
     if (processed_load & LOAD_OUT)
 #if COMPUTE_WET
         {
 #if COMPUTE_M7
-            int valid=usb_take_ready(&usb_audio.playback, (processed_load & LOAD_REAMP) || (routes&2) ? packet : NULL,frames);
-            if ((routes&2) && valid) {
-                for (unsigned i=0;i<frames;++i) {
-                    aux_pcm[1][2*i]=(int16_t)packet[i]*256;
-                    aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+            if (routes&2) {
+                if (usb_take_ready(&usb_audio.playback,packet,frames)) {
+                    for (unsigned i=0;i<frames;++i) {
+                        aux_pcm[1][2*i]=(int16_t)packet[i]*256;
+                        aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                    }
+                    aux_slice.input=aux_pcm[1];
                 }
-                aux_slice.input=aux_pcm[1];
-            }
+            } else if (processed_load&LOAD_INPUT_MIX)
+                rx=usb_mix_pcm(rx,tx,packet,frames,1);
+            else if (!(processed_load&LOAD_OUTPUT_MIX))
+                usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
 #else
             usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
 #endif
@@ -336,17 +396,18 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
-    if (aux_slice.send) {
-        for (unsigned i=0;i<frames;++i)
-            packet[i]=(uint16_t)(aux_pcm[0][2*i]>>8) | (uint32_t)(uint16_t)(aux_pcm[0][2*i+1]>>8)<<16;
-        usb_push(&usb_audio.capture,packet,frames);
-    }
+    if (aux_slice.send) usb_send_pcm(aux_pcm[0],packet,frames,0);
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
     if (!admission_frame && (master_eq_request != master_eq_applied || eq_active(&master_eq)))
         rx=master_eq_process(rx,tx,frames,rx==raw);
+    // Tap before monitoring and analog volume. Reuse packet only after
+    // capture has copied it, so duplex never loops the monitor into SEND.
+    if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
+        rx=usb_output(rx,tx,packet,frames,routes);
+    }
 #endif
-    // Fade after route selection so the physical outputs also mute during reamp.
+    // Fade after route selection so the physical outputs also mute during monitoring.
     // Master still tracks knob movements and detects clipping on the audible signal.
 #if COMPUTE_M7
     // The graph receives silence immediately. Fade from its previous output

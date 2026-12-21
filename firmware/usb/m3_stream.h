@@ -91,6 +91,13 @@ static void uac_service(void)
     audio_online |= adaptive_busy;
 #endif
     unsigned live = usb.up && usb.config && !usb.suspended && audio_online;
+#if COMPUTE_ADAPTIVE
+    // ALNK may already be parked when the host suspends or resumes.
+    // Alternate settings survive the park, but only a live bus pins DMA.
+    if (!live)
+        adaptive_usb_request = usb.up && usb.config && !usb.suspended ?
+            (uac.alt ? LOAD_IN : 0) | (uo.alt ? LOAD_OUT : 0) : 0;
+#endif
     if (live != online) {
         if (!live && usb.up && (uac.alt || uo.alt)) {
             uac_ep4_reset();

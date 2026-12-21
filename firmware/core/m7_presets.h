@@ -177,7 +177,9 @@ static void llp_capture(LlpPreset *p)
     p->threshold=gate.threshold;
     p->attack=gate.attack;
     p->release=gate.release;
-    p->usb_flags=(p->usb_flags&0xf8) | send_gated | (reamp<<1) | (midi_bpm_on<<2);
+    p->usb_flags=(p->usb_flags&0xf8) | (send_gated==SEND_GATE) |
+                 ((usb_return==RETURN_OUTPUT)<<1) | (midi_bpm_on<<2);
+    p->usb_extra=(send_gated==SEND_OUTPUT) | ((usb_return==RETURN_INPUT)<<1);
     p->bpm=preset_bpm;
     unsigned mask=p->enabled[p->scene] & llp_missing;
     unsigned overrides=0;
@@ -522,8 +524,9 @@ static void llp_settings(const LlpPreset *p)
     gate.attack=p->attack;
     gate.release=p->release;
     // Earlier LLP1 records use the last byte for the boolean reamp flag.
-    send_gated=p->usb_flags&1;
-    reamp=p->bpm<=1 ? p->bpm : (p->usb_flags>>1)&1;
+    send_gated=(p->usb_extra&1) ? SEND_OUTPUT : p->usb_flags&1;
+    unsigned monitor=p->bpm<=1 ? p->bpm : (p->usb_flags>>1)&1;
+    usb_return=(p->usb_extra&2) ? RETURN_INPUT : monitor ? RETURN_OUTPUT : RETURN_OFF;
     midi_bpm_on=p->bpm>1 && (p->usb_flags&4);
     preset_bpm=p->bpm<=1 ? LLFX_DEFAULT_BPM : p->bpm;
     fx_set_tempo(midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm);
@@ -726,10 +729,9 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
                   llp_has_working();
         int target_mode=effective_fixed(latency_modes[p.latency]);
-        unsigned target_services=(p.bpm<=1 ? p.bpm : (p.usb_flags>>1)&1) ? LOAD_REAMP : 0;
         unsigned wet_max=latency_override!=LATENCY_PRESET && target_mode>=0 ?
                          wet_dma_max(&next,wet_requested(&next)) : 0;
-        if (FX_SPL2 && target_mode>=0 && dma_minimum(&next,target_services).frames>modes[target_mode].frames) {
+        if (FX_SPL2 && target_mode>=0 && dma_minimum(&next,0).frames>modes[target_mode].frames) {
             adaptive_notice("LLFX minimum DMA");
             rc=FX_MODE;
         } else if (wet_max && modes[target_mode].frames>wet_max) {

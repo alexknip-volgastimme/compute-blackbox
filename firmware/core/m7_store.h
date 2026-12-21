@@ -17,7 +17,9 @@ typedef struct {
     uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
     // Former channel byte: low nibble MIDI channel, bit 7 opts out of
     // long-tap mute. All previously valid records have bits 4..7 clear.
-    uint8_t channel:4, channel_reserved:3, long_tap_unmuted:1;
+    // usb_extra is RAM-only. The bank keeps the extra routes in the
+    // existing preference journal, outside the portable LLP record.
+    uint8_t channel:4, usb_extra:2, channel_reserved:1, long_tap_unmuted:1;
     uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];
     uint8_t extra[FX_SLOTS][LLFX_SNAPSHOT32_BYTES-FX_CONTROL_BYTES];
@@ -237,7 +239,7 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
     if (b->selected >= LLP_SLOTS ||
         !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
     for (unsigned i=0; i<LLP_PER_GROUP; ++i)
-        if ((b->used & (1u<<i)) && !llp_valid(&b->preset[i])) return FX_FORMAT;
+        if ((b->used & (1u<<i)) && (b->preset[i].usb_extra || !llp_valid(&b->preset[i]))) return FX_FORMAT;
     *next = (size+15)&~15u;
     for (unsigned off=*next; off+sizeof(LlpCursor)<=STORE_PAYLOAD; off+=sizeof(LlpCursor)) {
         LlpCursor c;
@@ -248,8 +250,10 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
         // still reads every preset with its original MIDI channel.
         if (off==LLP_LOG && c.magic==LLP_LONG_TAP_PREFS && c.generation==b->generation &&
             c.crc==llp_crc(&c,sizeof c)) {
-            for (unsigned i=0;i<LLP_PER_GROUP;++i)
+            for (unsigned i=0;i<LLP_PER_GROUP;++i) {
                 b->preset[i].long_tap_unmuted=(c.slot_scene>>i)&1;
+                b->preset[i].usb_extra=(c.slot_scene>>(8+2*i))&3;
+            }
             continue;
         }
         unsigned slot = c.slot_scene/4, index = slot%LLP_PER_GROUP;
@@ -355,9 +359,11 @@ static unsigned llp_checkpoint(LlpBank *b)
     b->magic=LLP_MAGIC;
     b->generation=llp_generation+1;
     LlpColors meta={.colors=0x43000000};
-    unsigned unmuted=0;
+    unsigned prefs=0;
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
-        unmuted|=b->preset[i].long_tap_unmuted<<i;
+        prefs|=b->preset[i].long_tap_unmuted<<i;
+        prefs|=b->preset[i].usb_extra<<(8+2*i);
+        b->preset[i].usb_extra=0;
         b->preset[i].long_tap_unmuted=0;
         meta.colors|=preset_color(&b->preset[i])<<(3*i);
         meta.clocks|=preset_clock_mode(&b->preset[i])<<(2*i);
@@ -401,8 +407,8 @@ static unsigned llp_checkpoint(LlpBank *b)
                llp_read(addr+LLP2_BANK_BYTES,&verify,sizeof verify) || memcmp(&verify,&meta,sizeof meta);
     }
     unsigned journal=LLP_LOG;
-    if (!failed && unmuted) {
-        LlpCursor pref={LLP_LONG_TAP_PREFS,b->generation,unmuted,0};
+    if (!failed && prefs) {
+        LlpCursor pref={LLP_LONG_TAP_PREFS,b->generation,prefs,0};
         pref.crc=llp_crc(&pref,sizeof pref);
         failed=llp_seal(addr+journal,&pref,sizeof pref)!=FX_OK;
         journal+=sizeof pref;
@@ -415,7 +421,8 @@ static unsigned llp_checkpoint(LlpBank *b)
             b->preset[i]=p;
         }
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
-        b->preset[i].long_tap_unmuted=(unmuted>>i)&1;
+        b->preset[i].long_tap_unmuted=(prefs>>i)&1;
+        b->preset[i].usb_extra=(prefs>>(8+2*i))&3;
         set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
         set_preset_clock_mode(&b->preset[i],(meta.clocks>>(2*i))&3);
     }

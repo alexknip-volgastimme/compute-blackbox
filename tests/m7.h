@@ -793,6 +793,81 @@ static int test_presets(unsigned k)
         assert(!gate.enabled && fixed_mode==-1 && master_bpm==120 && dsp_limit==80);
     }
     assert(!llp_apply(0) && fx_live.slot[0]);
+    // USB capture clips to PCM16, the monitor keeps EQ headroom for Master.
+    int32_t hot[]={0x900000,-0x900000,536870912,-536870912};
+    uint32_t packet[2];
+    Master half={.gain=GAIN_ONE/2};
+    usb_stream_set(&usb_audio.capture,48000,1);
+    usb_stream_set(&usb_audio.playback,48000,1);
+    usb_audio.playback.playing=1;
+    usb_audio.playback.ready[0]=0;
+    usb_audio.playback.ready[1]=0x80007fff;
+    usb_audio.playback.produced=2;
+    usb_send_pcm(hot,packet,2,1);
+    assert(packet[0]==0x80007fff && packet[1]==0x80007fff);
+    assert(usb_mix_pcm(hot,hot,packet,2,0)==hot);
+    assert(hot[2]==536870912 && hot[3]==-536870912);
+    graph_transfer(&half,hot,4);
+    assert(hot[0]==0x480000 && hot[1]==-0x480000);
+    // Neither an open MIDI interface nor a completed recording pins NEW.
+    usb.up=usb.config=1;
+    uac_defaults();
+    for (unsigned dir=0;dir<=LOAD_OUT;dir+=LOAD_IN) {
+        if (dir) {
+            unsigned iface=dir==LOAD_IN ? UAC_AS_IF : UAC_ASO_IF;
+            assert(set_interface(iface,1)==0x48);
+            adaptive_service();
+            assert(set_interface(iface,0)==0x48);
+        }
+        assert(!llp_new() && !adaptive_usb_request && !adaptive_services);
+        assert(!chain_add(0,0) && fx_live.enabled==1 && active_mode==DMA48_8);
+    }
+    assert(!llp_new());
+    for (unsigned send=0;send<3;++send) for (unsigned ret=0;ret<3;++ret) {
+        send_gated=send;
+        usb_return=ret;
+        assert(set_interface(UAC_AS_IF,1)==0x48 && set_interface(UAC_ASO_IF,1)==0x48);
+        adaptive_service();
+        assert(adaptive_services==usb_services(LOAD_IN|LOAD_OUT));
+        int32_t raw[16], out[16];
+        Master unity={.gain=GAIN_ONE};
+        UsbStream *play=&usb_audio.playback, *cap=&usb_audio.capture;
+        for (unsigned i=0;i<8;++i) {
+            raw[2*i]=0x100000;
+            raw[2*i+1]=-0x100000;
+            play->ready[i]=0xf8000800u;
+        }
+        play->produced=8;
+        play->playing=1;
+        m3_transfer(&unity,raw,out,16);
+        assert(play->consumed==8 && cap->write==8);
+        for (unsigned i=0;i<8;++i) {
+            int v=ret==RETURN_OFF ? 0x100000 : 0x180000;
+            assert(out[2*i]==v && out[2*i+1]==-v);
+            assert(cap->samples[i]==(send==SEND_OUTPUT && ret==RETURN_INPUT ? 0xe8001800u : 0xf0001000u));
+        }
+        assert(set_interface(UAC_AS_IF,0)==0x48 && set_interface(UAC_ASO_IF,0)==0x48);
+        adaptive_service();
+    }
+    page=EDIT_VALUE;
+    service=USB_SERVICE;
+    field=USB_SEND;
+    panel_turn(-1);
+    assert(!strcmp(panel_value(),"POST GATE"));
+    panel_turn(1);
+    assert(!strcmp(panel_value(),"OUTPUT"));
+    field=OUTPUT;
+    panel_turn(-1);
+    assert(!strcmp(panel_value(),"INPUT"));
+    assert(!llp_save(2,0));
+    assert(store_pause_audio()>=0 && llp_boot());
+    assert(send_gated==SEND_OUTPUT && usb_return==RETURN_INPUT);
+    uint8_t exported[LLP2_FILE_BYTES];
+    llp_encode(exported,sizeof exported,&llp_edit);
+    LlpPreset portable;
+    assert(!llp_decode(exported,sizeof exported,&portable) && !portable.usb_extra);
+    assert(!llp_new() && !send_gated && !usb_return);
+    assert(!llp_save(2,0));
     // Recall the empty preset at both frequencies during full-duplex USB.
     assert(!llp_apply(2));
     for (unsigned j=1;j<=2;++j) {

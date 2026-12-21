@@ -846,7 +846,7 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
     }
     switch (item->service) {
     case GATE_SERVICE: return gate.enabled?"ON":"OFF";
-    case USB_SERVICE: return item->field==OUTPUT ? (reamp?"USB return":"Analog") : send_gated?"Post gate":"Raw DI";
+    case USB_SERVICE: return usb_setting(item->field);
     case LOGO_SERVICE: return logo_enabled?"ON":"OFF";
     case DEFAULT_PAGE_SERVICE: return default_live?"Live":"Chain";
     case LATENCY_SERVICE:

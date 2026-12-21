@@ -180,6 +180,73 @@ static void usb_admission_test(void)
     assert(set_interface(UAC_ASO_IF,0) == 0x48);
     adaptive_service();
     assert(!adaptive_services && opens == opened);
+    // NEW parks ALNK while TIMER5 keeps running. A real bus suspend can
+    // arrive after both endpoint pumps have already stopped.
+    for (unsigned dir=LOAD_IN;dir<=LOAD_OUT;dir*=2) {
+        unsigned iface=dir==LOAD_IN ? UAC_AS_IF : UAC_ASO_IF;
+        assert(set_interface(iface,1)==0x48);
+        adaptive_service();
+        uac_service();
+        active_mode=-1;
+        uac_service();
+        assert(adaptive_usb_request==dir);
+        assert(!usb_audio.capture.enabled && !usb_audio.playback.enabled);
+        usb.suspended=1;
+        uac_service();
+        assert(!adaptive_usb_request && !(requested_services()&(LOAD_IN|LOAD_OUT)));
+        assert(uac.alt || uo.alt);
+        active_mode=mode;
+        adaptive_service();
+        assert(!adaptive_services);
+        usb.suspended=0;
+        uac_service();
+        assert(adaptive_usb_request==dir && (m3_load()&dir));
+        assert(set_interface(iface,0)==0x48);
+        adaptive_service();
+        assert(!adaptive_services && !adaptive_usb_request && !uac.alt && !uo.alt);
+    }
+    // A previous dry peak (just enough room to open capture) is not
+    // a second USB reservation after 32 actual capture callbacks.
+    run_periods(SHORT_PROVEN_BLOCKS+2);
+    dry=observing;
+    GraphKey duplex=graph_key(&fx_live,LOAD_IN|LOAD_OUT);
+    timing_for(&duplex)->paired[mode]=0;
+    unsigned old_peak=dry->demand[mode];
+    dry->demand[mode]=dry->window[mode]*MINIMAL_DSP_LIMIT/100-3*FM1_TICKS_PER_US;
+    assert(set_interface(UAC_AS_IF,1)==0x48);
+    adaptive_service();
+    assert(set_interface(UAC_ASO_IF,1)==0x60);
+    run_periods(SHORT_PROVEN_BLOCKS+2);
+    assert(observing->paired[mode]==SHORT_PROVEN_BLOCKS && usb_baseline==dry);
+    assert(set_interface(UAC_ASO_IF,1)==0x48);
+    dry->demand[mode]=old_peak;
+    assert(set_interface(UAC_ASO_IF,0)==0x48 && set_interface(UAC_AS_IF,0)==0x48);
+    adaptive_service();
+#if COMPUTE_M7
+    // Empty -> re-add the exact graph previously timed dry. The isolated
+    // cold cost can exceed a whole period. Neither partial history nor
+    // a known fault on the target authorizes an edit on the pinned DMA.
+    run_periods(SHORT_PROVEN_BLOCKS+2);
+    FxSetup saved=fx_live, empty={0};
+    dry=observing;
+    assert(!fx_publish(&empty));
+    assert(set_interface(UAC_AS_IF,1)==0x48);
+    adaptive_service();
+    inst->ticks8=period;
+    GraphKey key=graph_key(&saved,LOAD_IN);
+    GraphTiming *target=timing_for(&key);
+    target->paired[mode]=0;
+    dry->paired[mode]=SHORT_PROVEN_BLOCKS-1;
+    assert(plan_graph_for(&saved,LOAD_IN,-1,80,8,DMA_TOPOLOGY).mode<0);
+    dry->paired[mode]=SHORT_PROVEN_BLOCKS;
+    target->faults|=1u<<mode;
+    assert(plan_graph_for(&saved,LOAD_IN,-1,80,8,DMA_TOPOLOGY).mode<0 && !fx_live.enabled);
+    target->faults&=~(1u<<mode);
+    assert(!fx_publish_edit(&saved) && fx_live.enabled==1 && active_mode==(int)mode);
+    inst->ticks8=cold;
+    assert(set_interface(UAC_AS_IF,0)==0x48);
+    adaptive_service();
+#endif
     puts("PASS MINIMAL measured USB admission, budget STALL, duplex and simplex without DMA restart");
 }
 

@@ -21,7 +21,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 };
 enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -107,7 +107,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},
-    {USB_SERVICE,OUTPUT,"USB output"},
+    {USB_SERVICE,OUTPUT,"USB return"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LLP_SETTING,LLP_COLOR,"Color"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
@@ -559,8 +559,23 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
         unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
         unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
         field = first + wrapped(field-first, step, count);
+#if COMPUTE_M7
+    } else if (field==USB_SEND || field==OUTPUT) {
+        unsigned send=field==USB_SEND ? wrapped(send_gated,step,3) : send_gated;
+        unsigned ret=field==OUTPUT ? wrapped(usb_return,step,3) : usb_return;
+        unsigned io=adaptive_usb_request;
+        unsigned load=usb_services_for(io | (gate.enabled ? LOAD_GATE : 0),send,ret);
+        if (io) {
+            DmaDecision d=plan_graph(&fx_live,load,fixed_mode,dsp_limit);
+            if (d.mode<0) { adaptive_notice(d.reason); return; }
+        }
+        fm1_irq_off();
+        if (io==adaptive_usb_request) { send_gated=send; usb_return=ret; }
+        fm1_irq_on();
+#endif
     } else {
         fm1_irq_off();
+#if !COMPUTE_M7
         if (field == USB_SEND) send_gated = step > 0;
         else if (field == OUTPUT) {
 #if COMPUTE_ADAPTIVE
@@ -569,7 +584,9 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #else
             if (step < 0 || m3_admit(m3_load() | LOAD_REAMP)) reamp = step > 0;
 #endif
-        } else {
+        } else
+#endif
+        {
             unsigned *value = field == THRESHOLD ? &gate.threshold :
                               field == ATTACK ? &gate.attack : &gate.release;
             unsigned limit = field == THRESHOLD ? GATE_THRESHOLDS : GATE_CHOICES;
@@ -1071,6 +1088,14 @@ static void panel_pitch(void)
 
 #endif
 
+#if COMPUTE_M7
+static const char *usb_setting(unsigned item)
+{
+    static const char *const labels[][3]={{"RAW DI","POST GATE","OUTPUT"},{"OFF","INPUT","OUTPUT"}};
+    return item==USB_SEND ? labels[0][send_gated] : labels[1][usb_return];
+}
+#endif
+
 static const char *panel_value(void)
 {
     switch (field) {
@@ -1097,8 +1122,12 @@ static const char *panel_value(void)
     }
     case ATTACK: return gate_attack_label[gate.attack];
     case RELEASE: return gate_release_label[gate.release];
+#if COMPUTE_M7
+    default: return usb_setting(field);
+#else
     case USB_SEND: return send_gated ? "Post gate" : "Raw DI";
     default: return reamp ? "USB return" : "Analog";
+#endif
     }
 }
 

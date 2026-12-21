@@ -12,7 +12,7 @@ static unsigned llp_decode(const uint8_t *bytes,unsigned n,LlpPreset *preset)
     if (fx_u32(bytes)!=magic || fx_u32(bytes+4)!=n || fx_u32(bytes+n-4)!=llp_crc(bytes,n)) return FX_FORMAT;
     llp_unpack(preset,bytes+8,n-12);
     unsigned format=n==LLP5_FILE_BYTES ? 3 : n==LLP4_FILE_BYTES ? 2 : n==LLP3_FILE_BYTES ? 1 : 0;
-    return llp_extended(preset)<=format && llp_valid(preset) ? FX_OK : FX_FORMAT;
+    return !preset->usb_extra && llp_extended(preset)<=format && llp_valid(preset) ? FX_OK : FX_FORMAT;
 }
 
 static void llp_encode(uint8_t *bytes,unsigned size,const LlpPreset *preset)
@@ -22,6 +22,7 @@ static void llp_encode(uint8_t *bytes,unsigned size,const LlpPreset *preset)
     memcpy(bytes,&magic,4);
     memcpy(bytes+4,&length,4);
     llp_pack(bytes+8,preset,size-12);
+    bytes[8+432]&=~0x30u; // portable channel byte keeps reserved bits clear
     uint32_t crc=llp_crc(bytes,size);
     memcpy(bytes+size-4,&crc,4);
 }

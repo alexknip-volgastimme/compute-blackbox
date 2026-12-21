@@ -59,7 +59,8 @@ static const FxSetup *staged_graph;
 enum { DMA_BUDGET_PENDING=1, DMA_FAULT_PENDING=2 };
 static volatile unsigned adaptive_pending;
 static const char peak_warning[]="Peak exceeds limit";
-static uint8_t retry_services, retry_shift; // mask + 1, zero when no failed attempt
+static uint8_t retry_shift;
+static uint16_t retry_services; // mask + 1, zero when no failed attempt
 static uint32_t retry_since;
 static const uint32_t SERVICE_RETRY_TICKS = 250000u * FM1_TICKS_PER_US;
 static const char *adaptive_reason = "Minimum";
@@ -109,7 +110,7 @@ static __attribute__((noinline,minsize)) unsigned requested_services(void)
     // The tuner is an input/output overlay at the current DMA size.
     load &= ~LOAD_TUNER;
 #endif
-    return (load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request;
+    return usb_services((load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request);
 }
 
 #if COMPUTE_M7
@@ -197,6 +198,8 @@ typedef struct {
 static unsigned usb_copy_cost(unsigned io, unsigned frames)
 {
     unsigned us = ((io & LOAD_IN) ? 6 : 0) + ((io & LOAD_OUT) ? 4 : 0);
+    if (io & (LOAD_INPUT_MIX|LOAD_OUTPUT_MIX)) us+=10;
+    if (io & LOAD_SEND_OUTPUT) us+=4;
     return us * FM1_TICKS_PER_US * frames / EFFECT_FRAMES;
 }
 
@@ -205,7 +208,8 @@ static __attribute__((noinline,minsize)) int usb_observed_budget(const GraphTimi
 {
     if (!sample) return 0;
     unsigned changed = target->services ^ sample->key.services;
-    if (changed & ~(LOAD_IN | LOAD_OUT)) return 0;
+    if (changed & ~(LOAD_IN | LOAD_OUT | LOAD_USB_ROUTES)) return 0;
+    if ((changed&LOAD_USB_ROUTES) && !(changed&(LOAD_IN|LOAD_OUT))) return 0;
     unsigned added = changed & target->services;
     unsigned removed = changed & sample->key.services;
     // A running duplex peak also bounds the remaining simplex direction.
@@ -463,6 +467,28 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #endif
 #if COMPUTE_WET
 #if COMPUTE_M7
+        // Re-adding a known synchronous graph on a pinned stream has
+        // the same bound as opening USB on that measured dry graph.
+        // Never start a probe here or override a target veto below.
+        if (fixed<0 && i==active_mode && graph!=&fx_live &&
+            (transition==DMA_EDIT || transition==DMA_TOPOLOGY) &&
+            (services&(LOAD_IN|LOAD_OUT)) && !async && !wet.owner && !ringing &&
+            !spl.bound && !nam && !d.key.split && !strikes && !adaptive_pending &&
+            !adaptive_busy && !tuning && !(services&LOAD_INPUT_MIX) && demand>window*limit/100) {
+            GraphKey dry=d.key;
+            int simple=1;
+            for (unsigned k=0;k<FX_SLOTS;++k)
+                if ((dry.enabled&(1u<<k)) && (split_effect(graph->slot[k]) || fx_resources(graph->slot[k]->image)))
+                    simple=0;
+            dry.services &= ~(LOAD_IN|LOAD_OUT|LOAD_USB_ROUTES);
+            GraphTiming *sample=find_timing(&dry);
+            unsigned peak=0, span=window;
+            if (simple && sample && sample->window[i] && sample->clean[i]==SHORT_PROVEN_BLOCKS &&
+                usb_observed_budget(sample,&d.key,i,&peak,&span)>0) {
+                demand=peak;
+                window=span;
+            }
+        }
         if (bounded_edit && added_slots && i==active_mode && observing->window[i]) {
             unsigned measured=observing->demand[i]+replacement_cost;
             unsigned span=observing->window[i];
@@ -480,7 +506,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             (services & (LOAD_IN | LOAD_OUT))) {
             unsigned peak = 0;
             int live = usb_observed_budget(observing, &d.key, i, &peak, &window);
-            int prior = usb_observed_budget(usb_baseline, &d.key, i, &peak, &window);
+            // A fully observed current stream already includes its own
+            // copy cost. The previous subset only bridges endpoint startup.
+            int prior = live ? 0 : usb_observed_budget(usb_baseline, &d.key, i, &peak, &window);
             if (live < 0 || prior < 0) continue;
             // Partial observations can increase the estimate. Only a warmed
             // route can supersede the pessimistic sum of isolated LLFX peaks.
@@ -611,7 +639,7 @@ static int adaptive_admit(unsigned load)
 #if COMPUTE_M7
     if (llp_work_parking && (load & (LOAD_IN | LOAD_OUT))) return 0;
 #endif
-    DmaDecision d = plan_graph(graph, (load & ~LOAD_EFFECTS) | adaptive_usb_request, fixed_mode, dsp_limit);
+    DmaDecision d = plan_graph(graph, usb_services((load & ~LOAD_EFFECTS) | adaptive_usb_request), fixed_mode, dsp_limit);
     if (d.mode < 0) adaptive_notice(d.reason);
     return d.mode >= 0;
 }
@@ -866,7 +894,8 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         unsigned io=services & (LOAD_IN | LOAD_OUT);
         int admitted=transition==DMA_SERVICES && d.mode<0 && !d.hard_refusal &&
             active_mode>=0 && io && services!=adaptive_services &&
-            !((services^adaptive_services)&~(LOAD_IN|LOAD_OUT));
+            ((services^adaptive_services)&(LOAD_IN|LOAD_OUT)) &&
+            !((services^adaptive_services)&~(LOAD_IN|LOAD_OUT|LOAD_USB_ROUTES));
         if (admitted) record=timing_for(&d.key);
 #endif
         fm1_irq_off();

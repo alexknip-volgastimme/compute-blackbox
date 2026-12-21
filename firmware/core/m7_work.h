@@ -23,7 +23,7 @@ static unsigned llp_work_address(unsigned position)
 static int llp_work_valid(const LlpWorking *work)
 {
     return work->magic==LLP_WORK_MAGIC && work->crc==llp_crc(work,sizeof *work) &&
-           work->origin<=LLP_SLOTS && work->dirty<=1 && llp_valid(&work->preset);
+           work->origin<=LLP_SLOTS && work->dirty<=1 && !work->preset.usb_extra && llp_valid(&work->preset);
 }
 
 static unsigned llp_work_mount(LlpWorking *latest)
@@ -56,6 +56,10 @@ static unsigned llp_work_mount(LlpWorking *latest)
             side=i/LLP_WORK_ROWS;
         }
     }
+    if (latest->magic) {
+        latest->preset.usb_extra=latest->reserved[0]&3;
+        latest->reserved[0]=0;
+    }
     work_sequence=latest->magic ? latest->sequence : 0;
     work_next=next[side]<(side+1)*LLP_WORK_ROWS ? next[side] : (side^1)*LLP_WORK_ROWS;
     work_mounted=1;
@@ -73,8 +77,13 @@ static unsigned llp_work_write(LlpWorking *work)
     unsigned at=work_next, addr=llp_work_address(at);
     work->magic=LLP_WORK_MAGIC;
     work->sequence=work_sequence+1;
+    work->reserved[0]=work->preset.usb_extra;
+    work->preset.usb_extra=0;
     work->crc=llp_crc(work,sizeof *work);
-    if ((at%LLP_WORK_ROWS==0 && llp_erase(addr)) || llp_seal(addr,work,sizeof *work)) {
+    int failed=(at%LLP_WORK_ROWS==0 && llp_erase(addr)) || llp_seal(addr,work,sizeof *work);
+    work->preset.usb_extra=work->reserved[0];
+    work->reserved[0]=0;
+    if (failed) {
         llp_work_reset();
         return FX_IO;
     }
