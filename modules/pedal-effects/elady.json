@@ -1,0 +1,97 @@
+{
+  "audio_headroom": true,
+  "id": "0x454c4144",
+  "version": 1,
+  "name": "MISTRESS",
+  "category": "MOD",
+  "abi_minor": 4,
+  "state_bytes": 2168,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "RATE",
+      "min": 0,
+      "max": 100,
+      "default": 32,
+      "step": 1,
+      "bits": 8,
+      "display": {
+        "unit": "Hz",
+        "curve": "exponential",
+        "points": [
+          0.045,
+          11.48
+        ]
+      }
+    },
+    {
+      "name": "RANGE",
+      "min": 0,
+      "max": 100,
+      "default": 75,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "COLOR",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "NORMAL",
+        "FILTER"
+      ]
+    },
+    {
+      "name": "MANUAL",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "STEREO",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SYNC",
+      "min": 0,
+      "max": 18,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "unit": "sync"
+    }
+  ]
+}

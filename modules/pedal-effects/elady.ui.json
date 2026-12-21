@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "primary": [
+    "RATE", "RANGE", "COLOR",
+    {"title":"MORE", "fields":["MIX","VOLUME","MODE","MANUAL","STEREO"]}
+  ]
+}

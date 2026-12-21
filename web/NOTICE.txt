@@ -25,7 +25,7 @@ Font source: https://github.com/google/fonts/tree/main/ofl/vt323
 Silkscreen by the Silkscreen Project Authors is distributed under SIL OFL 1.1.
 See fonts/Silkscreen-OFL.txt and https://github.com/google/fonts/tree/main/ofl/silkscreen
 
-MISTRESS LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
+Archived MISTRESS v4 LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
 049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8, and Dataforte's Eclectic Mistress
 (GPL-2.0-or-later), revision ae51ddb642202ca155ca3972e867af46300f8f9f.
 Corresponding port source and attribution are in modules/mistress and NOTICE.md.

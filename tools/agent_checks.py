@@ -36,6 +36,7 @@ EDITOR = [
 ]
 NATIVE_PROBES = {
     "chorus-bbd",
+    "elady",
     "ddly",
     "phaser",
     "ring-mod",

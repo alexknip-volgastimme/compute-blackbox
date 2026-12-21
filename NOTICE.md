@@ -30,7 +30,7 @@ The optional M9 BLE build uses Optimist's open BLE stack and WL82 HAL. The pin, 
 
 The KENTAUR module adapts the circuit and component values documented by Jatin Chowdhury, using the Teensy Traditional implementation as the embedded reference. COMPUTE solves the coupled feed-forward and diode networks with trapezoidal capacitor companions. Multiverse and the Faust port were reviewed for comparison. The distributed module includes the BSD notice. [TeensyCentaur and paper](https://github.com/jatinchowdhury18/KlonCentaur/tree/f3bb633a593b6fbb22a44c1ef9d1dbedbfe92d5b) · [Multiverse](https://github.com/AviateAudio/ChowDSP_ChowCentaur/tree/2c0414f3c81089247f1c295b1b1be922410a1fb2) · [Faust](https://faustlibraries.grame.fr/libs/vaeffects/#vekloncentaur) · [BSD-3-Clause notice](LICENSES/ChowCentaur-BSD.txt)
 
-## MISTRESS LLFX
+## Archived MISTRESS v4 LLFX
 
 Adapted from the `mistress_block` and control mappings in pitschmaschine, GPL-3.0-or-later. The original credits Dataforte's Eclectic Mistress, GPL-2.0-or-later. The COMPUTE port uses a mono comb with a stereo dry mix, 8-frame calls, extended range and feedback, and a +6 dB default output. [Pitschmaschine source](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c#L3291) · [Eclectic Mistress source](https://github.com/tristantarrant/eclectic-mistress/tree/ae51ddb642202ca155ca3972e867af46300f8f9f)
 

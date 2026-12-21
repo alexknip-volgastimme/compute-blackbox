@@ -38,7 +38,7 @@ The synchronous modules process the current 8 or 16 stereo frames and retain per
 The fixed SOLA pitch shifters run one pass per voice over the available frames. The original 44.1 kHz grain durations and glide times are scaled to 48 kHz, which processes 8.84% more samples per second. The standard 512-offset SOLA search still uses a 64-sample correlation window and the same coarse and fine strides. Splitting candidates across frames bounds the search to 24 sample pairs per voice per frame. `make pitch-test` exercises the warmed modules and KENTAUR → RITMIK LEAD → CAB OPEN → POLYPITCH through all five DMA sizes. The PI32 model counts instructions. TIMER4 on the pedal measures deadlines and includes interrupt and memory timing in the live graph.
 
 
-KENTAUR, RITMIK AMP, both Muffs, MISTRESS, SQUASH, the three pitch modules, Church Organ and CAB OPEN feed their mono circuit with (L+R)/2. A fully wet mono circuit sends its result to both outputs. The three pitch modules mix the dry signal in mono and send the result to both outputs. The other modules with a separate dry or Mix control retain the input channels in the dry portion. CE Chorus, Dimension, Phase 90 and Small Stone retain the donor's stereo modulation. GLITSCHMASCHINE captures stereo material. Digital and Reverse Delay use one feedback line and the Pitschmaschine stereo return, with a 273-frame side tap at 48 kHz. The stereo side cancels when summed to mono.
+KENTAUR, RITMIK AMP, both Muffs, SQUASH, the three pitch modules, Church Organ and CAB OPEN feed their mono circuit with (L+R)/2. A fully wet mono circuit sends its result to both outputs. The three pitch modules mix the dry signal in mono and send the result to both outputs. The other modules with a separate dry or Mix control retain the input channels in the dry portion. CE Chorus, Dimension, Phase 90 and Small Stone retain the donor's stereo modulation. GLITSCHMASCHINE captures stereo material. Digital and Reverse Delay use one feedback line and the Pitschmaschine stereo return, with a 273-frame side tap at 48 kHz. The stereo side cancels when summed to mono.
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 applies Dry immediately and adds the stereo return at the Wet level two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. CPU1 wet work is subject to the firmware's worker-admission limits; active or ringing effects compete with other CPU1 clients. See the build-specific scheduler evidence. A dropped job invalidates histories without clearing the audio rings in the callback.
 
@@ -67,6 +67,10 @@ The tests execute the packaged pi32v2 instructions and compare them with a host 
 ### Orange Squeezer
 
 ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, AC coupling, 23× amplifier and asymmetric +3/−4.2 V swing. A positive half-wave detector drives the shunt conductance with nominal 6 ms charge and 200 ms discharge. Comp 50 sets unity detector sensitivity under the model assumption of 1 V peak at digital full scale. Original units vary with JFET bias and germanium leakage. Volume trims the mono wet return. Dry Level mixes each input channel independently. [DryBell circuit analysis](https://drybell.com/wp-content/uploads/2024/11/orange-squeezer-circuit-description-DM1044-written-by-drybell.pdf)
+
+### MISTRESS
+
+[Measured E-Lady](ELADY.md) uses stereo dry, a shared mono feedback line and an optional second modulated tap.
 
 ### HARMONIK FUZZ
 
