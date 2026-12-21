@@ -863,7 +863,7 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
 #endif
 
 // Keep the focus on the label while browsing and on the value while editing.
-static __attribute__((noinline,minsize)) void setting_pair(unsigned row,unsigned width,
+static __attribute__((noinline,minsize,section(".xip_cold"))) void setting_pair(unsigned row,unsigned width,
     const char *label,const char *value,int selected,int editing)
 {
     cell(row,0,width,label,MEDIUM,selected ? BLK : WHT,
