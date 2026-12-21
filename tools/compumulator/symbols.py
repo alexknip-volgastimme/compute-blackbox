@@ -18,7 +18,7 @@ dma_recovery.pending dma_recovery.stable dma_recovery.requested dma_recovery.bac
 topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.ir spl.work spl.state
 battery analog_key foreground_max_ticks adc_max_ticks setup_cursor
 master_eq_prefs.selected master_eq_saved.selected master_eq_field master_eq_edit master_eq_request master_eq_applied master_eq.left
-fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
+guitar_route.align8 guitar_route.align_suspended fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 wet_fft_buffer wet_fft_failed wet_fft_job.start wet_fft_job.ticks
 spl.long_on spl.bound spl.ir_slot spl.ir_generation spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 usb_audio.capture.rate usb_audio.playback.rate usb_audio.capture.enabled usb_audio.playback.enabled
@@ -128,10 +128,12 @@ def debug_fields(elf):
                 // 4
             )
             for i in range(count):
-                for member in ["image", "crc", "state", "ticks8", "ticks16", "budget_key", "budget_frames", "budget_peak", "budget_previous", "budget_block"]:
+                for member in ["image", "crc", "state", "ticks8", "ticks16", "budget_key", "budget_frames", "budget_peak", "budget_previous", "budget_block",
+                               "latency_frames", "dynamic_latency"]:
                     field = next((c for c in instance["children"] if c.get("name") == member), None)
                     if field is not None:
-                        fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, 4, field["data_member_location"])
+                        size = resolve(field).get("byte_size", 4)
+                        fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, size, field["data_member_location"])
                 for key, n in [("param_byte1", 1), ("held", 18), ("press_up", 19), ("press_down", 20)]:
                     fields[f"slot{i}.{key}"] = ("fx_live", 4 * i, 1, values["data_member_location"] + n)
         break

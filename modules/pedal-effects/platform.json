@@ -8,6 +8,7 @@
   "sample_rate": 48000,
   "state_bytes": 192,
   "latency_frames": 0,
+  "dynamic_latency": true,
   "metadata": {
     "visible": {
       "PRESENCE": [["PA", 1], ["JAZZ", 0]],

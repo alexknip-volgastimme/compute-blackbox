@@ -44,6 +44,7 @@ static __attribute__((noinline,minsize)) void sync_prepare(const FxSetup *g)
         fm1_irq_on();
         memset(inst->state+keep,0,fx_state_bytes(inst->image)-keep);
         fm1_irq_off();
+        if (inst->dynamic_latency) inst->latency_frames=fx_u16(inst->image+36);
         inst->value[LLFX_RESET]=SYNC_RESET;
     }
 }
@@ -125,7 +126,11 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
                 memcpy(inst->value+LLFX_BEAT_PHASE,&phase,4);
             }
 #endif
+#if COMPUTE_M7
+            fx_sync_process(inst,echo,n);
+#else
             inst->process(inst->state,inst->value,echo,n);
+#endif
             unsigned loud=0;
             float gain=sync_quiet[i].level*.01f;
             for (unsigned j=0;j<2*n;++j) {

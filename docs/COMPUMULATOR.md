@@ -35,6 +35,12 @@ tools/compumulator.sh run --mode strict --dma 8 \
 
 [Контракт SPL2 и сравнительные измерения](LLFX-SPL2.md)
 
+## Алгоритмическая задержка LLFX
+
+При наличии соответствующего `compute.elf` в `before`, `after` и событиях `expect` доступны поля `slot0.latency_frames` и `slot0.dynamic_latency` для каждого слота с нумерацией от нуля. Первое показывает текущее значение экземпляра без DMA, второе отмечает поддержку возврата через r0. Поле `impulse_latency_frames` по-прежнему измеряет полный путь по PCM.
+
+Для проверки на DMA8 запустите `python3 tests/dynamic_latency.py путь-к-прошивке.fwsc build/dynamic-test`. Тест переключает OVERSAMPLE и JAZZ через MIDI CC, сравнивает два независимых экземпляра PLATFORM, проверяет обычный KENTAUR и штатное выравнивание с NAM.
+
 ## Сборка и автоматические тесты
 
 ```sh

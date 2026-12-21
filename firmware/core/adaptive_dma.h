@@ -937,6 +937,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #endif
     guitar_route = *route;
 #if COMPUTE_M7
+    if (guitar_route.align8) fx_alignment(&guitar_route);
     if (ramp) guitar_route.position=previous_gain;
 #endif
     adaptive_services = services;

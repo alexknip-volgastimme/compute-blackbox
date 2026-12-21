@@ -84,8 +84,11 @@ static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int3
     run_instances(r->active+r->split,merge-r->split,b,frames);
     if (r->align8) {
         int32_t *early=r->delay_b ? b : tx;
-        // The NAM contract and ALNK both use whole eight-frame quanta.
-        for (unsigned i=0;i<frames*SLOTS;++i) {
+        // Keep the existing history warm while another processor declares
+        // latency. Resuming alignment must not insert a block of zeros.
+        if (r->align_suspended) {
+            for (unsigned i=0;i<frames*SLOTS;++i) r->align8[i&15]=early[i];
+        } else for (unsigned i=0;i<frames*SLOTS;++i) {
             int32_t sample=early[i];
             early[i]=r->align8[i&15];
             r->align8[i&15]=sample;

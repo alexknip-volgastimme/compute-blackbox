@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PLATFORM v1. Mono 48 kHz, calibrated in equivalent input volts.
+#ifndef LLFX_DYNAMIC_LATENCY
+#define LLFX_DYNAMIC_LATENCY 1 // standalone host builds
+#endif
 #include "calibration.h"
 #define INLINE static inline __attribute__((always_inline))
 #include "ritmik-amp/tone.h"
@@ -189,10 +192,11 @@ INLINE float overdrive(Platform *s, float x, unsigned power, unsigned twice,
     }
 }
 
-void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
+uint32_t llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Platform *s=memory;
     uint8_t *k=s->knob;
+    uint32_t report=LLFX_LATENCY_UNCHANGED;
     while (frames>=8) {
         const unsigned n=8;
         // Discrete edits fade to silence before clearing the nonlinear and
@@ -201,6 +205,11 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             || (!p[JAZZ] && (k[PA]!=p[PA] || k[OVERSAMPLE]!=p[OVERSAMPLE]));
         unsigned change=!s->ready, tone=change;
         if (change || (switching && s->fade==0.f)) {
+            // Publish only when the new signal path takes over.
+            // The 11-tap up/down pair adds five 48 kHz frames together.
+            unsigned old=s->ready && !k[JAZZ] && k[OVERSAMPLE];
+            unsigned next=!p[JAZZ] && p[OVERSAMPLE];
+            if (old!=next) report=next ? 5 : 0;
             if (s->ready) {
                 volatile uint8_t *bytes=(volatile uint8_t *)&s->lane;
                 for (unsigned i=0;i<sizeof s->lane;i++) bytes[i]=0;
@@ -216,13 +225,19 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         unsigned bax=k[TONESTACK]==BAXANDALL;
         // Ignore the feedback controls while the power stage is bypassed.
         // They are picked up with the snapshot at the next mode change.
-        unsigned end=power?PA:TONESTACK;
-        for (unsigned i=0;i<end;i++) {
-            int delta=(int)p[i]-k[i];
-            if (delta && i!=TONESTACK) {
-                k[i]+=delta>2?2:delta< -2?-2:delta;
-                change=1;
-                if (i>=BASS && i<=TREBLE) tone=1;
+        // Skip the smoothing loop when all eight control bytes match.
+        uint64_t a,b;
+        __builtin_memcpy(&a,k,8);
+        __builtin_memcpy(&b,p,8);
+        if (a!=b) {
+            unsigned end=power?PA:TONESTACK;
+            for (unsigned i=0;i<end;i++) {
+                int delta=(int)p[i]-k[i];
+                if (delta && i!=TONESTACK) {
+                    k[i]+=delta>2?2:delta< -2?-2:delta;
+                    change=1;
+                    if (i>=BASS && i<=TREBLE) tone=1;
+                }
             }
         }
         if (change) configure(s,tone);
@@ -254,4 +269,5 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
         s->fade=fade;
     }
+    return report;
 }
