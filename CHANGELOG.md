@@ -2,6 +2,8 @@
 
 ## 0.7.3
 
+**Build 0d103ed3526a** clears the previous CHAIN number when using **New empty preset** in Sound Editor. The preset list and search use the VT323 navigation font. To update an earlier 0.7.3 installation, reinstall with **Clean install** and **Install basic modules** off.
+
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.3) · [MIDI guide](docs/MIDI-CONTROL.md) · [Chocolate Editor](docs/CHOCOLATE.md)
 
 - New installations and factory resets use channel 1, Scene Select CC16, Tap Tempo CC17, Scene Previous/Next CC20/21, Preset Previous/Next CC22/23 and Tuner CC24. CC11, CC18 and CC19 are free for local assignments. Existing maps retain disabled commands. **Restore MIDI Defaults** applies the map on demand.

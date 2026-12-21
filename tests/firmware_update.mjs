@@ -51,16 +51,16 @@ globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
 const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
-for (const [base,target] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
+for (const [base,target,prior] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
   ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],
-  [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel],[ui,ui],
-  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],["0.7.2",defaultVersion],[dma3,defaultVersion],[defaultVersion,dma3]])
+  [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel],[ui,ui,"3e770e183227"],
+  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],["0.7.2",defaultVersion],["0.7.3","0.7.3","86c8d6fe264a"],[dma3,defaultVersion],[defaultVersion,dma3]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   let previous;
-  if (base===ui && target===ui) {
-    const dir="web/firmware/"+ui+"/";
-    const earlier=JSON.parse(read(dir+"manifest-3e770e183227.json"));
+  if (prior) {
+    const dir="web/firmware/"+base+"/";
+    const earlier=JSON.parse(read(dir+"manifest-"+prior+".json"));
     const entry=earlier.packages.find(item=>item.profile===current.profile);
     previous=await verifyPackage(new Uint8Array(read(dir+entry.file)),entry);
     assert.notEqual(earlier.build,current.build);

@@ -12,6 +12,12 @@ These are frames from the production renderer on the host LCD model. Each 240 ×
 
 The host panel tests cover short presses in LIVE, preset selection with Auto Discard and both confirmation modes, returning to LIVE, and CC16, CC20 and CC21 while the switches control presets. The NOR model checks the separate editor fields, backup and restore, including the optional 40-module library.
 
+### New empty preset from Sound Editor
+
+The CHAIN header switches from centered digits to a left-aligned placeholder. The host test compares the incremental update with a cold redraw, pixel by pixel.
+
+![CHAIN after creating an empty preset from the editor](editor-empty.png)
+
 ## Chocolate Editor
 
 Chromium offline screenshots from `tests/chocolate_browser.py`. The test uses simulated Web MIDI for connection, backup, writes and full readback. The optional capture input to `tests/chocolate.mjs` uses published FootCtrl_031 response packets from [cbix](https://github.com/cbix/mvave-chocolate-sysex/tree/612e107). No physical device was connected for these checks.
@@ -23,7 +29,7 @@ Chromium offline screenshots from `tests/chocolate_browser.py`. The test uses si
 
 ## Firmware footprint
 
-[0.7.2 inputs](https://github.com/alexknip-volgastimme/compute-blackbox/commit/627bb981530e) are an ancestor of main at 55962f9. Rebuilding both old profiles reproduced the published package digests. The 0.7.3 build uses 86c8d6fe264a. Both profiles keep the same LIB5 layout. No experimental DMA changes were included. DSP, LLFX ABI 1.4 and the audio IRQ path are unchanged.
+[0.7.2 inputs](https://github.com/alexknip-volgastimme/compute-blackbox/commit/627bb981530e) are an ancestor of main at 55962f9. Rebuilding both old profiles reproduced the published package digests. The initial 0.7.3 build used 86c8d6fe264a. The display fix uses 0d103ed3526a. Both profiles keep the same LIB5 layout. No experimental DMA changes were included. DSP, LLFX ABI 1.4 and the audio IRQ path are unchanged.
 
 | Static measurement, bytes | 0.7.2 | 0.7.3 |
 |---|---:|---:|
