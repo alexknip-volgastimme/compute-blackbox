@@ -114,6 +114,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1296314929,
+      "version": 1,
+      "name": "MEGADRIVE",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/MEGADRIVE.llfx",
+      "sha256": "e3478bb19c30867bc8ee48e83a496342d31c47901a86a04b90c1aeb7ca71a769",
+      "origin": "COMPUTE",
+      "packageBytes": 4622,
+      "stateBytes": 392,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1380732209,
       "version": 2,
       "name": "RED LLAMA",
