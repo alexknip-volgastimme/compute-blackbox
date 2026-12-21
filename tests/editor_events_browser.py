@@ -121,17 +121,24 @@ def connect(browser, bluetooth, pedal, scale=1):
 
 class RoutePedal(EventPedal):
     route = [0,0,1,2,50]
+    recall_on_ack = False
 
     def request(self, body):
         if len(body)<7:
             return super().request(body)
         op, index = body[0], int.from_bytes(body[5:7], "little")
+        if op==35 and index==6:
+            return [*body[:7],0,*bytes(16)]
         if op==9 and index==1:
-            return [*body[:7],0,*b"COMPUTE|0.6.1-parallel|Legacy|LIB5|1.4|5d80b381524c"]
+            return [*body[:7],0,*b"COMPUTE|0.6.2-ui|Legacy|LIB5|1.4|5d80b381524c"]
         if op==38 and index==6:
             assert int.from_bytes(body[7:11], "little")==self.rev
             self.writes.append(body[11:])
             self.route=body[11:] if body[11] else [0,0,1,2,50]
+            if self.recall_on_ack:
+                self.recall_on_ack=False
+                self.active=1
+                self.route=[1,0,1,1,41]
             self.rev+=1
             return [*body[:7],0]
         reply=super().request(body)
@@ -154,21 +161,44 @@ def verify_routes(browser, bluetooth):
         page, errors=connect(browser,bluetooth,pedal)
         if bluetooth:
             page.locator(".close-effect").click()
-        toggle=page.locator("#live-route")
+        merge=page.get_by_role("button",name="MERGE",exact=True)
         if attempt==0:
-            expect(toggle).to_have_text("Create parallel")
-            toggle.click()
-            expect(page.locator('[data-section="B"] .dry')).to_have_text("Dry")
+            page.locator(".empty-range").click()
+            page.locator("#add-position").select_option("32")
+            page.locator(".add-result").filter(has_text="SPLIT").click()
+            page.locator("#add-apply").click()
+            expect(page.locator('[data-section="B"] .dry')).to_have_text("DRY")
             assert pedal.writes==[[1,0,1,1,50]]
+            merge.click()
+            page.locator("#route-balance").evaluate("""slider=>{
+              for(const n of [51,54,60,67]) {
+                slider.value=n;
+                slider.dispatchEvent(new Event('input'));
+              }
+            }""")
+            expect(page.locator("#route-balance")).not_to_have_attribute("aria-busy","true")
+            assert pedal.writes[-1]==[1,0,1,1,67],pedal.writes
+            # A recall between ACK and readback must invalidate queued
+            # slider updates, even when both presets have identical IDs.
+            pedal.recall_on_ack=True
+            page.locator("#route-balance").fill("68")
+            expect(page.locator("#live-status")).to_contain_text("Preset 01")
+            expect(page.locator("#route-balance")).to_have_count(0)
+            if bluetooth:
+                page.locator(".close-effect").click()
+            merge.click()
+            expect(page.locator("#route-level")).to_have_text("A 59% / B 41%")
+            assert pedal.writes[-1]==[1,0,1,1,68] and pedal.route[4]==41
             pedal.route=[1,0,1,1,73]
             pedal.rev+=1
             pedal.emit(page,bluetooth)
             expect(page.locator("#route-level")).to_have_text("A 27% / B 73%")
         else:
-            expect(toggle).to_have_text("Remove parallel")
+            merge.click()
             expect(page.locator("#route-level")).to_have_text("A 27% / B 73%")
-            toggle.click()
-            expect(toggle).to_have_text("Create parallel")
+            page.once("dialog",lambda d:d.accept())
+            page.get_by_text("Remove parallel",exact=True).click()
+            expect(merge).to_have_count(0)
             assert pedal.writes[-1]==[0]
         assert not errors, errors
         page.close()

@@ -1,4 +1,4 @@
-import {validateRoute,supported} from "./split-merge.js?v=parallel-2";
+import {validateRoute,supported} from "./split-merge.js?v=ui-062";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=nam-4";

@@ -347,22 +347,78 @@ footer {padding:10px 0}
 #connection-log {margin-block:12px}
 #connection-text {display:block;width:100%;margin-block:8px;resize:vertical;background:var(--panel);color:var(--ink);font:13px/1.5 monospace}
 
-#route-controls:not([hidden]), #route-controls label, .route-lane {
-  display:flex; align-items:center; gap:8px; flex-wrap:wrap
+/* One scrollport. The branch spans exactly the longer of its two paths. */
+.chain-wrap:has(.routed)>.cap-io {display:none}
+#live-chain.routed {
+  --wire:#8296ab; --pitch:126px; --axis:56px;
+  position:relative; isolation:isolate; display:flex; flex:1; flex-direction:row;
+  align-items:flex-start; border:0; gap:0; padding:6px 4px; overflow-x:auto;
 }
-#route-controls {padding:8px 0}
-#route-controls output {min-width:120px; font-variant-numeric:tabular-nums}
-.chain.parallel:has(.lanes) {flex:1; border:none; padding:4px}
-.route-lane {padding:4px; min-width:0; flex-wrap:nowrap; overflow-x:auto}
-.route-lane>strong {color:var(--acc); min-width:50px; text-align:center}
-.route-lane .append {flex:none; min-width:62px; min-height:44px; align-items:center}
-.lanes {border-inline:2px solid var(--acc); background:var(--panel); padding:4px; min-width:0}
-.lanes .route-lane+.route-lane {border-top:1px solid var(--line)}
-.junction {text-align:center; font-size:.8rem; letter-spacing:.12em; color:var(--acc)}
-.route-lane .dry {color:var(--paper); padding:8px}
+.routed>* {flex:none}
+.routed .route-lane,.routed .io {
+  display:flex; position:relative; align-items:center; min-height:calc(2 * var(--axis));
+  gap:10px; padding-inline:10px;
+}
+.routed .io {color:var(--dim);padding:0 6px}
+.routed .route-lane::before,.routed .lanes::before {
+  content:""; position:absolute; z-index:-1; pointer-events:none;
+}
+.routed .route-lane::before {left:0;right:0;top:var(--axis);height:2px;background:var(--wire)}
+.routed .lanes {position:relative; display:grid; grid-template-rows:var(--pitch) auto}
+.routed .lanes::before {
+  top:var(--axis); left:-23px; right:-23px; height:var(--pitch);
+  border:2px solid var(--wire); border-top:0; border-radius:0 0 9px 9px;
+}
+.routed .lanes .route-lane {height:calc(2 * var(--axis))}
+.routed .tile {flex:none;height:96px}
+.routed .dry {background:var(--panel);color:var(--dim);padding:6px 14px;letter-spacing:.08em}
+#live-chain .junction,#live-chain .append,#live-chain .insert-fx {
+  display:grid;place-items:center; width:44px; height:44px; padding:0;
+  background:var(--surface); color:var(--paper); flex:none;
+}
+#live-chain .junction {margin-top:calc(var(--axis) - 21px); color:var(--ink);border:2px solid currentColor}
+#live-chain .junction[aria-pressed=true] {background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.junction::before {
+  content:"";width:26px;height:24px;
+  background:linear-gradient(currentColor,currentColor) center 5px/100% 3px no-repeat,
+             linear-gradient(currentColor,currentColor) 7px 5px/3px 14px no-repeat,
+             linear-gradient(currentColor,currentColor) right 17px/19px 3px no-repeat;
+}
+.junction[data-node=MERGE]::before {transform:scaleX(-1)}
+#live-chain .append {width:34px;height:34px;border-style:dashed;font-size:1.55rem}
+#live-chain .append.move-end {visibility:hidden}
+#live-chain.moving .append.move-end {visibility:visible}
+#live-chain .insert-fx {width:20px;min-height:22px;height:22px;border-radius:50%;margin:0 -4px;color:var(--dim)}
+#live-chain .insert-fx:hover,#live-chain .append:hover {color:var(--ink)}
+#live-chain .drop {box-shadow:-5px 0 var(--ink)}
+#live-chain .drop.after {box-shadow:5px 0 var(--ink)}
+.node-actions,.balance {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.balance {margin:20px 0 4px;max-width:660px}
+.balance input {flex:1;min-width:120px}
+.balance output {min-width:136px;color:var(--ink);font-variant-numeric:tabular-nums}
 @media (max-width:700px) {
-  .route-lane {align-items:stretch; flex-direction:column; overflow:visible}
-  .route-lane .tile {max-width:none; width:100%}
-  #route-controls label {width:100%; justify-content:space-between}
-  #route-balance {min-width:70px; width:30%}
+  #live-chain.routed {flex-direction:column;align-items:stretch;overflow:visible;padding:4px 0;gap:0}
+  .routed .route-lane,.routed .io {flex-direction:column;min-height:0;padding:10px 0;gap:8px}
+  .routed .io {padding:2px}
+  .routed .route-lane::before {left:calc(50% - 1px);width:2px;height:auto;top:0;bottom:0}
+  .routed .lanes {grid-template: auto / repeat(2,minmax(0,1fr)); gap:12px;padding:20px 0}
+  .routed .lanes::before {inset:12px calc(25% - 4px);height:auto;border:2px solid var(--wire);border-radius:8px}
+  .routed .lanes::after {
+    content:"";position:absolute;inset:-1px calc(50% - 1px);z-index:-1;
+    border-block:14px solid var(--wire);pointer-events:none;
+  }
+  .routed .lanes .route-lane {height:auto}
+  #route-balance {touch-action:none;min-height:44px}
+  #live-chain .junction {align-self:center;margin:0;transform:rotate(90deg)}
+  #live-chain .append,#live-chain .insert-fx {min-height:44px;width:44px;margin:0}
+  #live-chain.routed .tile {width:100%;height:auto;min-width:0}
+  #live-chain .lanes article.tile {grid-template-columns:40px minmax(0,1fr) 40px;grid-template-rows:auto 44px}
+  #live-chain .lanes .tile .tsel {grid-area:1/1/2/-1;padding:8px;text-align:center;justify-content:center}
+  #live-chain .lanes .tile .tl {overflow-wrap:anywhere;white-space:normal}
+  #live-chain .lanes .tile .touch-move {grid-area:2/1}
+  #live-chain .lanes .tile .pw {grid-area:2/2;padding:0;font-size:1rem}
+  #live-chain .lanes .tile .chain-remove {grid-area:2/3}
+  #live-chain .drop {box-shadow:0 -5px var(--ink)}
+  #live-chain .drop.after {box-shadow:0 5px var(--ink)}
+  #editor-view #block .node-actions>* {min-height:44px}
 }

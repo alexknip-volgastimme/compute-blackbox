@@ -3,12 +3,40 @@ import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
 import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
 
-import {supported} from "../web/split-merge.js";
+import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 
-for (const version of ["0.6.0-parallel","0.6.1-parallel"])
+for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui"])
   assert.equal(supported({firmwareInfo:{version}}),true);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
+assert.equal(supported({firmwareInfo:{version:"0.6.3-unknown"}}),false);
+const empty=()=>({slots:Array(16).fill(null),parallel:0});
+assert.deepEqual(splitAt(empty(),0),[1,0,1,1,50]);
+const sparse=empty();
+sparse.slots[2]={name:"A"};
+assert.deepEqual(splitAt(sparse,2),[1,2,3,3,50]);
+sparse.slots[6]={name:"B"};
+assert.deepEqual(splitAt(sparse,2),[1,2,3,7,50]);
+Object.assign(sparse,{parallel:1,pre:2,mid:3,end:7});
+assert.equal(insertion(sparse,insert+3).slot,7);
+assert.equal(mergePosition(sparse,5,6),8);
+const original=sparse.slots[6];
+const {from}=insertion(sparse,before+6);
+transfer(sparse,from,before+6,{name:"B"});
+assert.equal(sparse.slots[7],original);
+for (let n=14;n<=16;++n) {
+  const full=empty();
+  for (let i=0;i<n;++i) full.slots[i]={i};
+  assert.equal(room(full),n<16);
+  if (n>14) assert.throws(()=>splitAt(full,0));
+  else assert.deepEqual(splitAt(full,0),[1,0,1,2,50]);
+  Object.assign(full,{parallel:1,pre:0,mid:1,end:3});
+  assert.equal(room(full),false);
+  assert.throws(()=>insertion(full,insert+2));
+  transfer(full,1,insert+1,full.slots[1]);
+  assert.equal(full.slots.filter(Boolean).length,n);
+  assert.equal(full.mid,2);
+}
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;

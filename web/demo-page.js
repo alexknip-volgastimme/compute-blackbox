@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // This entry point never starts the USB/BLE session or telemetry.
-import {startEditor} from "./editor.js?v=parallel-2";
-import {effectCapabilities} from "./llfx.js?v=parallel-2";
+import {startEditor} from "./editor.js?v=ui-062";
+import {effectCapabilities} from "./llfx.js?v=ui-062";
 import {moduleCatalog,downloadModule} from "./module-library.js?v=nam-4";
-import {DemoPedal} from "./demo-pedal.js?v=parallel-2";
+import {DemoPedal} from "./demo-pedal.js?v=ui-062";
 
 const $=id=>document.getElementById(id);
 const hide=element=>{if(element)element.style.display="none";};
@@ -33,7 +33,8 @@ document.querySelector(".device-bar").append(reset);
 
 const device={...await effectCapabilities(pedal.link()),demo:true,transport:"Demo",name:"Virtual pedal",
   inputId:"compute-demo",outputId:"compute-demo",id:{text:"DEMO"}};
-const editor=startEditor(()=>pedal.link());
+const catalogUrl=new URL("./modules/catalog.json",import.meta.url);
+const editor=startEditor(()=>pedal.link(),undefined,undefined,catalogUrl);
 const views={sound:"live-editor",library:"module-library",memory:"memory-view",settings:"settings"};
 function show(name) {
   document.body.classList.remove("inspecting");
@@ -47,7 +48,7 @@ for(const name of Object.keys(views))$("tab-"+name).onclick=()=>show(name);
 function route(){show(Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):"sound");}
 route();window.addEventListener("hashchange",route);
 try {
-  const catalog=await moduleCatalog();
+  const catalog=await moduleCatalog(catalogUrl);
   const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM"];
   const modules=await Promise.allSettled(names.map(async name=>{
     const row=catalog.find(m=>m.name===name);
