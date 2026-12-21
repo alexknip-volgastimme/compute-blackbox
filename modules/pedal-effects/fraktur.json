@@ -1,0 +1,18 @@
+{
+  "id": "0x46524b54",
+  "version": 1,
+  "name": "FRAKTUR",
+  "category": "DRV",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 20,
+  "latency_frames": 0,
+  "parameters": [
+    {"name":"DRIVE",     "min":0, "max":100, "bits":8, "default":10,  "step":1},
+    {"name":"FRACTURE",  "min":0, "max":8,   "bits":8, "default":0,   "step":1},
+    {"name":"THRESHOLD", "min":0, "max":100, "bits":8, "default":50,  "step":1},
+    {"name":"VOLUME",    "min":0, "max":100, "bits":8, "default":100, "step":1},
+    {"name":"MIX",       "min":0, "max":100, "bits":8, "default":100, "step":1}
+  ]
+}
