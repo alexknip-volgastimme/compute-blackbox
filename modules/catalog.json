@@ -233,16 +233,16 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1346720323,
-      "version": 2,
-      "name": "PERCOLATOR",
+      "id": 1212892721,
+      "version": 1,
+      "name": "HARMONIK FUZZ",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "pedal-effects-v1/percolator.llfx",
-      "sha256": "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87",
+      "file": "pedal-effects-v1/harmonik-fuzz.llfx",
+      "sha256": "84afab0f77c335145a17e4420cd754274a87beb16363800272f2129c5763a085",
       "origin": "COMPUTE",
-      "packageBytes": 1592,
-      "stateBytes": 40,
+      "packageBytes": 4748,
+      "stateBytes": 268,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5"
