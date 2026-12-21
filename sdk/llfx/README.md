@@ -190,7 +190,7 @@ Set `"dynamic_latency": true` and include `llfx.h`. The SDK defines `LLFX_DYNAMI
 - `LLFX_LATENCY_UNCHANGED` (`UINT32_MAX`) keeps the last value.
 - Any other value sets the absolute algorithmic delay in 48 kHz stereo frames for this instance. Zero clears a previous delay. Exclude DMA and transport latency.
 
-Start with the u16 `latency_frames` at offset 36. Report an effective change when audio switches paths, including the first call after a fresh start or a state scrub. Keep returning the sentinel while a pending control edit fades out the old path. PLATFORM v1 reports 5 for 2× oversampling and 0 for native or JAZZ. Use Library → PLATFORM → More → Reinstall to replace an earlier v1.
+Start with the u16 `latency_frames` at offset 36. Report an effective change when audio switches paths, including the first call after a fresh start or a state scrub. Keep returning the sentinel while a pending control edit fades out the old path. PLATFORM v1 reports 5 for 2× oversampling and 0 for native or JAZZ. Use Library → PLATFORM → Details → Reinstall to replace an earlier v1.
 
 The SDK prefixes native text with the 15 ASCII bytes `LLFX-LATENCY-R0` and version byte `0x01`. The length and entry offset include this descriptor. Legacy hosts jump directly to the same aligned code and ignore r0. New hosts bind a returning entry only for that descriptor on synchronous CPU0 modules. Untagged images retain their void signature. Wet workers, split entries and NAM keep their original contracts.
 
