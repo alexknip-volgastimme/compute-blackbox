@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Codec adapted from chocolate-midi-editor and Chocolate Studio (MIT, ../NOTICE.txt).
-import {ADV,END,STRIDE,ID,SIZE,validate,slot,payload,validSysEx} from "./settings.js";
+import {ADV,END,STRIDE,validate,slot,validSysEx,validMidi,layout,models,original} from "./settings.js?v=073";
 
 export function encode(cmd,body=[]) {
   const n=body.length, sum=body.reduce((a,b)=>a+b,0);
@@ -45,14 +45,19 @@ const equal=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 export async function identify(port) {
   const reply=await port.exchange(encode(0x11),0x11);
   const name=String.fromCharCode(...reply).split("\0")[0];
-  if (!/^FootCtrlPlus_\d{3}$/.test(name)) throw Error("The selected device is not a Chocolate Plus.");
+  if (!/^FootCtrl(?:Plus)?_\d{3}$/.test(name)) throw Error("The selected device is not a Chocolate controller.");
   return name;
 }
 
-async function read(port,start,length) {
+function bounds(m,start,length) {
+  if (!Number.isInteger(start) || !Number.isInteger(length) || start<0 || length<=0 || start+length>m.size)
+    throw Error("Outside controller settings.");
+}
+async function read(port,m,start,length) {
+  bounds(m,start,length);
   const bytes=new Uint8Array(length);
-  for (let i=0;i<length;i+=1024) {
-    const n=Math.min(1024,length-i), request=header(start+i,n);
+  for (let i=0;i<length;i+=m.read) {
+    const n=Math.min(m.read,length-i), request=header(start+i,n);
     const reply=await port.exchange(encode(0x23,request),0x23);
     if (reply.length!==n+8 || !request.every((v,j)=>reply[j]===v)) throw Error("Unexpected configuration reply.");
     bytes.set(reply.slice(8),i);
@@ -60,9 +65,14 @@ async function read(port,start,length) {
   return bytes;
 }
 
-export async function readDevice(port) {
-  if (await identify(port)!==ID) throw Error("Unsupported revision. Configuration access requires "+ID+".");
-  const bytes=await read(port,0,SIZE);
+export async function readDevice(port,expected) {
+  const id=await identify(port), m=models.get(id);
+  if (!m || (expected && id!==expected)) throw Error("Unsupported or changed controller revision: "+id);
+  const bytes=await read(port,m,0,m.size);
+  // FootCtrl_030 can present blank RAM after opening Web MIDI on Windows.
+  // Any write in that state commits the blank settings to flash.
+  if (m===original && bytes.filter(Boolean).length<4)
+    throw Error("Blank settings. Power cycle Chocolate with MIDI access open before reconnecting.");
   validate(bytes);
   return bytes;
 }
@@ -70,16 +80,18 @@ export async function readDevice(port) {
 // CubeSuite uses whole assignment regions and individual scalar setters.
 // Only send a region when its contents changed. Activate the mode last.
 export function plan(before,after) {
+  const m=layout(before);
+  if (layout(after)!==m) throw Error("Different controller model.");
   validate(before);
   const allowed=validate(after);
-  for (let s=ADV;s<END;s+=STRIDE) {
+  for (let s=m.base;s<m.end;s+=m.stride) {
     for (let b=0;b<2;b++) {
-      const first=slot(s,b,0), raw=payload(s,b);
+      const first=slot(s,b,0), raw=m.payload(s,b);
       if (!after[first] || after[first+2]!==4) continue;
       const data=after.subarray(raw+1,raw+1+after[raw]);
       const unchanged=before[first] && before[first+2]===4 &&
         equal(data,before.subarray(raw+1,raw+1+before[raw]));
-      if (!unchanged && !validSysEx(data)) throw Error("Only complete SysEx messages can replace custom MIDI.");
+      if (!unchanged && !(m===original ? validMidi(data) : validSysEx(data))) throw Error("Only complete supported MIDI or SysEx messages can replace custom MIDI.");
     }
   }
   const ranges=[];
@@ -90,6 +102,13 @@ export function plan(before,after) {
     if (before[i]===value) return;
     if (!allowed[i]) throw Error("Cannot write an unknown or inactive field.");
     if (!i) return;
+    if (m===original) {
+      // Only consecutive edited bytes. Never send a Plus assignment region.
+      const last=ranges.at(-1);
+      if (last && last[0]+last[1]===i && last[1]<m.write) last[1]++;
+      else add(i);
+      return;
+    }
     if (i>=13 && i<ADV) expression=true;
     else if (i>=ADV && i<END) {
       if ((i-ADV)%STRIDE===0) switches.push(i);
@@ -103,22 +122,25 @@ export function plan(before,after) {
   return ranges;
 }
 
-export async function writeDevice(port,baseline,target,backup) {
+export async function writeDevice(port,baseline,target,backup,id=layout(baseline).id) {
+  const m=models.get(id);
+  if (layout(target)!==m || layout(baseline)!==m) throw Error("Different controller model.");
   const ranges=plan(baseline,target);
-  const current=await readDevice(port);
+  const current=await readDevice(port,id);
   if (!equal(current,baseline)) throw Error("The controller changed. Read from Device before writing.");
   if (!ranges.length) return current;
   await backup(current.slice());
   for (const [start,length] of ranges) {
-    for (let i=0;i<length;i+=1024) {
-      const chunk=target.subarray(start+i,start+Math.min(i+1024,length));
+    bounds(m,start,length);
+    for (let i=0;i<length;i+=m.write) {
+      const chunk=target.subarray(start+i,start+Math.min(i+m.write,length));
       const ack=await port.exchange(encode(0x22,[...header(start+i,chunk.length),...chunk]),0);
       if (!equal(ack,[0])) throw Error("Controller rejected a write.");
     }
-    const back=await read(port,start,length);
+    const back=await read(port,m,start,length);
     if (!equal(back,target.subarray(start,start+length))) throw Error("Write verification failed.");
   }
-  const verified=await read(port,0,SIZE);
+  const verified=await read(port,m,0,m.size);
   if (!equal(verified,target)) throw Error("Full readback differs. Check the backup before continuing.");
   return verified;
 }

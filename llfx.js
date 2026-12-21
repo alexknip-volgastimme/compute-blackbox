@@ -547,7 +547,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -568,15 +568,15 @@ export async function editorEventStats(link) {
   return [0,4,8].map(i=>view.getUint32(i,true));
 }
 
-export async function midiState(link,rev) {
-  const b=await exchange(link,transaction()(35,9),le32(rev));
-  if (b.length!==83) throw Error("Incomplete MIDI settings");
+export async function midiState(link,rev,panel=false) {
+  const b=await exchange(link,transaction()(35,panel ? 10 : 9),le32(rev));
+  if (b.length!==(panel ? 85 : 83) || b[83]>1 || b[84]>1) throw Error("Incomplete MIDI settings");
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const maps=Array.from({length:8},(_,row)=>{
     const i=11+9*row;
     return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
   });
-  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps};
+  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84]};
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {

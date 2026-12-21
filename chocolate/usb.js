@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {decode} from "./protocol.js";
+import {decode} from "./protocol.js?v=073";
 
 export async function ports() {
   if (!navigator.requestMIDIAccess) throw Error("USB MIDI requires HTTPS and Chrome or Edge. Offline editing is available.");
@@ -8,7 +8,7 @@ export async function ports() {
   const list=map=>[...map.values()].filter(p=>p.state==="connected" && !/bluetooth|\bble\b/i.test(p.name));
   const inputs=list(access.inputs),outputs=list(access.outputs);
   if (!inputs.length || !outputs.length) throw Error("No USB MIDI pair. Connect the controller in U mode.");
-  const candidates=list=>list.filter(p=>/sinco|chocolate|footctrlplus/i.test(p.name));
+  const candidates=list=>list.filter(p=>/sinco|chocolate|footctrl|usb-midi/i.test(p.name));
   const ins=candidates(inputs),outs=candidates(outputs);
   const pair=ins.length===1 && outs.length===1 && ins[0].name===outs[0].name ? [ins[0],outs[0]] : null;
   return {inputs,outputs,pair};

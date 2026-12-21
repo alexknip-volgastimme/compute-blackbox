@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
 import {midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=midi-list-072";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=live-073";
 import {downloadModule,checkModule} from "./module-library.js?v=midi-list-072";
 import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
@@ -9,7 +9,8 @@ import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
 import {readUsage} from "./memory.js?v=lib5-1";
 import {planPacked} from "./lib5-space.js";
 
-const hasMidi=build=>["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(build.split(" ")[0]);
+const hasPanel=build=>build.split(" ")[0]==="0.7.3";
+const hasMidi=build=>["0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3"].includes(build.split(" ")[0]);
 const encode=new TextEncoder(), decode=new TextDecoder();
 const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
 const digest=value=>sha256hex(encode.encode(JSON.stringify(value)));
@@ -103,7 +104,11 @@ export async function makeBackup(link,status) {
   const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
   const content={format:packed ? 2 : 1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
-  if (hasMidi(device.build)) content.midi=(await midiState(link,(await editorState(link)).rev)).global;
+  if (hasMidi(device.build)) {
+    const settings=await midiState(link,(await editorState(link)).rev,hasPanel(device.build));
+    content.midi=settings.global;
+    if (settings.liveFsw!==undefined) content.liveFsw=settings.liveFsw;
+  }
   if (packed) content.layout="LIB5";
   // STORAGE_INFO exposes the raw NOR word even when prefs_load() uses
   // defaults. Keep the original as metadata only. Never send it to the settings writer.
@@ -133,6 +138,7 @@ export async function parseBackup(file) {
   if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5")) || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
+  if (b.liveFsw!==undefined && ![0,1].includes(b.liveFsw)) throw Error("Invalid Live FSW setting");
   if (b.midi!==undefined && (!Array.isArray(b.midi) || b.midi.length!==8 ||
       b.midi.some((n,i)=>!Number.isInteger(n) || n<0 || n>(i ? 128 : 16) ||
         (i && n<128 && b.midi.indexOf(n,1)!==i)))) throw Error("Invalid MIDI settings");
@@ -194,6 +200,7 @@ async function checkArchiveLayout(link,archive) {
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const packed=await checkArchiveLayout(link,b);
+  if (b.liveFsw && !hasPanel(d.build)) throw Error("Update firmware to restore Live FSW.");
   if (b.midi && !hasMidi(d.build)) throw Error("Update firmware to restore global MIDI settings.");
   if (taggedPrefs(b.prefs) && latencyPrefs(b.prefs)) {
     const caps=await effectCapabilities(link);
@@ -245,6 +252,7 @@ export async function restore(link,b,status) {
   }
   await request(link,49,0,le32(b.prefs));
   if (b.midi) await editorEdit(link,(await editorState(link)).rev,edit.globalCc,b.midi);
+  if (b.liveFsw) await editorEdit(link,(await editorState(link)).rev,edit.panel,[1,b.liveFsw]);
   if (b.active!==null) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
@@ -256,7 +264,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="ea6783c91ca73785c3bf9e525e1214174729e7efe1e5be7f65c81249fc56c2d8";
+const basicManifestSHA256="c9170d1d1acc5c3bb0bdcd3fe741745d74bd5078d0a80db9aaa5d347468b1113";
 export async function basicFiles(version) {
   const dir=new URL("./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);
