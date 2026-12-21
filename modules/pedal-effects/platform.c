@@ -5,7 +5,7 @@
 #include "ritmik-amp/tone.h"
 _Static_assert(LLFX_SAMPLE_RATE==48000, "48 kHz required");
 
-enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, TONESTACK, PRESENCE, DEPTH, PA, JAZZ, COUNT };
+enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, TONESTACK, PRESENCE, DEPTH, PA, JAZZ, OVERSAMPLE, COUNT };
 enum { FENDER, MARSHALL, BAXANDALL };
 
 typedef struct {
@@ -83,8 +83,10 @@ INLINE void configure(Platform *s, unsigned tone_changed)
     float trim=p[TONESTACK]==FENDER ? 12.f : p[TONESTACK]==MARSHALL ? 2.24f : 1.f;
     s->drive=trim*d;
     s->level=(.60f+g)*(.02f*p[VOLUME])/d;
-    s->presence=.52f*shelf(p[PRESENCE]);
-    s->depth=.45f*shelf(p[DEPTH]);
+    if (p[PA]) {
+        s->presence=.52f*shelf(p[PRESENCE]);
+        s->depth=.45f*shelf(p[DEPTH]);
+    }
 }
 
 INLINE float lp(float x, float *z, float k)
@@ -103,15 +105,24 @@ INLINE float plate(float x, float skew)
     return x*(1.f+q*(-2.f/3.f+.2f*q))-skew*q*(1.f-.5f*q);
 }
 
-INLINE float front(Platform *s, float x)
+INLINE float front(Platform *s, float x, unsigned jazz, unsigned bax)
 {
     Lane *l=&s->lane;
     x-=lp(x,&l->input,.00314f);
     x=lp(x,&l->miller,.817f);
-    if (!s->knob[JAZZ]) x=3.f*plate(x*(1.f/3.f),-.09f);
-    if (s->knob[TONESTACK]==BAXANDALL)
+    if (!jazz) x=3.f*plate(x*(1.f/3.f),-.09f);
+    if (bax)
         x=stomp_sample(&s->stack.bax,&l->tone,x,s->middle);
-    else x=passive_sample(&s->stack.passive,&l->tone,x);
+    else {
+        // Fixed three-pole network. Unroll to keep the three differences live.
+        const Passive *k=&s->stack.passive;
+        float *z=l->tone.pole;
+        float a=x-z[0], b=x-z[1], c=x-z[2];
+        z[0]+=k->update[0][0]*a+k->update[0][1]*b+k->update[0][2]*c;
+        z[1]+=k->update[1][0]*a+k->update[1][1]*b+k->update[1][2]*c;
+        z[2]+=k->update[2][0]*a+k->update[2][1]*b+k->update[2][2]*c;
+        x=k->output[0]*a+k->output[1]*b+k->output[2]*c;
+    }
     // Reduced C7 / R12 || C10 divider with the recovery grid loaded.
     x-=lp(x,&l->coupling,.00157f);
     x+=.65f*(x-lp(x,&l->bright,.46f));
@@ -122,22 +133,20 @@ INLINE float front(Platform *s, float x)
     return x*s->drive;
 }
 
-INLINE float stages(Lane *l, float x, float presence, float depth,
-                    unsigned jazz, unsigned power, float dt)
+INLINE float stages(Platform *s, float x, unsigned power, float dt, float high, float low)
 {
-    if (!jazz) {
-        // Grid charge shifts the bias after a hard attack. Limit the
-        // stored offset so an external boost cannot mute the next note.
-        float e=x-.48f;
-        e=e<0.f ? 0.f : e>.8f ? .8f : e;
-        float bias=lp(e,&l->charge,dt*(e>l->charge?.012f:.00052f));
-        x=plate(x-.22f*bias,.115f);
-    }
-    // Feedback voicing precedes the push-pull knee, also works standalone.
-    float hi=x-lp(x,&l->high,jazz?.32f:.17537888f);
-    float lo=lp(x,&l->low,jazz?.0143f:.00717575f);
-    x+=presence*hi+depth*lo;
+    Lane *l=&s->lane;
+    // Grid charge shifts the bias after a hard attack. Limit the
+    // stored offset so an external boost cannot mute the next note.
+    float e=x-.48f;
+    e=e<0.f ? 0.f : e>.8f ? .8f : e;
+    float bias=lp(e,&l->charge,dt*(e>l->charge?.012f:.00052f));
+    x=plate(x-.22f*bias,.115f);
     if (power) {
+        // Keep both feedback corners fixed when the stage runs at 96 kHz.
+        float hi=x-lp(x,&l->high,high);
+        float lo=lp(x,&l->low,low);
+        x+=s->presence*hi+s->depth*lo;
         // Matched push/pull halves reduce to an odd transfer. Sag follows
         // squared current demand, with distinct supply attack and recharge.
         float demand=x*x;
@@ -159,68 +168,90 @@ INLINE float halfway(float *z, float x)
     return y;
 }
 
-INLINE float process(Platform *s, float x)
+INLINE float overdrive(Platform *s, float x, unsigned power, unsigned twice,
+                       float dt, float high, float low)
 {
     Lane *l=&s->lane;
-    x=front(s,x);
-    if (s->knob[JAZZ]) {
-        // Pure integer delay for alignment in parallel chains. No resampling.
-        float y=stages(l,x,s->presence,s->depth,1,0,1.f);
-        x=l->up[4];
-        for (int j=4;j>0;j--) l->up[j]=l->up[j-1];
-        l->up[0]=y;
-    } else {
-        float a=l->up[2], b=halfway(l->up,x);
-        float y=stages(l,a,s->presence,s->depth,0,s->knob[PA],.5f);
-        float z=stages(l,b,s->presence,s->depth,0,s->knob[PA],.5f);
-        x=l->delay[1]+.5f*halfway(l->down,z-b);
-        l->delay[1]=l->delay[0];
-        l->delay[0]=.5f*(y+a);
+    float v=twice?l->up[2]:x;
+    float y=0.f;
+    // One pass at 48 kHz, two phases (integer then fractional) at 96 kHz.
+    for (unsigned phase=0; ;phase++) {
+        float z=stages(s,v,power,dt,high,low);
+        if (!twice) return z;
+        if (phase) {
+            float out=l->delay[1]+.5f*halfway(l->down,z-v);
+            l->delay[1]=l->delay[0];
+            l->delay[0]=y;
+            return out;
+        }
+        y=.5f*(z+v);
+        v=halfway(l->up,x);
     }
-    return x-lp(x,&l->dc,.00131f);
 }
+
 void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Platform *s=memory;
-    while (frames) {
-        unsigned n=frames<8?frames:8;
+    uint8_t *k=s->knob;
+    while (frames>=8) {
+        const unsigned n=8;
+        // Discrete edits fade to silence before clearing the nonlinear and
+        // FIR histories. JAZZ ignores PA and rate changes until it exits.
+        unsigned switching=k[TONESTACK]!=p[TONESTACK] || k[JAZZ]!=p[JAZZ]
+            || (!p[JAZZ] && (k[PA]!=p[PA] || k[OVERSAMPLE]!=p[OVERSAMPLE]));
         unsigned change=!s->ready, tone=change;
-        if (change) {
-            for (unsigned i=0;i<COUNT;i++) s->knob[i]=p[i];
-            s->ready=1;
-            s->fade=1.f;
-        }
-        // Keep the user's PA setting while JAZZ owns the signal path.
-        unsigned switching=s->knob[TONESTACK]!=p[TONESTACK] || s->knob[JAZZ]!=p[JAZZ]
-                           || (!p[JAZZ] && s->knob[PA]!=p[PA]);
-        if (switching && s->fade==0.f) {
-            volatile uint8_t *bytes=(volatile uint8_t *)&s->lane;
-            for (unsigned i=0;i<sizeof s->lane;i++) bytes[i]=0;
-            s->knob[TONESTACK]=p[TONESTACK];
-            s->knob[JAZZ]=p[JAZZ];
-            s->knob[PA]=p[PA];
+        if (change || (switching && s->fade==0.f)) {
+            if (s->ready) {
+                volatile uint8_t *bytes=(volatile uint8_t *)&s->lane;
+                for (unsigned i=0;i<sizeof s->lane;i++) bytes[i]=0;
+            } else {
+                s->ready=1;
+                s->fade=1.f;
+            }
+            for (unsigned i=0;i<COUNT;i++) k[i]=p[i];
             switching=0;
             tone=change=1;
         }
-        for (unsigned i=0;i<PA;i++) {
-            if (i==TONESTACK) continue;
-            int delta=(int)p[i]-s->knob[i];
-            if (delta) {
-                s->knob[i]+=delta>2?2:delta< -2?-2:delta;
+        unsigned jazz=k[JAZZ], power=!jazz && k[PA], twice=!jazz && k[OVERSAMPLE];
+        unsigned bax=k[TONESTACK]==BAXANDALL;
+        // Ignore the feedback controls while the power stage is bypassed.
+        // They are picked up with the snapshot at the next mode change.
+        unsigned end=power?PA:TONESTACK;
+        for (unsigned i=0;i<end;i++) {
+            int delta=(int)p[i]-k[i];
+            if (delta && i!=TONESTACK) {
+                k[i]+=delta>2?2:delta< -2?-2:delta;
                 change=1;
                 if (i>=BASS && i<=TREBLE) tone=1;
             }
         }
         if (change) configure(s,tone);
+        float fade=s->fade;
         float step=switching ? -1.f/64.f : 1.f/64.f;
-        if (!switching && s->fade==1.f) step=0.f;
+        // LLFX calls contain 8 or 16 frames. The 64-frame ramp lands
+        // exactly on an 8-frame boundary, even after a reversal.
+        unsigned fading=switching || fade<1.f;
         frames-=n;
-        for (;n;n--,pcm+=2) {
-            s->fade+=step;
-            if (s->fade<0.f) s->fade=0.f;
-            if (s->fade>1.f) s->fade=1.f;
-            float y=process(s,llfx_pcm_to_volts(llfx_mono(pcm)));
-            pcm[0]=pcm[1]=llfx_volts_to_pcm(y*s->fade*s->level);
+        // Split at the native front end so JAZZ skips the complete
+        // nonlinear loop. This scratch buffer never spans callbacks.
+        float buf[8];
+        for (unsigned i=0;i<n;i++)
+            buf[i]=front(s,llfx_pcm_to_volts(llfx_mono(pcm+2*i)),jazz,bax);
+        if (!jazz) {
+            float dt=twice?.5f:1.f;
+            float high=twice?.17537888f:.32f, low=twice?.00717575f:.0143f;
+            for (unsigned i=0;i<n;i++)
+                buf[i]=overdrive(s,buf[i],power,twice,dt,high,low);
         }
+        for (unsigned i=0;i<n;i++,pcm+=2) {
+            float x=buf[i];
+            x-=lp(x,&s->lane.dc,.00131f);
+            if (fading) {
+                fade+=step;
+                x*=fade;
+            }
+            pcm[0]=pcm[1]=llfx_volts_to_pcm(x*s->level);
+        }
+        s->fade=fade;
     }
 }

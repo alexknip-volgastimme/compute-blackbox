@@ -12,12 +12,13 @@ from latency_modules import module, call, Params
 package = Path("web/modules/pedal-effects-v1/PLATFORM-v1.llfx")
 blob = package.read_bytes()
 assert blob == Path("build/modules/pedal-effects/platform.llfx").read_bytes()
-assert blob[32] == 10 and blob[34] & 128
+assert blob[32] == 11 and blob[34] & 128
 assert struct.unpack_from("<H", blob, 26)[0] == 192
-for i in range(10):
+assert struct.unpack_from("<H", blob, 36)[0] == 0
+for i in range(11):
     assert blob[88 + 24 * i : 90 + 24 * i] == bytes([8 * i, 8])
 fs = 1 << 23
-knobs = [40, 50, 50, 50, 50, 0, 50, 50, 1, 0]
+knobs = [40, 50, 50, 50, 50, 0, 50, 50, 0, 0, 0]
 
 with tempfile.TemporaryDirectory() as tmp:
     process, State = module(package, Path(tmp) / "pi32")
@@ -37,10 +38,27 @@ with tempfile.TemporaryDirectory() as tmp:
 
     wave = [round(1700000 * math.sin(2 * math.pi * i / 120)) for i in range(4800)]
     assert not any(call(process, State(), Params(*knobs), [fs, -fs] * 8))
-    for model, pa, jazz in product(range(3), range(2), range(2)):
+    # No dummy alignment in native or JAZZ. In 2X, the linear response
+    # passes through the five-frame delay before its first large sample.
+    impulse = [10000] + [0] * 31
+    for model, pa, jazz, os in product(range(3), range(2), range(2), range(2)):
         p = knobs.copy()
-        p[5], p[8], p[9] = model, pa, jazz
+        p[5], p[8], p[9], p[10] = model, pa, jazz, os
+        if model == 0:
+            onset = render(impulse, p)
+            lag = 5 if os and not jazz else 0
+            assert abs(onset[lag]) > 100
+            assert all(abs(x) <= 1 for x in onset[:lag])
         y = render(wave, p)
+        for index in (6, 7):
+            varied = p.copy()
+            varied[index] = 100
+            extreme = render(wave, varied)
+            varied[index] = 0
+            if not pa or jazz:
+                assert extreme == y == render(wave, varied)
+            else:
+                assert extreme != y and render(wave, varied) != y
         assert y == render(wave, p, 16)
         assert max(y) > 100000
         p[1] = 25
@@ -50,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
         p[1] = 50
         if jazz:
             p[8] ^= 1
+            p[10] ^= 1
             assert y == render(wave, p)
             assert (
                 max(abs(b - 2 * a) for a, b in zip(y, render([2 * i for i in wave], p)))
@@ -77,16 +96,27 @@ with tempfile.TemporaryDirectory() as tmp:
     s = State()
     p = knobs.copy()
     render(wave, p, state=s)
-    for k, v in [(8, 0), (9, 1), (5, 1), (5, 2), (9, 0), (8, 1), (5, 0)]:
+    for k, v in [(10, 1), (8, 1), (10, 0), (9, 1), (5, 1), (5, 2), (9, 0), (8, 0), (5, 0)]:
         p[k] = v
         y = render(wave, p, state=s)
         assert y[63] == 0 and max(abs(i - j) for i, j in zip(y, y[1:])) < fs // 16
+    # Hidden controls must never cause a fade, reset or filter change.
+    for jazz in (0, 1):
+        a, b = State(), State()
+        p = knobs.copy()
+        p[9] = jazz
+        for value in (0, 100, 0):
+            varied = p.copy()
+            varied[6:8] = [value, 100 - value]
+            if jazz:
+                varied[8] = varied[10] = int(bool(value))
+            assert render(wave, p, 8, a) == render(wave, varied, 8, b)
     rng = random.Random(1903)
     a, b = State(), State()
     for _ in range(1000):
         p = [
             rng.randrange(top + 1)
-            for top in (100, 100, 100, 100, 100, 2, 100, 100, 1, 1)
+            for top in (100, 100, 100, 100, 100, 2, 100, 100, 1, 1, 1)
         ]
         x = [rng.randrange(-8 * fs, 8 * fs) for _ in range(16)]
         assert render(x, p, 8, a) == render(x, p, 16, b)

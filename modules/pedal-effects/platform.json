@@ -7,7 +7,13 @@
   "audio_headroom": true,
   "sample_rate": 48000,
   "state_bytes": 192,
-  "latency_frames": 5,
+  "latency_frames": 0,
+  "metadata": {
+    "visible": {
+      "PRESENCE": [["PA", 1], ["JAZZ", 0]],
+      "DEPTH": [["PA", 1], ["JAZZ", 0]]
+    }
+  },
   "parameters": [
     {"name":"GAIN", "min":0, "max":100, "bits":8, "default":40, "step":1},
     {"name":"VOLUME", "min":0, "max":100, "bits":8, "default":50, "step":1},
@@ -18,7 +24,8 @@
      "choices":["FENDER","MARSHALL","BAXANDALL"]},
     {"name":"PRESENCE", "min":0, "max":100, "bits":8, "default":50, "step":1},
     {"name":"DEPTH", "min":0, "max":100, "bits":8, "default":50, "step":1},
-    {"name":"PA", "min":0, "max":1, "bits":8, "default":1, "step":1, "choices":["OFF","ON"]},
-    {"name":"JAZZ", "min":0, "max":1, "bits":8, "default":0, "step":1, "choices":["OFF","ON"]}
+    {"name":"PA", "min":0, "max":1, "bits":8, "default":0, "step":1, "choices":["OFF","ON"]},
+    {"name":"JAZZ", "min":0, "max":1, "bits":8, "default":0, "step":1, "choices":["OFF","ON"]},
+    {"name":"OVERSAMPLE", "min":0, "max":1, "bits":8, "default":0, "step":1, "choices":["OFF","2X"]}
   ]
 }
