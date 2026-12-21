@@ -4,7 +4,7 @@ COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular
 
 ## Current release · 0.5.2-dma3
 
-The installer defaults to COMPUTE 0.5.2-dma3 for Legacy and Modern. Both 0.5.2-dma2 and 0.5.2-dma remain selectable. The [dma3 branch](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma3) uses RAW INPUT to trigger DUCK. [SPEKTRALMASCHINE v16](../modules/pedal-effects/SPEKTRALMASCHINE.md) retains 20% DRY at maximum depth. Targeted COMPUMULATOR strict tests cover DMA admission and Master EQ under load. Physical timing, audio and migration checks for this release are pending. Updating between compatible LIB5 builds preserves user data. Moving between LIB4 and LIB5 requires Clean Install. [Release evidence](DMA-0.5.2.md) · [Storage and rollback](LIB5.md)
+The installer defaults to COMPUTE 0.5.2-dma3 for Legacy and Modern. The only other choice in this branch is [0.6.2-ui](evidence/062-ui/README.md) for visual review. Earlier builds remain archived for recovery. The [dma3 branch](https://github.com/alexknip-volgastimme/compute-blackbox/tree/experiment/0.5.2-dma3) uses RAW INPUT to trigger DUCK. [SPEKTRALMASCHINE v16](../modules/pedal-effects/SPEKTRALMASCHINE.md) retains 20% DRY at maximum depth. Targeted COMPUMULATOR strict tests cover DMA admission and Master EQ under load. Physical timing, audio and migration checks for this release are pending. Updating between compatible LIB5 builds preserves user data. Moving between LIB4 and LIB5 requires Clean Install. [Release evidence](DMA-0.5.2.md) · [Storage and rollback](LIB5.md)
 
 ## Historical M8 development snapshot · 2026-12-01
 

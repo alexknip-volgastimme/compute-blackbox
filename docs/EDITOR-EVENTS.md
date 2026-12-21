@@ -17,7 +17,7 @@ USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing a
 
 ## Split/Merge
 
-For firmware identity 0.6.1-parallel, request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100). Clients with unknown or older firmware use the existing state page and disable route editing.
+For firmware identities 0.6.0-parallel, 0.6.1-parallel and 0.6.2-ui, request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100). Clients with unknown or older firmware use the existing state page and disable route editing.
 
 | Edit | Payload after revision |
 | --- | --- |
@@ -27,7 +27,11 @@ For firmware identity 0.6.1-parallel, request op 35 index 8 over USB or BLE. Con
 | 17, move | `[source, destination]` |
 | 5, add | Existing library key followed by destination |
 
-Physical destinations 0–15 retain slot semantics. In parallel, 18–21 append to PRE, A, B or POST. 16 and 17 represent the junctions on the panel and cannot hold effects. Request a fresh state after an edit or reconnect.
+Physical destinations 0–15 retain slot semantics. In parallel, 18–21 append to PRE, A, B or POST. 16 and 17 represent the junctions on the panel and cannot hold effects. On 0.6.2-ui only, destination 32 + i inserts **before** physical slot i (0–15). This is an edit operand. Never persist it in LLP. Use the existing revision check on the whole operation. Missing modules count toward the limit of 14 effects inside a parallel preset, including PRE and POST. Existing longer routes retain their stored instances. Request a fresh state after an edit or reconnect.
+
+For a live Balance gesture send edit 6 with unchanged boundaries. Reuse the current revision, replace intermediate queued values with the newest value, then read state page 8 before sending the next update. A different session, preset, scene, slot list, bank generation or unexpected route cancels the gesture. Edit 6 uses the normal transport on USB and BLE. The fast ACK format remains restricted to parameters, scene and enable.
+
+When MERGE moves, B rotates as a contiguous interval from the old middle to the new middle. Apply the same permutation to the selected slot. IDs alone cannot distinguish multiple instances of one LLFX.
 
 ## Admission errors
 

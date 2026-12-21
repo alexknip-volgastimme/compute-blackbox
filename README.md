@@ -20,7 +20,7 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.6.1-parallel**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.6.1-parallel) is the experimental firmware with DMA3 scheduling and one stereo Split/Merge per preset on Legacy and Modern. In Effect chain, hold PARA on an effect and choose **Create parallel**. Tap MERGE to adjust Balance. [Pedal controls and preset compatibility](docs/LLP.md#splitmerge)
+**COMPUTE 0.6.2-ui** is the experimental choice in this branch for Legacy and Modern. The installer opens with **0.5.2-dma3** selected. On 0.6.2-ui the pedal starts on CHAIN. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/062-ui/README.md)
 
 **Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route. [Recommended firmware · 0.5.2-dma3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma3)
 
@@ -36,7 +36,7 @@ Recent milestones:
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
 - **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
 - **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
-- **Direct access:** FX, AMP, MOD, DLY, REV and CAB default to chain slots 1–6, independent of effect category. Panel buttons can be reassigned to any of the 16 slots.
+- **Direct access in 0.6.2-ui** — FX, AMP, MOD, DLY, REV and CAB cycle through their assigned LLFX categories. A manual Panel Buttons assignment selects one instance instead.
 - **Migration Tool:** browser-based installation, stock restoration, full backups and backup restoration. V20 ↔ V23 boot-layout migration is now physically verified on the owner's pedal, including the 009 workflow without a pre-existing backup.
 
 ## Install, migrate and return to stock
