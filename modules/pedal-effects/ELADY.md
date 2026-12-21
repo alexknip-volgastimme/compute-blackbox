@@ -10,10 +10,10 @@ ELAD explicitly when replacing the effect in a chain.
 
 | Page | Control | Default | Behaviour |
 |---|---|---:|---|
-| 1 | Rate | 32 | 0.045–11.48 Hz exponential, with host Sync |
-| 1 | Range | 75 | Sets the sweep in Normal and comb position in Filter |
+| 1 | Rate | 0.85 Hz (53) | 0.045–11.48 Hz exponential, with host Sync |
+| 1 | Range | 64 | Sets the sweep in Normal and comb position in Filter |
 | 1 | Color | 50 | Raises wet gain and positive, band-limited feedback |
-| 2 | Mix | 50 | Clean stereo dry at 0, dry/wet blend at 50, wet only at 100 |
+| 2 | Mix | 43 | Clean stereo dry at 0, dry/wet blend at 50, wet only at 100 |
 | 2 | Volume | 50 | Linear output trim, 50 is unity |
 | 2 | Mode | Normal | Filter holds the delay fixed |
 | 2 | Manual | 50 | Multiplies the delay by 0.8–1.2 in both modes |

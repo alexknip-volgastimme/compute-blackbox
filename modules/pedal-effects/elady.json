@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x454c4144",
-  "version": 2,
+  "version": 3,
   "name": "MISTRESS",
   "category": "MOD",
   "abi_minor": 4,
@@ -12,7 +12,7 @@
       "name": "RATE",
       "min": 0,
       "max": 100,
-      "default": 32,
+      "default": 53,
       "step": 1,
       "bits": 8,
       "display": {
@@ -28,7 +28,7 @@
       "name": "RANGE",
       "min": 0,
       "max": 100,
-      "default": 75,
+      "default": 64,
       "step": 1,
       "bits": 8
     },
@@ -44,7 +44,7 @@
       "name": "MIX",
       "min": 0,
       "max": 100,
-      "default": 50,
+      "default": 43,
       "step": 1,
       "bits": 8
     },
