@@ -2,18 +2,6 @@
   "format": 1,
   "modules": [
     {
-      "id": 1129337427,
-      "version": 5,
-      "name": "COMPUTRESSOR",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "computressor.llfx",
-      "sha256": "8d9702eff783c6855387b53f9b842e54ed32f88139202155eb4ad88e75a991e8",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1330860378,
       "version": 2,
       "name": "ORANGE SQUEEZER",
@@ -96,40 +84,6 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1414679878,
-      "version": 3,
-      "name": "TRIANGLE MUFF",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "triangle-muff.llfx",
-      "sha256": "c0090379a863c0392701e74f6ea8c2717a11f694ce9385a059a791db70edde6a",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1381253453,
-      "version": 6,
-      "name": "RITMIK AMP",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ritmik-amp.llfx",
-      "sha256": "57b2334b6cf35dd0c46047c1126bb7a6aa904867d24316759a5f3d07123e6ba5",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.6"
-    },
-    {
-      "id": 1128353616,
-      "version": 1,
-      "name": "CAB OPEN",
-      "category": "Cab",
-      "panelButton": "CAB",
-      "file": "CAB-OPEN.llfx",
-      "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391",
-      "origin": "LEGACY"
     },
     {
       "id": 1162949442,
@@ -358,6 +312,171 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi"
+    },
+    {
+      "id": 1297306673,
+      "version": 1,
+      "name": "MASS DISTORTION",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "MASS-DISTORTION-v1.llfx",
+      "sha256": "c525bd7b2d1fe900a992a22fee430c306f9ace093a3c31763ec668776e247be4",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1296314929,
+      "version": 2,
+      "name": "MEGADRIVE",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "MEGADRIVE.llfx",
+      "sha256": "983a41ba44948df2a718c81bba536c0643a9060926be0628e802b438647c4dc5",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1380732209,
+      "version": 2,
+      "name": "RED LLAMA",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "RED-LLAMA-v2.llfx",
+      "sha256": "a4bd97e58c4d377d8c24dfcf0b02007ffb4eaa2f233a4714593efa252fbb2c45",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1247169841,
+      "version": 2,
+      "name": "JVM AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "JVM-AMP-v2.llfx",
+      "sha256": "bdb6e37761890bd3392d7495dd9440ce61790ed4fc9cdda852184b18ce13fdb4",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.6"
+    },
+    {
+      "id": 1347179590,
+      "version": 1,
+      "name": "PLATFORM",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "PLATFORM-v1.llfx",
+      "sha256": "2eea2b587aa8696d19c2685109adf81c8947b807df74632e0d0db2511f01be6e",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1128350286,
+      "version": 1,
+      "name": "CABINET",
+      "category": "Cab",
+      "panelButton": "CAB",
+      "file": "CABINET.llfx",
+      "sha256": "b8594f97b5cf6b619e66943507308918e4db2bd5b2226843ac863893b914f33c",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1161953792,
+      "version": 1,
+      "name": "OCTAVER",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "octaver.llfx",
+      "sha256": "577f551f0349ae1bf6a5efc8c7bfdd65aa8214898f9875b5b9df02ea9d23f947",
+      "origin": "LEGACY"
+    },
+    {
+      "id": 1347441492,
+      "version": 6,
+      "name": "POLYPITCH",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "poly-pitch.llfx",
+      "sha256": "6f24bea6f4f8a97fa9f89c0001195ded780f1b4ea13de3c7bcb325dfe69890b5",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1414680147,
+      "version": 1,
+      "name": "TRANSPOSE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "transpose.llfx",
+      "sha256": "80ca40d2ab0fb9de671ed4412a742add3149c9c03147f24be3d03c52554f93b5",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1128415812,
+      "version": 2,
+      "name": "CHORUS BBD",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "chorus-bbd.llfx",
+      "sha256": "499f42c73b2905884a0b221e9f961334724fe0b5a17f8c4d8c3b9906d824143f",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1431716401,
+      "version": 3,
+      "name": "ROTOVIBE",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "optical-vibe.llfx",
+      "sha256": "afde6527d821b9910a4c928eab741cb92c3055b394b5a16a0a60cda35f9ff67b",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
+    },
+    {
+      "id": 1212238924,
+      "version": 3,
+      "name": "HALL",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "hall.llfx",
+      "sha256": "c7c25611442de0bf2c0cbd1eba5b66fa0812083da51c1d88d4ff3e6f479d31e1",
+      "origin": "LEGACY"
+    },
+    {
+      "id": 1179405635,
+      "version": 2,
+      "name": "FLÜRESCENT MICRO",
+      "category": "Other",
+      "panelButton": "FX",
+      "file": "fluerescent-micro.llfx",
+      "sha256": "75fa83e6e7aba16142e0fb67cf76c61a47a8f493516dca0204d58f660bae290b",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi",
+      "variant": "Experimental"
+    },
+    {
+      "id": 1297109573,
+      "version": 2,
+      "name": "MIC PRE",
+      "category": "Other",
+      "panelButton": "FX",
+      "file": "mic-pre.llfx",
+      "sha256": "06e5ebb1d72f824eea65e25a1d7b6ffaae51769fbf52edf0c52b1659f05af3cc",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
     }
   ]
 }

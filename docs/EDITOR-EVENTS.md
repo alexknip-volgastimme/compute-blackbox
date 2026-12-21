@@ -15,6 +15,12 @@ All multibyte fields are little-endian. Existing transaction headers, acknowledg
 
 USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
 
+## Global panel controls in 0.7.3
+
+With firmware identity 0.7.3, op 35 index 10 accepts the current revision (u32 LE) and returns the unchanged 83-byte index 9 MIDI response followed by Default Page (0 Chain, 1 Live) and LIVE FSW (0 Scenes, 1 Presets). Older clients can still request index 9. Op 38 index 33 uses the standard revision prefix followed by field (0 Default Page, 1 LIVE FSW) and value, both u8. Each edit persists immediately and changes the revision. The editor hides the new controls on older firmware.
+
+Default Page retains its panel word. LIVE FSW uses the zero-filled word at offset 12 in the existing 24-byte MID1 journal record, covered by the same CRC. Only value 1 enables preset navigation. Reset writes a factory record before a preset can be imported. The eight command bytes and the LLP format are unchanged.
+
 ## Split/Merge
 
 For firmware identities 0.6.0-parallel, 0.6.1-parallel and 0.6.2-ui, request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100). Clients with unknown or older firmware use the existing state page and disable route editing.

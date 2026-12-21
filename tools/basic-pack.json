@@ -2,10 +2,6 @@
   "format": 1,
   "modules": [
     {
-      "id": 1129337427,
-      "name": "COMPUTRESSOR"
-    },
-    {
       "id": 1330860378,
       "name": "ORANGE SQUEEZER"
     },
@@ -32,18 +28,6 @@
     {
       "id": 1414480945,
       "name": "TOMMY OD"
-    },
-    {
-      "id": 1414679878,
-      "name": "TRIANGLE MUFF"
-    },
-    {
-      "id": 1381253453,
-      "name": "RITMIK AMP"
-    },
-    {
-      "id": 1128353616,
-      "name": "CAB OPEN"
     },
     {
       "id": 1162949442,
@@ -120,6 +104,62 @@
     {
       "id": 1398035019,
       "name": "STRECKWERK"
+    },
+    {
+      "id": 1297306673,
+      "name": "MASS DISTORTION"
+    },
+    {
+      "id": 1296314929,
+      "name": "MEGADRIVE"
+    },
+    {
+      "id": 1380732209,
+      "name": "RED LLAMA"
+    },
+    {
+      "id": 1247169841,
+      "name": "JVM AMP"
+    },
+    {
+      "id": 1347179590,
+      "name": "PLATFORM"
+    },
+    {
+      "id": 1128350286,
+      "name": "CABINET"
+    },
+    {
+      "id": 1161953792,
+      "name": "OCTAVER"
+    },
+    {
+      "id": 1347441492,
+      "name": "POLYPITCH"
+    },
+    {
+      "id": 1414680147,
+      "name": "TRANSPOSE"
+    },
+    {
+      "id": 1128415812,
+      "name": "CHORUS BBD"
+    },
+    {
+      "id": 1431716401,
+      "name": "ROTOVIBE"
+    },
+    {
+      "id": 1212238924,
+      "name": "HALL"
+    },
+    {
+      "id": 1179405635,
+      "name": "FLÜRESCENT MICRO"
+    },
+    {
+      "id": 1297109573,
+      "name": "MIC PRE"
     }
   ]
 }

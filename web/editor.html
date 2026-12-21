@@ -76,10 +76,17 @@
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
   </fieldset>
+  <fieldset class="card" id="panel-global" hidden disabled>
+    <legend>Global Settings</legend>
+    <div class="row">
+      <label>Default Page <select id="default-page"><option value="0">Chain</option><option value="1">Live</option></select></label>
+      <label>Live FSW <select id="live-fsw"><option value="0">Scenes</option><option value="1">Presets</option></select></label>
+    </div>
+  </fieldset>
   <fieldset class="card" id="midi-global" hidden disabled>
     <legend>Global Settings · MIDI</legend>
     <div id="midi-commands"></div>
-    <div class="row"><button type="button" id="midi-defaults">Load MIDI Defaults</button>
+    <div class="row"><button type="button" id="midi-defaults">Restore MIDI Defaults</button>
       <small><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor ↗</a></small>
     </div>
     <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
@@ -283,4 +290,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=midi-defaults-1"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=live-073"></script></body></html>

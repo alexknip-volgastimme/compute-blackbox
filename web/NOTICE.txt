@@ -122,6 +122,11 @@ The VOLGASTIMME implementation derives its own filter and optical model.
 Chocolate Editor — packet codec, configuration layout and test vectors adapted from
 https://github.com/yudaikobayashi/chocolate-midi-editor (7e92ab6)
 https://github.com/matheus3301/chocolate-studio (2b21211)
+Original Chocolate layout, safety limits and packet handling adapted from
+Yudai Kobayashi's public/app.js at 7e92ab62b35a8511ee03f91237c1abc9cf226361.
+Protocol research consulted for interoperability (no code or dumps included):
+https://github.com/cbix/mvave-chocolate-sysex (612e107, FootCtrl_031 USB captures)
+https://github.com/fauconnier-n/chocolate-editor (cad6d19, FootCtrl_030 measurements in docs/PROTOCOL.md)
 Advanced Custom layout also credited by chocolate-midi-editor to
 https://github.com/jonpikereally/ChocoEdit (MIT, Copyright (c) 2026 Jon Pike).
 

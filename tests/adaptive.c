@@ -182,6 +182,8 @@ static void lcd_cmd(uint8_t cmd,const uint8_t *data,uint32_t n)
 #include "../firmware/core/m5_upload.h"
 #if COMPUTE_M7
 #include "../firmware/core/m7_presets.h"
+static void model_midi_reset(void) {live_fsw=0; midi_global=midi_defaults; midi_saved=1;}
+static int midi_save(void) {midi_saved=1; return 0;}
 #include "../firmware/core/midi_service.h"
 #include "../firmware/usb/midi_transport.h"
 #include "../firmware/core/m8_chain.h"

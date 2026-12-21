@@ -16,15 +16,15 @@ Open-source firmware for guitar, bass and experimental sound processing. [**0.79
 
 Choose from over 120 independently installable LLFX modules. Run a hand-built distortion into a clean amp, add a cabinet and a bucket-brigade chorus, or take the same guitar into polyphonic resynthesis, pitch sequencing, granular processing and formant synthesis. [Explore the hardware models](#circuit-profiling)
 
-**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 30 effects to build with.
+**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 40 effects to build with.
 
 [**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
 
 ## Current development release
 
-**COMPUTE 0.7.2** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. See [USB routing](docs/LLP.md#usb-audio) and [DMA measurements](docs/evidence/071-usbdma/README.md). Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/070-midi/README.md)
+**COMPUTE 0.7.3** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. See [USB routing](docs/LLP.md#usb-audio) and [DMA measurements](docs/evidence/071-usbdma/README.md). Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. [Changes in 0.7.3](CHANGELOG.md) include a factory MIDI map and configurable LIVE footswitches. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/073/README.md)
 
-**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.2](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.2)
+**Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.3)
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
@@ -111,15 +111,17 @@ Use desktop Chrome or Edge with USB MIDI and SysEx permission for installation a
 
 ### Chocolate Editor
 
-The standalone [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html) configures the **M-VAVE Chocolate Plus** over USB (mode **U**, Chrome or Edge). The **Performance** template puts previous and next scene on A and B and two effect footswitches on C and D. **Scenes** selects scenes A–D directly. **Presets** gives you previous and next preset, tap tempo and tuner.
+The standalone [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html) configures **M-VAVE Chocolate** (FootCtrl_030/031, experimental) and **Chocolate Plus** (FootCtrlPlus_016, mode **U**) over USB in Chrome or Edge. The **Performance** template puts previous and next scene on A and B and two effect footswitches on C and D. **Scenes** selects scenes A–D directly. **Presets** gives you previous and next preset, tap tempo and tuner.
 
-Edit templates offline and save projects as JSON. Before writing to the controller, read its settings and export a full `.fcp` backup. Hardware verification is still in progress. [Connection, templates and matching MIDI defaults](docs/CHOCOLATE.md)
+Edit templates offline and save projects as JSON. The editor backs up the controller before writing and verifies the entire image afterwards. Plus also supports CubeSuite `.fcp` files.
+
+Set **Global Settings → Default Page → Live** and **Live FSW → Presets**. Use **Scenes** on Chocolate, channel 1 on both devices. Black Box steps through saved presets while A–D select scenes. Updates preserve your saved global commands, including Off. Choose **Restore MIDI Defaults** in the editor’s MIDI settings to apply the factory map to an existing installation. Hardware verification is still in progress. [Connection, templates and matching MIDI defaults](docs/CHOCOLATE.md)
 
 ## LLFX · the effects library
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has over 120 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 30 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has over 120 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 40 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
 ### Circuit Profiling
 

@@ -1,0 +1,12 @@
+# COMPUTE changelog
+
+## 0.7.3
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.3) · [MIDI guide](docs/MIDI-CONTROL.md) · [Chocolate Editor](docs/CHOCOLATE.md)
+
+- New installations and factory resets use channel 1, Scene Select CC16, Tap Tempo CC17, Scene Previous/Next CC20/21, Preset Previous/Next CC22/23 and Tuner CC24. CC11, CC18 and CC19 are free for local assignments. Existing maps retain disabled commands. **Restore MIDI Defaults** applies the map on demand.
+- **Global Settings → LIVE FSW** defaults to **SCENES**. Choose **PRESETS** for short footswitch presses to follow CHAIN recall and confirmation settings while staying in LIVE. The sound editor can read and save both Default Page and Live FSW.
+- The USB Chocolate Editor supports Chocolate Plus 016 and experimental Chocolate 030/031. Scenes, Performance and Presets work as single groups. All is available on Plus. Each session backs up before writing and verifies the complete configuration.
+- The optional **Basic Pack** now has [40 modules](web/basic/manifest.json). Added MASS DISTORTION, MEGADRIVE, RED LLAMA, JVM AMP, PLATFORM, CABINET, OCTAVER, POLYPITCH, TRANSPOSE, CHORUS BBD, ROTOVIBE, HALL, FLÜRESCENT MICRO and MIC PRE. COMPUTRESSOR, TRIANGLE MUFF, RITMIK AMP and CAB OPEN remain available in the full library.
+
+For an in-place LIB5 update, back up first and leave **Clean install** and **Install basic modules** off to keep your collection. Replacing the pack can leave references to missing effects in existing presets. Reinstall those effects from the library. LLFX ABI 1.4, SDK, DSP and the preset format are unchanged.

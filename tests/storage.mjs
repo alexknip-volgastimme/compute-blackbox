@@ -16,10 +16,12 @@ globalThis.fetch=async path=>new Response(await bytes(path));
 const kit=await basicFiles();
 const rollback=await basicFiles("0.5.2-dma3");
 assert.deepEqual(rollback.map(e=>e.id),kit.map(e=>e.id));
-assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,6);
-assert.equal(kit.length,30);
+assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,8);
+assert.equal(kit.length,40);
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
-for (const name of ["DDLY","MUFF PRO","TOMMY OD"]) assert(kit.some(e=>e.name===name));
+for (const name of ["DDLY","MUFF PRO","TOMMY OD","MASS DISTORTION","MEGADRIVE","RED LLAMA","JVM AMP",
+  "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","HALL","FLÜRESCENT MICRO","MIC PRE"]) assert(kit.some(e=>e.name===name));
+for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN"]) assert(!kit.some(e=>e.name===name));
 const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
@@ -305,7 +307,10 @@ try {
   migrated[field("WINDOW RAND")]=50;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
   console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2/3/4 recall");
-  const midi=async()=>midiState(link,await revision());
+  const midi=async()=>midiState(link,await revision(),true);
+  assert.equal((await midi()).liveFsw,0);
+  await apply(edit.panel,[1,1]);
+  await apply(edit.panel,[0,1]);
   await apply(edit.globalCc,[3,21]);
   await apply(edit.map,[0,0,field("SIZE RAND"),18,1,90,0,10,0]);
   await apply(edit.map,[1,0,255,18,1,0,0,0,0]);
@@ -313,10 +318,13 @@ try {
   await apply(edit.param,[0,field("FOOT CC"),19,0]);
   await apply(edit.save,[0]);
   const expectedMidi=await midi();
+  assert.equal(expectedMidi.defaultLive,1);
+  assert.equal(expectedMidi.liveFsw,1);
   assert.equal(expectedMidi.global[3],21);
   assert.deepEqual(expectedMidi.maps[0],{slot:0,field:field("SIZE RAND"),cc:18,custom:1,lo:90,hi:10});
   assert.equal(expectedMidi.maps[1].custom,1);
   const mapped=await snapshot();
+  assert.equal(mapped.liveFsw,1);
   assert.deepEqual(mapped.midi,expectedMidi.global);
   await apply(edit.globalCc,[3,128]);
   assert.equal((await midi()).global[3],128);
@@ -400,7 +408,7 @@ try {
   console.log("PASS STIMMASCHINE SLEW slider, visibility, snapshot round trip and absent-field default");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
-  console.log("PASS storage NOR round trip, 30-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
+  console.log("PASS storage NOR round trip, 40-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {
   model.stdin.end();
 }

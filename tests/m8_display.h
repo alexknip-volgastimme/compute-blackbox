@@ -684,14 +684,14 @@ static void test_working_preset(void)
 {
     unsigned prior=llp_active, dst=next_used_preset(prior,1);
     assert(dst<LLP_SLOTS && dst!=prior);
-    for (unsigned mode=0;mode<3;++mode) {
+    for (unsigned live=0;live<2;++live) for (unsigned mode=0;mode<3;++mode) {
         assert(!llp_apply(prior));
+        live_mode=live_fsw=live;
         panel_home();
-        live_mode=0;
         preset_change=mode;
         assert(!llp_set_bpm(155) && sound_changed());
         keys_at(FOOT_UP,17000+1000*mode); keys_at(0,17040+1000*mode);
-        if (mode==PRESET_AUTO_DISCARD) {assert(llp_active==(int)dst); continue;}
+        if (mode==PRESET_AUTO_DISCARD) {assert(llp_active==(int)dst && (!live || page==PLAY)); continue;}
         assert(page==CONFIRM_VIEW && confirm_slot==dst);
         keys_at(FOOT_DOWN,17100+1000*mode); keys_at(0,17140+1000*mode);
         assert(page==CONFIRM_VIEW && llp_active==(int)prior);
@@ -700,8 +700,20 @@ static void test_working_preset(void)
             assert(page==CONFIRM_VIEW && llp_active==(int)prior);
             panel_turn(-1); panel_push();
         }
-        assert(llp_active==(int)dst);
+        assert(llp_active==(int)dst && (!live || (page==PLAY && live_mode)));
     }
+    assert(!midi_global_apply(midi_defaults));
+    for (unsigned i=0;i<4;i++) {
+        controller(0,16,i);
+        assert(page==PLAY && llp_edit.scene==i && llp_active==(int)dst);
+    }
+    controller(0,20,127); controller(0,20,0); assert(llp_edit.scene==2);
+    controller(0,21,127); controller(0,21,0); assert(llp_edit.scene==3);
+    keys_at(FOOT_DOWN,19900); keys_at(0,19940);
+    assert(page==PLAY && llp_active==(int)prior);
+    frame(19950,50); check_frame(19960,50);
+    live_mode=live_fsw=0;
+    panel_home();
 
     assert(!llp_apply(prior));
     unsigned gen=llp_generation;

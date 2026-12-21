@@ -10,6 +10,11 @@ static int test_commands(const char *file)
     memset(nor,255,sizeof nor);
     store_supported=require_drained=1;
     assert(!llp_boot() && !store_mount());
+    assert(!memcmp(midi_global.value,(uint8_t[]){0,16,20,21,22,23,17,24},8));
+    // Simulate an existing install with per-preset controllers on 21/22.
+    assert(!midi_global_set(MIDI_SCENE_NEXT,MIDI_OFF));
+    assert(!midi_global_set(MIDI_PRESET_PREV,MIDI_OFF));
+    assert(!midi_global_set(MIDI_PRESET_NEXT,MIDI_OFF));
     unsigned n=read_file(file,fx_transfer,sizeof fx_transfer);
     assert(!fx_validate(fx_transfer,n));
     assert(!store_edit(fx_u32(fx_transfer+12),fx_transfer,n,0));

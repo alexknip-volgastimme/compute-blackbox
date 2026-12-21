@@ -54,7 +54,7 @@ const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
 for (const [base,target] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
   ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],
   [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel],[ui,ui],
-  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],[dma3,defaultVersion],[defaultVersion,dma3]])
+  ["0.6.3-ui",defaultVersion],["0.7.0-midi",defaultVersion],["0.7.1-usbdma",defaultVersion],["0.7.2",defaultVersion],[dma3,defaultVersion],[defaultVersion,dma3]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   let previous;

@@ -158,6 +158,7 @@ class RoutePedal(EventPedal):
 class MidiPedal(RoutePedal):
     def __init__(self):
         super().__init__()
+        self.panel = []
         self.config = [0,16]+[128]*6
         self.learn = [0]*3
         self.row = bytes(9)
@@ -166,16 +167,19 @@ class MidiPedal(RoutePedal):
         if len(body) >= 7:
             op, index = body[0], int.from_bytes(body[5:7], "little")
             if op == 9 and index == 1:
-                return [*body[:7],0,*b"COMPUTE|0.7.2|Legacy|LIB5|1.4|5d80b381524c"]
-            if op == 35 and index == 9:
-                return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63)]
-            if op == 38 and index in (30,31,32):
+                version = "0.7.3" if self.panel else "0.7.2"
+                return [*body[:7],0,*f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
+            if op == 35 and index == (10 if self.panel else 9):
+                return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63),*self.panel]
+            if op == 38 and index in (30,31,32,33):
                 assert int.from_bytes(body[7:11],"little")==self.rev
                 if index == 30:
                     if len(body) == 19:
                         self.config = list(body[11:])
                     else:
                         self.config[body[11]] = body[12]
+                elif index == 33:
+                    self.panel[body[11]] = body[12]
                 elif index == 31:
                     assert body[11] == 0
                     self.row = [1,*body[12:]] if len(body)>12 else bytes(9)
@@ -188,11 +192,20 @@ class MidiPedal(RoutePedal):
 
 def verify_midi(browser, bluetooth):
     pedal = MidiPedal()
+    if not bluetooth:
+        pedal.panel = [0,0]
     page, errors = connect(browser, bluetooth, pedal)
     if bluetooth:
         page.locator(".close-effect").click()
     page.locator("#tab-settings").click()
     expect(page.locator("#midi-global")).to_be_visible()
+    if pedal.panel:
+        for i, name in enumerate(("default-page","live-fsw")):
+            page.locator("#"+name).select_option("1")
+            expect(page.locator("#"+name)).to_have_value("1")
+            assert pedal.panel[i] == 1
+    else:
+        expect(page.locator("#panel-global")).to_be_hidden()
     channel = page.get_by_label("RX Channel", exact=True)
     channel.select_option(label="OMNI")
     expect(channel).to_have_value("16")

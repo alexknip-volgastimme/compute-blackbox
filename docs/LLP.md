@@ -21,12 +21,12 @@ Only the known eight-frame NAM difference is aligned when no other branch proces
 
 ## Pedal
 
-[View the 240 × 240 pedal captures and release checks](evidence/070-midi/README.md). These controls describe **0.7.0-midi**.
+[View the 240 × 240 pedal captures and release checks](evidence/070-midi/README.md). For 0.7.3 see [LIVE FSW and MIDI](MIDI-CONTROL.md).
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
 1. **CHAIN** starts with the preset title selected. The color bar and faint gray background behind the title disappear when focus moves. The action strip stays black while the title is selected. Status fields use the preset color while LLFX tiles keep their own colors. LIVE displays A–D. Both screens show the scene at the top left with DMA beside it. Press PARA for Presets, turn right once for the first block or left for **IN → Smart Gate**. Tap HOME to switch between CHAIN and LIVE. Double-tap HOME on either working screen for Presets. In a submenu, double-tap HOME to go back. Hold HOME for Settings.
-2. On CHAIN the footswitches cycle through saved presets. On LIVE the HOME light stays on and the footswitches cycle through scenes A–D. Turn PARA to preview a neighbouring saved preset, skipping empty slots, or push to browse. Push the candidate to load it. Double-tap HOME to cancel. **Copy scene to** copies the current mask to another scene in the working preset.
+2. On CHAIN the footswitches cycle through saved presets. On LIVE the HOME light stays on. **Global Settings → LIVE FSW** defaults to **SCENES**. Choose **PRESETS** for the same short-press navigation as CHAIN, including the preset change policy. The pedal stays in LIVE. MIDI, holds and combinations work in either mode. Turn PARA to preview a neighbouring saved preset, skipping empty slots, or push to browse. Push the candidate to load it. Double-tap HOME to cancel. **Copy scene to** copies the current mask to another scene in the working preset.
 3. **SAVE** writes changed settings and masks at the active address. **LOAD** shows 00–39. Hold MOD while turning to move ten addresses per detent. **NEW EMPTY** starts an unaddressed working sound. Use the single **SAVE AS** command to store it. Choose an address and **SAVE COPY** to keep the current name and color, or edit either before saving. Overwriting another preset requires confirmation with **Cancel** selected. An asterisk marks unsaved edits. AUTO DISCARD allows a direct switch. FOOT CONFIRM lets the same footswitch confirm a pending discard and load. MANUAL CONFIRM uses the on-screen decision. Scene selection alone leaves the sound clean.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
@@ -74,7 +74,7 @@ Hold LEFT for 300 ms to enter **TAP MODE**. Tap LEFT or press a panel button to 
 
 ## MIDI
 
-**Global Settings → MIDI** selects channel 1–16 or OMNI and seven independent CCs. Defaults are channel 1, Scene Select CC16 and all other CCs off. Scene Select values 0–3 select A–D. Scene Prev/Next wraps. Preset Prev/Next uses normal recall. Tap Tempo and Tuner accept momentary presses. For these six switch commands send ≥64 on press, then <64 on release. Global CCs are unique and take precedence over local assignments. Program Change 0–39 recalls the corresponding preset. MIDI Clock and LLFX MIDI routing retain their own settings.
+**Global Settings → MIDI** selects channel 1–16 or OMNI and seven independent CCs. Factory defaults are channel 1, Scene Select CC16, Tap Tempo CC17, Scene Prev/Next CC20/21, Preset Prev/Next CC22/23 and Tuner CC24. Updates preserve existing settings, including disabled commands. Scene Select values 0–3 select A–D. Scene Prev/Next wraps. Preset Prev/Next uses normal recall. Tap Tempo and Tuner accept momentary presses. For these six switch commands send ≥64 on press, then <64 on release. Global CCs are unique and take precedence over local assignments. Program Change 0–39 recalls the corresponding preset. MIDI Clock and LLFX MIDI routing retain their own settings.
 
 Hold MOD and push PARA in an effect overview to learn bypass, or during parameter editing to learn that parameter. **Preset Settings → MIDI Assignments** holds eight destinations. Repeat a CC across slots. MIN and MAX follow the control step, with MIN > MAX for inverse response. DIRECT enables at 64 or above. TOGGLE reverses the current scene state once per press. Save the preset to retain edits.
 

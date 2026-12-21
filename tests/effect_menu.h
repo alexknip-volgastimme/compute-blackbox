@@ -287,6 +287,15 @@ static int test_chain_screens(char **files)
     menu_frame("ui-serial");
     live_mode=1; panel_home();
     menu_frame("ui-live");
+    assert(!editor_action(ED_PANEL,(uint8_t[]){0,1},2));
+    page=SETTINGS_GROUP; setup_group=GLOBAL_GROUP; setup_cursor=2;
+    assert(setup_item(setup_cursor)->field==GLOBAL_FSW && !live_fsw);
+    panel_push(); panel_turn(1); panel_push();
+    assert(live_fsw && page==SETTINGS_GROUP);
+    menu_frame("ui-global-fsw");
+    panel_home();
+    menu_frame("ui-live-presets");
+    assert(!set_live_fsw(0) && !prefs_save(logo_enabled,0));
     live_mode=0; panel_home();
     double_home();
     assert(page==LLP_VIEW && llp_field==LLP_SAVE);

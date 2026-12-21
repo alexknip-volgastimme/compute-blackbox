@@ -81,3 +81,10 @@ footer a {color:var(--dim)}
   #workspace #controls label:nth-child(2) {flex-grow:1.75}
   #workspace #expression .fields:first-of-type {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
 }
+
+#workspace [hidden] {display:none}
+#workspace #model {max-width:100%}
+#templates button[aria-pressed=true] {border-color:var(--ink);background:#222116}
+#context {color:var(--paper)}
+#status:not(.error) {color:var(--paper)}
+#workspace #detail .message label:first-child {flex-basis:10rem}

@@ -82,13 +82,13 @@ static int prefs_read(uint32_t *word) {return store_read(PANEL_PREFS_LO,word,4);
 static int prefs_write(uint32_t word) {
     return store_erase(PANEL_PREFS_LO) || (word!=UINT32_MAX && store_program(PANEL_PREFS_LO,&word,4));
 }
+static void model_midi_reset(void);
 static int prefs_write_eq(uint32_t marker,const MasterEqPrefs *eq)
 {
-    (void)eq;
+    if (!eq) model_midi_reset();
     return prefs_write(marker);
 }
 static void master_eq_prefs_read(void) {}
-static int midi_save(void) {return 0;}
 static int master_eq_prefs_write(void) { return 0; }
 static int llp_read(unsigned a, void *p, unsigned n) { return store_read(a,p,n); }
 static int llp_program(unsigned a, const void *p, unsigned n) { return store_program(a,p,n); }
