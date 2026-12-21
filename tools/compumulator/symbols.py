@@ -88,7 +88,14 @@ def debug_fields(elf):
             for i in range(count):
                 for member in record["children"]:
                     key = member.get("name")
+                    if key in ("long_interval", "missing", "repeated"):
+                        off = i * record["byte_size"] + member["data_member_location"]
+                        for channel, direction in enumerate(("rx", "tx")):
+                            fields[f"dma{i}.{key}_{direction}"] = ("stats", off + 4 * channel, 4)
                     if key in {
+                        "active_reject",
+                        "expired",
+                        "start_failures",
                         "starts",
                         "transfers",
                         "faults",

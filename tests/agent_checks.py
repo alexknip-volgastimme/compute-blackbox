@@ -19,6 +19,16 @@ spec.loader.exec_module(runner)
 
 
 class Selection(unittest.TestCase):
+    def test_lib5_profiles(self):
+        workflow = (root / ".github/workflows/agent-checks.yml").read_text()
+        self.assertIn("default: " + runner.PROFILE, workflow)
+        for key in ("PROFILE", "BASE_PROFILE"):
+            line, = (line for line in workflow.splitlines() if line.strip().startswith(key + ":"))
+            self.assertIn("|| '" + runner.PROFILE + "'", line)
+        self.assertEqual(set(runner.LIB5_PROFILES), {"m12-unified", "m12-modern"})
+        for profile in runner.LIB5_PROFILES:
+            self.assertIn('"' + profile + '"', (root / "tools/stage_firmware.py").read_text())
+
     def test_leaf_effect_and_parameter(self):
         src = "modules/pedal-effects/stereotool/"
         expected = {"groups": [], "modules": [src + "module.json"]}

@@ -777,14 +777,14 @@ static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,ui
 }
 
 // One second of actual rendering is required. Retain two windows of peaks,
-// including control transitions, and reserve 25% plus 2 us per invocation.
+// including control transitions. Scheduling and headroom are charged
+// once per route, outside the measured process calls.
 static unsigned fx_budget_cost(const FxInstance *inst,unsigned frames)
 {
-    if (inst->budget_frames<48000) return 0;
+    unsigned slice=frames>EFFECT_FRAMES ? EFFECT_FRAMES : frames;
+    if (inst->budget_frames<48000 || inst->budget_block!=slice) return 0;
     unsigned peak=inst->budget_peak>inst->budget_previous ? inst->budget_peak : inst->budget_previous;
-    unsigned cost=(peak*5+3)/4+2*FM1_TICKS_PER_US;
-    unsigned calls=(frames+inst->budget_block-1)/inst->budget_block;
-    return cost*calls;
+    return peak*(frames/slice);
 }
 #endif
 
@@ -1047,6 +1047,10 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
         if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
         route.raw_input |= fx_raw_input_requested(inst->image);
     }
+#if FX_WET_ENVELOPE
+    // DUCK consumes the live instrument slice in the CPU0 mixer only.
+    if (requested && wet_change(next).duck_bit) route.raw_input=1;
+#endif
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
     int claim=resident && (!spl.ir || ((resident&SPL_FULL_IR) && !spl.buffers));
@@ -1412,23 +1416,28 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
 #if COMPUTE_M7
     if (nam_effect(fresh)) {
-        uint8_t p[]={fresh->value[0],fresh->value[1],fresh->value[2],0,12,0,1,12,12,12};
+        // A suffix executes concurrently on CPU1. Run it to advance the
+        // model, but charge only the CPU0 prefix at the actual starting
+        // split. Larger blocks use two back-to-back quanta per slice.
+        uint8_t p[]={fresh->value[0],fresh->value[1],fresh->value[2],0,NAM_DMA8_SPLIT,0,1,12,12,12};
         int32_t pcm[16]={0};
         memset(fresh->state,0,fx_state_bytes(fresh->image));
-        unsigned peak=0;
-        // Post EQ runs in the asynchronous suffix. Do not charge its
-        // controls or transitions to the provisional CPU0 IRQ budget.
-        // The worker still has to complete by the checked suffix deadline.
-        for (unsigned block=0;block<8;++block) {
-            for (p[5]=0;p[5]<2;++p[5]) {
+        for (unsigned large=0;large<2;++large) {
+            unsigned peak=0;
+            for (unsigned block=0;block<4;++block) {
+                p[5]=0;
                 unsigned ticks=fx_time_call(fresh,p,pcm,8);
                 if (ticks>peak) peak=ticks;
+                p[5]=1;
+                fx_time_call(fresh,p,pcm,8);
+                p[6]=0;
+                p[3]^=1;
             }
-            p[6]=0;
-            p[3]^=1;
+            peak+=6*FM1_TICKS_PER_US; // mailbox and return copy
+            if (large) fresh->ticks16=2*peak;
+            else fresh->ticks8=peak;
+            p[4]=NAM_LARGE_SPLIT;
         }
-        fresh->ticks8=peak+6*FM1_TICKS_PER_US;
-        fresh->ticks16=2*fresh->ticks8;
         return;
     }
 #endif
@@ -1439,7 +1448,9 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         memset(fresh->state, 0, fx_state_bytes(image));
         uint8_t params[sizeof fresh->value];
         memcpy(params, fresh->value, sizeof params);
-        unsigned peak = 40u * FM1_TICKS_PER_US * frames / 16;
+        // The host and the safety margin are already in the graph budget.
+        // Do not turn a cheap call into a 20 us minimum at DMA8.
+        unsigned peak = 0;
         // Use the saved controls and a continuous, pitched input. Exercise
         // delayed analysis windows without charging unrelated parameter extremes.
         for (unsigned at=0;at<8192;at+=frames) {

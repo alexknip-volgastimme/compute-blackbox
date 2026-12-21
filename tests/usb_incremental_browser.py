@@ -265,7 +265,15 @@ def incremental():
         expect(feedback).to_be_hidden()
         reject_edit = None
         page.locator("#tab-library").click()
-        page.locator(".package-row").filter(has_text="Effect C").get_by_role("button", name="Add", exact=True).click()
+        # Device-only LLFX have no catalog origin. Select the installed
+        # inventory before adding one from the library.
+        inventory = page.locator("#library-filter")
+        expect(inventory).to_have_value("compute")
+        effect_c = page.locator(".package-row").filter(has_text="Effect C")
+        expect(effect_c).to_be_hidden()
+        inventory.select_option("installed")
+        expect(effect_c).to_be_visible()
+        effect_c.get_by_role("button", name="Add", exact=True).click()
         expect(selection).to_have_value("103")
         expect(apply).to_be_enabled()
         apply.click()

@@ -15,10 +15,14 @@ SECTIONS {
     /* Keep infrequently used protocol code after the existing XIP code and constants. */
     .text : {
         KEEP(*(.text.crt0))
-        /* Keep the DMA callback away from the XIP cache sets used by
-           the IIS handler and adaptive observer in both pedal profiles. */
+        /* Group the LIB5 callback, observer and LCD routines so a repaint
+           evicts fewer IRQ lines. Leave vector and constant order intact. */
         *m12-unified/raw.o(.text.dma_callback)
         *m12-modern/raw.o(.text.dma_callback)
+        *m12-unified/core.o(.text.adaptive_observe)
+        *m12-modern/core.o(.text.adaptive_observe)
+        *m12-unified/core.o(.text.lcd_*)
+        *m12-modern/core.o(.text.lcd_*)
         /* Unified only. Avoid conflicts between the UI, USB poll and audio
            IRQ in the 64-byte XIP cache lines. Keep .rodata (notably modes)
            in object order. See docs/UNIFIED-INTEGRATION-STATUS.md. */

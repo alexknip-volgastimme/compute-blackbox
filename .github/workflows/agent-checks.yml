@@ -11,7 +11,7 @@ on:
         default: auto
       profile:
         description: Firmware build profile for system checks
-        default: m12-nor-dump
+        default: m12-unified
       base_profile:
         description: Equivalent baseline firmware profile for a new candidate build ID (optional)
         required: false
@@ -32,13 +32,14 @@ jobs:
     env:
       CC: clang
       SUITE: ${{ github.event_name == 'schedule' && 'audit' || inputs.suite || 'auto' }}
-      PROFILE: ${{ inputs.profile || 'm12-nor-dump' }}
+      PROFILE: ${{ inputs.profile || 'm12-unified' }}
       BASE: ${{ github.event.pull_request.base.sha || (github.ref_name != 'main' && 'origin/main') || 'HEAD^' }}
-      BASE_PROFILE: ${{ inputs.base_profile || inputs.profile || 'm12-nor-dump' }}
+      BASE_PROFILE: ${{ inputs.base_profile || inputs.profile || 'm12-unified' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
+          # BUILD_ID comes from the last firmware input commit on each side.
+          fetch-depth: 0
           persist-credentials: false
       - name: Inspect guidance and produce maintenance recommendations
         if: env.SUITE == 'audit'

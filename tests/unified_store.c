@@ -127,12 +127,39 @@ static int near_full_micro(const char *module_path)
     return 0;
 }
 
+// The slot can have a sharp transient while the physical input is silent,
+// or be steady while a raw attack arrives. Poison the unused I2S high byte.
+static void duck_raw_key(void)
+{
+    WetBank play={0};
+    int32_t raw[16], slot[16];
+    for (unsigned i=0;i<16;++i) {
+        raw[i]=(int32_t)0xa5000000u;
+        slot[i]=1000000;
+        play.envelope[i/2]=LLFX_ENVELOPE_FULL*4/5;
+    }
+    raw_input_slice=raw;
+    wet.playable=1;
+    wet.levels.dry=wet.duck=1.f;
+    wet.duck_target=100;
+    wet.dry_attack.armed=1;
+    wet_mix_duck(slot,&play,8,100);
+    assert(!wet.dry_attack.remaining && abs(slot[0]-200000)<=1);
+    raw[1]=(int32_t)0xa5e00000u;
+    wet_mix_duck(slot,&play,8,100);
+    assert(wet.dry_attack.remaining && slot[0]>40000 && abs(slot[14]-200000)<=1);
+    assert(wet.dry_attack.fast<270000.f); // -2^21, sign extended before rectifying
+    raw_input_slice=NULL;
+    memset(&wet,0,sizeof wet);
+}
+
 int main(int argc,char **argv)
 {
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc>2 && !strcmp(argv[1],"--catalog")) return catalog_space(argc-2,argv+2);
     if (argc==3 && !strcmp(argv[1],"--near-full")) return near_full_micro(argv[2]);
     assert(argc==5);
+    duck_raw_key();
     store_supported=1;
     memset(nor,0xff,sizeof nor);
     assert(store_mount()==FX_DAMAGED);

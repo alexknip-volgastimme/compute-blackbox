@@ -427,20 +427,52 @@ enum { STORE_AUDIO_AUDIBLE = 2 };
 enum { RESUME_ROUNDS = 2 };
 static uint8_t resume_rounds, resume_pressure;
 #endif
+static unsigned invalid_banks(const AudioStats *s)
+{
+    return s->bad_address+s->active_reject;
+}
+
+// A failed open tears down both banks. Recovery gets its existing second
+// attempt. A graph may retry only a muted timing overrun, never a bad
+// pointer, active half, missing callback or a USB-pinned stream. Keep all
+// driver counters, but attribute only the new epoch to the measurement.
+enum { OPEN_ONCE, OPEN_TRIAL, OPEN_RESUME };
+static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned policy,unsigned *fault_base)
+{
+    AudioStats *s=&stats[mode];
+    unsigned before=s->faults, overruns=s->overruns, transfers=s->transfers;
+    unsigned timing=overruns+s->service_overruns+s->reclaimed;
+    int ok=start_audio(mode);
+    // One callback can account for three faults. Exclude mixed failures
+    // (missing pair, expired callback, invalid slice or bank) from retry.
+    if (!ok && (policy==OPEN_RESUME || (policy==OPEN_TRIAL &&
+        s->transfers!=transfers && s->overruns!=overruns &&
+        s->faults-before==s->overruns+s->service_overruns+s->reclaimed-timing))) {
+#if COMPUTE_M7
+        int pressure=audio_stop_reason==tx_reclaimed;
+#endif
+        before=s->faults;
+        ok=start_audio(mode);
+#if COMPUTE_M7
+        if (policy==OPEN_RESUME)
+            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed;
+#endif
+    }
+    // A parked resume can itself fall back to a clean full open.
+    if (fault_base) *fault_base=ok ? dma_meter.fault_base : before;
+    return ok;
+}
+
 static int store_resume_audio(int mode)
 {
     if (mode < 0) return mode == -1 && resume_mode < 0;
-    // A transient driver failure gets one more attempt at the original DMA.
-    // start_audio tears down a failed epoch and retains its diagnostic.
-    store_audio_restarted = start_audio(mode);
 #if COMPUTE_M7
     if (resume_mode<0) resume_rounds=0;
-    resume_pressure=!store_audio_restarted && audio_stop_reason==tx_reclaimed;
+    resume_pressure=0;
 #endif
-    if (!store_audio_restarted) store_audio_restarted=start_audio(mode);
+    store_audio_restarted=start_banks(mode,OPEN_RESUME,0);
 #if COMPUTE_M7
     if (!store_audio_restarted) ++resume_rounds;
-    resume_pressure &= !store_audio_restarted && audio_stop_reason==tx_reclaimed;
 #endif
     resume_mode = store_audio_restarted ? -1 : mode;
     if (!store_audio_restarted) resume_failed_at = fm1_ticks();

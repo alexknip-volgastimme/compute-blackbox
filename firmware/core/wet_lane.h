@@ -196,14 +196,16 @@ static int32_t wet_add(int32_t dry, int32_t echo)
 }
 
 #if FX_WET_ENVELOPE
-enum { DRY_OPEN_FRAMES=24, DRY_HOLD_FRAMES=960, DRY_RETURN_FRAMES=1440,
+enum { DRY_OPEN_FRAMES=6, DRY_HOLD_FRAMES=480, DRY_RETURN_FRAMES=960,
        DRY_ATTACK_COOLDOWN=480 };
 
-// Listen to the current DRY signal ahead of the mix, including during HOLD.
+// Key from the physical input before Gate and the chain, including during HOLD.
 // Use the SDK onset detector with a 10 ms cooldown for closely spaced strokes.
-static inline float wet_dry_open(WetDryAttack *s,const int32_t *dry,unsigned target)
+static inline float wet_dry_open(WetDryAttack *s,const int32_t *raw,unsigned target)
 {
-    if (target && llfx_attack(dry,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
+    // Bits 24..31 of the I2S words are unspecified.
+    int32_t key[2]={pcm24(raw[0]),pcm24(raw[1])};
+    if (target && llfx_attack(key,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
         s->armed=0;
         s->cooldown=DRY_ATTACK_COOLDOWN;
         s->open_from=s->open;
@@ -234,11 +236,12 @@ static __attribute__((noinline)) void wet_mix_duck(int32_t *pcm,const WetBank *p
     const uint16_t *envelope=play->envelope+wet.offset;
     const int32_t *ret=play->pcm+2*wet.offset;
     unsigned playable=wet.playable;
+    const int32_t *key=raw_input_slice;
     for (unsigned i=0;i<n;++i) {
         llfx_levels_tick(&wet.levels);
         if (wet.duck_ramp)
             wet.duck=--wet.duck_ramp ? wet.duck+wet.duck_step : wet.duck_target*.01f;
-        float open=wet_dry_open(&wet.dry_attack,pcm+2*i,target);
+        float open=key ? wet_dry_open(&wet.dry_attack,key+2*i,target) : 0.f;
         float dry=wet.levels.dry;
         float left=pcm[2*i], right=pcm[2*i+1];
         if (playable) {

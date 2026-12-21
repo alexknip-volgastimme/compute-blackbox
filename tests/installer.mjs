@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
 import { Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
@@ -27,7 +27,17 @@ const experiment="0.5.2-dma2";
 assert.equal(defaultBuild,"0.5.2-dma3");
 assert.equal((await loadBuild("0.6.0-parallel")).layout,"LIB5");
 assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.6.0-parallel",experiment,"0.5.2-dma"]);
-assert(installerChoices().some(build=>build.version===candidate));
+// Source development can precede staging. A staged pair must be selectable,
+// and an unstaged version must be unreachable both by name and by URL.
+const staged=(await readdir(new URL("firmware/",root))).includes(candidate);
+assert.equal(installerChoices().some(build=>build.version===candidate),staged);
+if (staged) {
+  const pair=await Promise.all([loadBuild(candidate),loadBuild(candidate,true)]);
+  assert.deepEqual(pair.map(build=>build.profile),["Legacy","Modern"]);
+  assert.equal(pair[0].build,pair[1].build);
+} else {
+  for (const modern of [false,true]) await assert.rejects(loadBuild(candidate,modern),/Unknown COMPUTE build/);
+}
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -430,6 +440,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 }
 for (const [query, expected] of [
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", "0.6.0-parallel"], ["?version="+experiment, experiment], ["?version=0.5.2-dma", "0.5.2-dma"], ["?version="+previousBuild, defaultBuild],
+  ["?version="+candidate,staged?candidate:defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],
