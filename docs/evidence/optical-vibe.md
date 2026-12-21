@@ -40,7 +40,26 @@ Legacy target, 360 MHz, synthetic 12,000-frame reference input, Atlanta short IR
 | stereo-chain | FIXED8 | 8 | 56.46 | 118.81 | 47.85 | 3682 | 0 / 0 / 0 |
 | stereo-chain | MINIMAL | 8 | 53.17 | 109.74 | 56.93 | — | 0 / 0 / 0 |
 
-### Main firmware 0.6.0-parallel
+### Experimental 0.6.1-parallel
+
+Build `37a528857354` passed all 15 cases at DMA8, including four live edits and the footswitch scenario. There were no additional DMA faults or NAM worker misses during capture. The muted FIXED8 cold probe retained three diagnostic increments for one initial timing overrun on the stereo chain. The scheduler retried once before opening audio.
+
+| Graph | Request | Actual DMA | CPU0 IRQ mean % | Peak IRQ µs | Min slack µs | Admission estimate, ticks | Late / overwritten / gap frames |
+|---|---|---:|---:|---:|---:|---:|---|
+| empty | FIXED8 | 8 | 3.33 | 8.15 | 158.52 | — | 0 / 0 / 0 |
+| empty | MINIMAL | 8 | 3.35 | 8.16 | 158.49 | — | 0 / 0 / 0 |
+| mono | FIXED8 | 8 | 6.65 | 15.17 | 151.49 | — | 0 / 0 / 0 |
+| mono | MINIMAL | 8 | 6.67 | 17.78 | 148.88 | — | 0 / 0 / 0 |
+| stereo | FIXED8 | 8 | 8.73 | 21.55 | 145.11 | — | 0 / 0 / 0 |
+| stereo | MINIMAL | 8 | 8.73 | 21.56 | 145.10 | — | 0 / 0 / 0 |
+| mono-chain | FIXED8 | 8 | 53.81 | 109.34 | 56.88 | 3685 | 0 / 0 / 0 |
+| mono-chain | MINIMAL | 8 | 50.55 | 102.18 | 64.04 | — | 0 / 0 / 0 |
+| stereo-chain | FIXED8 | 8 | 55.89 | 113.16 | 53.50 | 3686 | 0 / 0 / 0 |
+| stereo-chain | MINIMAL | 8 | 52.62 | 107.51 | 58.23 | — | 0 / 0 / 0 |
+
+Live mono → stereo → mono edits on the full chain retained at least 48.89 µs of slack in FIXED8 and 55.94 µs in MINIMAL. The same module binary also passed the mono and stereo NAM/CAB chains in FIXED8 and MINIMAL on Modern at DMA8.
+
+### Historical regression on 0.6.0-parallel (withdrawn)
 
 | Graph | Request | Actual DMA | CPU0 IRQ mean % | Peak IRQ µs | Min slack µs | Admission estimate, ticks | Late / overwritten / gap frames |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -55,9 +74,9 @@ Legacy target, 360 MHz, synthetic 12,000-frame reference input, Atlanta short IR
 | stereo-chain | FIXED8 | refused | — | — | — | 4205 | admission faults: 3 |
 | stereo-chain | MINIMAL | 16 | 69.41 | 245.39 | 87.94 | — | 0 / 0 / 0 |
 
-The isolated provisional `slot0.ticks8` was 111 for either cold preset on recommended firmware. On main both reached the firmware’s shared minimum of 480 ticks (20 µs). The aggregate admission estimate is recorded only when the host runs that probe. The unmeasured entries are marked with a dash. On main FIXED8 the full chain also refused a synchronous no-op control in place of UNI-VIBE. NAM and CAB alone passed. The low IRQ measurements of the rejected graph were excluded.
+The isolated provisional `slot0.ticks8` was 111 for either cold preset on recommended firmware. On that build both reached the firmware’s shared minimum of 480 ticks (20 µs). The aggregate admission estimate is recorded only when the host runs that probe. The unmeasured entries are marked with a dash. On that build FIXED8 the full chain also refused a synchronous no-op control in place of UNI-VIBE. NAM and CAB alone passed. The low IRQ measurements of the rejected graph were excluded.
 
-With live mono → stereo → mono edits, recommended firmware stayed at DMA8 in both policies. The full-chain worst peak was 122.31 µs in FIXED8, and 112.24 µs in MINIMAL. On main the full chain executed live edits at DMA16 in MINIMAL. See `tests/optical_vibe_strict.py` for the individual scenarios; the script exits unsuccessfully for a refused graph.
+With live mono → stereo → mono edits, recommended firmware stayed at DMA8 in both policies. The full-chain worst peak was 122.31 µs in FIXED8, and 112.24 µs in MINIMAL. On the withdrawn build the full chain executed live edits at DMA16 in MINIMAL. See `tests/optical_vibe_strict.py` for the individual scenarios; the script exits unsuccessfully for a refused graph.
 
 ## Interface and compatibility
 
