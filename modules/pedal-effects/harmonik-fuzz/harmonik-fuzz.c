@@ -10,12 +10,12 @@ typedef struct {
 } Control;
 typedef struct {
     Control current, target;
-    float input, coupling, fat, lead, base, bulk, charge, body, inter, dc, high, tone;
+    float input, coupling, fat, lead, base, bulk, charge, body, feedback, inter, dc, high, tone;
     float in[7], mid[7], delay[3];
     int32_t dry[14];
     unsigned index, key, dry_key, remaining;
 } Fuzz;
-_Static_assert(sizeof(Fuzz)==268,"manifest state size");
+_Static_assert(sizeof(Fuzz)==272,"manifest state size");
 
 INLINE float low(float x,float *s,float k)
 {
@@ -42,16 +42,25 @@ INLINE float front(Fuzz *s,float x)
     return c->drive*low(x,&s->base,C7);
 }
 
-// Effective transistor compression, polarity-dependent charging and AC coupling.
-// Normalized internal swings. Voltage conversion is at the two ports only.
+// Normalized transconductance proxies for Q1 and Q2. Both currents are
+// deviations from their quiescent values. Compute the instantaneous return
+// at fixed capacitor states, then advance the three charge states once.
 INLINE float pair(Fuzz *s,float x)
 {
     float shift=C26*low(__builtin_fabsf(x),&s->bulk,C27);
-    float v=C9*(x+shift-C8*s->charge);
-    float b=v/(1.f+__builtin_fabsf(v));
-    low(b+C10*__builtin_fabsf(b),&s->charge,C11);
-    float z=b+C12*low(b,&s->body,C13);
-    float t=knee(C15*z+C14)-BIAS_ZERO;
+    float drive=C9*(x+shift-C8*s->charge)-C30*s->feedback;
+    float offset=C14+C15*C12*s->body;
+    float b,t=0.f;
+    // Predictor and two fixed-point corrections. |C29*C15| bounds
+    // the return slope since both transfer slopes are at most one.
+    for(unsigned j=0;j<3;j++){
+        float v=drive-C29*t;
+        b=v/(1.f+__builtin_fabsf(v));
+        t=knee(C15*b+offset)-knee(C14);
+    }
+    low(b+C10*__builtin_fabsf(b)+C31*t,&s->charge,C11);
+    low(b-C32*t,&s->body,C13);
+    low(t+C33*__builtin_fabsf(t),&s->feedback,C34);
     float u=t-C16*low(t,&s->inter,C17);
     float h=C18*u;
     return knee(h+C19*__builtin_fabsf(h))+C20*u+C28*b;
@@ -69,13 +78,21 @@ INLINE void configure(Fuzz *s,const uint8_t *p)
     unsigned key=1u+p[0]+(p[1]<<7)+(p[2]<<14)+(p[3]<<21);
     if (s->key==key && s->dry_key==p[4]) return;
     float h=p[0], f=p[1], t=p[2], v=p[3]*.01f;
+    // Ease into the steep treble boost while preserving measured knots.
+    if(h>90.f) {
+        float u=h-90.f;
+        h=90.f+u*(.38f+.062f*u);
+    } else if(h>79.f) {
+        float u=h-79.f;
+        h=79.f+u*(.62f+(.38f/11.f)*u);
+    }
     Control *c=&s->target;
     c->bass=C2(f); c->fat_k=C3(f);
     c->edge=C4(h); c->lead_k=C5(h);
     c->drive=exp2_control(C6(h))*FAT_SCALE(f);
     c->high_k=C22(t); c->tone_k=C25(t);
-    // Common +0.83 dB RMS trim from stable training rows.
-    float volume=1.10f*v*(.83f+.17f*v);
+    // Global RMS trim calibrated on stable training rows.
+    float volume=LEVEL_TRIM*v*(.83f+.17f*v);
     // Ramp both output gains directly so a tone sweep cannot boost the lows.
     c->level=C23(t)*volume;
     c->tone=C24(t)*volume;

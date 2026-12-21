@@ -1,6 +1,7 @@
 """Packaged PI32 regression including the archived PERCOLATOR identity."""
 
 import hashlib
+import json
 import math
 import random
 import struct
@@ -21,7 +22,19 @@ assert (
     == "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87"
 )
 assert struct.unpack_from("<II", original, 12) == (0x50455243, 2)
-assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 1)
+assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 2)
+spec = json.loads(Path("modules/pedal-effects/harmonik-fuzz/module.json").read_text())
+assert spec["latency_frames"] == 7
+assert [
+    (q["name"], q["bits"], q["min"], q["max"], q["default"], q["step"])
+    for q in spec["parameters"]
+] == [
+    ("HARMONICS", 8, 0, 100, 60, 1),
+    ("FAT", 8, 0, 100, 50, 1),
+    ("TONE", 8, 0, 100, 50, 1),
+    ("VOLUME", 8, 0, 100, 90, 1),
+    ("DRY MIX", 8, 0, 200, 0, 1),
+]
 with tempfile.TemporaryDirectory() as work:
     proc, State = module(package, Path(work) / "model", True)
 
@@ -46,6 +59,43 @@ with tempfile.TemporaryDirectory() as work:
     for h in (0, 10, 50, 90, 100):
         z = play([h, 100, 100, 100, 0], src + [0] * 192000)
         assert max(map(abs, z[-512:])) < 150
+
+    # UCX-like pilot at 14.75 mV peak around two opposite 1.54 V bursts.
+    # Measure each 8 ms window by a coherent projection onto its five cycles.
+    def recovery(sign):
+        def sine(hz, n):
+            return math.sin(2 * math.pi * hz * n / 48000)
+
+        raw = [
+            sine(75, n) + 0.48 * math.cos(2 * math.pi * 150 * n / 48000)
+            for n in range(11520)
+        ]
+        scale = 1.543 / max(map(abs, raw))
+        x = []
+        for n in range(23040):
+            j = n - 7680
+            v = 0.01475 * sine(625, n)
+            if 0 <= j < len(raw):
+                fade = min(1.0, j / 96, (len(raw) - 1 - j) / 96)
+                v += scale * raw[j] * (0.5 - 0.5 * math.cos(math.pi * fade))
+            x.extend([round(sign * v * 8388608 / 1.62)] * 2)
+        y = play([66, 35, 51, 100, 0], x)[14::2]
+
+        def pilot(n):
+            return abs(
+                sum(
+                    v * complex(sine(625, j), math.cos(2 * math.pi * 625 * j / 48000))
+                    for j, v in enumerate(y[n : n + 384])
+                )
+            )
+
+        ref = pilot(3840)
+        return [20 * math.log10(pilot(19200 + 384 * i) / ref) for i in range(4)]
+
+    pos, neg = recovery(1), recovery(-1)
+    print("Pilot recovery in dB", pos, neg)
+    assert pos[0] < neg[0] - 6
+    assert max(map(abs, pos[2:] + neg[1:])) < 1
 
     def level(h, f, t, hz):
         x = [
