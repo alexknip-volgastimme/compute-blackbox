@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.1-startup-diag-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "fc273eb948ebfbf15501bfdaf5226a1cea1f9aefead9b48218bd825538a077f3"
+    }
+  ],
+  "label": "COMPUTE 0.2.1 startup-diag"
+}

@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-dma-policy-02-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "bbdb071285fdb4705c385fb11e32d826ed39528dabc5a018372e7253c90e702d"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-dma-policy-02"
+}

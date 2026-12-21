@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-dma-recover-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "529d7abeb1894a69991341100cc7be54d9c9e4133fcb0e4979f2e1123317b0f2"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-dma-recover-01"
+}

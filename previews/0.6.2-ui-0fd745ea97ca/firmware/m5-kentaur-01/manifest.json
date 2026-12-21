@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-m5-kentaur-01-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "6b1d04af2ff504bb99431ec5b5ab9e580dc1505629eb905d207a4380924d7546"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m5-kentaur-01"
+}

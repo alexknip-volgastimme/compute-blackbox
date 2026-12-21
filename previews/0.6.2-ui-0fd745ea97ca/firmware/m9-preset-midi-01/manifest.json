@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-preset-midi-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "021b6765f1802edea722ef1e60ac870338502aa70188fdc81b002e61e1bc98e5"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-preset-midi-01"
+}

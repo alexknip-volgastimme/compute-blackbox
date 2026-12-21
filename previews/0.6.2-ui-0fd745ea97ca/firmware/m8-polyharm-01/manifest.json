@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-polyharm-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "454eec982518aa3868c4130fe57d67482fe7ad2f2bdb9309b46c23f729ac93b6"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-polyharm-01"
+}

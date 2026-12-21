@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.0-baseline-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "3faa79ced7054743172af866e73285fcbea1439b21fed60b8f71d56272f0cd66"
+    }
+  ],
+  "label": "COMPUTE 0.2.0 baseline"
+}

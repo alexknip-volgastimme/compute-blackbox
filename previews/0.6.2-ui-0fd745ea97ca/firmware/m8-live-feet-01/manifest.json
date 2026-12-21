@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-live-feet-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "a11bbea2aa92b65fd6f20902bb6ee3a768d8fd1e27cdfb159781cec70311f1b2"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-live-feet-01"
+}

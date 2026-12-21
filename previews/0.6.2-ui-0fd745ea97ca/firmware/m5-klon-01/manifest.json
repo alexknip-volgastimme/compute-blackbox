@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-m5-klon-01-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "c8be40a5cd5b99b529909b831f03e3bc8bed0d232988710ca224b5fa34f7cbc1"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m5-klon-01"
+}

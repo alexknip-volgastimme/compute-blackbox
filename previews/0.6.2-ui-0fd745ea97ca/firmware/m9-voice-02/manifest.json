@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-voice-02-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "9f6bbcc900e629909d74eda44b159ac37f0820b04f0f6305fb30a78558c48536"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-voice-02"
+}

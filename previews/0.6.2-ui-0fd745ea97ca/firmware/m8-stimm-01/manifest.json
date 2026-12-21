@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-stimm-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "6bb7555487e429f0c2c6a3de14e08c68fadfe38e8bc5693550177074b6371162"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-stimm-01"
+}

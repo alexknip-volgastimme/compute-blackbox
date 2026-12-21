@@ -1,0 +1,177 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Fork of the pinned OpenPocket/Pitschmaschine installer. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0d0b">
+<title>COMPUTE — Modular Firmware for Black Box</title>
+<meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
+<link rel="stylesheet" href="compute.css?v=terminal">
+<link rel="stylesheet" href="installer.css?v=matrix-4">
+</head>
+<body class="installer-page"><main class="wrap">
+  <header data-install>
+    <div><h1>COMPUTE</h1><p class="tag">Firmware for M-VAVE Black Box</p></div>
+    <nav aria-label="COMPUTE tools"><a href="editor.html">Editor</a><a href="editor.html#library">Library</a><a href="editor.html#copilot">Copilot</a></nav>
+  </header>
+  <section class="card" id="nomidi" hidden>
+    <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
+  </section>
+  <section class="card connection" aria-label="Pedal connection">
+    <div class="connection-head">
+      <div>
+        <h2>COMPUTE</h2>
+        <span class="pill" id="state" role="status">Waiting for USB</span>
+      </div>
+      <button class="go" id="connect">Connect</button>
+    </div>
+    <p class="note" id="connect-note">Connect via USB and allow MIDI access.</p>
+    <details id="stock-ports" hidden>
+      <summary>Choose MIDI ports manually</summary>
+      <p class="note">Select the input and output of the same pedal. Use Connect to refresh the list.</p>
+      <label class="port-select">MIDI input<select id="stock-in"></select></label>
+      <label class="port-select">MIDI output<select id="stock-out"></select></label>
+      <button class="alt" id="stock-pair">Connect selected ports</button>
+    </details>
+    <dl class="dev" id="devinfo" hidden>
+      <dt>Installed</dt><dd id="d-fw"></dd>
+
+    </dl>
+  </section>
+
+  <section data-install class="card" id="installCard">
+    <h2>Firmware</h2>
+    <div class="release-row">
+      <div class="release-current">
+        <strong id="pkgver" role="status">Checking package…</strong>
+      </div>
+      <label id="version-options" class="port-select" hidden>
+        Version
+        <select id="firmware-version" disabled></select>
+      </label>
+    </div>
+    <label class="chk"><input type="checkbox" id="basic-modules" checked disabled><span>Install basic modules <small>(replaces installed effects)</small></span></label>
+    <p class="note">Back up before updating. LIB5 supports an in-place upgrade to 0.6.2-ui. Older firmware may reject an entire group of eight presets if it contains a new Split/Merge route. Restore your pre-update backup when downgrading.</p>
+    <p class="note" id="keep-data" hidden>To keep your data when switching versions, leave Clean install off and uncheck Install basic modules.</p>
+    <details id="mode-label" class="inline-details">
+      <summary>Installation options</summary>
+      <label class="chk"><input type="checkbox" id="clean-install" disabled>Clean install · Reset user data</label>
+    </details>
+    <p class="note" id="clean-install-note" hidden>Keep this tab open without reloading until the installation finishes. If the update is interrupted, reconnect and choose Resume in this tab.</p>
+    <div class="row install-actions">
+      <button class="go" id="install" disabled>Install COMPUTE</button>
+      <button class="go" id="resume" hidden>Resume update</button>
+      <span class="note" id="install-warning">Do not disconnect USB during the update.</span>
+    </div>
+    <div id="install-progress" hidden>
+      <div class="bar" id="install-progress-bar" role="progressbar" aria-label="Installation progress" aria-valuenow="0"><i id="bar"></i></div>
+      <div class="steps" id="steps"></div>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+  <section class="card" id="stock-card" aria-labelledby="migration-tool-title" hidden>
+    <h2 id="migration-tool-title">Restore Stock</h2>
+    <label id="stock-version-field" hidden>Stock version
+      <select id="stock-version"><option value="20">V20</option><option value="23">V23</option></select>
+    </label>
+    <div class="operation-actions" id="operation-actions" role="group" aria-label="Migration tool operations">
+      <button type="button" class="alt" id="action-stock" disabled>Restore Stock</button>
+      <button type="button" class="alt" id="action-full" disabled>Full Backup</button>
+      <button type="button" class="alt" id="action-backup" disabled>Restore Backup</button>
+    </div>
+    <select id="device-action" aria-label="Operation" hidden>
+      <option value="full">Full Backup</option>
+      <option value="backup">Restore Backup</option>
+      <option value="stock" selected>Restore Stock</option>
+    </select>
+    <p class="note" id="stock-step" hidden></p>
+    <div id="image-files" hidden>
+      <label>Backup from this pedal
+        <input type="file" id="image-file" accept=".compute-device,.bin">
+      </label>
+      <label id="raw-check" hidden>Matching .sha256 file for raw BIN
+        <input type="file" id="raw-sha" accept=".sha256,.txt">
+      </label>
+    </div>
+    <p class="note" id="stock-target" hidden></p>
+    <p id="stock-compatibility" class="note" hidden></p>
+    <div id="stock-files" hidden>
+      <label id="stock-resume" hidden>Original backup from this restore
+        <input type="file" id="stock-backup" accept=".compute-device">
+      </label>
+      <details id="stock-local" hidden>
+        <summary>Use downloaded files</summary>
+        <p class="note">Download the missing originals below, select them here and retry. The installer verifies each file.</p>
+        <label id="stock-fw-field" hidden><a id="stock-fw-link" target="_blank" rel="noopener noreferrer">Download V20 firmware</a>
+          <input type="file" id="stock-fw" accept=".fwsc" aria-label="Original V20 FWSC"></label>
+        <label id="stock-am4-field" hidden><a id="stock-am4-link" target="_blank" rel="noopener noreferrer">Download M-EFCS ZIP</a>
+          <input type="file" id="stock-am4" accept=".zip,.bin" multiple aria-label="M-EFCS ZIP or both original AM4 files"></label>
+      </details>
+      <label id="stock-service-field" hidden><a id="stock-service-link" download></a>
+        <input type="file" id="stock-service" accept=".bin" aria-label="Verified USB service"></label>
+    </div>
+    <p id="stock-next" class="note" hidden></p>
+    <div class="row"><button class="go" id="stock-go" disabled hidden>Restore Stock</button>
+      <button class="alt" id="stock-verify" hidden>Verify factory sounds</button>
+      <button class="alt" id="stock-leave" hidden>Return to current firmware</button>
+    </div>
+    <div class="bar" id="stock-progress" hidden role="progressbar" aria-label="Operation progress" aria-valuenow="0"><i id="stock-bar"></i></div>
+    <p class="msg" role="status" id="stock-message"></p>
+  </section>
+  <section data-install class="advanced-panel" aria-label="Advanced settings">
+    <details id="advanced-options">
+      <summary>Advanced</summary>
+      <section class="advanced-section" aria-labelledby="storage-title">
+      <h3 id="storage-title">COMPUTE user data</h3>
+      <p class="note">Back up or restore modules, presets and settings without replacing the firmware.</p>
+    <div class="row">
+      <button class="alt" id="backup" disabled>Back up modules &amp; user space</button>
+      <button class="alt" id="restore" disabled>Restore user data</button>
+      <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
+    </div>
+    <input id="backup-file" type="file" accept=".compute-backup" hidden>
+      </section>
+      <section data-install class="advanced-section" id="advanced" aria-label="Device recovery" hidden>
+    <details>
+      <summary>Advanced Recovery</summary>
+      <p class="note">Full 1 MiB backups include private device data. Keep them local. Recovery pauses audio.</p>
+      <button class="alt" id="resume-with-backup" hidden>Resume from backup</button>
+      <label>Check a saved device backup <input type="file" id="layout-original" accept=".compute-device"></label>
+      <p id="layout-diagnostics" class="note" role="status"></p>
+      <div class="row">
+        <button class="alt" id="device-backup">Save device backup</button>
+        <button class="alt" id="device-restore">Check device backup</button>
+        <button class="alt" id="device-factory">Inspect V21 FWSC</button>
+        <button class="alt" id="device-legacy">Check legacy backup</button>
+      </div>
+      <input type="file" id="device-file" hidden>
+      <progress id="device-progress" max="2097152" value="0" hidden></progress>
+      <p class="msg load-command" id="device-result" role="status"></p>
+      <a id="device-download" hidden>Save verified device backup</a>
+      <p class="note">USB ROM recovery uses the local Python tool. Start it before entering ROM. Run without --write first to review the plan.
+        <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md" target="_blank" rel="noopener">Offline setup and recovery steps</a></p>
+      <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button>
+    </details>
+      </section>
+      <pre id="log" hidden></pre>
+      <label class="chk advanced-section"><input id="installation-statistics" type="checkbox" checked><span>Share anonymous installation statistics <small>(installation type, firmware or module version)</small></span></label>
+    </details>
+    <p class="msg" id="storage-status" role="status"></p>
+    <a id="download-backup" hidden>Download backup again</a>
+  </section>
+  <dialog id="storage-confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-summary" hidden></p>
+      <p id="confirm-warning"></p>
+      <label class="chk"><input type="checkbox" id="save-first" checked>Save a backup first</label>
+      <div class="row"><button class="alt" value="cancel" autofocus>Cancel</button>
+        <button class="alt danger" value="apply" id="confirm-apply"></button></div>
+    </form>
+  </dialog>
+  <section class="card" aria-label="Demo editor"><p>Explore COMPUTE without connecting a pedal.</p><a class="alt" href="demo.html">TRY DEMO EDITOR</a></section>
+  <footer><nav aria-label="Information"><a href="?recovery=advanced">Emergency recovery</a><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
+    <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
+    <a href="NOTICE.txt">Licenses</a></nav></footer>
+</main><script type="module" src="installer.js?v=installer-0a20662c5bd1"></script></body></html>

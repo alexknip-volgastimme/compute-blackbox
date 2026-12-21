@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-usb-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "9b4c492c4180d785328dbbed6c781c83bf5bb60c853c4d2b439bdd5dd8de3e52"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-usb-01"
+}

@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-nor-dump-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "eb3a3f09c6cd659024e71c1c28682122cd4eff8278583ec817fff234475da0a6"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-nor-dump-01"
+}

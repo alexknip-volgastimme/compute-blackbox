@@ -1,0 +1,273 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Sound workspace adapted from EttoreBox docs/editor.html. See NOTICE.txt. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="tone3000-client-id" content="t3k_pub_Hpmv7SQtF0MEC_uyNpcs6p5Zh_EHkb6G">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0b">
+<title>COMPUTE — Sound Editor &amp; LLFX Library</title>
+<meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
+<link rel="stylesheet" href="compute.css?v=terminal">
+
+<link rel="stylesheet" href="editor.css?v=ui-062">
+<link rel="stylesheet" href="copilot.css?v=letters-1">
+</head>
+<body><main class="wrap" id="editor-view">
+  <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
+  <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">Library</button><button id="tab-memory" aria-pressed="false" aria-controls="memory-view">Memory</button><a href="#copilot">Copilot</a><button id="tab-settings" aria-pressed="false">Settings</button></nav>
+    <nav><a href="index.html">Firmware installer</a></nav>
+  </header>
+  <section class="card" id="nomidi" hidden>
+    <p id="transport-help" class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
+  </section>
+
+  <section class="device-bar" aria-label="Pedal connection">
+    <select aria-label="Connection transport" id="transport"><option>USB</option><option>Bluetooth</option></select>
+    <button class="go" id="connect">Connect</button><span class="pill" id="state" role="status">Waiting for USB</span><strong id="pedal-version"></strong>
+
+  </section>
+
+
+  <section id="settings" hidden><div class="card"><h2>Connection</h2><p class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>    <dl class="dev" id="devinfo" hidden>
+      <dt>Pedal</dt><dd id="d-model"></dd>
+      <dt>Version</dt><dd id="d-fw"></dd>
+      <dt>Port</dt><dd id="d-port"></dd>
+    </dl>  <p id="usb-note" hidden>USB required for module and resource transfers, preset files, diagnostics and firmware.</p></div><details class="card" open>
+    <summary>Diagnostics</summary>
+    <details id="connection-log">
+      <summary>Bluetooth Connection Log</summary>
+      <p class="note">Local to this tab until reload. Copy before leaving the page.</p>
+      <textarea id="connection-text" rows="8" readonly aria-label="Bluetooth Connection Log" placeholder="No Bluetooth attempts yet"></textarea>
+      <button id="copy-connection" type="button" disabled>Copy log</button>
+      <span id="copy-result" role="status"></span>
+      <p class="note">Use HTTPS and Chrome on Android or Chrome / Edge on Windows or macOS. On iPhone or iPad, try <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> or enable <a href="https://beacio.com/">beacio</a> in Safari for this site. Apple devices are unverified. If a saved pairing fails after restarting the pedal, forget COMPUTE in Bluetooth settings and pair again.</p>
+    </details>
+    <pre id="firmware-details"></pre>
+    <p class="note">The installer checks whether the update can keep your user data.</p>
+    <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
+      <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option>
+      <option value="hwdsp">Hardware DSP</option></select></label>
+      <label id="hwdsp-test-row" hidden>Test <select id="hwdsp-test">
+        <option value="5">ALL</option><option value="1">FFT</option><option value="2">Vector Core</option>
+        <option value="3">EQ</option><option value="4">SRC</option>
+      </select></label>
+      <label id="hwdsp-mode-row" hidden>Mode <select id="hwdsp-mode">
+        <option value="live">With audio</option><option value="isolated">Isolated (pauses audio)</option>
+      </select></label>
+      <button id="read-bt" disabled>Read Report</button>
+      <button id="copy-bt" disabled>Read &amp; Copy</button></div>
+    <p id="bt-message" role="status"></p>
+    <p>Audio pauses during both reads. The BIN contains device keys and calibrations. Keep it private.</p>
+    <button id="dump-nor" disabled>Dump NOR Flash</button>
+    <progress id="nor-progress" max="2097152" value="0" hidden></progress>
+    <output id="nor-result" role="status"></output>
+    <a id="nor-file" download="COMPUTE-NOR.bin" hidden>Save verified BIN</a>
+    <pre id="bt-report" tabindex="0"></pre>
+    <output id="sync-timing"></output>
+  <output id="edit-timing"></output></details><fieldset id="system-controls" class="card" disabled><legend>Performance &amp; MIDI</legend>
+    <label>LATENCY OVERRIDE <select id="latency-override" disabled>
+      <option value="0">PRESET</option><option value="1">SAFE</option><option value="2">FIXED 32</option>
+      <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
+    </select></label>
+    <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
+    <label>Scene CC <input id="live-scene-cc" type="number" min="0" max="127" step="1"></label>
+    <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
+    <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
+    <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
+  </fieldset></section>
+
+  <dialog id="save-as-dialog" aria-labelledby="save-as-title">
+    <h2 id="save-as-title">Save preset as</h2>
+    <label>Destination <select id="save-as-target"></select></label>
+    <label>Name <input id="save-as-name" maxlength="16" autocomplete="off"></label>
+    <label>Color <select id="save-as-color"></select></label>
+    <div class="row"><button id="save-as-cancel" autofocus>Cancel</button><button id="save-as-write">Save</button></div>
+  </dialog>
+
+  <p id="library-status" class="msg" role="status"></p>
+  <button id="library-cancel" type="button" hidden>Cancel transfer</button>
+  <section class="card" id="live-editor">
+
+    <fieldset id="live-controls" disabled>
+      <aside class="presets"><h2>Presets</h2>
+      <label><span class="visually-hidden">Search presets</span><input id="preset-search" type="search" placeholder="Search presets"></label>
+      <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
+
+      <details><summary>Manage presets</summary>
+      <div class="row"><button id="live-new">New empty preset</button><button id="live-copy">Save preset as…</button></div>
+      <div class="preset-files">
+        <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
+        <button id="live-import">Write to selected slot</button>
+      </div>
+      <label>Preset color <select id="preset-color"></select></label>
+      <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
+      <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
+      </details>
+      </aside>
+      <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a Black Box running compatible COMPUTE firmware.</h2><button id="live-save">Save</button></div>
+      <div class="performance-row"><span>Scene</span><div class="row" id="live-scenes" aria-label="Scenes"></div><label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
+      </div>
+      <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
+      <div id="sound-feedback" class="sound-feedback msg" hidden><span id="sound-feedback-text" role="status"></span><button id="sound-feedback-dismiss" type="button" aria-label="Dismiss message">×</button></div>
+      <section id="block" class="block" aria-label="Selected effect"></section>
+      <div class="sound-tools"><details><summary>Noise gate</summary>
+        <label>Gate <input type="checkbox" id="live-gate"></label>
+        <label>Threshold <select id="live-threshold"></select></label><label>Attack <select id="live-attack"></select></label>
+        <label>Release <select id="live-release"></select></label>
+      </details><details><summary>Latency</summary>
+        <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
+        <button id="live-set-latency">Apply latency</button>
+        <small id="live-latency-override" hidden></small>
+      </details></div>
+      </section>
+    </fieldset>
+  </section>
+  <dialog id="tone-import">
+    <form method="dialog">
+      <img src="tone3000.svg" width="145" alt="TONE3000">
+      <h3></h3><img id="tone-photo" width="96" alt="" hidden>
+      <img id="tone-avatar" width="32" alt="" hidden><a target="_blank" rel="noopener noreferrer"></a>
+      <p></p><label>Model <select></select></label>
+      <output></output><div class="row"><button value="import">Import to pedal</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="add-dialog" aria-labelledby="add-heading">
+    <h2 id="add-heading">Add FX</h2>
+    <label>Position <select id="add-position"></select></label>
+    <select id="add-source" hidden><option value="installed">Installed</option><option value="github">GitHub</option><option value="local">Local LLFX / NAM</option></select>
+    <div class="row" id="add-tabs"><button type="button" data-source="installed">Installed</button><button type="button" data-source="github">Available</button><button type="button" data-source="local">Local file</button></div>
+    <label>Search <input id="add-search" placeholder="Effect or category" type="search" autocomplete="off"></label>
+    <select id="add-module" aria-label="Module" hidden></select>
+    <div id="add-results" aria-label="Effects"></div>
+    <output id="add-status" role="status" aria-live="polite"></output>
+    <input type="file" id="add-file" multiple accept=".llfx,.nam,.namb" aria-label="Local LLFX or NAM captures" hidden>
+    <div class="row"><button type="button" id="add-nam">ADD NAM</button><button id="add-apply">Add</button><button id="add-cancel">Cancel</button></div>
+  </dialog>
+  <section class="card" id="module-library" hidden>
+    <h2>Library</h2>
+    <div class="resource-tools"><details><summary>Import LLFX / NAM</summary>    <label>Local LLFX or NAM captures <input id="library-file" type="file" multiple accept=".llfx,.nam,.namb"></label>
+    <button id="library-local">Install local file</button>
+    <p>Update NAM DUAL v1–v4 banks in a copy of your COMPUTE backup. This keeps model order and preset links. NAM v5 boosts saved Input Gain values above 50 more strongly, up to +18.06 dB. Nothing is written to the pedal.</p>
+    <input id="nam-backup" type="file" accept=".compute-backup" hidden>
+    <button id="nam-upgrade" type="button">Upgrade NAM in backup…</button>
+    <p id="nam-upgrade-result" role="status" hidden></p>
+</details><details id="ir-controls" class="ir-manager" hidden>
+      <summary id="ir-heading">Cabinet IRs</summary>
+      <p>IR slots are shared across presets. Select an installed IR in CAB IR to use it.</p>
+      <div class="ir-group">
+        <h4>Install or replace an IR</h4>
+        <label>Source <select id="ir-source">
+          <option value="wav">Local WAV</option><option value="local">Local .llir</option>
+          <option>Atlanta</option><option>212modern</option><option>1960A</option>
+          <option>1960V</option><option>Recto</option><option>SVT</option>
+        </select></label>
+        <label id="ir-wav-slot-label">Destination slot <select id="ir-wav-slot"></select></label>
+        <label id="ir-length-label">Length <select id="ir-length"><option value="0">Short · 512 samples</option><option value="1">Long · 8192 samples</option></select></label>
+        <label id="ir-file-label">IR file <input type="file" id="ir-file" accept=".wav,audio/wav"></label>
+        <p id="ir-destination" class="note"></p>
+        <button id="ir-install">Install IR</button>
+      </div>
+      <div class="ir-group">
+        <h4>Installed IRs</h4>
+        <label>IR on pedal <select id="ir-installed"></select></label>
+        <button id="ir-remove" hidden>Delete selected IR</button>
+        <p id="ir-empty" class="note" hidden>No IRs installed.</p>
+      </div>
+      <output id="ir-timing"></output>
+    </details>
+    </div><div class="catalog-tools"><output id="library-count"></output>
+    <span id="library-space"></span>
+    <div class="row"><button id="library-refresh">Refresh catalog</button><button id="library-update-all" disabled>Update all</button></div></div>
+    <div class="row library-filters"><label>Search <input id="library-search" type="search" autocomplete="off"></label><label>Show <select id="library-filter"><option value="all">All</option><option value="installed">Installed</option><option value="available">Available</option><option value="updates">Updates</option><option value="compute" selected>COMPUTE</option><option value="legacy">Legacy</option></select></label></div>
+    <fieldset id="library-packages"><legend>LLFX</legend><div id="library-online"></div></fieldset>
+  </section>
+  <section class="card" id="memory-view" aria-labelledby="memory-heading" hidden>
+    <h2 id="memory-heading">USERSPACE</h2>
+    <dl class="memory-totals">
+      <div><dt>Available</dt><dd id="memory-free">—</dd></div>
+      <div><dt>Used</dt><dd id="memory-used">—</dd></div>
+    </dl>
+    <p class="msg" id="memory-status" role="status">Connect a pedal to view USERSPACE.</p>
+    <button id="memory-retry" type="button" hidden>Retry</button>
+    <div id="memory-map" role="group" aria-label="USERSPACE memory map" hidden></div>
+    <dialog id="memory-details" aria-labelledby="memory-name">
+      <h3 id="memory-name"></h3>
+      <p id="memory-description"></p>
+      <div class="row">
+        <button id="memory-add" type="button">Add to chain</button>
+        <button id="memory-library" type="button">Open Library</button>
+        <button id="memory-remove" type="button">Uninstall</button>
+        <form method="dialog"><button autofocus>Close</button></form>
+      </div>
+    </dialog>
+  </section>
+  <p id="effect-status" class="msg" role="status"></p>
+  <section class="card" id="legacy-manager" hidden>
+    <h2>Installed effects</h2>
+    <div class="row">
+      <label class="version-select">Slot
+        <select id="effect-slot"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label class="version-select">Route
+        <select id="effect-route"><option value="serial">Serial</option><option value="parallel">Parallel</option></select>
+      </label>
+    </div>
+    <label>Local effect file <input type="file" id="effect-file" accept=".llfx"></label>
+    <button class="go" id="persist-effect" disabled>Install effect to pedal</button>
+    <div id="installed-effects" hidden>
+      <label class="version-select">Installed on this pedal
+        <select id="effect-list" aria-label="Installed effects"></select>
+      </label>
+      <button class="alt" id="activate-effect" disabled hidden>Load installed effect</button>
+      <button class="alt" id="remove-effect" disabled>Remove</button>
+    </div>
+
+    <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/sdk/llfx/README.md">SDK, setup and pedal controls</a>
+  </section>
+  <div class="row" hidden><button id="dev-preset" class="alt" type="button" disabled>Dev Preset (alpha)</button><output id="dev-preset-status" role="status"></output></div>
+  <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
+    <a href="NOTICE.txt">Licenses and credits</a></footer>
+</main>
+<main id="copilot" aria-label="COMPUTE Copilot" hidden>
+  <header class="cp-bar">
+    <h1>COMPUTE <span>/ COPILOT</span></h1>
+    <div class="cp-tools">
+      <button id="cp-full" aria-label="Enter fullscreen" title="Fullscreen" hidden>⛶</button>
+      <a href="#sound" aria-label="Return to editor">Editor</a>
+    </div>
+  </header>
+  <section id="cp-play" aria-label="Performance">
+    <div class="cp-preset">
+      <button id="cp-prev" aria-label="Load previous preset" disabled>‹</button>
+      <span id="cp-number">--</span>
+      <div class="cp-name-box">
+        <button id="cp-connect-pedal" type="button">Connect pedal</button>
+        <span id="cp-name" hidden></span>
+      </div>
+      <button id="cp-next" aria-label="Load next preset" disabled>›</button>
+    </div>
+    <div class="cp-scenes" role="group" aria-label="Scenes">
+      <button class="cp-scene" id="cp-scene-0" aria-label="Scene A" aria-pressed="false" disabled><b>A</b></button>
+      <button class="cp-scene" id="cp-scene-1" aria-label="Scene B" aria-pressed="false" disabled><b>B</b></button>
+      <button class="cp-scene" id="cp-scene-2" aria-label="Scene C" aria-pressed="false" disabled><b>C</b></button>
+      <button class="cp-scene" id="cp-scene-3" aria-label="Scene D" aria-pressed="false" disabled><b>D</b></button>
+    </div>
+  </section>
+  <section id="cp-tuning" aria-label="Tuner" hidden>
+    <div class="cp-tune-info"><h2>Tuner</h2><span id="cp-muted"></span></div>
+    <div id="cp-pitch"><span id="cp-note">––</span><span id="cp-octave"></span></div>
+    <div class="cp-meter" id="cp-meter">
+      <div class="cp-track"><i id="cp-needle" hidden></i></div>
+      <div class="cp-ticks"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div>
+    </div>
+    <div class="cp-reading"><span id="cp-cents"></span><span id="cp-a4"></span></div>
+  </section>
+  <footer class="cp-footer">
+    <span id="cp-status" role="status">Waiting for USB</span>
+    <select aria-label="Connection transport" id="cp-transport"><option>USB</option><option>Bluetooth</option></select>
+    <button id="cp-connect">Connect</button>
+    <a id="cp-update" href="index.html" hidden>Firmware</a>
+    <button id="cp-tuner" disabled>Tuner</button>
+  </footer>
+</main><script type="module" src="editor-entry.js?v=ui-062"></script></body></html>

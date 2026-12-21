@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-headroom-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "fdb964f6636be4764adeb2b4bf057d2abafbb461594752e280666d807d2fa7de"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-headroom-01"
+}

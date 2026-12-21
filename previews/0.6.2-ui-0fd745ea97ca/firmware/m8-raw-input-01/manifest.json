@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-raw-input-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "f66c8a81f3ed536c77c9239a1c586f01b562ada2a16462af3862f13c9ed03fb4"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-raw-input-01"
+}

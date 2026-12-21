@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-autotap-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "b345842d8744f2830ad059075ea0aaeb1891d0636b2aa1f91c519efc31f44cc1"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-autotap-01"
+}

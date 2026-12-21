@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-ble-isolate-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "bbfa33799460b1514c4529a924e786a56d911c49a2f8747d18f07a02686df3f2"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-ble-isolate-01"
+}

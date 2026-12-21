@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-m4-chain-01-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "63ee93832d83c8ade752bcb189613d0693f62ca5c801241b5662cb5a6fef4d8a"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m4-chain-01"
+}

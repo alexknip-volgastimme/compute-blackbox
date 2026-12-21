@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-bypass-03-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "3a084e2e7094a967f274dd1d64bb79083628165095ea3d79cecbd593a5e352c8"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-bypass-03"
+}

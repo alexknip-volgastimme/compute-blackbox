@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-tempo-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "ab8a1dff8203dfbc70387266856bee9748ba7f4961bedd200a94529a12932ddc"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-tempo-01"
+}

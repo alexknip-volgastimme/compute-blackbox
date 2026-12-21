@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-cab-fallback-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "b6e529400bf3e4142083e83fa604f644441f8cd162b31c3e35f9d2b5b91196ff"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-cab-fallback-01"
+}

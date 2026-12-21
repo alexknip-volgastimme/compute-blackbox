@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-pitsch-04-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "f3fd68396fdd29a7bdbb14946526fd5a1f3bdc30199f8a0fe2e652d434bfc2a5"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-pitsch-04"
+}

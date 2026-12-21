@@ -1,0 +1,26 @@
+/* Shared COMPUTE palette and type for the installer and editor. */
+@font-face {
+  font-family: "VT323";
+  src: url("./fonts/VT323-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --compute-yellow: #ffcf00;
+  --compute-black: #0d0d0b;
+  --compute-font: "Terminal", "VT323", monospace;
+  --bg: var(--compute-black);
+  --ink: var(--compute-yellow);
+  --panel: #171714;
+  --dim: #c4ba96;
+  --line: #706744;
+  --acc: var(--compute-yellow);
+  --acc-ink: var(--compute-black);
+  --ok: #d6db92;
+  --err: #ffa486;
+  --warn: #e4b512;
+  --bar: #302e24;
+  --code: var(--compute-black);
+}

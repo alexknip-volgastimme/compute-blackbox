@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m7-presets-02-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "a5e7953b96e729dd6c9b3a07a79041d2c9277582929653d6c2e88ccbabbdd43e"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m7-presets-02"
+}

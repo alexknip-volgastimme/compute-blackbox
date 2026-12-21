@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-ble-power-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "e878db1745d85d8eb697786c766128a4600481a0bc91b83313a03353f6007b46"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-ble-power-01"
+}

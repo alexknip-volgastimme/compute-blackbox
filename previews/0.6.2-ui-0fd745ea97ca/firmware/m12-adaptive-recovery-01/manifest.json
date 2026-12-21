@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-adaptive-recovery-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "01cb36c0c81e9b102b6a3b8fdc851174e3dc60a21c9ed8b600b8ad895f66a4fe"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-adaptive-recovery-01"
+}

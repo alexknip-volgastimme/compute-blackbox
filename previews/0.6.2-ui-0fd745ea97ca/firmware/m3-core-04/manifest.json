@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-m3-core-04-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "3c9a844a9368def05535bcb45ca12df7760dad478f80892011c7f4c12991c8d2"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m3-core-04"
+}

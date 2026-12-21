@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-universal-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "c4d14190299dc6db77feba2bcec578c4e4ff9b9686633f6701fa73d073eeb6d2"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-universal-01"
+}

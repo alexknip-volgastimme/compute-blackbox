@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-m4-route-02-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "f84f11b9f16fd0c73b944a2906d365e38ec35f36f778ca174530627c0320c7c8"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m4-route-02"
+}

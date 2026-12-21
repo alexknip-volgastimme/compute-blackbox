@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m6-chain-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "68b14360f722eb0bfe5be6b70daa73501ad22fc91ff33c24b043e97d46bac875"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m6-chain-01"
+}

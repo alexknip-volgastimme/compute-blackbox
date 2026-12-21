@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-clock-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "61103843f3ee398380a38778cc57d5fd88386a87f9182a6e07908af856f225a7"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-clock-01"
+}

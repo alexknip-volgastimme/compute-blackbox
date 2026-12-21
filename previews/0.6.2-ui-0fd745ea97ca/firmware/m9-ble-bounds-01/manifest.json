@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-ble-bounds-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "3ebbc8d5a45c544ab65eff87e0ad7b956df865de5951f06b7087ccdecb595435"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-ble-bounds-01"
+}

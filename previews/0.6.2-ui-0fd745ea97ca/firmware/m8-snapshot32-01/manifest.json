@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-snapshot32-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "b9817200ba416faa954cd0b14120019c9a91f81b378d9b8fcf734dc7b016de16"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-snapshot32-01"
+}

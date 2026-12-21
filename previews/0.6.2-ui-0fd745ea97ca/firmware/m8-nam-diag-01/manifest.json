@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-nam-diag-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "2bfd2215ccfb1b706fae8976ebb306e350f3f9ae2e92b7869bee6c2c7a8b2c81"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-nam-diag-01"
+}

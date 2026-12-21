@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-sequence-live-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "77ec56a7d650df6a57e3bec01ee5c1cd91da9456104908d984e9e640d9a75ec1"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-sequence-live-01"
+}

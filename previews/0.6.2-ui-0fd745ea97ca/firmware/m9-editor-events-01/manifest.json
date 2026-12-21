@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-editor-events-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "5b82bf9b32a70128752053eb286356dc27b6c605ecb825230b8eed8ed9df04bf"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-editor-events-01"
+}

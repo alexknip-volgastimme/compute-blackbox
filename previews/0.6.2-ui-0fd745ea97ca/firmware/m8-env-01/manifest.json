@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-env-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "29e9c87cfe3e41bfbbe58ccfa06d9e1ba1668d9b5a7a7503bbf6092a9118fad3"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-env-01"
+}

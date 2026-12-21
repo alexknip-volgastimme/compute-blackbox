@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-dma-live-04-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "36b27b8e17e647c1c750a68e4d0833f790807167a3add78a73219563757ff818"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-dma-live-04"
+}

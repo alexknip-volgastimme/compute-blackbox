@@ -1,0 +1,32 @@
+{
+  "version": "0.5.0-blefix",
+  "label": "COMPUTE 0.5.0-blefix",
+  "product": "COMPUTE",
+  "build": "27c3c0123f5b",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.0-blefix-Legacy-BlackBox.fwsc",
+      "size": 303713,
+      "sha256": "8a5f522829538d79a8d4426c88495591285b556a20dc4ead05c119ab53db9e92",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS3",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.5.0-blefix-Modern-BlackBox.fwsc",
+      "size": 303715,
+      "sha256": "df251f435264dc1a4909ed568d9a72c4eb4efa67d24395393a590d7c2cf49758",
+      "firmware": "COMPUTE",
+      "layout": "LIB4",
+      "loader": "UFS4",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}

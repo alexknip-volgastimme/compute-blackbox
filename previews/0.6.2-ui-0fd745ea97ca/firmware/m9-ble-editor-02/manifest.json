@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m9-ble-editor-02-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "ac4a8fbc74f9e7ef4df76b1e609d439b44ac41901bfa2bd62848460eced765f1"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m9-ble-editor-02"
+}

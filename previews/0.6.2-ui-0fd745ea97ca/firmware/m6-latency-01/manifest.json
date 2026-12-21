@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m6-latency-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "a0a9eb3144fe6d996f0279971dbcbbb4d6331a155a852248242632a519198f56"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m6-latency-01"
+}

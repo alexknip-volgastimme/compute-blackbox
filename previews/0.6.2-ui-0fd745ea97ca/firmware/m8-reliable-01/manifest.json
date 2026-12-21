@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-reliable-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "e8e21c6b9bb3f31494f8fef67184a10e5941f83a7782bd23e49f8296a2c63221"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-reliable-01"
+}

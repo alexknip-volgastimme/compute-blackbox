@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>COMPUTE · TONE3000</title>
+<p>Returning to COMPUTE…</p>
+<script>
+const params=new URLSearchParams(location.search);
+history.replaceState(null,"",location.pathname);
+// The editor closes the popup after receiving this message. Closing it here
+// can make its cancellation check run before the queued message is delivered.
+if(window.opener) window.opener.postMessage({type:"compute-tone3000",params:params.toString()},location.origin);
+else window.close();
+</script>

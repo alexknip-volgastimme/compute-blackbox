@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-llfx-meta-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "32279880fcca4b63219360f46e63e271c689d5e9ab5ecb6f1eebc048a6dfd98b"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-llfx-meta-01"
+}

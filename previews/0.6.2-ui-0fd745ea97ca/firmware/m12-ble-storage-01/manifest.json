@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-ble-storage-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "575d4acf4c83d0922b26c0bcd69df5526765db4f0d797c86a5c1106e494970ba"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-ble-storage-01"
+}

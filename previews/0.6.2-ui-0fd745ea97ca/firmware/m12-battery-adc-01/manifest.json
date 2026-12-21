@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-battery-adc-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "6f88d0350bb170dcfee3a761173defaa5f53d05c716a88c07320ae7d9a328c77"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-battery-adc-01"
+}

@@ -1,0 +1,13 @@
+{
+  "version": 70,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_970",
+      "file": "COMPUTE-0.2.2-bench-perf-48000-64-BlackBox.fwsc",
+      "size": 676083,
+      "sha256": "0a30fccc91fba2d58235586a1fd6cbd138962b0dbec2f5203b07228416486d88"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 bench-perf-48000-64"
+}

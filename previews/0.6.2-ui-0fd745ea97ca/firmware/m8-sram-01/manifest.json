@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-sram-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "7c05c42267123dc02d67b18f4b0280e4ae5207de1f6b0a640659ad1e1205f101"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-sram-01"
+}

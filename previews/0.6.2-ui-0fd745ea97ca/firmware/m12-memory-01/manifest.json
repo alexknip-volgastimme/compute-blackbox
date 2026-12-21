@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-memory-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "3e07fc482e024e21224517b7b0131f9e49b6d7dc0737d26cd80172519adff333"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-memory-01"
+}

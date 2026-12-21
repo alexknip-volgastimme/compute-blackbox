@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m8-tails-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "516179cf9695234f2f014c7398a1998564b530ab10b39deaa6a104df2205fa6d"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m8-tails-01"
+}

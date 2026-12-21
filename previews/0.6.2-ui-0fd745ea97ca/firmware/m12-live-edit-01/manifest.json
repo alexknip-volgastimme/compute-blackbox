@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-live-edit-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "b013fbc5b51ab465e37fa3ed57138479c31890cb466a0b6bb9ab222cc938f2b3"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-live-edit-01"
+}

@@ -1,0 +1,13 @@
+{
+  "version": 72,
+  "packages": [
+    {
+      "model": "BlackBox",
+      "product": "BlackBox_972",
+      "file": "COMPUTE-0.2.2-m12-para-edit-01-BlackBox.fwsc",
+      "size": 270596,
+      "sha256": "b1d5ce64e94b7e21103aa9ad264d798ceb70fb78c14d1ae69c4d7e8b6be07859"
+    }
+  ],
+  "label": "COMPUTE 0.2.2 m12-para-edit-01"
+}
