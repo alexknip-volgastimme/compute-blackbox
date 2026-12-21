@@ -4,7 +4,8 @@
     "COMP",
     "ATTACK",
     "RELEASE",
-    "VOLUME"
+    "VOLUME",
+    "MIX"
   ],
   "controls": {
     "COMP": {
@@ -17,6 +18,9 @@
       "widget": "slider"
     },
     "VOLUME": {
+      "widget": "slider"
+    },
+    "MIX": {
       "widget": "slider"
     }
   }
