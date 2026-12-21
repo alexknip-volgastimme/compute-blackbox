@@ -580,19 +580,14 @@ static __attribute__((noinline,minsize)) int library_name_before(const StoreEntr
     return a->id<b->id;
 }
 
-static int assigned_slot(unsigned key);
-
 static __attribute__((noinline,minsize)) unsigned add_menu_open(uint32_t exclude)
 {
-    unsigned filter=page==DIRECT_VIEW && direct_level==DIRECT_ADD &&
-        assigned_slot(direct_key)<0 ? direct_key : BUTTON_NONE;
     uint8_t groups[STORE_SLOTS];
     unsigned count=0;
     for (unsigned i=0;i<STORE_SLOTS;++i) {
         const StoreEntry *entry=&library.entries[i];
         if (!library_choice(i) || entry->id==exclude) continue;
         unsigned category=llfx_category(STORE_NAME(entry));
-        if (filter!=BUTTON_NONE && llfx_categories[category].button!=filter) continue;
         unsigned copies=0,limit=0;
         for (unsigned slot=0;slot<FX_SLOTS;++slot) {
             FxInstance *inst=fx_live.slot[slot];
@@ -1266,21 +1261,20 @@ static void replace_from_chain(unsigned slot)
     quick_replace_open(slot,BUTTON_NONE,1);
 }
 
-static void shortcut_hold(unsigned key)
+static void shortcut_hold(unsigned key,unsigned slot)
 {
-    unsigned slot=shortcut_slot(key);
     if (slot<FX_SLOTS && fx_live.slot[slot]) {
         if (fx_toggle(slot)) panel_notice(adaptive_reason);
         panel_dirty=1;
     } else panel_shortcut(key);
 }
 
-// No action at 700 ms. MOD remains a modifier during the replacement preview.
+// MOD defers its standalone action until release so it can still act as Shift.
 static void shortcut_gesture(unsigned key,int down,int released,uint32_t duration)
 {
     // A second panel key supersedes the first. Chords have already been
     // claimed by the special handlers before arriving here.
-    static unsigned epoch,target;
+    static unsigned epoch,target,bypass_done;
     static FxInstance *pressed;
     unsigned slot=shortcut_slot(key);
     FxInstance *inst=slot<FX_SLOTS ? fx_live.slot[slot] : NULL;
@@ -1289,6 +1283,7 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
         target=slot;
         epoch=preset_epoch;
         pressed=inst;
+        bypass_done=0;
         return;
     }
     if (shortcut_owner!=key) return;
@@ -1305,9 +1300,13 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
             if (page==TUNER) panel_home();
             quick_replace_open(slot,key,page==CHAIN_VIEW || fx_from_chain);
         }
+    } else if (duration>=PANEL_HOLD_TICKS) {
+        if (!bypass_done && (released || (pressed && key!=2))) {
+            shortcut_hold(key,slot);
+            bypass_done=1;
+        }
     } else if (released) {
-        if (duration>=PANEL_HOLD_TICKS) shortcut_hold(key);
-        else shortcut_tap(key);
+        shortcut_tap(key);
     }
 }
 

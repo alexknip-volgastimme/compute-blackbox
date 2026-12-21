@@ -52,7 +52,7 @@
     {
       "id": 1095582769,
       "version": 1,
-      "name": "Ampere Distortion",
+      "name": "AMPERE DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
       "file": "AMPERE-DISTORTION-v1.llfx",
@@ -88,7 +88,7 @@
     {
       "id": 1414480945,
       "version": 3,
-      "name": "Tommy OD",
+      "name": "TOMMY OD",
       "category": "Drive",
       "panelButton": "FX",
       "file": "tommy-od.llfx",

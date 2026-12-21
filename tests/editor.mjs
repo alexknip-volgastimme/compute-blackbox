@@ -5,7 +5,7 @@ import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, p
 
 import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 
-for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui"])
+for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui"])
   assert.equal(supported({firmwareInfo:{version}}),true);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);

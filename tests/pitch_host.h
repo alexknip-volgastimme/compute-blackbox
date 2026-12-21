@@ -43,10 +43,10 @@ static int test_pitch_chain(char **argv)
     assert(page==FX_VIEW && fx_selected==0);
     shortcut_tap(0);
     assert(page==FX_VIEW && fx_selected==3);
-    shortcut_hold(0);
+    shortcut_hold(0,shortcut_slot(0));
     panel_lights(200);
     assert(leds_byte&2);
-    shortcut_hold(0);
+    shortcut_hold(0,shortcut_slot(0));
     assert(!fx_toggle(0));
     panel_home();
     for (unsigned j = 1; j <= 5; ++j) {

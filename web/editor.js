@@ -1,13 +1,13 @@
-import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=ui-062";
+import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection,supported,supportsInsertion} from "./split-merge.js?v=ui-063";
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=ui-062";
+import {fetchDevPreset} from "./dev-preset.js?v=ui-063";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-062";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=nam-4";
+import {syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-063";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-063";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";

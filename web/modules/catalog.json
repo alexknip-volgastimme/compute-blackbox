@@ -131,7 +131,7 @@
     {
       "id": 1297306673,
       "version": 1,
-      "name": "Mass Distortion",
+      "name": "MASS DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/MASS-DISTORTION-v1.llfx",
@@ -161,7 +161,7 @@
     {
       "id": 1095582769,
       "version": 1,
-      "name": "Ampere Distortion",
+      "name": "AMPERE DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/AMPERE-DISTORTION-v1.llfx",
@@ -263,7 +263,7 @@
     {
       "id": 1414480945,
       "version": 3,
-      "name": "Tommy OD",
+      "name": "TOMMY OD",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/tommy-od.llfx",
@@ -370,12 +370,12 @@
     },
     {
       "id": 1247169841,
-      "version": 1,
-      "name": "JVM OD1",
+      "version": 2,
+      "name": "JVM AMP",
       "category": "Amp",
       "panelButton": "AMP",
-      "file": "pedal-effects-v1/JVM-OD1-v1.llfx",
-      "sha256": "bf0d12d0dbe82efe28e8fd4c8b8c24ce15308aa28da7ef1d9ef083a4f19ae1a5",
+      "file": "pedal-effects-v1/JVM-AMP-v2.llfx",
+      "sha256": "bdb6e37761890bd3392d7495dd9440ce61790ed4fc9cdda852184b18ce13fdb4",
       "packageBytes": 3976,
       "stateBytes": 228,
       "splitStateBytes": 0,

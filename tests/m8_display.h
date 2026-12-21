@@ -117,6 +117,8 @@ static void test_home_with_effects(void)
     assert(!llp_apply(0));
     panel_default_page();
     assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
+    frame(0,50);
+    assert(glass[0][1].fg==WHT && glass[0][1].bg==UI_CARD);
     unsigned writes=mutations;
     panel_push(); assert(page==LLP_VIEW && llp_field==LLP_SAVE);
     panel_push(); assert(page==CHAIN_VIEW && writes==mutations);
@@ -144,9 +146,10 @@ static void test_home_with_effects(void)
     keys_at(KEY_MOD,1060); keys_at(0,1100); assert(fx_selected==2 && !(fx_live.enabled&4));
     keys_at(KEY_MOD,1200); keys_at(KEY_MOD,1900); assert(fx_live.enabled==11);
     keys_at(0,1925); assert(fx_selected==2 && fx_live.enabled==15);
-    shortcut_hold(2); assert(fx_live.enabled==11);
+    shortcut_hold(2,2); assert(fx_live.enabled==11);
     shortcut_tap(5); assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && direct_slot==4);
-    panel_push(); assert(direct_level==DIRECT_ADD && !add_candidate(direct_choice));
+    panel_push(); assert(direct_level==DIRECT_ADD && add_candidate(direct_choice));
+    assert(add_candidate(LLFX_CAT_DRV) && add_candidate(LLFX_CAT_MOD));
     shortcut_tap(1); assert(fx_selected==1);
     for (unsigned i=0;i<6;++i) {
         unsigned t=3000+1700*i;
@@ -154,8 +157,9 @@ static void test_home_with_effects(void)
         keys_at(shortcuts[i],t); keys_at(shortcuts[i],t+699);
         assert(page==CHAIN_VIEW);
         keys_at(shortcuts[i],t+700);
+        unsigned after_hold=i<4 && shortcuts[i]!=KEY_MOD ? 11u^(1u<<i) : 11u;
         if (i<4) {
-            assert(page==CHAIN_VIEW && !mod_replace_preview && fx_live.enabled==11);
+            assert(page==CHAIN_VIEW && !mod_replace_preview && fx_live.enabled==after_hold);
             keys_at(shortcuts[i],t+1399);
             assert(page==CHAIN_VIEW && !mod_replace_preview);
             keys_at(shortcuts[i],t+1400);
@@ -166,18 +170,19 @@ static void test_home_with_effects(void)
         keys_at(0,t+1425);
         if (i<4) assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==i);
         else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
-        assert(fx_live.enabled==11);
+        assert(fx_live.enabled==after_hold);
+        if (after_hold!=11) assert(!fx_toggle(i));
     }
     panel_effect_open(0);
     keys_at(KEY_FX,13500); keys_at(KEY_FX,14199); assert(fx_live.enabled==11);
-    keys_at(KEY_FX,14200); assert(fx_live.enabled==11);
+    keys_at(KEY_FX,14200); assert(fx_live.enabled==10);
     keys_at(KEY_FX,14899); assert(page==FX_VIEW);
     keys_at(KEY_FX,14900);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==0);
-    keys_at(0,14920); assert(fx_live.enabled==11 && direct_level==DIRECT_REPLACE);
+    keys_at(0,14920); assert(fx_live.enabled==10 && direct_level==DIRECT_REPLACE);
     direct_back(); assert(page==FX_VIEW && fx_selected==0);
     keys_at(KEY_FX,15000); keys_at(KEY_FX,15700); keys_at(0,15720);
-    assert(fx_live.enabled==10); shortcut_hold(0);
+    assert(fx_live.enabled==11);
     panel_home();
     keys_at(KEY_MOD,16000); keys_at(KEY_MOD,17400); assert(mod_replace_preview);
     assert(panel_shift(KEY_MOD,1));

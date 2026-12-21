@@ -163,9 +163,18 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
     }
 }
 
+static __attribute__((noinline,minsize)) const char *module_title(const uint8_t *tag)
+{
+    static char name[21];
+    unsigned n=0;
+    while (n<sizeof name-1 && tag[n]) {name[n]=folded_name(tag[n]); ++n;}
+    name[n]=0;
+    return name;
+}
+
 static const char *slot_title(unsigned i)
 {
-    return fx_live.slot[i] ? (const char *)fx_live.slot[i]->image+40 :
+    return fx_live.slot[i] ? module_title(fx_live.slot[i]->image+40) :
            llp_missing & (1u<<i) ? llp_unavailable(i) : "Empty slot";
 }
 static unsigned path_source(unsigned position)
@@ -274,7 +283,7 @@ static __attribute__((noinline,minsize)) void preset_top(unsigned index,const ch
     int selected=chain_cursor==CH_TITLE;
     slot_number(num,index);
     cell(0,0,74,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
-    cell(0,1,166,name,NAME,selected ? BLK:WHT,selected ? YEL:BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
+    cell(0,1,166,name,NAME,WHT,selected ? UI_CARD:BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
 }
 
 // EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.
@@ -420,7 +429,7 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
             line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:YEL);
             continue;
         }
-        const char *label=entry ? (const char *)STORE_NAME(entry) : llfx_categories[category].name;
+        const char *label=entry ? module_title(STORE_NAME(entry)) : llfx_categories[category].name;
         line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
              step?BLK:llfx_categories[category].color);
     }
@@ -767,7 +776,7 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         line(1,slot_title(confirm_slot),MEDIUM,WHT,UI_CARD);
         cell(2,0,32,"",SMALL,YEL,BLK,DOWN_ARROW);
         cell(2,1,208,"Replace with",MEDIUM,UI_DIM,BLK,FLAT);
-        const char *name=add_candidate(direct_choice) ? (const char *)STORE_NAME(&library.entries[add_modules[direct_choice]]) : "Changed";
+        const char *name=add_candidate(direct_choice) ? module_title(STORE_NAME(&library.entries[add_modules[direct_choice]])) : "Changed";
         line(3,name,MEDIUM,BLK,llfx_categories[add_category].color);
         cell(4,0,120,"Cancel",MEDIUM,confirm_choice ? WHT:BLK,confirm_choice ? UI_CARD:YEL,FLAT);
         cell(4,1,120,"Replace",MEDIUM,confirm_choice ? BLK:WHT,confirm_choice ? YEL:UI_CARD,FLAT);

@@ -1,7 +1,7 @@
 {
   "id": "0x4A564D31",
-  "version": 1,
-  "name": "JVM OD1",
+  "version": 2,
+  "name": "JVM AMP",
   "category": "AMP",
   "abi_minor": 4,
   "audio_headroom": true,

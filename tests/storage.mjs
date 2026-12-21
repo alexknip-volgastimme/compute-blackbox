@@ -16,7 +16,7 @@ globalThis.fetch=async path=>new Response(await bytes(path));
 const kit=await basicFiles();
 assert.equal(kit.length,30);
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
-for (const name of ["DDLY","MUFF PRO","Tommy OD"]) assert(kit.some(e=>e.name===name));
+for (const name of ["DDLY","MUFF PRO","TOMMY OD"]) assert(kit.some(e=>e.name===name));
 const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);

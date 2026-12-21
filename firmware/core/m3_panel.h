@@ -689,7 +689,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
-    static uint32_t home_release, key_since, push_since;
+    static uint32_t home_release, key_since[6], push_since;
     static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
     static unsigned tap_entry; // The current press opened TAP or AUTO TAP.
@@ -912,11 +912,11 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         unsigned bit=key_bits[i];
         if (!((keys|up) & bit)) continue;
         if (down & bit) {
-            key_since=ticks;
+            key_since[i]=ticks;
             held &= ~bit;
         }
         if (held & bit) continue;
-        uint32_t duration=ticks-key_since;
+        uint32_t duration=ticks-key_since[i];
         if (bit==KEY_MOD && (mod_consumed || mod_used)) {held|=bit; continue;}
         shortcut_gesture(i,down & bit,up & bit,duration);
         if ((up & bit) || (bit!=KEY_MOD && duration>=REPLACE_HOLD_TICKS)) held|=bit;
