@@ -250,3 +250,16 @@ library revision and a zero-based list offset. Each response page contains up
 to seven records with u32 bank ID, u8 model index and a 12-byte label. ED_EDIT
 action 28 selects a model with a revision-checked slot, u32 bank ID and model
 index. Presets store the selected bank ID and its local model index.
+
+## Optional instance footswitch over MIDI
+
+For packed ABI 1.4 modules that use the host switch counters and have UI metadata version 2, add `"foot_midi": true` to the module JSON and bump the module version. The SDK appends the two reserved descriptors below to the parameter list and SETUP after all existing fields, including TAILS. It updates stable offsets for the appended fields, advances the wide snapshot schema where required and fills factory defaults. Leave enough room in the snapshot and check the emitted metadata. Existing descriptors and the process entry point keep their ABI.
+
+| Reserved trailing descriptor | Range | Default |
+|---|---|---|
+| FOOT SOURCE | 0 LOCAL, 1 MIDI, 2 BOTH, 3 OFF | 0 |
+| FOOT CC | integer 0–127, step 1 | 0 |
+
+The host recognizes this ordered pair by its reserved names and scalar ranges. Learn is an editor or pedal action. The stored CC is always numeric. The standard instance snapshot owns both values. Loading a micro preset preserves the active instance routing. Older binaries without the pair retain local operation. Distribute these new modules for COMPUTE 0.7.0-midi or later.
+
+Consume `llfx_foot_held(p, LLFX_FOOT_UP)`, `llfx_foot_presses(p, LLFX_FOOT_UP)` and `p[LLFX_HOLD_CANCEL]` as usual. The host joins physical, USB and BLE contacts before counting transitions. A hold ends when the final contact lifts. Cancel stale holds on cancellation changes. Keep the effect's own HOLD, LATCH, retrigger, ramp and freeze logic. No module MIDI port or assignment slot is required for this feature. See [ROTOVIBE](../../modules/pedal-effects/optical-vibe.json) and [MIDI storage](../../docs/LLP.md#global-midi-and-llp5).

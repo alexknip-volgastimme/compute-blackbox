@@ -365,7 +365,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("midi-global").disabled=$("midi-preset").disabled=!ready;
     const showMidi=!!selectedDevice && (selectedDevice.demo || selectedDevice.firmwareInfo?.version==="0.7.0-midi");
     $("midi-global").hidden=$("midi-preset").hidden=!showMidi;
-    $("live-scene-cc").parentElement.hidden=showMidi;
+    $("legacy-scene-cc").hidden=showMidi;
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
 
