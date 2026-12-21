@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN", "VOLUME", "BASS", "MIDDLE", "TREBLE",
+    {"title": "MORE", "editor": "MORE", "fields": ["TONESTACK", "PRESENCE", "DEPTH", "PA", "JAZZ"]}
+  ]
+}

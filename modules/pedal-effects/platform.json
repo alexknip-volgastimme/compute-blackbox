@@ -1,0 +1,24 @@
+{
+  "id": "0x504C5446",
+  "version": 1,
+  "name": "PLATFORM",
+  "category": "AMP",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 192,
+  "latency_frames": 5,
+  "parameters": [
+    {"name":"GAIN", "min":0, "max":100, "bits":8, "default":40, "step":1},
+    {"name":"VOLUME", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"BASS", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"MIDDLE", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"TREBLE", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"TONESTACK", "min":0, "max":2, "bits":8, "default":0, "step":1,
+     "choices":["FENDER","MARSHALL","BAXANDALL"]},
+    {"name":"PRESENCE", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"DEPTH", "min":0, "max":100, "bits":8, "default":50, "step":1},
+    {"name":"PA", "min":0, "max":1, "bits":8, "default":1, "step":1, "choices":["OFF","ON"]},
+    {"name":"JAZZ", "min":0, "max":1, "bits":8, "default":0, "step":1, "choices":["OFF","ON"]}
+  ]
+}

@@ -258,7 +258,13 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 
 # A sidecar changes the packed image even when no C file changed.
 $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
+build/modules/pedal-effects/platform.llfx: $(PEDAL_FX)/ritmik-amp/tone.h sdk/llfx/calibration.h
 build/modules/pedal-effects/pitschlock.llfx: $(PEDAL_FX)/polyharm/yin.h modules/ettorebox/math.h
+.PHONY: platform-test
+platform-test: build/modules/pedal-effects/platform.llfx
+	python3 tests/platform_amp.py
+	node tests/platform_library.mjs
+
 .PHONY: bass-operator-test
 bass-operator-test: build/modules/pedal-effects/bass-operator.llfx
 	mkdir -p build/host
