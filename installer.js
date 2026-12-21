@@ -15,20 +15,25 @@ const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
 let stepAt = -1;
-function drawSteps() {
-  $("steps").innerHTML = labels.map((s, i) =>
+function drawSteps(withBasic=false) {
+  const last=stepAt===STEPS.indexOf("done") ? "Installing Basic Pack…" : "Basic Pack";
+  const stages=withBasic ? [...labels.slice(0,-1),last] : labels;
+  $("steps").innerHTML = stages.map((s, i) =>
     `<span class="${i < stepAt ? "done" : i === stepAt ? "on" : ""}">${s}</span>`).join("");
 }
-function progress(kind, n) {
+function setPercent(pct) {
+  $("bar").style.width = pct.toFixed(1) + "%";
+  $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
+}
+function progress(kind, n, withBasic=false) {
   const k = STEPS.indexOf(kind);
-  if (k >= 0 && k !== stepAt) { stepAt = k; drawSteps(); }
+  if (k >= 0 && (k !== stepAt || kind==="start")) { stepAt = k; drawSteps(withBasic); }
   const est = kind === "verify" ? 40 : kind === "write" ? 2700 : 0;   // requests: step 1 ~30, step 2 ~2 x 1300
   const base = { start: 0, verify: 2, loader: 8, write: 12, reboot: 96, done: 100 }[kind] ?? 0;
   const span = kind === "verify" ? 6 : kind === "write" ? 84 : 0;
   const pct = base + (est && typeof n === "number" ? Math.min(1, n / est) * span : 0);
   $("install-progress").hidden=false;
-  $("bar").style.width = pct.toFixed(1) + "%";
-  $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
+  setPercent(withBasic && kind==="done" ? 0 : pct);
 }
 
 let updater, device, build, renderStock;
@@ -139,12 +144,13 @@ async function install(resume,withBackup=false) {
   const started=performance.now();
   const reset=cleanRequired(selected,build) || cleanRequested;
   const withBasic=$("basic-modules").checked;
-  let flashed=false;
+  let flashed=false, cancelled=false;
+  const firmwareProgress=(kind,n)=>progress(kind,n,withBasic);
   writing = true;
   render();
   $("msg").textContent = "";
   $("state").textContent = "Updating";
-  progress("start");
+  firmwareProgress("start");
   try {
     const folder=withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
@@ -158,22 +164,24 @@ async function install(resume,withBackup=false) {
         returned=await installUnified(writer,selected,build,folder,(pct,label)=>{
           $("msg").textContent=label;
           if (pct===null) return;
-          progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
-          $("bar").style.width=pct+"%";
-          $("install-progress-bar").setAttribute?.("aria-valuenow",pct.toFixed(1));
+          firmwareProgress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot");
+          setPercent(pct);
         },reset,log,{cleanSessions,resumeFromBackup:withBackup});
         build=returned.build;
         $("pkgver").textContent=build.displayLabel;
-        progress("done");
+        if (!withBasic) progress("done");
       } else {
         if (resume) {
           if (!matchingLoader(selected.id,build.product)) throw Error("Choose the original firmware for Resume.");
-          if (!await pinned.resume(build.image,build.product,progress)) throw Error("Update loader disconnected");
-        } else await pinned.installOn(await pinned.find(),build.image,build.product,progress);
+          if (!await pinned.resume(build.image,build.product,firmwareProgress)) throw Error("Update loader disconnected");
+        } else await pinned.installOn(await pinned.find(),build.image,build.product,firmwareProgress);
       }
       flashed=true;
       firmwareInstalled(build.version);
       if (modules) {
+        firmwareProgress("done");
+        const warning="Please wait. Do not disconnect USB.";
+        $("msg").textContent=warning;
         const back=returned || await pinned.identify();
         if (back?.id.text!==build.product ||
             !back.inputId || !back.outputId)
@@ -184,20 +192,39 @@ async function install(resume,withBackup=false) {
             "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
           if (choice) {
             if (choice.save) await saveBackup(link);
-            await replaceBasic(link,modules,storageStatus,build.build ? build : build.version);
+            let current=0;
+            await replaceBasic(link,modules,text=>{
+              storageStatus(text);
+              if (text.startsWith("Installing ")) {
+                current++;
+                setPercent(100*(current-1)/modules.length);
+                $("msg").textContent=warning+" · "+current+"/"+modules.length+" · "+text.slice("Installing ".length);
+              }
+            },build.build ? build : build.version);
             storageStatus("Installed all "+modules.length+" basic modules.");
-          } else storageStatus("Module replacement cancelled.");
+          } else {
+            cancelled=true;
+            storageStatus("Module replacement cancelled.");
+          }
         } finally { link.close(); }
       }
     });
     cleanRequested=false;
+    if (cancelled) {
+      $("msg").textContent="Firmware installed. Basic Pack installation cancelled.";
+      return;
+    }
+    if (withBasic) {
+      setPercent(100);
+      drawSteps();
+    }
     $("msg").textContent = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
   } catch (error) {
     log(error.message);
     const details=/\b(?:LIB\d|NOR|SPL|JLFS|VM|Legacy|Modern)\b/i.test(error.message) ?
       "Could not verify the device or complete the transfer. Reconnect and check the pedal status." : error.message;
     $("msg").textContent = error.name==="AbortError" ?
-      (resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
+      (flashed ? "Firmware installed. Basic Pack installation cancelled." : resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
       (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
   } finally {
     log($("msg").textContent);

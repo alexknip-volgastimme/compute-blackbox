@@ -10,13 +10,13 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=preset-font-073">
+<link rel="stylesheet" href="editor.css?v=header-073">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
   <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">Library</button><button id="tab-memory" aria-pressed="false" aria-controls="memory-view">Memory</button><a href="#copilot">Copilot</a><button id="tab-settings" aria-pressed="false">Settings</button></nav>
-    <nav><a href="index.html">Firmware installer</a></nav>
+    <nav><a href="index.html">Firmware installer</a><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor ↗</a></nav>
   </header>
   <section class="card" id="nomidi" hidden>
     <p id="transport-help" class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
@@ -87,7 +87,6 @@
     <legend>Global Settings · MIDI</legend>
     <div id="midi-commands"></div>
     <div class="row"><button type="button" id="midi-defaults">Restore MIDI Defaults</button>
-      <small><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor ↗</a></small>
     </div>
     <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
   </fieldset>
