@@ -1,0 +1,17 @@
+{
+  "audio_headroom": true,
+  "id": "0x4d443231",
+  "version": 1,
+  "name": "MEGADRIVE",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 392,
+  "latency_frames": 7,
+  "parameters": [
+    {"name":"Dist","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Gain Boost","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Tone","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Bottom","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Level","bits":8,"min":0,"max":100,"default":75,"step":1}
+  ]
+}
