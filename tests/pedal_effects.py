@@ -67,6 +67,12 @@ def muff_pro_response(process, State, spec):
     for mix in (0, 100, 200):
         dry = render(source, [50, 50, 0, 0, 0, mix])
         assert dry == [0]*14 + [v*mix//100 for v in source[:-14]]
+    # A muted dry path must still retain the preceding seven stereo frames.
+    # On the next block the first mix step is 1/256 of unity.
+    state = State()
+    impulse = [0]*18 + [256000, -128000] + [0]*12
+    assert render(impulse, [50, 50, 0, 0, 0, 0], state) == [0]*32
+    assert render([0]*32, [50, 50, 0, 0, 0, 100], state) == [1000, -500]+[0]*30
     params = [50, 50, 100, 0, 0]
     wet = render(source, params+[0])
     assert render(source, params+[100]) == [

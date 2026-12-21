@@ -44,4 +44,16 @@ Median absolute level error was 0.11 dB on 34 fit blocks and 0.72 dB on six inde
 
 Build with `make build/modules/pedal-effects/muff-pro-6.llfx`. The PI32 checks in [pedal_effects.py](../../tests/pedal_effects.py) compare against host C in 8- and 16-frame blocks and exercise the switches, dry delay, level endpoints and decay.
 
-Strict COMPUMULATOR runs used the 0.7.4 sources at `399adfd0`, 360 MHz, one effect and 24,576 frames of the [nominal chord](../../tests/gain_staging.py). Legacy and Modern at fixed DMA 8 both used 14.37% CPU0 IRQ duty and 1.99% CPU1 scheduled time with 131.32 µs minimum slack. The graph output includes the emulator's 0.25 master factor. Legacy MINIMAL settled at 8. The archived v5 under the same fixed Legacy conditions used 10.66% CPU0 IRQ duty. Package size changed from 3466 to 3352 bytes and state from 104 to 260 bytes. A separate Legacy run changing all six fields and toggling scene bypass retained 116.11 µs minimum slack. No late, overwritten or masked blocks or DMA gaps were reported. These are emulator results.
+The optimized v6 processes both 96 kHz samples at each stage before moving to the next stage. It reuses tone coefficients within a block while controls are stationary and skips stereo addition at zero dry level. The seven-frame dry buffer keeps recording. Package size fell from 3352 to 3332 bytes. The 260-byte state, ID, version, controls and latency are unchanged. To replace an installed v6, choose **Reinstall** in the module details.
+
+Strict COMPUMULATOR measurements compare the first v6 (`1c66482`) with this build on COMPUTE 0.7.4 at 360 MHz. Each run has one effect. DMA 8 uses 24,576 frames of the [nominal chord](../../tests/gain_staging.py). DMA 16 uses the 12,000-frame default probe from `python3 tools/agent_checks.py --dsp --paths modules/pedal-effects/muff-pro-6.c`. Each row uses the same input and firmware on both sides.
+
+| Profile and controls | DMA | CPU0 IRQ duty, before → after | Peak IRQ, µs | PCM |
+|---|---:|---:|---:|---|
+| Legacy and Modern, defaults | 8 | 14.37% → 12.82% | 35.34 → 29.95 | Identical |
+| Legacy, Sustain 100, MUFF/MUFF, Dry Mix 50 | 8 | 14.37% → 13.04% | 35.34 → 30.32 | Identical |
+| Legacy, defaults | 16 | 12.70% → 11.16% | 51.37 → 49.56 | Identical |
+
+With defaults at DMA 8, CPU1 scheduled time changed from 1.99% to 1.97% and minimum slack increased from 131.32 to 136.71 µs. Legacy MINIMAL settled at 8. No late, overwritten or masked blocks or DMA gaps were reported.
+
+A separate Legacy DMA 8 run changed all six fields over MIDI and toggled scene bypass. Minimum slack increased from 116.11 to 119.37 µs. The complete renders differ because the firmware applied three changes one block later and disabled the scene 240 frames earlier. Replaying each observed control schedule at matching block boundaries through both PI32 images gave identical output and state. A further 20,000 randomized stereo blocks across DMA 8 and 16, including full bus headroom, matched byte for byte. These are emulator and PI32 model results. Black Box listening remains open.

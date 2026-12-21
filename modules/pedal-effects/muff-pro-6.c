@@ -40,27 +40,38 @@ INLINE float clip(Stage *s, float x, float k, float pos, float neg,
 {
     float open = s->node+k*(x-s->node);
     float d = open-s->charge;
-    float excess = positive(__builtin_fabsf(d)-(d>0.f ? pos : neg));
-    float loss = (d>0.f ? excess : -excess)*amount*(1.f-1.f/(1.f+curve*excess));
+    // Only one polarity can conduct. Keep the sign through the soft knee.
+    float over = positive(d-pos)-positive(-d-neg);
+    float loss = over*amount*(1.f-1.f/(1.f+curve*__builtin_fabsf(over)));
     s->charge += charge*loss;
     s->node = open-loss;
     return s->node;
 }
 
-INLINE float circuit(Muff *s, float x)
+INLINE float input_stage(Muff *s, float x)
 {
-    const Controls *c = &s->current;
     float v = x-pole(x,&s->in_dc,.002530237f);
     float m = pole(v-s->bias,&s->pre,.5163683f);
-    float z = m/(1.f+positive(m)*.664875f+positive(-m)*1.416211f);
-    z = z>.451211f ? .451211f : z<-.184284f ? -.184284f : z;
+    float z = m/(1.f+__builtin_fabsf(m)*(m>0.f ? .664875f : 1.416211f));
+    z = z<.451211f ? z : .451211f;
+    z = z>-.184284f ? z : -.184284f;
     s->bias += .002528776f*(1.213471f*positive(v-.145949f)-s->bias);
     s->in_dc += .002225295f*(z-m);
+    return z;
+}
 
+INLINE float first_clipper(Muff *s, float z)
+{
+    const Controls *c = &s->current;
     float r = z-pole(z,&s->sustain_dc,c->coupling);
     float a = clip(&s->first,r*c->drive,.66256064f,.024f,.056f,
                    .1514412f,.8916727f,.001030661f);
     s->sustain_dc += c->loading*(a-r*c->drive);
+    return a;
+}
+
+INLINE float second_clipper(Muff *s, float a)
+{
     float u = a-pole(a,&s->inter_dc,.004367527f);
     float b = clip(&s->second,u*2.367402f,.079600985f,.197533f,.239949f,
                    3.626661f,.9999f,.002379503f);
@@ -88,17 +99,29 @@ INLINE float sovtek(Muff *s, float x, float t)
     return low+t*(x-cap-low);
 }
 
-INLINE float tone_stack(Muff *s, float x)
+typedef struct {
+    float d, level, bass, lo, hi;
+} Tone;
+
+INLINE void tune(Tone *k, float t)
+{
+    float d=t*(.42f+.58f*t), d2=d*d;
+    k->d=d;
+    k->level=.592f+.12f*d+.288f*d2;
+    k->bass=.98f-.04f*d+.06f*d2-k->level;
+    k->lo=.000885f+.00086f*d2;
+    k->hi=.0337f-.0249f*d+.0124f*d2;
+}
+
+INLINE float tone_stack(Muff *s, float x, const Tone *k)
 {
     // Relative to fully open Tone. The measured pot introduces a high
     // shelf as it opens. Keep both paths warm for switching under signal.
     float t=s->current.tone;
-    float d=t*(.42f+.58f*t), d2=d*d;
-    float level=.592f+.12f*d+.288f*d2;
-    float bass=pole(x,&s->bass,.000885f+.00086f*d2);
-    float u=level*x+(.98f-.04f*d+.06f*d2-level)*bass;
-    float low=pole(u,&s->treble,.0337f-.0249f*d+.0124f*d2);
-    float pro=low+d*(u-low);
+    float bass=pole(x,&s->bass,k->lo);
+    float u=k->level*x+k->bass*bass;
+    float low=pole(u,&s->treble,k->hi);
+    float pro=low+k->d*(u-low);
     return pro+s->current.stock*(sovtek(s,x,t)-pro);
 }
 
@@ -150,20 +173,41 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Muff *s=state;
     configure(s,p);
+    // Reuse coefficients within a block, but follow every sample of a ramp.
+    Tone k;
     for (unsigned i=0;i<frames;++i,pcm+=2) {
-        if (s->remaining) advance(s);
+        if (s->remaining || i==0) {
+            if (s->remaining) advance(s);
+            tune(&k,s->current.tone);
+        }
         float x=llfx_pcm_to_volts(llfx_mono(pcm));
         float full=s->in[3], mid=halfway(s->in,x);
-        float even=circuit(s,full);
-        __asm__ volatile("" ::: "memory");
-        float odd=circuit(s,mid);
-        float y=.5f*(s->delay[2]+halfway(s->mid,odd));
-        s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=even;
-        int32_t wet=llfx_volts_to_pcm(tone_stack(s,y)*s->current.volume);
+        // Finish interpolation before the nonlinear work to limit PI32 spills.
+        __asm__ volatile("" : "+r"(mid), "+r"(full));
+
+        // Each stage owns its feedback. Process adjacent 96 kHz samples
+        // together so its state stays in registers between the two phases.
+        full=input_stage(s,full);
+        mid=input_stage(s,mid);
+        full=first_clipper(s,full);
+        mid=first_clipper(s,mid);
+        full=second_clipper(s,full);
+        mid=second_clipper(s,mid);
+
+        float y=.5f*(s->delay[2]+halfway(s->mid,mid));
+        s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=full;
+        int32_t wet=llfx_volts_to_pcm(tone_stack(s,y,&k)*s->current.volume);
+
+        // Keep the delay primed even when the stereo mix is muted.
         unsigned j=s->index;
-        int32_t l=s->dry[j], r=s->dry[j+1];
-        s->dry[j]=pcm[0]; s->dry[j+1]=pcm[1]; s->index=j==12?0:j+2;
-        pcm[0]=llfx_audio_sample(wet+s->current.dry*l);
-        pcm[1]=llfx_audio_sample(wet+s->current.dry*r);
+        float dry=s->current.dry;
+        int32_t left=wet, right=wet;
+        if (dry!=0.f) {
+            left=llfx_audio_sample(wet+dry*s->dry[j]);
+            right=llfx_audio_sample(wet+dry*s->dry[j+1]);
+        }
+        s->dry[j]=pcm[0]; s->dry[j+1]=pcm[1]; s->index=j==12 ? 0 : j+2;
+        pcm[0]=left;
+        pcm[1]=right;
     }
 }
