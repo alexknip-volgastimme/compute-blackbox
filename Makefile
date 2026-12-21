@@ -393,7 +393,19 @@ glitschmaschine-host-test: m8-test glitschmaschine cab-ir
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
 .PHONY: cab cab-test cab-ir
-cab: cab-open cab-ir
+cab: cab-open cab-ir cabinet
+
+CABINET_SRC := $(PEDAL_FX)/cabinet
+.PHONY: cabinet cabinet-test
+cabinet: build/modules/cab/CABINET.llfx
+
+build/modules/cab/CABINET.llfx: $(CABINET_SRC)/module.json $(CABINET_SRC)/cabinet.c $(CABINET_SRC)/module.ui.json $(CABINET_SRC)/bank.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+cabinet-test: cabinet
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 tests/cabinet.c -lm -o build/host/cabinet
+	build/host/cabinet
 
 cab-ir:
 	python3 sdk/llfx/build.py modules/pedal-effects/cab-ir/module.json modules/pedal-effects/cab-ir/head.c build/modules/cab/CAB-IR.llfx
@@ -414,7 +426,7 @@ cab-open-test: cab-open ritmik-amp build/modules/pedal-effects/poly-pitch-st.llf
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/cab_recording.c modules/pedal-effects/cab-open/cab.c -o build/host/cab-recording
 	build/host/cab-recording
 
-cab-test: cab-ir cab-open-test
+cab-test: cab-ir cab-open-test cabinet-test
 	python3 tests/cab.py
 	node tests/cab_transport.mjs
 
