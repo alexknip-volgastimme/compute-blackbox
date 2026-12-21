@@ -25,8 +25,10 @@ const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const experiment="0.5.2-dma2";
 assert.equal(defaultBuild,"0.5.2-dma3");
-assert.equal((await loadBuild("0.6.0-parallel")).layout,"LIB5");
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.6.0-parallel",experiment,"0.5.2-dma"]);
+assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
+assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
+for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.6.1-parallel",experiment,"0.5.2-dma"]);
 // Source development can precede staging. A staged pair must be selectable,
 // and an unstaged version must be unreachable both by name and by URL.
 const staged=(await readdir(new URL("firmware/",root))).includes(candidate);
@@ -439,7 +441,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
 for (const [query, expected] of [
-  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", "0.6.0-parallel"], ["?version="+experiment, experiment], ["?version=0.5.2-dma", "0.5.2-dma"], ["?version="+previousBuild, defaultBuild],
+  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", "0.6.1-parallel"], ["?version="+experiment, experiment], ["?version=0.5.2-dma", "0.5.2-dma"], ["?version="+previousBuild, defaultBuild],
   ["?version="+candidate,staged?candidate:defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],

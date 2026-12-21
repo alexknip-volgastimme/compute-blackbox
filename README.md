@@ -20,7 +20,7 @@ COMPUTE turns the existing pedal into a modular instrument rather than a fixed c
 
 ## Current development release
 
-[**COMPUTE 0.6.0-parallel**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.6.0-parallel) adds one stereo Split/Merge per preset on Legacy and Modern. In Effect chain, hold PARA on an effect and choose **Create parallel**. Tap MERGE to adjust Balance. [Pedal controls and preset compatibility](docs/LLP.md#splitmerge)
+[**COMPUTE 0.6.1-parallel**](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.6.1-parallel) is the experimental firmware with DMA3 scheduling and one stereo Split/Merge per preset on Legacy and Modern. In Effect chain, hold PARA on an effect and choose **Create parallel**. Tap MERGE to adjust Balance. [Pedal controls and preset compatibility](docs/LLP.md#splitmerge)
 
 **Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route. [Recommended firmware · 0.5.2-dma3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.5.2-dma3)
 
