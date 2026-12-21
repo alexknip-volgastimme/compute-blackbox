@@ -17,21 +17,6 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1297109573,
-      "version": 1,
-      "name": "MIC PRE",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/mic-pre.llfx",
-      "sha256": "deab6563a3881473847e287ac615aaeba7eca26adbfdafafdcd681050b7af96a",
-      "packageBytes": 2652,
-      "stateBytes": 136,
-      "splitStateBytes": 0,
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1161953538,
       "version": 1,
       "name": "OPTO LA-2",
@@ -1678,6 +1663,21 @@
       "packageBytes": 2942,
       "stateBytes": 48,
       "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1297109573,
+      "version": 2,
+      "name": "MIC PRE",
+      "category": "Other",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/mic-pre.llfx",
+      "sha256": "06e5ebb1d72f824eea65e25a1d7b6ffaae51769fbf52edf0c52b1659f05af3cc",
+      "packageBytes": 2652,
+      "stateBytes": 136,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
     },
