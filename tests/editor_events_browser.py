@@ -130,7 +130,7 @@ class RoutePedal(EventPedal):
         if op==35 and index==6:
             return [*body[:7],0,*bytes(16)]
         if op==9 and index==1:
-            return [*body[:7],0,*b"COMPUTE|0.6.2-ui|Legacy|LIB5|1.4|5d80b381524c"]
+            return [*body[:7],0,*b"COMPUTE|0.6.3-ui|Legacy|LIB5|1.4|5d80b381524c"]
         if op==38 and index==6:
             assert int.from_bytes(body[7:11], "little")==self.rev
             self.writes.append(body[11:])

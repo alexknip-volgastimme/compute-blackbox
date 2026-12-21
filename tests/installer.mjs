@@ -23,12 +23,12 @@ const versionHeader=await readFile(new URL("../firmware/core/version.h",root),"u
 const candidate=versionHeader.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
-const experiment="0.6.2-ui";
-assert.equal(defaultBuild,"0.5.2-dma3");
+const previousPublic="0.5.2-dma3";
+assert.equal(defaultBuild,"0.6.3-ui");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,experiment]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,previousPublic]);
 // Source development can precede staging. A staged pair must be selectable,
 // and an unstaged version must be unreachable both by name and by URL.
 const staged=(await readdir(new URL("firmware/",root))).includes(candidate);
@@ -136,9 +136,9 @@ assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
 assert.match(picker.options[0].text,/Recommended/);
-assert.match(picker.options[1].text,/Experimental/);
+assert.match(picker.options[1].text,/Previous/);
 assert.equal(picker.options.length,2);
-picker.value=experiment;
+picker.value=previousPublic;
 const stale=picker.onchange();
 assert(el("install").disabled);
 picker.value=defaultBuild;
@@ -417,14 +417,14 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   assert(!elements.has("m6-bridge"));
 }
 for (const isModern of [true,false]) {
-  const pkg=await loadBuild(experiment,isModern);
+  const pkg=await loadBuild(previousPublic,isModern);
   assert.equal(pkg.layout,"LIB5");
   assert.equal(pkg.product,isModern ? modern.product : current.product);
-  picker.value=experiment;
+  picker.value=previousPublic;
   await picker.onchange();
   identified={...rebooted,id:{text:pkg.product,model:"BlackBox",version:isModern ? 975 : 974}};
   await el("connect").onclick();
-  assert.equal(picker.value,experiment);
+  assert.equal(picker.value,previousPublic);
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(pkg.sha256));
   assert.equal(el("install").disabled,false);
   assert.equal(el("clean-install").checked,false);
@@ -441,7 +441,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 }
 // Each import URL initializes the installer once. The candidate can already be in the picker.
 for (const [query, expected] of new Map([
-  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+experiment, experiment], ["?version="+previousBuild, defaultBuild],
+  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, previousPublic], ["?version="+previousBuild, defaultBuild],
   ["?version="+candidate,staged?candidate:defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],

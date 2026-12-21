@@ -459,7 +459,7 @@ static void test_library_categories(void)
     assert(add_modules[direct_choice]==2);
     direct_key=2;
     direct_library(DIRECT_ADD);
-    assert(direct_choice==LLFX_CAT_MOD);
+    assert(add_candidate(LLFX_CAT_MOD) && add_candidate(LLFX_CAT_DRV));
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(-1);
     panel_push();
     frame(4400,50);

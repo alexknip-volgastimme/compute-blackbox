@@ -84,7 +84,7 @@ for (const file of await readdir(sources,{recursive:true})) {
     assert.equal(row,undefined,file+" is marked unpublished");
     continue;
   }
-  assert.equal(row?.name,spec.name,file+" missing from catalog");
+  assert.equal(row?.name,spec.name.toUpperCase(),file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
 const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
