@@ -177,7 +177,7 @@ assert.equal(sorted.find(row=>row.name==="STUDIO").category,"Comp");
 const fetchPackage=globalThis.fetch;
 // Publishing another manifest entry is sufficient for discovery.
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});
-assert.equal((await moduleCatalog())[0].name,"Published later");
+assert.equal((await moduleCatalog())[0].name,"PUBLISHED LATER");
 console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and wet compatibility");
 
 // Exercise paging over actual SysEx frames, including choice names on the last page.

@@ -16,7 +16,7 @@ const [name,tag]=bytes.toString("ascii",40,60).split("\0");
 const sha256=createHash("sha256").update(bytes).digest("hex");
 const dest=resolve(root,"catalog.json");
 const catalog=JSON.parse(await readFile(dest,"utf8"));
-const row={id,version,name:catalogName || name,category,panelButton:panelButton(tag),file,sha256,...moduleMemory(bytes)};
+const row={id,version,name:(catalogName || name).toUpperCase(),category,panelButton:panelButton(tag),file,sha256,...moduleMemory(bytes)};
 if (variant) row.variant=variant;
 if (catalog.modules.some(m=>m.id===id && m.version>version))
   throw new Error("A newer version of this module is already published.");
