@@ -862,6 +862,17 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
 #include "ble_view.h"
 #endif
 
+// Keep the focus on the label while browsing and on the value while editing.
+static __attribute__((noinline,minsize)) void setting_pair(unsigned row,unsigned width,
+    const char *label,const char *value,int selected,int editing)
+{
+    cell(row,0,width,label,MEDIUM,selected ? BLK : WHT,
+         selected && !editing ? YEL : selected ? WHT : UI_CARD,FLAT);
+    cell(row,1,240-width,value,MEDIUM,selected ? BLK : WHT,
+         selected && editing ? YEL : selected ? WHT : UI_CARD,
+         ft_width(&FT_SM,value)>228-width ? WRAPPED : FLAT);
+}
+
 #include "midi_view.h"
 static void master_eq_view(void)
 {
@@ -877,10 +888,7 @@ static void master_eq_view(void)
         if (field==MEQ_SAVE) {
             line(row,master_eq_fields[field],MEDIUM,selected ? BLK : WHT,selected ? YEL : UI_CARD);
         } else {
-            cell(row,0,146,master_eq_fields[field],MEDIUM,selected ? BLK : WHT,
-                 selected && !master_eq_edit ? YEL : selected ? WHT : UI_CARD,FLAT);
-            cell(row,1,94,master_eq_label(field,buf),MEDIUM,selected ? BLK : WHT,
-                 selected && master_eq_edit ? YEL : selected ? WHT : UI_CARD,FLAT);
+            setting_pair(row,146,master_eq_fields[field],master_eq_label(field,buf),selected,master_eq_edit);
         }
     }
     line(5,llp_message ? llp_message : master_eq_edit ? "Turn: adjust   Push: done" :

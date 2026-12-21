@@ -1190,6 +1190,37 @@ static void test_foot_holds(void)
     fx_live=saved; live_mode=0;
 }
 
+static void test_midi_lists(void)
+{
+    LlpPreset saved=llp_edit;
+    assert(!midi_map(0,0,MIDI_BYPASS,21,1,0,0));
+    assert(!midi_map(1,0,0,22,0,0,0));
+    frame(2250,50);
+    assert(!strcmp(glass[0][1].text,"1/8") && !strcmp(glass[2][1].text,"BYPASS"));
+    assert(!strcmp(glass[3][1].text,"21") && !strcmp(glass[4][1].text,"TOGGLE"));
+    panel_turn(-1); frame(2251,50);
+    assert(mp.field==MAP_DELETE && !strcmp(glass[4][0].text,"DELETE"));
+    panel_turn(1); panel_push(); panel_turn(1); frame(2252,50);
+    assert(mp.row==0 && !strcmp(glass[0][1].text,"2/8") && !strcmp(glass[3][1].text,"22"));
+    assert(!strcmp(glass[4][0].text,"MIN"));
+    panel_push();
+    panel_turn(1); panel_push(); panel_turn(1); frame(2258,50);
+    assert(!strcmp(glass[2][1].text,"--") && llp_edit.midi[1].slot==0);
+    panel_turn(-1); panel_push();
+    for (unsigned f=MAP_TARGET;f<=MAP_HIGH;++f) panel_turn(1);
+    frame(2253,50);
+    assert(!strcmp(glass[4][0].text,"MAX") && glass[4][0].bg==YEL);
+    panel_push(); frame(2254,50);
+    assert(glass[4][1].bg==YEL && glass[4][0].bg==WHT);
+    check_frame(2255,50);
+    panel_push(); panel_turn(1); panel_push(); frame(2256,50);
+    assert(!mp.field && !llp_edit.midi[1].used && !strcmp(glass[1][1].text,"Empty"));
+    assert(!strcmp(glass[2][1].text,"--") && !glass[4][0].text[0]);
+    check_frame(2257,50);
+    llp_edit=saved;
+    midi_panel_open();
+}
+
 static void test_display(void)
 {
     panel_home();
@@ -1239,6 +1270,7 @@ static void test_display(void)
     chain_panel_back(); assert(page==SETTINGS_GROUP);
     panel_turn(1); panel_turn(1); panel_turn(1); panel_push();
     assert(page==MIDI_VIEW && !mp.field);
+    test_midi_lists();
     unsigned channel=llp_edit.channel;
     panel_turn(1); chain_panel_back();
     assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
@@ -1247,6 +1279,22 @@ static void test_display(void)
     panel_turn(1); panel_push(); panel_push();
     assert(page==EDIT_VALUE && service==LOGO_SERVICE);
     chain_panel_back(); assert(page==SETTINGS_GROUP && setup_group==GLOBAL_GROUP);
+    panel_turn(-1); panel_turn(-1); panel_push();
+    assert(page==MIDI_VIEW && !mp.field);
+    frame(2260,50);
+    assert(!strcmp(glass[1][0].text,"RX CHANNEL") && !strcmp(glass[4][0].text,"SCENE NEXT"));
+    assert(glass[1][0].bg==YEL && glass[1][1].bg==WHT);
+    panel_turn(-1); frame(2261,50);
+    assert(!strcmp(glass[4][0].text,"TUNER") && glass[4][0].bg==YEL);
+    panel_push(); frame(2262,50);
+    assert(glass[4][1].bg==YEL && glass[4][0].bg==WHT);
+    check_frame(2263,50);
+    for (unsigned i=0;i<130 && mp.value!=MIDI_LEARN;++i) panel_turn(1);
+    panel_push(); frame(2264,50);
+    assert(llp_learning && !strcmp(glass[5][0].text,"Move CC   Push: cancel"));
+    panel_push();
+    assert(!llp_learning && !mp.editing);
+    chain_panel_back();
     chain_panel_back(); assert(page==SETTINGS_HUB);
     panel_turn(1); assert(setup_group==ABOUT_ENTRY);
     panel_push(); assert(page==ABOUT_VIEW);
