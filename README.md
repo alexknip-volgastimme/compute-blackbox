@@ -2,7 +2,7 @@
 
 **Built for the lowest possible latency on the M-VAVE Black Box.**
 
-Open-source firmware for guitar, bass and experimental sound processing. [**0.792 ms from analog input to analog output**](#ll-modular-engine) in a hardware test with three effects active at 48 kHz.
+Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for guitar, bass and experimental sound processing. [**0.792 ms from analog input to analog output**](#ll-modular-engine) in a hardware test with three effects active at 48 kHz.
 
 **48 kHz · LL Modular Engine · LLFX · Legacy & Modern**
 
