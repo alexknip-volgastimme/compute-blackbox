@@ -35,16 +35,22 @@ typedef struct {
     unsigned current, left;
 } ThreeBandEq;
 
-static inline void eq_prepare(ThreeBandCoeffs *out, const ThreeBandControls *p)
+static inline void eq_prepare_with_center(ThreeBandCoeffs *out, const ThreeBandControls *p,
+                                          unsigned gain_zero)
 {
     out->mask = 0;
     for (unsigned i = 0; i < EQ_BANDS; ++i) {
         unsigned gain = i==EQ_LOW ? p->low : i==EQ_MID ? p->mid : p->high;
-        if (gain == EQ_GAIN_ZERO) continue;
+        if (gain == gain_zero) continue;
         unsigned hz = i==EQ_LOW ? 120 : i==EQ_MID ? eq_center(p->freq) : 4000;
         out->mask |= 1u << i;
-        out->section[i] = eq_section(i, hz, p->q, (int)gain-EQ_GAIN_ZERO);
+        out->section[i] = eq_section(i, hz, p->q, (int)gain-(int)gain_zero);
     }
+}
+
+static inline void eq_prepare(ThreeBandCoeffs *out, const ThreeBandControls *p)
+{
+    eq_prepare_with_center(out, p, EQ_GAIN_ZERO);
 }
 
 EQ_INLINE void eq_start(ThreeBandEq *eq, const ThreeBandCoeffs *coeffs, unsigned fade)

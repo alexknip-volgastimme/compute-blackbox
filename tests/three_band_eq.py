@@ -59,26 +59,29 @@ void process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames) {
     return lib.process, state
 
 
-def settings(**values):
-    return snapshot(FIELDS, [values.get(field["name"], default) for field, default in zip(FIELDS, DEFAULTS)])
+def settings(band_zero, **values):
+    levels = dict.fromkeys(("LOW", "MID", "HIGH"), band_zero)
+    levels.update(values)
+    return snapshot(FIELDS, [levels.get(field["name"], default) for field, default in zip(FIELDS, DEFAULTS)])
 
 
-def checks(effect, llfx):
+def checks(effect, llfx, band_zero=6):
     process, State = effect
+    band_limits = (-band_zero, band_zero)
     state = State()
     rng = random.Random(31)
     limit = 1 << (26 if llfx else 23)
     samples = [limit-1, -limit] + [rng.randrange(-limit, limit) for _ in range(30)]
-    assert call(process, state, settings(), samples) == samples
+    assert call(process, state, settings(band_zero), samples) == samples
     # Only the other test instance gets this left-channel history.
     if llfx:
         a, b = State(), State()
-        active = settings(MID=12, **{"MID FREQ":0, "MID Q":100})
+        active = settings(band_zero, MID=2*band_zero, **{"MID FREQ":0, "MID Q":100})
         call(process, a, active, [1 << 22, 0] + [0]*30)
         assert any(call(process, a, active, [0]*32))
         assert not any(call(process, b, active, [0]*32))
         for gain in (-12, 12):
-            p = settings(GAIN=gain+12)
+            p = settings(band_zero, GAIN=gain+12)
             pcm = [8388607, -7654321]*8
             out = call(process, State(), p, pcm)
             assert all(abs(y-x*10**(gain/20)) < 1000 for x, y in zip(pcm, out))
@@ -86,12 +89,12 @@ def checks(effect, llfx):
                 assert max(out) > (1 << 24)
         state = State()
         pcm = [1800000, -2300000]*16
-        assert call(process, state, settings(), pcm) == pcm
-        rendered = [call(process, state, settings(GAIN=24), pcm) for _ in range(17)]
+        assert call(process, state, settings(band_zero), pcm) == pcm
+        rendered = [call(process, state, settings(band_zero, GAIN=24), pcm) for _ in range(17)]
         rising = [sample for block in rendered for sample in block[::2]]
         assert all(0 <= b-a < 23000 for a, b in zip([pcm[0], *rising], rising))
         for _ in range(17):
-            out = call(process, state, settings(), pcm)
+            out = call(process, state, settings(band_zero), pcm)
         assert out == pcm
 
     def warm_state(prepared):
@@ -106,19 +109,19 @@ def checks(effect, llfx):
 
     worst = 0.
     for field, kind, hz in (("LOW", "low", 120), ("HIGH", "high", 4000)):
-        for db in (-6, 6):
-            p = settings(**{field: db+6})
+        for db in band_limits:
+            p = settings(band_zero, **{field: db+band_zero})
             worst = max(worst, check_curve(warm_state(p), p, [(kind,hz,db,1)],
                                            [hz//4, hz, min(20000, hz*4)]))
     for index, hz in ((0,80), (48,800), (90,6000)):
         for q10 in (4, 7, 100):
-            for db in (-6, 6):
-                p = settings(MID=db+6, **{"MID FREQ":index, "MID Q":q10})
+            for db in band_limits:
+                p = settings(band_zero, MID=db+band_zero, **{"MID FREQ":index, "MID Q":q10})
                 worst = max(worst, multitone(warm_state(p), p, [("peak",hz,db,q10/10)],
                                             [hz//2, hz, hz*2], 0))
     # Two distinct, near-full-scale channels. The boost survives as a signed
     # graph sample above PCM24 at both frequency extremes.
-    p = settings(LOW=12, HIGH=12)
+    p = settings(band_zero, LOW=2*band_zero, HIGH=2*band_zero)
     proc, fresh = warm_state(p)
     state = fresh()
     peak = [0, 0]
@@ -129,8 +132,9 @@ def checks(effect, llfx):
         if start > 12000:
             for ch in range(2):
                 peak[ch] = max(peak[ch], max(map(abs,out[ch::2])))
-    assert all(1.7*(1<<23)<v<2*(1<<23) for v in peak), peak
-    print(f"{'3 BAND EQ' if llfx else 'Master EQ'}: {worst:.3f} dB max response error, stereo hot/flat pass")
+    boost = 10**(band_zero/20)
+    assert all(.86*boost*(1<<23)<v<boost*(1<<23) for v in peak), peak
+    print(f"{'3 BAND EQ' if llfx else 'Master EQ'} ±{band_zero} dB: {worst:.3f} dB max response error, stereo hot/flat pass")
 
 
 if __name__ == "__main__":
@@ -138,4 +142,4 @@ if __name__ == "__main__":
         folder = Path(tmp)
         checks(master_model(folder), llfx=False)
         effect = module(ROOT / "build/modules/pedal-effects/three-band-eq.llfx", folder / "native")
-        checks(effect, llfx=True)
+        checks(effect, llfx=True, band_zero=12)

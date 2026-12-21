@@ -34,16 +34,32 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->key=key;
         s->level_key=p[4];
     }
-    for(unsigned i=0;i<frames;i++,pcm+=2){
-        float x=llfx_pcm_to_volts(llfx_mono(pcm));
-        float full=s->in[3],mid=halfway(s->in,x);
-        float exact=step(&s->m,&s->c,full);
-        __asm__ volatile("" ::: "memory");
-        float fractional=step(&s->m,&s->c,mid);
-        float y=.5f*(s->delay[2]+halfway(s->mid_history,fractional));
-        s->delay[2]=s->delay[1];
-        s->delay[1]=s->delay[0];
-        s->delay[0]=exact;
-        pcm[0]=pcm[1]=llfx_volts_to_pcm(y);
+    // Each stage owns independent history. Run one stage over up to eight
+    // frames so the target can keep its hot coefficients in registers.
+    float scratch[16];
+    while (frames) {
+        unsigned n = frames > 8 ? 8 : frames;
+        for (unsigned i = 0; i < n; ++i) {
+            float x = llfx_pcm_to_volts(llfx_mono(pcm + 2*i));
+            scratch[2*i] = s->in[3];
+            scratch[2*i+1] = halfway(s->in, x);
+        }
+        for (unsigned i = 0; i < 2*n; ++i)
+            scratch[i] = boost_stage(&s->m, &s->c, scratch[i]);
+        for (unsigned i = 0; i < 2*n; ++i)
+            scratch[i] = dist_stage(&s->m, &s->c, scratch[i]);
+        for (unsigned i = 0; i < 2*n; ++i)
+            scratch[i] = pair_stage(&s->m, &s->c, scratch[i]);
+        for (unsigned i = 0; i < 2*n; ++i)
+            scratch[i] = tone_stage(&s->m, &s->c, scratch[i]);
+
+        for (unsigned i = 0; i < n; ++i, pcm += 2) {
+            float y = .5f*(s->delay[2]+halfway(s->mid_history, scratch[2*i+1]));
+            s->delay[2] = s->delay[1];
+            s->delay[1] = s->delay[0];
+            s->delay[0] = scratch[2*i];
+            pcm[0] = pcm[1] = llfx_volts_to_pcm(y);
+        }
+        frames -= n;
     }
 }

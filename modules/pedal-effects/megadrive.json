@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4d443231",
-  "version": 1,
+  "version": 2,
   "name": "MEGADRIVE",
   "category": "DRV",
   "abi_minor": 4,

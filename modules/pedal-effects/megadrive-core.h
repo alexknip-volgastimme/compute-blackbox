@@ -122,7 +122,7 @@ INLINE void configure(Coeff *c, const unsigned char *p)
     c->hf = HF*(RATE/96000.f);
 }
 
-INLINE REAL step(Memory *m, const Coeff *c, REAL input)
+INLINE REAL boost_stage(Memory *m, const Coeff *c, REAL input)
 {
     REAL source_ac = input-m->buffer;
     m->buffer += c->buffer_hp*source_ac;
@@ -137,6 +137,11 @@ INLINE REAL step(Memory *m, const Coeff *c, REAL input)
     m->c20 += c->c20_step*(v-m->c20);
     m->c19 += c->c19_step*(q-v-m->c19);
 
+    return q;
+}
+
+INLINE REAL dist_stage(Memory *m, const Coeff *c, REAL q)
+{
     REAL drive = c->atten*(q-m->c11);
     m->c11 += c->coupling*(q-m->c11);
     REAL history = c->c12*m->c12-c->dist_leg*m->c21;
@@ -146,8 +151,11 @@ INLINE REAL step(Memory *m, const Coeff *c, REAL input)
     REAL drop = (c->dist_leg*d+history)*c->dist_limit_inv;
     m->c12 = 2.f*drop-m->c12;
     m->c21 += c->c21_step*(d-drop-m->c21);
-    REAL second = LIMIT(2.2f*d,-c->second_neg,c->second_pos);
+    return LIMIT(2.2f*d,-c->second_neg,c->second_pos);
+}
 
+INLINE REAL pair_stage(Memory *m, const Coeff *c, REAL second)
+{
     // Sign includes both IC2 inversion and collector inversion. The two
     // emitter bypass capacitors see different cut-off and saturation currents.
     REAL u = c->pair_gain*second;
@@ -159,6 +167,11 @@ INLINE REAL step(Memory *m, const Coeff *c, REAL input)
     REAL buffered = sum-m->dc;
     m->dc += c->post_hp*buffered;
 
+    return buffered;
+}
+
+INLINE REAL tone_stage(Memory *m, const Coeff *c, REAL buffered)
+{
     REAL source = c->pass_gain*buffered+c->pass_memory*m->pass;
     REAL bass_hist = m->bass-c->gyr_gain*m->gyr;
     REAL node = (source+c->source*(c->tone_share*c->tone_g*m->tone+
@@ -170,18 +183,35 @@ INLINE REAL step(Memory *m, const Coeff *c, REAL input)
     REAL target = node+feedback;
     REAL eq = LIMIT(target,-c->eq_neg,c->eq_pos);
     REAL excess = eq-target;
-    REAL plus = node+c->pos_delta*excess;
-    treble += c->tone_delta*excess;
-    bass += c->bass_delta*excess;
+    REAL plus = node;
+    // The SIMD fitter evaluates the correction on all lanes.
+#ifndef MD2_SIMD
+    if (excess != 0.f)
+#endif
+    {
+        plus += c->pos_delta*excess;
+        treble += c->tone_delta*excess;
+        bass += c->bass_delta*excess;
+        feedback += (1.f-c->neg_delta)*excess;
+    }
     m->pass += c->filter_step*(plus+c->pass_share*(source-plus)-m->pass);
     m->tone += c->treble_step*treble;
     m->bass += c->bass_step*bass;
     m->gyr += c->gyr_step*(bass-m->gyr);
-    m->fb = 2.f*(feedback+(1.f-c->neg_delta)*excess)-m->fb;
+    m->fb = 2.f*feedback-m->fb;
     REAL scaled = eq*c->volume;
     REAL out = LIMIT(scaled-m->output,-c->buf_neg,c->buf_pos);
     m->output += c->output_hp*out;
     REAL y = out+c->hf*(m->previous-out);
     m->previous = out;
     return y;
+}
+
+// Sample-at-a-time path for offline evaluation and parameter fitting.
+INLINE REAL step(Memory *m, const Coeff *c, REAL input)
+{
+    REAL q = boost_stage(m, c, input);
+    REAL second = dist_stage(m, c, q);
+    REAL buffered = pair_stage(m, c, second);
+    return tone_stage(m, c, buffered);
 }

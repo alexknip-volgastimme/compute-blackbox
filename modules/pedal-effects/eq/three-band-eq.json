@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x45513342",
-  "version": 1,
+  "version": 2,
   "name": "3 BAND EQ",
   "category": "EQ",
   "abi_minor": 4,
@@ -12,11 +12,17 @@
     {
       "name": "LOW",
       "min": 0,
-      "max": 12,
-      "default": 6,
+      "max": 24,
+      "default": 12,
       "step": 1,
       "bits": 8,
       "choices": [
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
         "-6 dB",
         "-5 dB",
         "-4 dB",
@@ -29,17 +35,29 @@
         "+3 dB",
         "+4 dB",
         "+5 dB",
-        "+6 dB"
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
       ]
     },
     {
       "name": "MID",
       "min": 0,
-      "max": 12,
-      "default": 6,
+      "max": 24,
+      "default": 12,
       "step": 1,
       "bits": 8,
       "choices": [
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
         "-6 dB",
         "-5 dB",
         "-4 dB",
@@ -52,17 +70,29 @@
         "+3 dB",
         "+4 dB",
         "+5 dB",
-        "+6 dB"
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
       ]
     },
     {
       "name": "HIGH",
       "min": 0,
-      "max": 12,
-      "default": 6,
+      "max": 24,
+      "default": 12,
       "step": 1,
       "bits": 8,
       "choices": [
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
         "-6 dB",
         "-5 dB",
         "-4 dB",
@@ -75,7 +105,13 @@
         "+3 dB",
         "+4 dB",
         "+5 dB",
-        "+6 dB"
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
       ]
     },
     {

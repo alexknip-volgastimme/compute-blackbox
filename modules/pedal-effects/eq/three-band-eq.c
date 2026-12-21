@@ -2,7 +2,7 @@
 #include "llfx.h"
 #include "three_band_eq.h"
 
-enum { TRIM_ZERO = 12 };
+enum { BAND_ZERO = 12, TRIM_ZERO = 12 };
 typedef struct {
     ThreeBandEq eq;
     ThreeBandControls settings;
@@ -22,10 +22,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         ThreeBandControls controls = {p[0], p[1], p[2], p[4], p[5]};
         const ThreeBandControls *old = &s->settings;
         if (first || controls.low != old->low || controls.high != old->high ||
-            controls.mid != old->mid || (controls.mid != EQ_GAIN_ZERO &&
+            controls.mid != old->mid || (controls.mid != BAND_ZERO &&
             (controls.freq != old->freq || controls.q != old->q))) {
             ThreeBandCoeffs coeffs;
-            eq_prepare(&coeffs, &controls);
+            eq_prepare_with_center(&coeffs, &controls, BAND_ZERO);
             if (coeffs.mask || eq_active(&s->eq))
                 eq_start(&s->eq, &coeffs, first ? 0 : EQ_FADE);
             s->settings = controls;
