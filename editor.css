@@ -63,6 +63,7 @@ button,summary {cursor:pointer}
 .presets {background:#070b13;border-right:1px solid var(--line)}
 .presets>label,.presets details label,.preset-files {display:block;margin:7px 0}
 .presets :is(input,select) {width:100%}
+#editor-view :is(#live-presets,#live-presets option,#preset-search) {font:normal 1.28rem/1.12 var(--compute-font)}
 #live-presets option {padding:3px}
 #live-presets option:checked {color:var(--bg)!important;background:var(--ink) linear-gradient(var(--ink),var(--ink))!important}
 .presets details {margin-top:10px}
