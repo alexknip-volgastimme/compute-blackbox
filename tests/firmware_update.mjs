@@ -50,9 +50,10 @@ mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
-const parallel="0.6.1-parallel";
+const parallel="0.6.1-parallel", ui="0.6.2-ui";
 for (const [base,target] of [["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
-  ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion]])
+  ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],
+  [defaultVersion,ui],[ui,defaultVersion],[parallel,ui],[ui,parallel]])
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   const previous=await loadBuild(base,modern);
