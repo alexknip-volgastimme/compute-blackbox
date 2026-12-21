@@ -129,6 +129,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1297306673,
+      "version": 1,
+      "name": "Mass Distortion",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/MASS-DISTORTION-v1.llfx",
+      "sha256": "c525bd7b2d1fe900a992a22fee430c306f9ace093a3c31763ec668776e247be4",
+      "origin": "COMPUTE",
+      "packageBytes": 4848,
+      "stateBytes": 440,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1380732209,
       "version": 2,
       "name": "RED LLAMA",
