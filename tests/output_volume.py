@@ -43,11 +43,29 @@ with tempfile.TemporaryDirectory() as temp:
             for level in (50,0,100):
                 p[levels[0]*width]=level
                 peak=0
-                for n in range(256):
+                # A DC blocker after Level can retain a transient (1.46 Hz
+                # takes about 109 ms per time constant). From identical state,
+                # compare driven and silent input at the original 1024-frame
+                # boundary, then require the transient to reach digital zero.
+                if level==0:
+                    silent_state = type(state).from_buffer_copy(state)
+                    last_peak = None
+                blocks = 24 * 256 if level==0 else 256  # At most 1.024 s at DMA8.
+                for n in range(blocks):
                     block=(ct.c_int32*16)(*[v for i in range(8) for v in
                         (int(240000*math.sin(.071*(8*n+i))),int(140000*math.cos(.057*(8*n+i))))])
                     process(state,p,block,8)
+                    if level==0:
+                        silence=(ct.c_int32*16)()
+                        process(silent_state,p,silence,8)
+                        if n>=128:
+                            assert block[:]==silence[:],(spec["name"],blend,"signal leak",n)
                     if n>=128: peak=max(peak,max(map(abs,block)))
+                    if level==0 and (n+1)%256==0:
+                        if last_peak is not None:
+                            assert peak<=last_peak,(spec["name"],blend,"rising tail",n)
+                        if peak==0 or n+1==blocks: break
+                        last_peak,peak=peak,0
                 peaks.append(peak)
             assert peaks[0]>0 and peaks[1]==0 and peaks[2]>peaks[0],(spec["name"],blend,peaks)
         print(spec["name"],"OK")
