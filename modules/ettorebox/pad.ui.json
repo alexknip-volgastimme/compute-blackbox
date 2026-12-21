@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "primary": ["ATTACK", "RELEASE", "TONE", "MOTION", "MIX"],
+  "setup": {"fields": ["HOLD"]}
+}

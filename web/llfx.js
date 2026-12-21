@@ -1,7 +1,7 @@
-import {validateRoute,supported} from "./split-merge.js?v=ui-063";
+import {validateRoute,supported} from "./split-merge.js?v=midi-070";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-063";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=midi-070";
 import {decodeModuleUI} from "./module-ui.js?v=ui-046";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
@@ -498,7 +498,7 @@ export async function readPreset(link, slot, generation, op=33) {
     const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
-      if (![448,456,584,712].includes(size)) throw new Error("Invalid LLP size");
+      if (![448,456,584,712,748].includes(size)) throw new Error("Invalid LLP size");
       file=new Uint8Array(size);
     }
     if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
@@ -524,7 +524,7 @@ async function requireSplitMerge(link) {
 export async function writePreset(link, slot, generation, file) {
   await requireRoute(link,file);
   const base = presetBase(slot, generation);
-  if (file.length===712) {
+  if (file.length===712 || file.length===748) {
     await requireSnapshot32(link);
     await transfer(link,file,1,false,52,[],[slot-1,...base]);
     return;
@@ -539,7 +539,7 @@ export async function requireSnapshot32(link) {
 
 export async function validatePreset(link,file) {
   await requireRoute(link,file);
-  if (file.length===712) {
+  if (file.length===712 || file.length===748) {
     await requireSnapshot32(link);
     return transfer(link,file,1,false,53);
   }
@@ -547,7 +547,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -566,6 +566,17 @@ export async function editorEventStats(link) {
   if (data.length!==12) throw Error("Invalid editor event counters");
   const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
   return [0,4,8].map(i=>view.getUint32(i,true));
+}
+
+export async function midiState(link,rev) {
+  const b=await exchange(link,transaction()(35,9),le32(rev));
+  if (b.length!==83) throw Error("Incomplete MIDI settings");
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const maps=Array.from({length:8},(_,row)=>{
+    const i=11+9*row;
+    return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
+  });
+  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps};
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
@@ -771,9 +782,11 @@ export function storageRequest(link,op,index=0,data=[],attempts=3) {
   return exchange(link,transaction()(op,index),data,attempts);
 }
 export async function workingPreset(link,meta) {
-  const file=new Uint8Array(712);
+  let file=new Uint8Array(712);
   for (let offset=0;offset<file.length;offset+=128) {
     const data=await storageRequest(link,55,offset,meta.subarray(2));
+    if (!offset && data.length===128 && new DataView(data.buffer,data.byteOffset).getUint32(4,true)===748)
+      file=new Uint8Array(748);
     if (data.length!==Math.min(128,file.length-offset)) throw Error("Incomplete working preset");
     file.set(data,offset);
   }

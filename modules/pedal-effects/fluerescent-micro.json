@@ -1,6 +1,7 @@
 {
   "id": "0x464c4d43",
-  "version": 1,
+  "foot_midi": true,
+  "version": 2,
   "name": "FLÜRESCENT MICRO",
   "lcd_name": "FLURESCENT MICRO",
   "category": "FX",

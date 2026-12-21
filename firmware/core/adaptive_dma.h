@@ -1047,7 +1047,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     for (;updates;updates&=updates-1) {
         unsigned i=__builtin_ctz(updates);
         next->slot[i]->value[LLFX_BPM]=master_bpm;
-        if (!(next->enabled&(1u<<i))) next->slot[i]->value[LLFX_FOOT_HELD]=0;
+        if (!(next->enabled&(1u<<i))) fx_contact(next->slot[i],7,0,1);
     }
     if (listeners || midi_listeners)
         midi_graph_commit(next,restart || ((services^old_services)&LOAD_REAMP),listeners,
@@ -1209,6 +1209,8 @@ static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,i
         unsigned rc=fx_admit_controls(inst,candidate.value);
         if (rc) return rc;
         fm1_irq_off();
+        if (inst->foot_cc && field+2>=inst->foot_cc && field<image[32] && value!=fx_get(inst,field))
+            fx_contact(inst,7,0,1);
         fx_expire_dma_replies(inst,candidate.value);
         unsigned offset=fx_parameter_offset(image);
         memcpy(inst->value+offset,candidate.value+offset,fx_snapshot_bytes(image));
@@ -1218,6 +1220,8 @@ static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,i
         return FX_OK;
     }
     fm1_irq_off();
+    if (inst->foot_cc && field+2>=inst->foot_cc && field<image[32] && value!=fx_get(inst,field))
+        fx_contact(inst,7,0,1);
     if (copy_factory) fx_copy_factory(inst);
     if (field<image[32]) {
         fx_put(image,inst->value,field,value);

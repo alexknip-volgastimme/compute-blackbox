@@ -1,7 +1,9 @@
 {
   "audio_headroom": true,
   "id": "0x5350454b",
-  "version": 16,
+  "foot_midi": true,
+  "snapshot_bytes": 32,
+  "version": 17,
   "name": "SPEKTRALMASCHINE",
   "category": "SYN",
   "origin": "COMPUTE",

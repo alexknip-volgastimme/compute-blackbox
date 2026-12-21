@@ -302,7 +302,7 @@ if __name__ == "__main__":
         host.grain_hz.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
-        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((24,3,129,0))
+        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((26,3,129,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:58] == b"NEBELMASCHINE\0REV\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15

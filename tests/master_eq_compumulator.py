@@ -46,7 +46,7 @@ class Panel:
         self.hold("home", 38000)
         self.turn(1)
         self.hold()
-        self.turn(-2)
+        self.turn(-3)
         self.hold()
         self.check(page=18, master_eq_edit=1)
 
@@ -162,7 +162,8 @@ def persistence(folder, firmware):
     _, saved = render(folder,"save-three",firmware,old,panel.events,panel.at+256,
                       transitions=[transition],save=True)
     data = (saved/"settings.nor").read_bytes()
-    record = data[EQ_RECORD:EQ_RECORD+24]
+    assert data[EQ_RECORD:EQ_RECORD+4] == b"MID1"
+    record = data[EQ_RECORD+24:EQ_RECORD+48]
     expected = b"MEQ1" + bytes([7,*FLAT[1:], 4,*FLAT[1:], 9,*FLAT[1:], 3])
     assert record == expected+struct.pack("<I",zlib.crc32(expected))
     assert data[PREFS:PREFS+4] == old.read_bytes()[PREFS:PREFS+4]
@@ -176,7 +177,7 @@ def persistence(folder, firmware):
     _, saved = render(folder,"save-off",firmware,saved/"settings.nor",panel.events,panel.at+256,
                       transitions=[transition],save=True)
     data = (saved/"settings.nor").read_bytes()
-    record = data[EQ_RECORD+24:EQ_RECORD+48]
+    record = data[EQ_RECORD+48:EQ_RECORD+72]
     expected = expected[:-1]+bytes([0])
     assert record == expected+struct.pack("<I",zlib.crc32(expected))
     report, _ = render(folder,"reboot-off",firmware,saved/"settings.nor",

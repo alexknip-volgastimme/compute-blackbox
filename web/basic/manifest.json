@@ -145,15 +145,15 @@
     },
     {
       "id": 1347703629,
-      "version": 13,
+      "version": 14,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "1ab78f27f33b149f402e308a19ba65da1a4143eea91f97d253c69d0a1941617e",
+      "sha256": "f4a5b3696419943df4837d952465ccb99d9fe67f840d4d4b3d4935c1ed05266d",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1296651092,
@@ -205,15 +205,15 @@
     },
     {
       "id": 1380930637,
-      "version": 7,
+      "version": 8,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "rotormaschine.llfx",
-      "sha256": "44363f6a83e3a21d8958a95382f77a4f2f15d40703de4d5f7db8115d1457cef3",
+      "sha256": "2c3820d65283a97b47668834c5e5acdf98c8a2f1e02c7c41da8a502b2e5ac498",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1380535879,
@@ -265,15 +265,15 @@
     },
     {
       "id": 1313161804,
-      "version": 15,
+      "version": 16,
       "name": "NEBELMASCHINE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "e84052a587d692fe034567fcf681de623dce4f66a2de47eb40f070f0efc3b020",
+      "sha256": "9b48728e43446a640e2eb60d3e21f6ffd535072732db7304e6006d7bed3f638b",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1396918362,
@@ -325,39 +325,39 @@
     },
     {
       "id": 1397769547,
-      "version": 16,
+      "version": 17,
       "name": "SPEKTRALMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "spektralmaschine.llfx",
-      "sha256": "d6b678fcf0310490b1521b9a03685068cee88e338ff225d60c9b8c6e810c01a9",
+      "sha256": "ecd148f2d046d5e2366c161d016cc291e5a23e65faa767b6343d5e3f162729bf",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.5.0-alpha-fft"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1196181844,
-      "version": 9,
+      "version": 10,
       "name": "GLITSCHMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "58e0f694a43124fa179bd9b7daaa3bbf29c97ff385bebbbac4b43fec409c2011",
+      "sha256": "df9987967bd4c000f6f5b1ac818b10689e5f969220887927a32cd704bb8e93df",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1398035019,
-      "version": 12,
+      "version": 13,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "STRECKWERK.llfx",
-      "sha256": "ecf10027db44550d62871df9d9afce94d888af4c8ddb13894852fa183b286211",
+      "sha256": "b9c6305ebc9745dc5c07e30cc2b1119b9168d27cc0ea76f791c0c1a9db2c9b62",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     }
   ]
 }

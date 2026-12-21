@@ -118,7 +118,7 @@ static void test_home_with_effects(void)
     panel_default_page();
     assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
     frame(0,50);
-    assert(glass[0][1].fg==WHT && glass[0][1].bg==UI_CARD);
+    assert(glass[0][2].fg==WHT && glass[0][2].bg==BLK && glass[0][1].bg==chain_color() && glass[4][0].bg==UI_CARD);
     unsigned writes=mutations;
     panel_push(); assert(page==LLP_VIEW && llp_field==LLP_SAVE);
     panel_push(); assert(page==CHAIN_VIEW && writes==mutations);
@@ -1237,7 +1237,7 @@ static void test_display(void)
     panel_push(); assert(page==EDIT_VALUE && service==LATENCY_SERVICE && field==LATENCY_MODE);
     chain_panel_back(); assert(page==SETTINGS_GROUP);
     panel_turn(1); panel_turn(1); panel_turn(1); panel_push();
-    assert(page==SETTING_PICK && llp_editing && llp_field==LLP_CHANNEL);
+    assert(page==MIDI_VIEW && !mp.field);
     unsigned channel=llp_edit.channel;
     panel_turn(1); chain_panel_back();
     assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
@@ -1302,7 +1302,7 @@ static void test_display(void)
         status_bar(78,mode_order[i],i==2,50,1000+i);
         memcpy(reference_frame,framebuffer,sizeof framebuffer);
         assert(ft_width(&FT_SM,labels[i])<=55);
-        ft_box(128,4,55,labels[i],&FT_SM,UI_DIM,BLK,1);
+        ft_box(page==PLAY ? 4 : 128,4,page==PLAY ? 74 : 55,labels[i],&FT_SM,UI_DIM,BLK,page!=PLAY);
         assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
@@ -1430,7 +1430,7 @@ static void test_display(void)
     for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
-    assert(glass[0][1].text[0] && strstr(glass[1][1].text,"16/16"));
+    assert(glass[0][2].text[0] && glass[0][1].bg==BLK && strstr(glass[1][1].text,"16/16"));
     assert(glass[2][3].bar_color==glass[2][3].bg);
     check_frame(1230,51);
     fx_live=saved_setup;

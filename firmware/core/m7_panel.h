@@ -58,7 +58,7 @@ static const char *direct_message;
 static void micro_panel_save(void);
 static MicroRecord micro_original __attribute__((section(".fx_states")));
 static MicroRecord micro_last __attribute__((section(".fx_states")));
-static uint8_t micro_ids[32+MICRO_USERS];
+static uint8_t micro_ids[32+MICRO_USERS] __attribute__((section(".panel.scratch")));
 static unsigned micro_count;
 static FxInstance *micro_target;
 static uint32_t micro_target_crc;
@@ -559,7 +559,7 @@ static int library_choice(unsigned i)
 
 // The picker is shared by CHAIN, empty shortcuts and all replacement flows.
 _Static_assert(STORE_SLOTS<=UINT8_MAX,"library picker stores directory indices");
-static uint8_t add_modules[STORE_SLOTS] __attribute__((section(".noinit")));
+static uint8_t add_modules[STORE_SLOTS] __attribute__((section(".panel.scratch")));
 static uint8_t add_offsets[LLFX_CAT_COUNT+1] __attribute__((section(".noinit")));
 static unsigned add_category __attribute__((section(".noinit")));
 static uint32_t add_revision __attribute__((section(".noinit")));
@@ -685,6 +685,7 @@ static int working_screen(void)
 
 static void working_page(void)
 {
+    if (page==MIDI_VIEW || page==FX_EDIT || page==FX_VIEW) llp_learning=0;
     if ((page==FX_VIEW || page==FX_EDIT) && !live_mode) chain_cursor=fx_selected;
     page=live_mode ? PLAY : CHAIN_VIEW;
     service=CHAIN_SERVICE;
@@ -1001,6 +1002,8 @@ static const char *master_eq_label(unsigned field,char *buf)
     return buf;
 }
 
+#include "midi_panel.h"
+
 // Single-value entries open their value picker directly; composite entries
 // (Gate and button bindings) retain their field selector.
 static void setup_open_item(void)
@@ -1008,6 +1011,11 @@ static void setup_open_item(void)
     const SetupItem *item=setup_item(setup_cursor);
     llp_message=0;
     if (item->service==BACK_SETTING) {chain_panel_back(); return;}
+    if (item->service==MIDI_SETTING) {
+        page=MIDI_VIEW;
+        midi_panel_open();
+        return;
+    }
     if (item->service==MASTER_EQ_SETTING) {
         master_eq_field=MEQ_SLOT;
         master_eq_edit=1;
@@ -1111,6 +1119,7 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
 #if COMPUTE_BLE
     else if (page==SETTING_PICK && setup_group==BT_ENTRY) {page=BT_VIEW; panel_dirty=1;}
 #endif
+    else if (page==MIDI_VIEW) {llp_learning=0; page=SETTINGS_GROUP; panel_dirty=1;}
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
     else if (page==MASTER_EQ_VIEW) master_eq_back();
 #if COMPUTE_BLE

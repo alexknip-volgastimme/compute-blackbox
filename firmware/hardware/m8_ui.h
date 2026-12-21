@@ -202,6 +202,8 @@ static void path_colors(unsigned slot,uint16_t category,uint16_t *fg,uint16_t *b
     }
 }
 
+static uint16_t chain_color(void) {return preset_palette[preset_color(&llp_edit)];}
+
 static void path_tile(unsigned column,unsigned position,int focused,int lane)
 {
     unsigned source=path_source(position);
@@ -244,7 +246,7 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
             const char *label=lane && !n && !j ? (room ? "DRY +" : "DRY") : room ? "+" : "";
             if (!lane && first+j!=n) label="";
             cell(lane ? 1+lane : 2,col,lane ? 69 : 60,label,MEDIUM,
-                 active ? BLK:UI_DIM,active ? YEL:UI_CARD,lane ? PATH_LANE : PATH_TILE);
+                 active ? BLK:UI_DIM,active ? chain_color():UI_CARD,lane ? PATH_LANE : PATH_TILE);
         }
     }
 }
@@ -266,14 +268,14 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
     if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
         focus==CH_INSERT+1 || focus==CH_INSERT+2) {
         for (unsigned lane=1;lane<=2;++lane) {
-            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? YEL:UI_DIM,BLK,JUNCTION);
+            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? chain_color():UI_DIM,BLK,JUNCTION);
             path_window(lane==1 ? pre : mid,lane==1 ? mid : end,focus,lane,CH_INSERT+lane);
-            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? YEL:UI_DIM,BLK,JUNCTION);
+            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? chain_color():UI_DIM,BLK,JUNCTION);
         }
     } else {
         int before=focus==CH_INSERT || focus<pre;
         path_window(before ? 0 : end,before ? pre : FX_SLOTS,focus,0,CH_INSERT+(before ? 0 : 3));
-        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,YEL,BLK,FLAT);
+        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,chain_color(),BLK,FLAT);
     }
 }
 
@@ -282,8 +284,9 @@ static __attribute__((noinline,minsize)) void preset_top(unsigned index,const ch
     char num[]="--";
     int selected=chain_cursor==CH_TITLE;
     slot_number(num,index);
-    cell(0,0,74,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
-    cell(0,1,166,name,NAME,WHT,selected ? UI_CARD:BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
+    cell(0,0,62,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
+    cell(0,1,12,"",SMALL,BLK,selected ? chain_color():BLK,FLAT);
+    cell(0,2,166,name,NAME,WHT,BLK,ft_width(&FT_SM,name)>154 ? WRAPPED : FLAT);
 }
 
 // EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.
@@ -361,11 +364,10 @@ static __attribute__((noinline,minsize)) void live_tile(unsigned i,uint16_t colo
     lcd_rect(x+margin,y+inset,edge,h-2*inset,border);
     lcd_rect(x+w-inset,y+inset,edge,h-2*inset,border);
     x+=inset; y+=inset; w-=2*inset; h-=2*inset;
-    unsigned pad=(h-FT_SM.h-36)/2;
+    unsigned pad=(h-36)/2;
     lcd_rect(x,y,w,pad,bg);
-    ft_box(x,y+pad,w,active?"ACTIVE":"SCENE",&FT_SM,fg,bg,1);
-    scene_letter(x,y+pad+FT_SM.h,w,i,fg,bg);
-    lcd_rect(x,y+pad+FT_SM.h+36,w,h-pad-FT_SM.h-36,bg);
+    scene_letter(x,y+pad,w,i,fg,bg);
+    lcd_rect(x,y+pad+36,w,h-pad-36,bg);
 }
 
 static const char *dma_fault_hint(void)
@@ -487,8 +489,8 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (slot==CH_TITLE) memcpy(desc,fx_live.parallel?"Parallel":"Serial",fx_live.parallel?9:7);
     if (slot==CH_INPUT) memcpy(desc,gate.enabled?"Gate ON":"Gate OFF",gate.enabled?8:9);
     cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,
-         slot==CH_INPUT ? BLK:UI_DIM,slot==CH_INPUT ? YEL:BLK,FLAT);
-    cell(1,1,139,desc,MEDIUM,YEL,BLK,FLAT);
+         slot==CH_INPUT ? BLK:UI_DIM,slot==CH_INPUT ? chain_color():BLK,FLAT);
+    cell(1,1,139,desc,MEDIUM,chain_color(),BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
         line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
@@ -498,20 +500,21 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     }
     if (chain_level==CH_BALANCE) {
         line(1,"MERGE",MEDIUM,UI_DIM,BLK);
-        line(2,"Balance",MEDIUM,YEL,UI_CARD);
+        line(2,"Balance",MEDIUM,chain_color(),UI_CARD);
         line(3,desc,NAME,WHT,UI_CARD);
         target[3][0].bar=1+228*route_balance(&fx_live)/100;
-        target[3][0].bar_color=YEL;
+        target[3][0].bar_color=chain_color();
         line(5,"Turn: mix   Push: done",SMALL,UI_DIM,BLK);
         return;
     }
     signal_path(slot);
     const char *label=chain_action_label();
-    uint16_t fg=BLK,bg=YEL;
+    uint16_t fg=BLK,bg=chain_color();
     if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
     if (loaded && (chain_level==CH_BLOCKS || moving))
         path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
+    if (slot==CH_TITLE) {fg=0xce59; bg=UI_CARD;}
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
@@ -633,6 +636,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         FxControl range=fx_view_control(inst,fx_field);
         unsigned v=fx_display_value(inst,fx_field);
         const char *choice=fx_panel_choice(inst,fx_field,v,val);
+        if (llp_learning==LEARN_FOOT && fx_selected==llp_learn_slot && fx_field==llp_learn_control) choice="LEARN";
         if (!choice) control_text(val,inst,fx_field,v,range.unit);
         line(2,inst->image[33]==7 && fx_field==2 ? "Volume" : (const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
@@ -640,7 +644,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
             target[3][0].bar=1+(range.max>range.min ? 228*(v-range.min)/(range.max-range.min) : 0);
             target[3][0].bar_color=YEL;
         }
-        line(4,"All scenes",MEDIUM,UI_DIM,BLK);
+        line(4,inst->foot_cc==fx_field+1 ? "MOD + PARA: LEARN" : "All scenes",MEDIUM,UI_DIM,BLK);
         line(5,"Turn: value   Push: done",SMALL,UI_DIM,BLK);
         return;
     }
@@ -851,6 +855,7 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
 #include "ble_view.h"
 #endif
 
+#include "midi_view.h"
 static void master_eq_view(void)
 {
     char buf[16];
@@ -880,6 +885,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
 #if COMPUTE_BLE
     if (page==BT_VIEW) {bt_view(); return;}
 #endif
+    if (page==MIDI_VIEW) {midi_view(); return;}
     if (page==MASTER_EQ_VIEW) {master_eq_view(); return;}
     int hub=page==SETTINGS_HUB, group=page==SETTINGS_GROUP, buttons=service==BUTTON_SERVICE;
     line(0,hub?"SETTINGS":setup_group==PRESET_GROUP?"PRESET SETTINGS":"GLOBAL SETTINGS",NAME,WHT,BLK);
@@ -1176,7 +1182,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
     if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW || page==MASTER_EQ_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
+        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW || page==MASTER_EQ_VIEW || page==MIDI_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
     if (page==CPU_VIEW && cpu_diag_page) screen=13;
 #endif

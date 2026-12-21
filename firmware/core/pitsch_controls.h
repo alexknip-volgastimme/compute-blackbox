@@ -6,7 +6,7 @@ enum { PS_MODE, PS_A, PS_B, PS_RATE, PS_SYNC, PS_RETRIG, PS_MOMENTARY, PS_MOM_RE
 static int ps_historical_schema(const FxInstance *inst)
 {
     const uint8_t *p=inst->image;
-    return fx_u32(p+12)==0x5054534d && ((p[33]==4 && p[32]==PS_COUNT) || (p[33]==6 && p[32]==PS_NEW_COUNT));
+    return fx_u32(p+12)==0x5054534d && ((p[33]==4 && p[32]==PS_COUNT) || (p[33]==6 && p[32]==PS_NEW_COUNT+(inst->foot_cc ? 2 : 0)));
 }
 static int fx_pitsch(const FxInstance *inst)
 {

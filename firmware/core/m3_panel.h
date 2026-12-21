@@ -4,7 +4,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW, SEQUENCE_VIEW, MASTER_EQ_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW, SEQUENCE_VIEW, MASTER_EQ_VIEW, MIDI_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -98,12 +98,12 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
     {GATE_SERVICE,0,"Smart Gate"},{BUTTON_SERVICE,0,"Panel buttons"},
-    {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
+    {MIDI_SETTING,0,"MIDI Assignments"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},
@@ -118,7 +118,7 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"},
-    {MASTER_EQ_SETTING,0,"Master EQ"}
+    {MASTER_EQ_SETTING,0,"Master EQ"},{MIDI_SETTING,0,"MIDI"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
@@ -139,6 +139,7 @@ static const SetupItem *setup_item(unsigned i)
     if (i==count-1) return &back;
     return &(setup_group==GLOBAL_GROUP ? global_items : preset_items)[i];
 }
+static void midi_panel(int step,int shift);
 static void setup_open_item(void);
 static void setup_pick_turn(int step,int shifted);
 static void setup_pick_apply(void);
@@ -185,6 +186,7 @@ static void panel_encoder_tick(void)
 }
 
 #if COMPUTE_M7
+static unsigned llp_learning;
 static void llp_learn(unsigned slot, unsigned control);
 static void llp_panel_open(void);
 static void llp_panel_turn(int step, int shifted);
@@ -438,6 +440,15 @@ static void panel_effect_turn(int step, int modifiers)
     int current=fx_get(inst,fx_field);
 #endif
     int value = current + step*(int)c.step*(shifted ? (c.unit==LLFX_UNIT_MS ? 50 : 10) : 1);
+#if COMPUTE_M7
+    if (page==FX_EDIT && inst->foot_cc==fx_field+1) {
+        if (llp_learning) {llp_learning=0; return;}
+        if (value<0 || value>127) {
+            llp_learn(fx_selected,fx_field+(fx_field>=LLP_BYPASS_CONTROL));
+            return;
+        }
+    }
+#endif
     if (value < (int)c.min) value = c.min;
     if (value > (int)c.max) value = c.max;
 #if COMPUTE_M7
@@ -502,6 +513,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #endif
     if (page==ABOUT_VIEW) return;
     if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
+    if (page==MIDI_VIEW) {midi_panel(step,shifted); panel_dirty=1; return;}
     if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
     if (page==MASTER_EQ_VIEW) {master_eq_turn(step); panel_dirty=1; return;}
     if ((page==SETTINGS || page==EDIT_VALUE) && service==BUTTON_SERVICE) { button_assign_turn(step); panel_dirty=1; return; }
@@ -586,6 +598,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==SETTINGS_HUB) {setup_cursor=0; page=setup_group==ABOUT_ENTRY ? ABOUT_VIEW : SETTINGS_GROUP;}
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
+    else if (page==MIDI_VIEW) midi_panel(0,0);
     else if (page==SETTING_PICK) setup_pick_apply();
     else if (page==MASTER_EQ_VIEW) master_eq_push();
     else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==SETTINGS || page==EDIT_VALUE)) {
@@ -616,6 +629,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
         if (!fx_live.slot[fx_selected]) panel_home();
 
 #if COMPUTE_M7
+        else if (llp_learning) llp_learning=0;
         else if (fx_menu_press(fx_live.slot[fx_selected])) panel_dirty=1;
         else if (fx_field==fx_live.slot[fx_selected]->image[32]) {
             if (fx_toggle(fx_selected)) panel_notice(adaptive_reason);

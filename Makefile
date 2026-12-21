@@ -235,6 +235,7 @@ build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
+	build/host/wet --commands web/modules/pedal-effects-v1/optical-vibe.llfx
 	build/host/wet --preset-boot build/modules/KENTAUR.llfx
 	build/host/wet --live-toggle build/modules/KENTAUR.llfx
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
@@ -371,9 +372,9 @@ sequence-host-test: pitschmaschine
 	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/mistress.o
 	$(CC) $(M6_MODEL) -Dllfx_process=sync_delay -c modules/digital-delay/delay.c -o build/host/sync-delay.o
 	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
 	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
-	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
+	$(CC) $(M6_MODEL) -DTEST_PITSCH -DLLFX_SNAPSHOT_BYTES=32 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
 	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
 	python3 tests/module_ui.py build/host/ui-probe.llfx
 	build/host/pitschmaschine --ui-probe build/host/ui-probe.llfx
@@ -462,7 +463,7 @@ abi14-test: m8-test ritmik-test
 	build/host/abi14 build/modules/pedal-effects/ritmik-amp.llfx
 
 ETTORE_SRC := modules/ettorebox
-ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(wildcard $(ETTORE_SRC)/*.json))
+ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(filter-out %.ui.json,$(wildcard $(ETTORE_SRC)/*.json)))
 .PHONY: output-volume-test
 output-volume-test: m8
 	python3 tests/output_volume.py

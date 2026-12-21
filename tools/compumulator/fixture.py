@@ -100,12 +100,26 @@ def prepare(
     if len(mappings) > 8:
         raise ValueError("LLP2 supports eight MIDI mappings")
     cc_seen = {16}
+    ranges = bytearray(36)
+    extended = False
     for i, mapping in enumerate(mappings):
         cc, slot, control, *flags = mapping
-        kind = 2 if flags == ["stable"] else 1
-        if (flags not in ([], ["stable"]) or cc in cc_seen or not 0 <= cc <= 127
+        kind = 2 if flags[:1] == ["stable"] else 1
+        if kind == 2:
+            flags = flags[1:]
+        if flags:
+            if kind == 1 and control == 8:
+                if flags != ["toggle"]:
+                    raise ValueError("expected toggle for bypass")
+            elif len(flags) == 2 and all(type(n) is int and 0 <= n <= 65535 for n in flags):
+                struct.pack_into("<HH", ranges, 4*i, *flags)
+            else:
+                raise ValueError("expected raw minimum and maximum")
+            ranges[32] |= 1 << i
+        extended |= bool(flags) or cc in cc_seen
+        if (not 0 <= cc <= 127
                 or not 0 <= slot < len(paths) or not 0 <= control <= (255 if slot_files[slot][4]&64 else 191 if kind==2 else 128)):
-            raise ValueError("invalid or duplicate CC mapping")
+            raise ValueError("invalid CC mapping")
         cc_seen.add(cc)
         struct.pack_into("4B", preset, 4 * i, kind, cc, slot, control)
     struct.pack_into(
@@ -135,12 +149,14 @@ def prepare(
         preset[426] |= pre << 3
         preset[430] |= mid << 3
         preset[431] |= end << 3
-    expanded = any(data[4]&64 for data in slot_files)
+    expanded = extended or any(data[4]&64 for data in slot_files)
     wide_slots = {i: {} for i, data in enumerate(slot_files) if data[4]&64 or data[33] in (4,6)}
-    if wide_slots:
+    if wide_slots or extended:
         if legacy:
             raise ValueError("extended snapshots require LLP3 or LLP4")
         preset.extend(bytes(256 if expanded else 128))
+        if extended:
+            preset.extend(ranges)
         flash.extend(bytes([255]) * (0xa1000 - 0x9b000))
     set_parameters(preset, slot_files, {**wide_slots, **{int(k): v for k, v in (parameters or {}).items()}})
     entries = {0: preset}
@@ -161,7 +177,7 @@ def prepare(
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))
         entries[index] = next_preset
     records = [(directory, 0)]
-    size = 700 if expanded else 572 if wide_slots else 436 if legacy else 444
+    size = 736 if extended else 700 if expanded else 572 if wide_slots else 436 if legacy else 444
     for group in sorted({index // 8 for index in entries}):
         bank = bytearray(20 + 8 * size)
         mask = 0
@@ -175,7 +191,7 @@ def prepare(
             "<4I",
             bank,
             0,
-            ((group + 1) << 24 | (0x345842 if expanded else 0x335842)) if wide_slots else 0x31504C4C if legacy else 0x32504C4C,
+            ((group + 1) << 24 | (0x355842 if extended else 0x345842 if expanded else 0x335842)) if wide_slots or extended else 0x31504C4C if legacy else 0x32504C4C,
             2 if group == 0 else 1,
             mask,
             min(i for i in entries if i // 8 == group),
@@ -188,7 +204,7 @@ def prepare(
         records.append((bank, bank_offset))
     for record, off in records:
         struct.pack_into("<I", record, len(record) - 4, crc_hqx(record[4:-4], 0))
-        if off and wide_slots:
+        if off and (wide_slots or extended):
             group = (off - (PRESETS - LIBRARY)) // (2 * SECTOR)
             ext = 0x9b000 - LIBRARY + group * SECTOR
             flash[ext:ext + len(record) - 3572] = record[3572:]
@@ -255,7 +271,7 @@ def set_parameters(preset, files, params):
             encoded = bits.to_bytes(snapshot, "little")
             preset[offset + 4 : offset + 20] = encoded[:16]
             if snapshot > 16:
-                stride = 16 if len(preset)==700 else 8
+                stride = 16 if len(preset)>=700 else 8
                 extra = 444 + slot*stride
                 preset[extra:extra+snapshot-16] = encoded[16:]
             preset[offset + 22] = ord("Y" if schema else "Q" if stable and sequence else "S" if stable else

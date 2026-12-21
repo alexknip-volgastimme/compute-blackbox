@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-1c56410b1b3a";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-505d31f00049";
 import * as midi from "./stock-midi.js?v=lib5-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=universal-9";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-b152cd4ecf8a";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-60314af2afa6";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-b152cd4ecf8a";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-60314af2afa6";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -148,7 +148,7 @@ async function install(resume,withBackup=false) {
   try {
     const folder=withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
-      const modules=withBasic ? await basicFiles() : null;
+      const modules=withBasic ? await basicFiles(build.version) : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);

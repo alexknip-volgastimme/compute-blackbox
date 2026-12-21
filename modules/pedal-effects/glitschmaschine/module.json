@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x474C4954",
-  "version": 9,
+  "foot_midi": true,
+  "version": 10,
   "name": "GLITSCHMASCHINE",
   "category": "SFX",
   "abi_minor": 4,

@@ -149,6 +149,7 @@ static void test_full_bank(const uint8_t *bytes)
     // Saving to a distant group does not change the last selected preset.
     assert(store_pause_audio()>=0);
     assert(llp_boot() && llp_active==0 && fx_get(fx_live.slot[0],0)==1);
+    assert(!midi_global_set(MIDI_SCENE_PREV,30) && !midi_global_set(MIDI_SCENE_NEXT,31));
     for (unsigned slot=0; slot<40; ++slot) {
         LlfxMidiEvent pc={.source=slot%2 ? LLFX_MIDI_BLE : LLFX_MIDI_USB,.length=2,.bytes={0xc2,slot}};
         midi_ingest(&pc,0,0);
@@ -156,6 +157,10 @@ static void test_full_bank(const uint8_t *bytes)
         slot_number(label,slot);
         assert(label[0]==(char)('0'+slot/10) && label[1]==(char)('0'+slot%10));
         assert(llp_active==(int)slot && llp_edit.scene==slot%4 && llp_edit.scene_cc==80);
+        llp_midi(0x7f1fb20b); llp_midi(0x001fb20b);
+        assert(llp_edit.scene==(slot+1)%4);
+        llp_midi(0x7f1eb20b); llp_midi(0x001eb20b);
+        assert(llp_edit.scene==slot%4);
         assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%8);
         assert(llp_groups[slot/8].color[slot%8]==slot%8);
         assert(preset_clock_mode(&llp_edit)==slot%3);
@@ -569,6 +574,7 @@ static int test_presets(unsigned k)
     assert(!llp_edit.long_tap_unmuted);
     assert(!editor_action(ED_LONG_TAP_MUTE,(uint8_t[]){0},1));
     llp_edit.channel=2;
+    assert(!midi_global_set(0,2));
     llp_learn(1,0);
     llp_midi(0x0037b20b);
     llp_midi(0x7f37b20b);
@@ -588,11 +594,11 @@ static int test_presets(unsigned k)
             assert(llp_edit.scene==(i<4 ? i : 3));
         }
     }
-    assert(editor_action(ED_SCENE_CC,(uint8_t[]){55},1)==FX_ORDER);
+    assert(!editor_action(ED_SCENE_CC,(uint8_t[]){55},1));
     assert(!editor_action(ED_SCENE_CC,(uint8_t[]){80},1));
     LlfxMidiEvent legacy_scene={.source=LLFX_MIDI_BLE,.length=3,.bytes={0xb2,80,0}};
     midi_ingest(&legacy_scene,0,0);
-    assert(llp_edit.scene_cc==80);
+    assert(midi_global.value[1]==80 && llp_edit.scene_cc==16);
     assert(!llp_set_scene_cc(16));
     assert(llp_edit.scene==0 && fx_live.enabled==7 && wet.owner==delay);
     for (unsigned j=0;j<4;++j) {

@@ -81,11 +81,11 @@ typedef struct {
 #if COMPUTE_M7
     uint8_t sync_field, retrig_field, hold_field; // one-based descriptor indices
     uint8_t clock_division, clock_bpm;
-    uint8_t claimed_contacts;
+    uint8_t claimed_contacts:2, contacts:3;
     uint8_t peak_request, peak_field;
     // A worker cannot borrow the synchronous input_peak pointer.
     union { uint16_t peak_skip, blocked_mode; };
-    uint8_t dynamic_latency;
+    uint8_t dynamic_latency, foot_cc; // one-based CC field
     uint32_t midi_read, midi_reset;
     uint8_t midi_flags, category;
     uint8_t free_rate_field;
@@ -317,6 +317,16 @@ static __attribute__((noinline,minsize)) unsigned fx_get(const FxInstance *inst,
 
 #if COMPUTE_M7
 static const uint8_t *fx_metadata(const uint8_t *p);
+// ABI 1.4 opt-in: the SDK reserves this trailing SETUP pair.
+static unsigned fx_foot_fields(const uint8_t *p)
+{
+    unsigned n=p[32];
+    if (p[6]!=4 || p[33]<2 || n<2 || memcmp(fx_param(p,n-2),"FOOT SOURCE",12) ||
+        memcmp(fx_param(p,n-1),"FOOT CC",8)) return 0;
+    FxControl a=fx_control(p,n-2), b=fx_control(p,n-1);
+    return !a.unit && !b.unit && !a.min && !b.min && a.step==1 && b.step==1 &&
+           a.max==3 && b.max==127 ? n : 0;
+}
 #include "pitsch_controls.h"
 #include "llfx_metadata.h"
 static int32_t sidechain_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states")));
@@ -427,6 +437,31 @@ enum { FX_FOOT_RELEASE, FX_FOOT_PRESS, FX_FOOT_CANCEL };
 
 // Foreground only. Sample ownership at the press so edits during a hold
 // cannot turn its release into navigation. Existing listeners still get edges.
+// Called under the same IRQ exclusion as the physical contacts. Only
+// transitions of the combined switch reach the LLFX latch/momentary logic.
+static void fx_contact(FxInstance *inst,unsigned mask,int pressed,int cancel)
+{
+    unsigned old=inst->contacts;
+    if (cancel && mask==7 && inst->foot_cc && !old) ++inst->value[LLFX_HOLD_CANCEL];
+    inst->contacts=pressed ? old|mask : old&~mask;
+    if (!old && pressed) {
+        ++inst->value[LLFX_FOOT_PRESSES];
+        inst->value[LLFX_FOOT_HELD]|=1;
+    } else if (old && !inst->contacts) {
+        inst->value[LLFX_FOOT_HELD]&=~1u;
+        if (cancel) ++inst->value[LLFX_HOLD_CANCEL];
+    }
+    if (!(inst->contacts&1)) inst->claimed_contacts=0;
+}
+
+static void fx_drop_contacts(unsigned mask)
+{
+    fm1_irq_off();
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (fx_live.slot[i]) fx_contact(fx_live.slot[i],mask,0,1);
+    fm1_irq_on();
+}
+
 static unsigned fx_foot(unsigned foot, unsigned event)
 {
     if (event==FX_FOOT_PRESS && (foot==LLFX_FOOT_DOWN || tap_mode)) return 0;
@@ -437,8 +472,8 @@ static unsigned fx_foot(unsigned foot, unsigned event)
         if (!inst || inst->image[33]<2) continue;
         if (event==FX_FOOT_PRESS) {
             if (!(fx_live.enabled & (1u<<i))) continue;
-            inst->value[LLFX_FOOT_HELD]|=mask;
-            ++inst->value[LLFX_FOOT_PRESSES+foot];
+            if (inst->foot_cc && (fx_get(inst,inst->foot_cc-2)&1)) continue;
+            fx_contact(inst,1,1,0);
             unsigned hold_retrig=fx_seq_ref(inst,3);
             if ((hold_retrig && fx_get(inst,hold_retrig-1)) || (inst->hold_field && fx_display_value(inst,inst->hold_field-1)) ||
                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
@@ -448,9 +483,9 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             } else inst->claimed_contacts&=~mask;
         } else {
             // Withdraw this contact's provisional press when a chord owns it.
-            if (event==FX_FOOT_CANCEL && (inst->claimed_contacts&mask) && (inst->value[LLFX_FOOT_HELD]&mask))
+            if (event==FX_FOOT_CANCEL && (inst->claimed_contacts&mask) && inst->contacts==1)
                 --inst->value[LLFX_FOOT_PRESSES+foot];
-            inst->value[LLFX_FOOT_HELD]&=~mask;
+            if (!foot) fx_contact(inst,1,0,0);
             inst->claimed_contacts&=~mask;
         }
     }
@@ -683,8 +718,13 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
             if (p[33]<3 || (native & mask) || c.min!=(unsigned)(fx_sequence(p) && c.unit==LLFX_UNIT_SYNC) || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
                 c.step!=1 || (p[6]==4 && fx_u16(v+22))) return FX_FORMAT;
             native|=mask;
-        } else if (tails) return FX_FORMAT;
-        else if (c.unit==LLFX_UNIT_PITCH_ST) {
+        } else if (tails) {
+#if COMPUTE_M7
+            if (i+2<p[32] || !fx_foot_fields(p)) return FX_FORMAT;
+#else
+            return FX_FORMAT;
+#endif
+        } else if (c.unit==LLFX_UNIT_PITCH_ST) {
             if (c.min || c.max!=100 || c.step!=1) return FX_FORMAT;
         } else if (c.unit==LLFX_UNIT_TAILS) {
             if (!COMPUTE_WET || p[35]>1 || !fx_u16(p+62) ||
@@ -1659,6 +1699,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
 #if COMPUTE_M7
     fresh->latency_frames=fx_u16(image+36);
     fresh->dynamic_latency=fx_dynamic_latency(image);
+    fresh->foot_cc=fx_foot_fields(image);
     fresh->category=llfx_category(image+40);
     fresh->value[LLFX_BPM]=master_bpm;
     fx_bind_sidechain(fresh);

@@ -65,7 +65,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     Machine *s=state;
     const uint8_t *v=p+LLFX_SEQUENCE_VALUES;
     const int8_t (*patterns)[16];
-    __builtin_memcpy(&patterns,p+LLFX_SEQUENCE_PATTERNS,sizeof patterns);
+    patterns=(const int8_t (*)[16])llfx_sequence_patterns(p);
     unsigned mode=llfx_bits(v,0,2), rate=llfx_bits(v,14,8);
     int a=(int)llfx_bits(v,2,6)-24, b=(int)llfx_bits(v,8,6)-24;
     unsigned momentary=llfx_bits(v,29,2), glide=48*llfx_bits(v,32,9);

@@ -162,12 +162,12 @@ static int test_pitsch_host(const char *path)
     record.schema^=1;
     assert(micro_apply(inst,&record)==FX_ABI && !memcmp(prior_params,inst->value+LLFX_SEQUENCE_VALUES,24));
     // USB edits pin both the instance and the global library revision.
-    uint8_t cmd[13+MICRO_RECORD_BYTES]={ED_MICRO,1};
+    uint8_t cmd[13+MICRO2_RECORD_BYTES]={ED_MICRO,1};
     uint8_t response[128];
     unsigned length=0;
     uint32_t rev=editor_revision();
     memcpy(cmd+7,&rev,4); cmd[11]=MP_EXPORT; cmd[12]=MICRO_USER;
-    assert(!editor_exchange(cmd,13,response,&length) && length==MICRO_RECORD_BYTES);
+    assert(!editor_exchange(cmd,13,response,&length) && length==MICRO2_RECORD_BYTES);
     memcpy(cmd+13,response,length);
     cmd[11]=MP_IMPORT;
     assert(!editor_exchange(cmd,sizeof cmd,response,&length));
@@ -220,18 +220,20 @@ static int test_pitsch_host(const char *path)
     assert(fx_get(inst,PS_ALGORITHM)==1 && fx_get(inst,PS_FALL)==13);
     assert(fx_get(inst,PS_RATE)==127 && fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_STEPS)==2);
     for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
-    uint8_t q[11+LLP3_FILE_BYTES]={LLP_READ,1}, reply[128];
+    uint8_t q[11+LLP4_FILE_BYTES]={LLP_READ,1}, reply[128];
     memcpy(q+7,&llp_generation,4);
-    for (unsigned at=0;at<LLP3_FILE_BYTES;at+=n) {
+    for (unsigned at=0;at<LLP4_FILE_BYTES;at+=n) {
         q[11]=at; q[12]=at>>8;
         assert(!llp_exchange(q,13,reply,&n) && n && n<=sizeof reply);
-        if (!at) assert(fx_u32(reply)==LLP3_MAGIC && fx_u32(reply+4)==LLP3_FILE_BYTES);
+        if (!at) assert(fx_u32(reply)==LLP4_MAGIC && fx_u32(reply+4)==LLP4_FILE_BYTES);
         // Use a separate buffer for the request's offset and the accumulated file.
         memcpy(fx_transfer+at,reply,n);
     }
-    q[0]=LLP_PUT; q[5]=8;
-    memcpy(q+11,fx_transfer,LLP3_FILE_BYTES);
-    assert(!llp_exchange(q,sizeof q,reply,&n));
+    q[0]=STORAGE_LLP_PUT; q[5]=LLP4_FILE_BYTES&255; q[6]=LLP4_FILE_BYTES>>8; q[7]=8;
+    memcpy(q+8,&llp_generation,4);
+    fx_upload.size=fx_upload.received=LLP4_FILE_BYTES;
+    fx_upload.slot=fx_upload.parallel=0;
+    assert(!llp_large_request(q,12));
     assert(!llp_apply(8));
     panel_home();
     live_mode=1;
@@ -309,6 +311,6 @@ static int test_pitsch_host(const char *path)
             assert(!memcmp(saved,&before,sizeof before) || (!g && !memcmp(saved,&after,sizeof after)));
         }
     }
-    puts("PASS PITSCHMASCHINE factory/user micro presets, preview rollback, editable steps, press and tap ownership, LLP3 round trip and power cuts");
+    puts("PASS PITSCHMASCHINE factory/user micro presets, preview rollback, editable steps, press and tap ownership, LLP4 round trip and power cuts");
     return 0;
 }

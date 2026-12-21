@@ -132,10 +132,10 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
 // The final 256 bytes are outside the Bluetooth journal. Keep the legacy
 // Global word at its original address and retain both journals on compaction.
-enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d };
+enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d, MIDI_TAG=0x3144494d };
 typedef struct {
     uint32_t tag;
-    MasterEqPrefs prefs;
+    union { MasterEqPrefs prefs; MidiGlobal midi; };
     uint32_t crc;
 } MasterEqRecord;
 _Static_assert(sizeof(MasterEqRecord)==24, "Global EQ record layout");
@@ -148,6 +148,8 @@ static uint32_t master_eq_crc(const MasterEqRecord *record)
 
 static void master_eq_prefs_read(void)
 {
+    midi_global=midi_defaults;
+    midi_saved=0;
     master_eq_saved=master_eq_defaults;
     master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
     if (!store_supported) return;
@@ -155,6 +157,7 @@ static void master_eq_prefs_read(void)
          off+=sizeof(MasterEqRecord)) {
         MasterEqRecord record;
         if (ota_fread(off,&record,sizeof record)) {
+            midi_saved=2; // unreadable journal: never auto-migrate or compact
             master_eq_flash_next=PANEL_PREFS_HI;
             return;
         }
@@ -162,6 +165,10 @@ static void master_eq_prefs_read(void)
         unsigned written=0;
         for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
         if (written) master_eq_flash_next=off+sizeof record;
+        if (record.tag==MIDI_TAG && record.crc==master_eq_crc(&record) && midi_valid(&record.midi)) {
+            midi_global=record.midi;
+            midi_saved=1;
+        }
         if (record.tag==MASTER_EQ_TAG && master_eq_valid(&record.prefs) &&
             record.crc==master_eq_crc(&record)) master_eq_saved=record.prefs;
     }
@@ -169,7 +176,9 @@ static void master_eq_prefs_read(void)
 
 static int master_eq_program(const MasterEqPrefs *prefs)
 {
-    MasterEqRecord record={.tag=MASTER_EQ_TAG,.prefs=*prefs}, check;
+    MasterEqRecord record={.tag=prefs ? MASTER_EQ_TAG : MIDI_TAG}, check;
+    if (prefs) record.prefs=*prefs;
+    else record.midi=midi_global;
     record.crc=master_eq_crc(&record);
     unsigned off=master_eq_flash_next;
     master_eq_flash_next+=sizeof record;
@@ -227,12 +236,14 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
                          )
 {
     uint32_t ticks;
+    if (eq && midi_saved==2) return -1;
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
     master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
 #if COMPUTE_BLE
     bt.flash_next=BT_FLASH_FIRST;
 #endif
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
+    if (eq && midi_saved && master_eq_program(NULL)) return -1;
     if (eq && memcmp(eq,&master_eq_defaults,sizeof *eq) && master_eq_program(eq)) return -1;
 #if COMPUTE_BLE
     if (settings) {
@@ -323,6 +334,24 @@ static int prefs_write(uint32_t marker)
 
 // Global saves own the usual drained audio epoch. Append in the reserved
 // tail while there is room, then use the same sector rewrite as other prefs.
+static int midi_save(void)
+{
+    if (midi_saved==2) return -1;
+    int mode=llp_pause();
+    if (mode==-2) return -1;
+    int rc;
+    uint32_t marker;
+    if (master_eq_flash_next+sizeof(MasterEqRecord)<=PANEL_PREFS_HI) rc=master_eq_program(NULL);
+    else {
+        unsigned was=midi_saved;
+        midi_saved=1;
+        rc=prefs_read(&marker) || prefs_write(marker);
+        if (rc) midi_saved=was;
+    }
+    if (!rc) midi_saved=1;
+    return store_resume_audio(mode) ? rc : -1;
+}
+
 static int master_eq_prefs_write(void)
 {
     if (master_eq_flash_next+sizeof(MasterEqRecord)<=PANEL_PREFS_HI)

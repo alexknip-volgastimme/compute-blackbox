@@ -176,7 +176,7 @@ if [ "$wet" = 1 ]; then
 fi
 if [ "$ble" = 1 ]; then
     # Black Box M9 BLE profile: BB END can read zero with valid DMA bounds.
-    compile -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
+    compile -Oz -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
     service_obj="$service_obj $b/ble-radio.o"
 fi

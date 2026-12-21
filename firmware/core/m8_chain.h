@@ -81,7 +81,7 @@ static __attribute__((noinline,minsize)) unsigned chain_order(FxSetup *next,cons
         LlpMapping *m=&llp_edit.midi[i];
         if (m->used) m->slot=order->dest[m->slot];
     }
-    if (llp_learning) llp_learn_slot=order->dest[llp_learn_slot];
+    if (llp_learning && llp_learn_slot<FX_SLOTS) llp_learn_slot=order->dest[llp_learn_slot];
     if (fx_selected<FX_SLOTS) fx_selected=order->dest[fx_selected];
     panel_slots_moved(order);
     llp_capture(&llp_edit);
@@ -279,7 +279,7 @@ static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned e
     llp_missing &= ~bit;
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&llp_edit.midi[i];
-        if (m->slot==slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) m->used=0;
+        if (m->slot==slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) midi_remove(i);
     }
     if (llp_learn_slot==slot) llp_learning=0;
     llp_capture(&llp_edit);

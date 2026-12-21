@@ -48,13 +48,15 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         if (last_volume!=UINT32_MAX) volume_at=now;
         last_volume=volume_key;
     }
-    const char *title=page==PLAY ? "LIVE" :
-        page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
+    int home=(page==PLAY || page==CHAIN_VIEW) && mode>=0;
+    const char *title=home ? "" : page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
         page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
         page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
-        ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
+        if (!home) ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
+        else lcd_rect(128,4,55,FT_SM.h,BLK);
+        last_mode=-2;
         last_title=title;
     }
     char middle[12]={0};
@@ -70,7 +72,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     if (mode!=last_mode) {
         char label[9]="DMA--";
         if (mode>=0) number(label+3,modes[mode].frames);
-        ft_box(128,4,55,label,&FT_SM,UI_DIM,BLK,1);
+        ft_box(home ? 4 : 128,4,home ? 74 : 55,label,&FT_SM,UI_DIM,BLK,home ? 0 : 1);
         last_mode=mode;
     }
     char right[16]="B --";

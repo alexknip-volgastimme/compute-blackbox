@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,installedEffects,uploadImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
+import {upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 import {crc32} from "../web/stock-assets.js";
@@ -274,7 +274,7 @@ try {
   assert.deepEqual((await slot()).params.map(param=>param.value),saved);
   // Schema 1 predates the new fields. Reserved bits can contain arbitrary values.
   const legacy=await readPreset(link,1,(await presetBank(link)).generation);
-  assert.equal(legacy[40+20],5);
+  assert.equal(legacy[40+20],6);
   const migrated=saved.slice();
   migrated[field("STRCH RAND")]=49;
   legacy[40+20]=4;
@@ -302,6 +302,30 @@ try {
   migrated[field("WINDOW RAND")]=50;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
   console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2/3/4 recall");
+  const midi=async()=>midiState(link,await revision());
+  await apply(edit.globalCc,[3,21]);
+  await apply(edit.map,[0,0,field("SIZE RAND"),18,1,90,0,10,0]);
+  await apply(edit.map,[1,0,255,18,1,0,0,0,0]);
+  await apply(edit.param,[0,field("FOOT SOURCE"),2,0]);
+  await apply(edit.param,[0,field("FOOT CC"),19,0]);
+  await apply(edit.save,[0]);
+  const expectedMidi=await midi();
+  assert.equal(expectedMidi.global[3],21);
+  assert.deepEqual(expectedMidi.maps[0],{slot:0,field:field("SIZE RAND"),cc:18,custom:1,lo:90,hi:10});
+  assert.equal(expectedMidi.maps[1].custom,1);
+  const mapped=await snapshot();
+  assert(mapped.files.some(f=>f.kind==="preset" && f.version===5 && f.bytes.length===748));
+  await apply(edit.map,[0]);
+  assert.equal((await midi()).maps[0],null);
+  await prepareRestore(link,mapped,status);
+  await restore(link,mapped,status);
+  await apply(edit.load,[0]);
+  assert.deepEqual(await midi(),expectedMidi);
+  assert.equal((await slot()).params[field("FOOT CC")].value,19);
+  assert.equal((await slot()).params[field("FOOT SOURCE")].value,2);
+  await apply(edit.map,[0]);
+  await apply(edit.map,[1]);
+  console.log("PASS LLP5 inverse range, toggle and independent foot CC through backup and restore");
   // Clock-aware LLP4 (stable Y and positional X). NEBEL SIZE VAR crosses bit 127.
   // POLY24 also exercises fields entirely in the extension page.
   for (const [file,fields] of [

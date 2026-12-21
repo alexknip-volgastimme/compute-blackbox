@@ -5,7 +5,7 @@ import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, p
 
 import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 
-for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui"])
+for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi"])
   assert.equal(supported({firmwareInfo:{version}}),true);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
@@ -64,7 +64,7 @@ assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[
   "NEBEL updates in place under its original module ID");
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
 assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
-  [[0x55564231,2,"COMPUTE"]]);
+  [[0x55564231,3,"COMPUTE"]]);
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
 for (const file of await readdir(root,{recursive:true})) {
@@ -132,7 +132,7 @@ for (const row of rows) {
   }
   if (row===nebel) {
     // The granular engine keeps its original controls without a Tails switch.
-    assert.equal(bytes[32],24);
+    assert.equal(bytes[32],26);
     assert.doesNotThrow(()=>checkModule(bytes,true,true,true,true,true,false));
   } else if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);

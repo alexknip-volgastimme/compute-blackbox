@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x45420b0b",
-  "version": 2,
+  "foot_midi": true,
+  "version": 3,
   "name": "PAD",
   "category": "SYN",
   "abi_minor": 4,

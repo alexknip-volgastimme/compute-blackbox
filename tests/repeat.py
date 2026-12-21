@@ -26,7 +26,7 @@ for i,f in enumerate(spec["parameters"]):
     d=68+24*i
     assert package[d+20]==bit and package[d+21]==f["bits"]
     bit+=f["bits"]
-assert bit<=128 and package[32]==len(fields) and package[33]==3
+assert bit+9<=128 and package[32]==len(fields)+2 and package[33]==3
 assert package[:4]==b"LLFX" and struct.unpack_from("<I",package,12)[0]==int(spec["id"],16)
 assert struct.unpack_from("<I",package,len(package)-4)[0]==zlib.crc32(package[:-4])
 assert struct.unpack_from("<H",package,36)[0]==0

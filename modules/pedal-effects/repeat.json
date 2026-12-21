@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x52455054",
-  "version": 2,
+  "foot_midi": true,
+  "version": 3,
   "name": "REPEAT",
   "category": "SFX",
   "abi_minor": 4,

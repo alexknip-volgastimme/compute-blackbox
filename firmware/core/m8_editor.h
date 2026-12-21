@@ -2,7 +2,8 @@
 #include "micro_presets.h"
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE,
+       ED_GLOBAL_CC, ED_MAP, ED_LEARN };
 #if COMPUTE_BLE
 static unsigned editor_midi_config(unsigned clock,unsigned thru);
 #endif
@@ -19,6 +20,9 @@ static uint32_t editor_revision(void)
     unsigned midi=midi_clock_source | (midi_thru<<2);
     hash=preset_hash(hash,&midi,sizeof midi);
 #endif
+    hash=preset_hash(hash,&midi_global,sizeof midi_global);
+    unsigned learn=llp_learning ? llp_learning|(llp_learn_slot<<8)|(llp_learn_control<<16) : 0;
+    hash=preset_hash(hash,&learn,sizeof learn);
     for (unsigned i=0; i<FX_SLOTS; ++i)
         if (fx_live.slot[i]) hash=preset_hash(hash,&fx_live.slot[i]->crc,4);
     return preset_hash(hash,&llp_edit,sizeof llp_edit);
@@ -42,6 +46,17 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_GLOBAL_CC && n==8) {
+        MidiGlobal next;
+        memcpy(&next,v,sizeof next);
+        return midi_global_apply(next);
+    }
+    if (op==ED_GLOBAL_CC && n==2) return midi_global_set(a,v[1]);
+    if (op==ED_MAP && a<8) {
+        if (n==1) {midi_remove(a); return FX_OK;}
+        if (n==9) return midi_map(a,v[1],v[2],v[3],v[4],fx_u16(v+5),fx_u16(v+7));
+    }
+    if (op==ED_LEARN && n==3) return midi_arm(a,v[1],v[2]);
     if (op==ED_LATENCY_OVERRIDE && n==1) return set_latency_override(a);
     if (op==ED_OVERCLOCK && n==1 && a<=OC_ON) {set_preset_clock_mode(&llp_edit,a); return FX_OK;}
     if (op==ED_PRESET_COLOR && n==1 && a<8) {set_preset_color(&llp_edit,a); return FX_OK;}
@@ -267,10 +282,24 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             out[24]|=route_end(&fx_live)<<3;
             out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
         }
-        if (index>=4) out[(*size)++]=llp_edit.scene_cc | ((llp_active>=0 && sound_changed())<<7);
+        if (index>=4) out[(*size)++]=(midi_global.value[1]&127) | ((llp_active>=0 && sound_changed())<<7);
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
+    if (p[0]==ED_STATE && index==9 && n==11) {
+        memcpy(out,&midi_global,8);
+        out[8]=llp_learning; out[9]=llp_learn_slot; out[10]=llp_learn_control;
+        for (unsigned i=0;i<8;++i) {
+            LlpMapping *m=&llp_edit.midi[i];
+            uint8_t *row=out+11+9*i;
+            unsigned field=m->used ? midi_field(m) : 0;
+            row[0]=m->used | (field>255 ? 128 : 0); row[1]=m->slot; row[2]=field;
+            row[3]=m->cc; row[4]=(llp_edit.custom>>i)&1;
+            memcpy(row+5,&llp_edit.range[i],4);
+        }
+        *size=83;
+        return FX_OK;
+    }
     if (p[0]==ED_STATE && index==6 && n==11) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=fx_live.slot[i];

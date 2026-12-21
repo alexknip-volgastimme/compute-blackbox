@@ -46,6 +46,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #endif
 #if COMPUTE_M7
 #include "m7.h"
+#include "midi_commands.h"
 #include "m8_display.h"
 #include "split_merge.h"
 #include "storage_model.h"
@@ -349,6 +350,7 @@ int main(int argc, char **argv)
     }
 #endif
 #if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--commands")) return test_commands(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--preset-boot")) return test_preset_boot(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--split-merge")) return split_model(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--live-toggle")) {

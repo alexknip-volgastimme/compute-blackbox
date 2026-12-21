@@ -11,7 +11,7 @@
 #undef llfx_process
 
 static Machine machine;
-static uint8_t package[16384], port[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
+static uint8_t package[16384], port[LLFX_SNAPSHOT32_PATTERNS+sizeof(void *)];
 static int32_t pcm[32];
 static unsigned dma;
 
@@ -36,7 +36,7 @@ static void check(unsigned size)
 {
     dma=size;
     memset(&machine,0,sizeof machine);
-    memset(port,0,LLFX_SEQUENCE_PATTERNS);
+    memset(port,0,LLFX_SNAPSHOT32_PATTERNS);
     for (unsigned i=0;i<package[32];++i) {
         const uint8_t *d=package+68+24*i;
         set(i,d[16]+256*d[17]);
@@ -111,7 +111,7 @@ static void attack_chord(unsigned size)
 {
     dma=size;
     memset(&machine,0,sizeof machine);
-    memset(port,0,LLFX_SEQUENCE_PATTERNS);
+    memset(port,0,LLFX_SNAPSHOT32_PATTERNS);
     for (unsigned i=0;i<package[32];++i) {
         const uint8_t *d=package+68+24*i;
         set(i,d[16]+256*d[17]);
@@ -269,7 +269,7 @@ int main(int argc,char **argv)
     size_t n=fread(package,1,sizeof package,f); fclose(f);
     assert(n>68 && n<sizeof package && package[33]==6);
     const int8_t *bank=(const int8_t *)package+n-68-((package[4]&63)==2 ? package[n-6]+256*package[n-5] : 0);
-    memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
+    memcpy(port+LLFX_SNAPSHOT32_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
     free_rate(); poly_pitch_chord(12,12); poly_pitch_chord(36,36);
     pitched_chord(12,.5); pitched_chord(36,2);

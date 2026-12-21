@@ -27,7 +27,7 @@ def check(path):
     assert {p['name']: p['default'] for p in params} == expected_defaults
     data = path.read_bytes()
     assert data[:4] == b"LLFX" and data[4] & 192 == 192 and data[6] == 4
-    assert data[32:36] == bytes((len(params), 3, 129, 0))
+    assert spec["foot_midi"] and data[32:36] == bytes((len(params)+2, 3, 129, 0))
     assert struct.unpack_from("<H", data, 26)[0] == spec["state_bytes"]
     assert struct.unpack_from("<H", data, 36)[0] == 0
     assert struct.unpack_from("<I", data, len(data) - 4)[0] == zlib.crc32(data[:-4])

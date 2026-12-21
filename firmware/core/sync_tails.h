@@ -7,9 +7,12 @@ static struct {
 // Longest quiet window is 65535 ms * 48 frames, below 2^24.
 static struct { unsigned frames:24, level:8; } sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
 
-static int fx_tails_on(const FxInstance *inst)
+static __attribute__((noinline,minsize)) int fx_tails_on(const FxInstance *inst)
 {
     unsigned n=inst->image[32];
+#if COMPUTE_M7
+    if (inst->foot_cc) n-=2;
+#endif
     while (n && fx_control(inst->image,n-1).unit>=LLFX_UNIT_SYNC) --n;
     return !n || fx_control(inst->image,n-1).unit!=LLFX_UNIT_TAILS || fx_get(inst,n-1);
 }

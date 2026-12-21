@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x4e45424c",
-  "version": 15,
+  "foot_midi": true,
+  "version": 16,
   "snapshot_bytes": 32,
   "name": "NEBELMASCHINE",
   "category": "REV",

@@ -21,6 +21,8 @@ typedef struct {
     uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];
     uint8_t extra[FX_SLOTS][LLFX_SNAPSHOT32_BYTES-FX_CONTROL_BYTES];
+    struct { uint16_t lo, hi; } range[8];
+    uint32_t custom; // bit per mapping: explicit range, or toggle for bypass
 } LlpPreset;
 
 #include "../hardware/panel_palette.h"
@@ -48,9 +50,16 @@ typedef struct {
 typedef struct { uint32_t magic, generation, slot_scene, crc; } LlpCursor;
 enum { LLP2_PRESET_BYTES=444, LLP2_BANK_BYTES=20+LLP_PER_GROUP*LLP2_PRESET_BYTES,
        LLP_LOG=(LLP2_BANK_BYTES+15)&~15u, LLP3_MAGIC=0x33504c4c, LLP_EXT_TAG=0x335842,
-       LLP3_PRESET_BYTES=572, LLP4_MAGIC=0x34504c4c, LLP_EXT4_TAG=0x345842, LLP4_PRESET_BYTES=700 };
+       LLP3_PRESET_BYTES=572, LLP4_MAGIC=0x34504c4c, LLP_EXT4_TAG=0x345842, LLP4_PRESET_BYTES=700,
+       LLP5_MAGIC=0x35504c4c, LLP_EXT5_TAG=0x355842, LLP5_PRESET_BYTES=736 };
 static unsigned llp_extended(const LlpPreset *p)
 {
+    if (p->custom) return 3;
+    for (unsigned i=0;i<8;++i) if (p->midi[i].used) {
+        if (p->midi[i].cc==p->scene_cc) return 3;
+        for (unsigned j=0;j<i;++j)
+            if (p->midi[j].used && p->midi[j].cc==p->midi[i].cc) return 3;
+    }
     unsigned width=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         unsigned tag=p->slot[i].reserved[0];
@@ -62,13 +71,13 @@ static unsigned llp_extended(const LlpPreset *p)
 static unsigned llp_extension(uint32_t magic)
 {
     unsigned tag=magic&0xffffff;
-    return tag==LLP_EXT_TAG || tag==LLP_EXT4_TAG ? magic>>24 : 0;
+    return tag==LLP_EXT_TAG || tag==LLP_EXT4_TAG || tag==LLP_EXT5_TAG ? magic>>24 : 0;
 }
 // Normalize the old per-slot extension strides when reading a preset.
 static void llp_unpack(LlpPreset *p,const uint8_t *bytes,unsigned stride)
 {
     memset(p,0,sizeof *p);
-    if (stride==LLP4_PRESET_BYTES) {
+    if (stride>=LLP4_PRESET_BYTES) {
         memcpy(p,bytes,stride);
         return;
     }
@@ -81,7 +90,7 @@ static void llp_unpack(LlpPreset *p,const uint8_t *bytes,unsigned stride)
 
 static void llp_pack(uint8_t *bytes,const LlpPreset *p,unsigned stride)
 {
-    memcpy(bytes,p,stride==LLP4_PRESET_BYTES ? stride : LLP2_PRESET_BYTES);
+    memcpy(bytes,p,stride>=LLP4_PRESET_BYTES ? stride : LLP2_PRESET_BYTES);
     if (stride==LLP3_PRESET_BYTES)
         for (unsigned i=0;i<FX_SLOTS;++i) memcpy(bytes+LLP2_PRESET_BYTES+8*i,p->extra[i],8);
 }
@@ -89,7 +98,7 @@ static void llp_pack(uint8_t *bytes,const LlpPreset *p,unsigned stride)
 static unsigned llp_ext_address(unsigned index) { return LLP_EXT_LO+(index-1)*M6_SECTOR; }
 _Static_assert(LLP_EXT_HI<=0xa3000 && sizeof(LlpBank)-LLP2_BANK_BYTES<=STORE_PAYLOAD,
                "extended bank must fit the preset NOR area");
-_Static_assert(sizeof(LlpPreset)==LLP4_PRESET_BYTES && sizeof(LlpInstance)==24 && __builtin_offsetof(LlpPreset,extra)==444 && __builtin_offsetof(LlpPreset,scene_color)==LLP1_PRESET_BYTES &&
+_Static_assert(sizeof(LlpPreset)==LLP5_PRESET_BYTES && sizeof(LlpInstance)==24 && __builtin_offsetof(LlpPreset,extra)==444 && __builtin_offsetof(LlpPreset,scene_color)==LLP1_PRESET_BYTES &&
                LLP_LOG+sizeof(LlpCursor)<=STORE_PAYLOAD,"LLP1 layout");
 // Explicitly initialized on mount (NOLOAD on the board).
 static LlpBank llp_bank __attribute__((section(".noinit")));
@@ -154,7 +163,7 @@ static void slot_set_buttons(LlpInstance *s,unsigned buttons)
 
 static int llp_valid(const LlpPreset *p)
 {
-    if (p->scene >= 4 || p->mix_code > 101 ||
+    if (p->custom>255 || p->scene >= 4 || p->mix_code > 101 ||
         (p->mix_code ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
                      : (p->pre || p->mid || p->end)) || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
@@ -162,13 +171,13 @@ static int llp_valid(const LlpPreset *p)
         (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
-        if (!m->used) continue;
-        if (m->used > 2 || m->cc > 127 || m->cc == p->scene_cc ||
-            m->slot >= FX_SLOTS) return 0;
+        if (!m->used) {
+            if (p->custom&(1u<<i)) return 0;
+            continue;
+        }
+        if (m->used > 2 || m->cc > 127 || m->slot >= FX_SLOTS) return 0;
         unsigned tag=p->slot[m->slot].reserved[0];
         if (tag!='X' && tag!='Y' && m->control >= (m->used==2 ? 192 : FX_CONTROL_BITS+1)) return 0;
-        for (unsigned j=0;j<i;++j)
-            if (p->midi[j].used && p->midi[j].cc==m->cc) return 0;
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -202,8 +211,8 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
     unsigned size=old ? LLP1_BANK_BYTES : LLP2_BANK_BYTES;
     uint8_t *bytes=(uint8_t *)b;
     if (llp_read(addr+4,bytes+4,size-4)) return FX_IO;
-    unsigned format=extension ? ((b->magic&0xffffff)==LLP_EXT4_TAG ? 2 : 1) : 0;
-    unsigned stride=format==2 ? LLP4_PRESET_BYTES : format==1 ? LLP3_PRESET_BYTES :
+    unsigned format=extension ? ((b->magic&0xffffff)==LLP_EXT5_TAG ? 3 : (b->magic&0xffffff)==LLP_EXT4_TAG ? 2 : 1) : 0;
+    unsigned stride=format==3 ? LLP5_PRESET_BYTES : format==2 ? LLP4_PRESET_BYTES : format==1 ? LLP3_PRESET_BYTES :
                     old ? LLP1_PRESET_BYTES : LLP2_PRESET_BYTES;
     unsigned total=20+LLP_PER_GROUP*stride;
     if (extension && llp_read(llp_ext_address(extension),bytes+size,total-size)) return FX_IO;
@@ -211,7 +220,7 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
     for (unsigned i=LLP_PER_GROUP;i--;) {
         LlpPreset preset;
         llp_unpack(&preset,bytes+16+i*stride,stride);
-        if (llp_extended(&preset)>format) return FX_FORMAT;
+        if ((b->used&(1u<<i)) && llp_extended(&preset)>format) return FX_FORMAT;
         b->preset[i]=preset;
     }
     b->crc=0;
@@ -365,11 +374,11 @@ static unsigned llp_checkpoint(LlpBank *b)
         if ((b->used & (1u<<i)) && format>wide) wide=format;
     }
     for (unsigned i=0;i<LLP_GROUPS;++i) occupied|=1u<<llp_groups[i].extension;
-    unsigned stride=wide==2 ? LLP4_PRESET_BYTES : wide==1 ? LLP3_PRESET_BYTES : LLP2_PRESET_BYTES;
+    unsigned stride=wide==3 ? LLP5_PRESET_BYTES : wide==2 ? LLP4_PRESET_BYTES : wide==1 ? LLP3_PRESET_BYTES : LLP2_PRESET_BYTES;
     unsigned total=20+LLP_PER_GROUP*stride;
     uint8_t *body=(uint8_t *)b;
     int failed=0;
-    if (stride!=LLP4_PRESET_BYTES)
+    if (stride!=sizeof(LlpPreset))
         for (unsigned i=0;i<LLP_PER_GROUP;++i) {
             LlpPreset p=b->preset[i];
             llp_pack(body+16+i*stride,&p,stride);
@@ -377,7 +386,7 @@ static unsigned llp_checkpoint(LlpBank *b)
     if (wide) {
         unsigned extension=1;
         while (occupied & (1u<<extension)) ++extension;
-        b->magic=(wide==2 ? LLP_EXT4_TAG : LLP_EXT_TAG) | (extension<<24);
+        b->magic=(wide==3 ? LLP_EXT5_TAG : wide==2 ? LLP_EXT4_TAG : LLP_EXT_TAG) | (extension<<24);
     }
     uint32_t crc=llp_crc(b,total);
     memcpy(body+total-4,&crc,4);
@@ -399,7 +408,7 @@ static unsigned llp_checkpoint(LlpBank *b)
         journal+=sizeof pref;
     }
     if (!failed) failed=llp_seal(addr,body,LLP2_BANK_BYTES)!=FX_OK;
-    if (stride!=LLP4_PRESET_BYTES)
+    if (stride!=sizeof(LlpPreset))
         for (unsigned i=LLP_PER_GROUP;i--;) {
             LlpPreset p;
             llp_unpack(&p,body+16+i*stride,stride);

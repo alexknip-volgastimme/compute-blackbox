@@ -394,7 +394,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         was_active = s->active;
         // Clicks On (zero in legacy presets) keeps the original hard splice.
         // Smooth only source transitions, before the intentional bitcrusher.
-        if (p[CLICKS]) {
+        if (p[CLICKS]&1u) {
             if (seam) {
                 unsigned n = s->span/8;
                 s->fade_length = s->fade_left = n < 2 ? 2 : n > 48 ? 48 : n;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Separate from the user bank. Append checksummed LLP records and rotate
 // sectors only after the current sector fills. The seal is programmed last.
-enum { LLP_WORK_MAGIC=0x31574c4c };
+enum { LLP_WORK_OLD=0x31574c4c, LLP_WORK_MAGIC=0x32574c4c };
 typedef struct {
     uint32_t magic, sequence, bank;
     uint8_t origin, dirty, reserved[2];
@@ -30,13 +30,27 @@ static unsigned llp_work_mount(LlpWorking *latest)
 {
     latest->magic=0;
     unsigned next[2]={0,LLP_WORK_ROWS}, side=0;
+    // LLW1 has a shorter stride. Never append over its last good row.
     for (unsigned i=0;i<LLP_WORK_POSITIONS;++i) {
+        unsigned base=llp_work_address(i-i%LLP_WORK_ROWS), magic;
+        // A torn first row may have no magic. Look for an LLW1 seal at
+        // each historical offset, without assuming the sector is full.
+        if (llp_read(base+i%LLP_WORK_ROWS*(20+LLP4_PRESET_BYTES),&magic,4)) return FX_IO;
+        int old=magic==LLP_WORK_OLD;
         LlpWorking record;
-        if (llp_read(llp_work_address(i),&record,sizeof record)) return FX_IO;
+        if (old) {
+            unsigned n=20+LLP4_PRESET_BYTES;
+            next[i/LLP_WORK_ROWS]=LLP_WORK_POSITIONS;
+            if (llp_read(base+i%LLP_WORK_ROWS*n,&record,n)) return FX_IO;
+            if (record.magic!=LLP_WORK_OLD || fx_u32((uint8_t *)&record+n-4)!=llp_crc(&record,n)) continue;
+            memset((uint8_t *)&record+n-4,0,sizeof record-n+4);
+            record.magic=LLP_WORK_MAGIC;
+            record.crc=llp_crc(&record,sizeof record);
+        } else if (llp_read(llp_work_address(i),&record,sizeof record)) return FX_IO;
         const uint8_t *bytes=(const uint8_t *)&record;
         unsigned at=0;
         while (at<sizeof record && bytes[at]==255) ++at;
-        if (at!=sizeof record) next[i/LLP_WORK_ROWS]=i+1;
+        if (!old && at!=sizeof record && next[i/LLP_WORK_ROWS]<i+1) next[i/LLP_WORK_ROWS]=i+1;
         if (llp_work_valid(&record) && (!latest->magic || (int32_t)(record.sequence-latest->sequence)>0)) {
             *latest=record;
             side=i/LLP_WORK_ROWS;

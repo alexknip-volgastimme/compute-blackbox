@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=ui-063">
+<link rel="stylesheet" href="editor.css?v=midi-070">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -75,6 +75,16 @@
     <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
+  </fieldset>
+  <fieldset class="card" id="midi-global" hidden disabled>
+    <legend>Global Settings · MIDI</legend>
+    <div id="midi-commands"></div>
+    <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
+  </fieldset>
+  <fieldset class="card" id="midi-preset" hidden disabled>
+    <legend>Preset Settings · MIDI Assignments</legend>
+    <p class="note">Up to eight targets. Share a CC or set MIN above MAX to invert. Save the preset to keep your assignments.</p>
+    <div id="midi-rows"></div>
   </fieldset></section>
 
   <dialog id="save-as-dialog" aria-labelledby="save-as-title">
@@ -270,4 +280,4 @@
     <a id="cp-update" href="index.html" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=ui-063"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=midi-070"></script></body></html>

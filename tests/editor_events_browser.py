@@ -155,6 +155,74 @@ class RoutePedal(EventPedal):
         return reply
 
 
+class MidiPedal(RoutePedal):
+    def __init__(self):
+        super().__init__()
+        self.config = [0,16]+[128]*6
+        self.learn = [0]*3
+        self.row = bytes(9)
+
+    def request(self, body):
+        if len(body) >= 7:
+            op, index = body[0], int.from_bytes(body[5:7], "little")
+            if op == 9 and index == 1:
+                return [*body[:7],0,*b"COMPUTE|0.7.0-midi|Legacy|LIB5|1.4|5d80b381524c"]
+            if op == 35 and index == 9:
+                return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63)]
+            if op == 38 and index in (30,31,32):
+                assert int.from_bytes(body[7:11],"little")==self.rev
+                if index == 30:
+                    self.config[body[11]] = body[12]
+                elif index == 31:
+                    assert body[11] == 0
+                    self.row = [1,*body[12:]] if len(body)>12 else bytes(9)
+                else:
+                    self.learn = body[11:]
+                self.rev += 1
+                return [*body[:7],0]
+        return super().request(body)
+
+
+def verify_midi(browser, bluetooth):
+    pedal = MidiPedal()
+    page, errors = connect(browser, bluetooth, pedal)
+    if bluetooth:
+        page.locator(".close-effect").click()
+    page.locator("#tab-settings").click()
+    expect(page.locator("#midi-global")).to_be_visible()
+    channel = page.get_by_label("RX Channel", exact=True)
+    channel.select_option(label="OMNI")
+    expect(channel).to_have_value("16")
+    command = page.get_by_label("Scene Next", exact=True)
+    assert command.locator('option[value="16"]').evaluate("option=>option.disabled"), pedal.config
+    learn = page.locator(".midi-line").filter(has=command).locator("button")
+    learn.click()
+    expect(learn).to_have_text("Cancel")
+    assert pedal.learn == [2,0,3]
+    # The pedal captured a controller event on its other transport.
+    pedal.config[3], pedal.learn = 21, [0]*3
+    pedal.rev += 1
+    pedal.emit(page,bluetooth)
+    expect(command).to_have_value("21")
+    expect(learn).to_have_text("Learn")
+    page.get_by_text("+ Assignment",exact=True).click()
+    mode = page.get_by_label("Bypass mode",exact=True)
+    mode.select_option(value="1")
+    expect(mode).to_have_value("1")
+    page.get_by_label("Target",exact=True).select_option("0")
+    for label, value in (("MIN","80"),("MAX","10")):
+        endpoint = page.get_by_label(label,exact=True)
+        endpoint.fill(value)
+        endpoint.press("Tab")
+        page.wait_for_function("(i)=>!document.querySelector('#midi-preset').disabled",arg=label)
+        expect(endpoint).to_have_value(value)
+    page.locator(".midi-map").get_by_text("Delete").click()
+    expect(page.locator(".midi-map")).to_have_count(0)
+    assert not errors, errors
+    page.close()
+    print("PASS MIDI settings, pedal Learn, toggle, inverted endpoints and delete", "BLE" if bluetooth else "USB")
+
+
 def verify_routes(browser, bluetooth):
     pedal=RoutePedal()
     for attempt in range(2):
@@ -600,6 +668,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         verify_report(browser)
         for bluetooth in (False, True):
+            verify_midi(browser, bluetooth)
             verify_routes(browser, bluetooth)
             verify_sync(browser, bluetooth)
             verify(browser, bluetooth)

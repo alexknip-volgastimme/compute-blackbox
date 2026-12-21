@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x55564231",
-  "version": 2,
+  "foot_midi": true,
+  "version": 3,
   "name": "ROTOVIBE",
   "category": "MOD",
   "abi_minor": 4,

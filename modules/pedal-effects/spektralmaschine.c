@@ -262,9 +262,10 @@ static void motion_tick(State*s,const uint8_t*p){
         if(v->f>0.f)s->oscillator[s->oscillators++]=(uint8_t)i;
     }
 }
-void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
-    State*s=state;if(!s->init||p[LLFX_RESET])reset(s);
-    const LlfxWetPort *port=llfx_wet_port(p);
+void llfx_process(void*state,const uint8_t*host,int32_t*io,unsigned frames){
+    const uint8_t *p=llfx_parameter_data(host);
+    State*s=state;if(!s->init||host[LLFX_RESET])reset(s);
+    const LlfxWetPort *port=llfx_wet_port(host);
     // Keep 20% of the DRY fader even at maximum DUCK, including between
     // detected attacks and during HOLD. The host opens the transient.
     if(port && port->envelope)
@@ -273,8 +274,8 @@ void llfx_process(void*state,const uint8_t*p,int32_t*io,unsigned frames){
     unsigned mode=p[0]==2?2:1,attack=u16(p,1),release=u16(p,3);
     unsigned glide_ticks=(u16(p,11)*3u+4u)/8u;
     // LLFX_FOOT_UP (bit 0) is the right physical contact.
-    unsigned raw_hold=llfx_bits(p,113,1) && llfx_foot_held(p,LLFX_FOOT_UP);
-    if(p[21]!=s->cancel){s->cancel=p[21];s->cancel_block=raw_hold;}
+    unsigned raw_hold=llfx_bits(p,113,1) && llfx_foot_held(host,LLFX_FOOT_UP);
+    if(host[LLFX_HOLD_CANCEL]!=s->cancel){s->cancel=host[LLFX_HOLD_CANCEL];s->cancel_block=raw_hold;}
     if(!raw_hold)s->cancel_block=0;
     unsigned hold=raw_hold&&!s->cancel_block;
     if(hold!=s->held){

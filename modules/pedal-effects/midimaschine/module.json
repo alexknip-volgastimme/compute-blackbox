@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x4d494454",
-  "version": 4,
+  "foot_midi": true,
+  "version": 5,
   "name": "MIDIMASCHINE",
   "category": "SYN",
   "abi_minor": 4,

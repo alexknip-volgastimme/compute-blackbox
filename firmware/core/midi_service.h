@@ -11,7 +11,7 @@ typedef struct {
 static MidiTransport midi_transport[2];
 // Recent channel-voice/SysEx sends provide a short, one-shot echo filter.
 // Clock and realtime are never suppressed by comparing byte content.
-static struct { uint32_t fingerprint, at; } midi_echo[2][8] MIDI_STORAGE;
+static struct { uint32_t fingerprint, at; } midi_echo[2][8] __attribute__((section(".panel.scratch")));
 static unsigned midi_echo_next[2], midi_now;
 
 static uint32_t midi_fingerprint(const LlfxMidiEvent *event)
@@ -150,7 +150,11 @@ static void midi_disconnect(unsigned source)
     midi_last_reset=(1u<<source)|(1u<<LLFX_MIDI_MODULE);
     ++midi_reset_generation;
     fm1_irq_on();
-    if (source<2) midi_echo_next[source]=0;
+    if (source<2) {
+        midi_echo_next[source]=0;
+        memset(midi_down[source],0,sizeof midi_down[source]);
+        fx_drop_contacts(2u<<source);
+    }
     if (midi_clock_port()==source) midi_reset_clock();
     midi_panic_output(source<2 ? 1u<<source : 3);
 }
@@ -199,10 +203,10 @@ static void midi_ingest(const LlfxMidiEvent *event,uint32_t received_ms,uint32_t
             fm1_irq_on();
         }
     }
-    // USB and BLE share the preset channel and scene/learn assignments.
+    // USB and BLE share the global channel and scene/learn assignments.
     if ((event->source==LLFX_MIDI_USB || event->source==LLFX_MIDI_BLE) &&
         !event->port && (st>>4==11 || st>>4==12))
-        llp_midi((st>>4)|(st<<8)|((unsigned)event->bytes[1]<<16)|
+        midi_command(event->source,received_ms,(st>>4)|(st<<8)|((unsigned)event->bytes[1]<<16)|
                  (event->length==3 ? (uint32_t)event->bytes[2]<<24 : 0));
     midi_deliver(event,0,0);
     // Transport and timing messages go out in only one direction. An

@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m7_store.h"
+enum { MIDI_RX_CHANNEL, MIDI_SELECT, MIDI_SCENE_PREV, MIDI_SCENE_NEXT, MIDI_PRESET_PREV,
+       MIDI_PRESET_NEXT, MIDI_TAP, MIDI_TUNER, MIDI_OFF=128, MIDI_LEARN=129 };
+typedef struct { uint8_t value[8]; } MidiGlobal;
+static const MidiGlobal midi_defaults={{0,16,128,128,128,128,128,128}};
+static MidiGlobal midi_global={{0,16,128,128,128,128,128,128}};
+static uint8_t midi_saved;
+static uint8_t midi_down[2][16] __attribute__((section(".fx_states")));
+static int midi_save(void);
+enum { LEARN_TARGET=1, LEARN_GLOBAL, LEARN_FOOT, LEARN_ROW };
+static void midi_remove(unsigned i);
+
 static LlpPreset llp_edit __attribute__((section(".fx_states")));
 // Canonical working representation at the last successful recall/save. The bank
 // cache can change groups on a USB read, so it cannot serve as the baseline.
@@ -7,7 +18,7 @@ static LlpPreset saved_sound __attribute__((section(".noinit")));
 static int llp_active = -1;
 static int llp_has_working(void) { return llp_active!=-1; }
 static unsigned preset_epoch; // successful recall, save or content import
-static unsigned llp_missing, llp_learning, llp_learn_slot, llp_learn_control;
+static unsigned llp_missing, llp_learn_slot, llp_learn_control;
 
 static unsigned preset_bpm=LLFX_DEFAULT_BPM, midi_bpm_on;
 static struct {
@@ -39,8 +50,8 @@ static void tempo_mode_toggle(void)
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=fx_live.slot[i];
             if (!inst) continue;
-            inst->claimed_contacts=0;
-            inst->value[LLFX_FOOT_HELD]=0;
+            fx_contact(inst,1,0,0);
+            if (inst->contacts) continue;
             ++inst->value[LLFX_HOLD_CANCEL];
         }
         fm1_irq_on();
@@ -270,7 +281,7 @@ static void llp_forget(unsigned i)
     memset(llp_edit.extra[i],0,sizeof llp_edit.extra[i]);
     llp_edit.slot[i]=(LlpInstance){.name_char=llp_edit.slot[i].name_char};
     for (unsigned j=0;j<8;++j)
-        if (llp_edit.midi[j].slot==i) llp_edit.midi[j].used=0;
+        if (llp_edit.midi[j].slot==i) midi_remove(j);
     for (unsigned j=0;j<4;++j) llp_edit.enabled[j]&=~(1u<<i);
 }
 
@@ -367,6 +378,7 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
 {
     uint32_t id=slot->id;
     // Packed snapshots require their schema. An older installed module cannot decode them.
+    if (slot->reserved[0]=='W' && fx_wide(image) && fx_sequence(image) && fx_foot_fields(image)) return FX_OK;
     if ((slot->reserved[0]=='X') != fx_wide(image) ||
         (!fx_wide(image) && (slot->reserved[0]=='W') != fx_sequence(image))) return FX_ABI;
     if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
@@ -753,8 +765,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         }
     }
     if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
-    fx_foot(LLFX_FOOT_UP,0);
-    fx_foot(LLFX_FOOT_DOWN,0);
+    fx_drop_contacts(7);
     fm1_irq_off();
     midi_voice_clear(midi_voice_instances);
     fm1_irq_on();
@@ -1002,6 +1013,7 @@ static int llp_boot(void)
     fx_set_tempo(preset_bpm);
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
+    memset(midi_down,0,sizeof midi_down);
     llp_empty_defaults(&llp_edit);
     preset_fixed_mode=-1;
     fixed_mode=effective_fixed(preset_fixed_mode);
@@ -1027,90 +1039,15 @@ static int llp_boot(void)
 static int llp_boot_chain(void)
 {
     int restored=llp_boot();
+    if (!midi_saved && llp_ready && (!restored || llp_has_working())) {
+        midi_global.value[0]=llp_edit.channel;
+        midi_global.value[1]=llp_edit.scene_cc;
+        if (midi_save()) adaptive_notice("MIDI save failed");
+    }
     // Recall mounts the library when it stages a preset. With no preset
     // to stage, mount the catalog for the empty chain.
     if (!restored && store_supported && !store_ready) store_mount();
     return restored;
 }
 
-static void llp_learn(unsigned slot, unsigned control)
-{
-    llp_learning=1;
-    llp_learn_slot=slot;
-    llp_learn_control=control;
-    panel_fx_notice=0;
-    panel_dirty=1;
-}
-
-static unsigned llp_bind(unsigned cc)
-{
-    if (cc==llp_edit.scene_cc) return FX_ORDER;
-    unsigned control=llp_learn_control, kind=1;
-    FxInstance *inst=fx_live.slot[llp_learn_slot];
-    if (inst && control!=LLP_BYPASS_CONTROL) {
-        const uint8_t *d=fx_metadata_control(inst->image,control-(control>LLP_BYPASS_CONTROL));
-        if (d && d[1]) {kind=2; control=d[0];}
-    }
-    LlpMapping *chosen=0;
-    for (unsigned i=0;i<8;++i) {
-        LlpMapping *m=&llp_edit.midi[i];
-        if (m->used && (m->cc==cc || (m->slot==llp_learn_slot && m->used==kind && m->control==control)))
-            m->used=0;
-        if (!m->used && !chosen) chosen=m;
-    }
-    if (!chosen) return FX_FULL;
-    *chosen=(LlpMapping){kind,cc,llp_learn_slot,control};
-    return FX_OK;
-}
-
-static unsigned llp_set_scene_cc(unsigned cc)
-{
-    if (cc>127) return FX_BOUNDS;
-    for (unsigned i=0;i<8;++i)
-        if (llp_edit.midi[i].used && llp_edit.midi[i].cc==cc) return FX_ORDER;
-    llp_edit.scene_cc=cc;
-    return FX_OK;
-}
-
-static void llp_midi(unsigned pkt)
-{
-    unsigned st=(pkt>>8)&255, key=(pkt>>16)&127, value=(pkt>>24)&127;
-    if ((st&15)!=llp_edit.channel) return;
-    unsigned rc=0;
-    if ((st>>4)==12 && key<LLP_SLOTS && llp_exists(key)) {
-        if (page==CONFIRM_VIEW) return;
-        rc=preset_change!=PRESET_AUTO_DISCARD && sound_changed() ? request_preset(ASK_LOAD,key) : llp_apply(key);
-    } else if ((st>>4)!=11) return;
-    else if (llp_learning) {
-        rc=llp_bind(key);
-        llp_learning=0;
-        panel_notice(rc==FX_ORDER ? "Scene CC in use" : rc ? "CC slots full" : "CC learned");
-        return;
-    } else if (key==llp_edit.scene_cc) {
-        if (value<4) rc=llp_scene(value);
-    } else {
-        for (unsigned i=0;i<8;++i) {
-            LlpMapping m=llp_edit.midi[i];
-            if (!m.used || m.cc!=key) continue;
-            FxInstance *inst=fx_live.slot[m.slot];
-            if (!inst) return;
-            unsigned field=m.control-(m.control>LLP_BYPASS_CONTROL); // LLP1 reserves index 8 for bypass.
-            if (m.used==2) {
-                for (field=0;field<inst->image[32];++field) {
-                    const uint8_t *d=fx_metadata_control(inst->image,field);
-                    if (d && d[1] && d[0]==m.control) break;
-                }
-            }
-            if (m.used==1 && m.control==LLP_BYPASS_CONTROL) {
-                if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
-            } else if (field<inst->image[32] && fx_writable(inst,field)) {
-                FxControl c=fx_view_control(inst,field);
-                unsigned steps=(c.max-c.min)/c.step;
-                rc=fx_edit_control(inst,field,c.min+c.step*((steps*value+63)/127),0);
-            }
-            break;
-        }
-    }
-    if (rc && rc!=FX_MODE) adaptive_notice("Preset MIDI failed");
-    panel_dirty=1;
-}
+#include "midi_commands.h"

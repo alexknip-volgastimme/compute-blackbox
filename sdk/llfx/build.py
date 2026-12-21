@@ -495,6 +495,32 @@ def micro_bank(spec):
     return bank + struct.pack("<H", len(bank)+2)
 
 
+def foot_controls(spec):
+    """Append the standard pair without renumbering the module's controls."""
+    if spec["foot_midi"] is not True or spec.get("abi_minor") != 4:
+        raise ValueError("foot_midi requires packed ABI 1.4")
+    controls = [dict(name="FOOT SOURCE", min=0, max=3, default=0, step=1,
+                     choices=["LOCAL", "MIDI", "BOTH", "OFF"]),
+                dict(name="FOOT CC", min=0, max=127, default=0, step=1)]
+    spec["parameters"].extend(controls)
+    for row in spec.get("micro_presets", []):
+        row["values"].extend([0, 0])
+    meta = spec.get("metadata", {})
+    stable = meta.get("stable")
+    if stable:
+        offset = max(start + width for start, width in stable.values())
+        wide = snapshot_size(spec) == 32
+        if wide:
+            meta["stable_schema"] = meta.get("stable_schema", 1) + 1
+        for control in controls:
+            width = (control["max"] + int(not wide)).bit_length()
+            stable[control["name"]] = [offset, width]
+            offset += width
+            if wide:
+                meta.setdefault("stable_since", {})[control["name"]] = meta["stable_schema"]
+    return controls
+
+
 def build(module, source, output, defines, version):
     spec = json.loads(module.read_text())
     # The host owns spillover. Keep its saved bit and all later offsets
@@ -505,6 +531,7 @@ def build(module, source, output, defines, version):
             raise ValueError("invalid instance tails setting")
         spec["parameters"].insert(option["index"], dict(name="TAILS", unit="tails",
             min=0, max=1, step=1, default=int(option["default"]), bits=option.get("bits", 1)))
+    foot = foot_controls(spec) if "foot_midi" in spec else []
     category = category_tag(spec["category"]) if "category" in spec else None
     rate = spec.get("sample_rate", 48000)
     if rate not in (48000, 96000):
@@ -642,7 +669,7 @@ def build(module, source, output, defines, version):
     tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
     if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
         raise ValueError("invalid synchronous tail window")
-    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native and p.get("unit")!="duck"][-1:] or
+    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native and p not in foot and p.get("unit")!="duck"][-1:] or
                   [tails[0][k] for k in ("min", "max", "step")] != [0, 1, 1]):
         raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
@@ -714,7 +741,12 @@ def build(module, source, output, defines, version):
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
     ui_path = module.with_suffix(".ui.json")
-    metadata = module_metadata(spec, json.loads(ui_path.read_text()) if ui_path.exists() else None)
+    ui = json.loads(ui_path.read_text()) if ui_path.exists() else None
+    if foot:
+        if not ui or ui.get("version") != 2 or not (host or patterns):
+            raise ValueError("foot_midi requires host controls and a UI 2 SETUP")
+        ui.setdefault("setup", {}).setdefault("fields", []).extend(p["name"] for p in foot)
+    metadata = module_metadata(spec, ui)
     labels += metadata
     control_header = struct.pack("<I", len(labels)) if minor == 4 else b""
     controls = control_header + params + labels

@@ -157,8 +157,14 @@ static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
 {
     const uint8_t *p=inst->image,*layout=micro_legacy_layout(p,r);
     if (r->id!=fx_u32(p+12)) return FX_ABI;
+    int expanded=!r->reserved[1] && fx_wide(p) && fx_sequence(p) && inst->foot_cc &&
+                 r->count && r->count<=p[32]-2;
+    if (expanded) {
+        const uint8_t *last=fx_param(p,r->count-1);
+        expanded=last[20]+last[21]<=192;
+    }
     if (r->reserved[0] ? r->schema!=0x31444d4c || !fx_has_stable(p) :
-        !layout && (r->reserved[1]!=fx_wide(p) || r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
+        !layout && ((!expanded && r->reserved[1]!=fx_wide(p)) || r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
     if (!r->reserved[0] && !layout) {
         for (unsigned i=0;i<r->count;++i) {
             FxControl c=fx_control(p,i);
@@ -191,7 +197,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
         FxControl c=fx_control(p,i);
         unsigned v=micro_control(inst,r,layout,i);
         if ((c.unit==LLFX_UNIT_TAILS && fx_ui(p) && (fx_ui(p)[0]&UI_TREE)) ||
-            c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
+            (inst->foot_cc && i+2>=inst->foot_cc) || c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
             (i+1==fx_seq_ref(inst,3) || i+1==inst->hold_field)) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }

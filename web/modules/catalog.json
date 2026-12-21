@@ -659,18 +659,18 @@
     },
     {
       "id": 1347703629,
-      "version": 13,
+      "version": 14,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "1ab78f27f33b149f402e308a19ba65da1a4143eea91f97d253c69d0a1941617e",
+      "sha256": "f4a5b3696419943df4837d952465ccb99d9fe67f840d4d4b3d4935c1ed05266d",
       "origin": "COMPUTE",
-      "packageBytes": 10542,
+      "packageBytes": 10734,
       "stateBytes": 18568,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1347371860,
@@ -885,18 +885,18 @@
     },
     {
       "id": 1431716401,
-      "version": 2,
+      "version": 3,
       "name": "ROTOVIBE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/optical-vibe.llfx",
-      "sha256": "8dafe581a6b659cb3c34a8a2d569b503b7aa13d3abac7f583c270548596b5d19",
+      "sha256": "afde6527d821b9910a4c928eab741cb92c3055b394b5a16a0a60cda35f9ff67b",
       "origin": "COMPUTE",
-      "packageBytes": 7292,
+      "packageBytes": 7420,
       "stateBytes": 240,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1161955338,
@@ -943,18 +943,18 @@
     },
     {
       "id": 1380930637,
-      "version": 7,
+      "version": 8,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/rotormaschine.llfx",
-      "sha256": "44363f6a83e3a21d8958a95382f77a4f2f15d40703de4d5f7db8115d1457cef3",
-      "packageBytes": 3798,
+      "sha256": "2c3820d65283a97b47668834c5e5acdf98c8a2f1e02c7c41da8a502b2e5ac498",
+      "packageBytes": 3926,
       "stateBytes": 1228,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1380535879,
@@ -1190,18 +1190,18 @@
     },
     {
       "id": 1313161804,
-      "version": 15,
+      "version": 16,
       "name": "NEBELMASCHINE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "e84052a587d692fe034567fcf681de623dce4f66a2de47eb40f070f0efc3b020",
+      "sha256": "9b48728e43446a640e2eb60d3e21f6ffd535072732db7304e6006d7bed3f638b",
       "origin": "COMPUTE",
-      "packageBytes": 11940,
+      "packageBytes": 12068,
       "stateBytes": 67596,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1347174740,
@@ -1350,18 +1350,18 @@
     },
     {
       "id": 1296647252,
-      "version": 4,
+      "version": 5,
       "name": "MIDIMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "pedal-effects-v1/midimaschine.llfx",
-      "sha256": "10521cbfe965a15fbfcf5d406af33b309476bf5d7bbbd2d8639370ac7a7aa7fd",
+      "sha256": "eb3aecea3f2d94c9084090838774c21d4591d316f73eb7aabbe99c370cbf88ad",
       "origin": "COMPUTE",
-      "packageBytes": 6026,
+      "packageBytes": 6154,
       "stateBytes": 2720,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1161956100,
@@ -1406,16 +1406,18 @@
     },
     {
       "id": 1161956107,
-      "version": 2,
+      "version": 3,
       "name": "PAD",
       "category": "Synth",
       "panelButton": "FX",
       "file": "ettorebox/pad.llfx",
-      "sha256": "445da1e2240cd36d6de832d434d4bd3b08f0991165effd16b6c4556f774c5fc1",
+      "sha256": "2ce4b0da30cb388360f4c1d211afebef21ce2df3a94d0ac6463a97d5f919cc04",
       "origin": "LEGACY",
-      "packageBytes": 6540,
+      "packageBytes": 6796,
       "stateBytes": 12844,
-      "splitStateBytes": 0
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1161956101,
@@ -1538,48 +1540,48 @@
     },
     {
       "id": 1196181844,
-      "version": 9,
+      "version": 10,
       "name": "GLITSCHMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/glitschmaschine.llfx",
-      "sha256": "58e0f694a43124fa179bd9b7daaa3bbf29c97ff385bebbbac4b43fec409c2011",
+      "sha256": "df9987967bd4c000f6f5b1ac818b10689e5f969220887927a32cd704bb8e93df",
       "origin": "COMPUTE",
-      "packageBytes": 8400,
+      "packageBytes": 8548,
       "stateBytes": 64032,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1380274260,
-      "version": 2,
+      "version": 3,
       "name": "REPEAT",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/repeat.llfx",
-      "sha256": "c6257e50043d2fbaa2aabae507aa88804798c14ced06b1e4d44c528c71d57350",
+      "sha256": "1d93bca3c3aa64f676d601af73e34891006adae6f918a355ea9d0025ee139c33",
       "origin": "COMPUTE",
-      "packageBytes": 14430,
+      "packageBytes": 14558,
       "stateBytes": 64164,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1398035019,
-      "version": 12,
+      "version": 13,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/STRECKWERK.llfx",
-      "sha256": "ecf10027db44550d62871df9d9afce94d888af4c8ddb13894852fa183b286211",
-      "packageBytes": 15474,
+      "sha256": "b9c6305ebc9745dc5c07e30cc2b1119b9168d27cc0ea76f791c0c1a9db2c9b62",
+      "packageBytes": 15602,
       "stateBytes": 39012,
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1161954053,
@@ -1635,19 +1637,19 @@
     },
     {
       "id": 1179405635,
-      "version": 1,
+      "version": 2,
       "name": "FLÜRESCENT MICRO",
       "category": "Other",
       "panelButton": "FX",
       "file": "pedal-effects-v1/fluerescent-micro.llfx",
-      "sha256": "842e3559ec733f69a04eab3187e1fd330fe57952588e26a7221b1cdaf1fb8abb",
-      "packageBytes": 13616,
+      "sha256": "75fa83e6e7aba16142e0fb67cf76c61a47a8f493516dca0204d58f660bae290b",
+      "packageBytes": 13744,
       "stateBytes": 480,
       "splitStateBytes": 0,
       "variant": "Experimental",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1431519821,
@@ -1696,18 +1698,18 @@
     },
     {
       "id": 1397769547,
-      "version": 16,
+      "version": 17,
       "name": "SPEKTRALMASCHINE",
       "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/spektralmaschine.llfx",
-      "sha256": "d6b678fcf0310490b1521b9a03685068cee88e338ff225d60c9b8c6e810c01a9",
-      "packageBytes": 8084,
+      "sha256": "ecd148f2d046d5e2366c161d016cc291e5a23e65faa767b6343d5e3f162729bf",
+      "packageBytes": 8220,
       "stateBytes": 13292,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.5.0-alpha-fft"
+      "minFirmware": "0.7.0-midi"
     }
   ]
 }
