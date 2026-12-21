@@ -518,7 +518,7 @@ async function requireSplitMerge(link) {
   if (link.demo) return;
   const {readFirmwareInfo}=await import("./firmware-info.js?v=first-connect-1");
   if (!supported({firmwareInfo:await readFirmwareInfo(link)}))
-    throw Error("Split/Merge presets require firmware 0.6.0-parallel.");
+    throw Error("Split/Merge presets require firmware with parallel routing.");
 }
 
 export async function writePreset(link, slot, generation, file) {
