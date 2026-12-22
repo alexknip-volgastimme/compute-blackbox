@@ -47,7 +47,10 @@ NATIVE_PROBES = {
     "repeat",
     "tnmschn-comb",
 }
-HOST_PROBES = {"computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly"}
+HOST_PROBES = {
+    "computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly",
+    "palindrom-dly",
+}
 SPECIAL = {
     "streckwerk": "streckwerk-test",
     "stereotool": "stereotool-test",

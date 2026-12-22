@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "primary": [
+    "TIME",
+    "FEEDBACK",
+    "RETRIG",
+    "WIDTH",
+    "MIX",
+    {
+      "title": "MOD & FILTERS",
+      "fields": [
+        "MOD RATE",
+        "MOD DEPTH",
+        "MOD SHAPE",
+        "LOW CUT",
+        "HIGH CUT"
+      ]
+    }
+  ],
+  "controls": {
+    "TIME": {
+      "widget": "slider"
+    },
+    "FEEDBACK": {
+      "widget": "slider"
+    },
+    "WIDTH": {
+      "widget": "slider"
+    },
+    "MIX": {
+      "widget": "slider"
+    },
+    "MOD RATE": {
+      "widget": "slider"
+    },
+    "MOD DEPTH": {
+      "widget": "slider"
+    },
+    "LOW CUT": {
+      "widget": "slider"
+    },
+    "HIGH CUT": {
+      "widget": "slider"
+    }
+  }
+}

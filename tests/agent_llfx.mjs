@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
 import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresPanelUI, panelButton,
-        realFft2048Declared, splitFft256Declared, asyncDuckDeclared} from "../web/module-library.js";
+        realFft2048Declared, splitFft256Declared, asyncDuckDeclared, libraryName} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
 const {format, modules} = JSON.parse(await readFile(new URL("catalog.json", root)));
@@ -46,8 +46,8 @@ for (const row of modules) {
   }, row.file);
   const [lcd, tag] = bytes.subarray(40, 60).toString("utf8").split("\0");
   const spec = labels.get(row.id);
-  assert.equal(row.name, row.name.toUpperCase(), row.file);
-  if (spec) assert.equal(row.name, spec.name.toUpperCase(), row.file);
+  assert.equal(row.name, libraryName(row.name), row.file);
+  if (spec) assert.equal(row.name, libraryName(spec.name), row.file);
   assert.equal(lcd.toUpperCase(), (spec?.lcd_name ?? row.name).toUpperCase(), row.file);
   assert.equal(row.category, categoryName(tag), row.file);
   assert.equal(row.panelButton, panelButton(tag), row.file);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
-import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
+import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails, libraryName} from "../web/module-library.js";
 
 import {supported,supportsInsertion,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 import {midiPage} from "../web/llfx.js";
@@ -65,6 +65,8 @@ assert.equal(lookedUp.size,2);
 const packages=new Set(rows.map(row=>row.file));
 const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
+const palindrom=byId.get(0x504c4431);
+assert.equal(orderedModules([palindrom])[0].name,"PALINDROM DLY — Reverse Delay");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
@@ -89,7 +91,7 @@ for (const file of await readdir(sources,{recursive:true})) {
     assert.equal(row,undefined,file+" is marked unpublished");
     continue;
   }
-  assert.equal(row?.name,spec.name.toUpperCase(),file+" missing from catalog");
+  assert.equal(row?.name,libraryName(spec.name),file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
 const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
