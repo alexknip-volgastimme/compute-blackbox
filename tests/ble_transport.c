@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <string.h>
 #include "fm1_ble.h"
@@ -24,8 +25,6 @@ static uint32_t registers[16];
 #define FM1_BT_BRCON registers[13]
 #define FM1_BT_AGC0 registers[14]
 static uint32_t fm1_ble_pll_tbl[81 * 3];
-static struct { unsigned bbp_timeouts, spi_timeouts, bad_op, scan_steps, scan_found, scan_band, scan_result; } fm1_ble_rf_stat;
-
 #define FM1_WL_A00 0x11900u
 static uint32_t rf_mmio[0xc100];
 #define FM1_RF_REG(address) rf_mmio[((address)-0x10000u)/4]
@@ -48,14 +47,69 @@ static void test_bb(uint32_t base,uint32_t size);
 #define FM1_WL_VCO_EN FM1_RF_REG(0x11934u)
 #define FM1_WL_CAL_START FM1_RF_REG(0x11968u)
 #define FM1_WL_CAL_STROBE FM1_RF_REG(0x11978u)
-static unsigned test_comparator, test_zero_end;
+static unsigned test_comparator, test_zero_end, test_tune, test_busy, test_silent, test_stuck, test_rail;
+static unsigned test_dem_count, test_fail_at;
+static uint8_t test_port[256], test_win[4][256];
+// A known loopback optimum exercises the split 10-bit window values,
+// the sign of both offsets and the gain-dependent choice of phase channel.
+static int test_tx_field(unsigned n)
+{
+    int raw=(test_win[2][4+n]<<2) | ((test_win[2][0x61+n/4]>>(2*(n%4)))&3);
+    return n!=0 && n!=2 && raw>=512 ? raw-1024 : raw;
+}
+static unsigned test_metric(void)
+{
+    if (test_silent || test_stuck) return test_stuck;
+    if (!test_win[3][0x13]) return test_rail;
+    return abs((int)(FM1_RF_REG(0x1191cu)>>8&127)-47)+abs((int)(FM1_RF_REG(0x11920u)&127)-64)
+        +abs(test_tx_field(4)-12)+abs(test_tx_field(5)+8)
+        +abs(test_tx_field(0)-1023)+abs(test_tx_field(2)-984)+abs(test_tx_field(3)+24);
+}
+static uint32_t fm1_bbp(uint32_t reg,uint32_t data,uint32_t rd)
+{
+    if (rd) return test_port[reg];
+    test_port[reg]=data;
+    if (reg>=0xc8 && reg<=0xd4 && !(reg&3)) {
+        unsigned w=(reg-0xc8)/4, entry=test_port[reg+1];
+        if (data==1) test_win[w][entry]=test_port[reg+2];
+        else if (data==2) {
+            uint8_t v=test_win[w][entry];
+            if (w==3 && entry==0x80) v=test_silent ? 0 : 80;
+            if (w==3 && entry==0x8d) {
+                ++test_dem_count;
+                v=test_busy || (test_fail_at && test_dem_count>=test_fail_at);
+            }
+            if (w==3 && entry==0x81) v=test_metric()>>8;
+            if (w==3 && entry==0x82) v=test_metric();
+            test_port[reg+3]=v;
+        }
+    }
+    return 0;
+}
 static uint32_t test_vco_result(void)
 {
+    if (FM1_WL_CAL_START&1) return test_tune;
     int bank=(FM1_WL_VCO_BAND>>19)&127, divider=(FM1_WL_VCO_FINE>>5)&255;
     unsigned flags=divider>=73+2*(58-bank) ? 2 : 1;
     return (test_comparator ? test_comparator : flags)<<17;
 }
-#define BT_VCO_RESULT() test_vco_result()
+#define BT_RF_RESULT() test_vco_result()
+#define FM1_RF_MODEL 1
+#define fm1_ble_crumb test_crumb.now
+#define FM1_RFSPI_CTL FM1_RF_REG(0x14028u)
+#define FM1_RFSPI_DATA FM1_RF_REG(0x1402cu)
+#define FM1_RFSPI_WAIT FM1_RF_REG(0x14034u)
+#define FM1_RFSPI_POLLS 1000u
+#define fm1_icfg() 0
+#define fm1_irq_off() ((void)0)
+#define fm1_irq_on() ((void)0)
+static void bt_calibrate(void);
+static int bt_cal_wait(unsigned);
+static uint32_t bt_lut_word(unsigned,unsigned,uint32_t);
+static uint32_t bt_rf_apply(unsigned,unsigned,uint32_t,const uint8_t *);
+static void bt_rf_complete(void);
+#define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
+#include "../third_party/optimist-ble/hal/fm1_ble_rf.h"
 #include "../firmware/ble/radio.c"
 
 volatile uint32_t cpu_audio_ticks,cpu_timer_ticks;
@@ -135,7 +189,6 @@ static void test_rf(void)
     fm1_ble_rf_stat.bbp_timeouts=test_fault==BT_BBP;
     fm1_ble_rf_stat.spi_timeouts=test_fault==BT_SPI;
     fm1_ble_rf_stat.bad_op=test_fault==BT_PROGRAM;
-    bt_vco_probe(0,31,0x20081);
     test_crumb.now|=4;
     FM1_BT_PLL_TBL=test_fault==BT_PLL ? 0 : (uint32_t)(uintptr_t)fm1_ble_pll_tbl;
 }
@@ -151,12 +204,17 @@ static void test_bb(uint32_t base,uint32_t size)
     if (!test_zero_end) FM1_BT_BB_END=base+size+(test_fault==BT_END ? 4 : 0);
 }
 
+#if COMPUTE_MODERN
+#define TEST_VM 0xbd000u
+#else
+#define TEST_VM 0xa5000u
+#endif
 static uint8_t vm_sector[4096];
 static int vm_io;
 static int read_vm(uint32_t off,void *out,uint32_t n)
 {
     if (vm_io) return -1;
-    if ((off&~4095u)==0xa5000u) memcpy(out,vm_sector+(off&4095),n);
+    if ((off&~4095u)==TEST_VM) memcpy(out,vm_sector+(off&4095),n);
     else memset(out,255,n);
     return 0;
 }
@@ -191,6 +249,11 @@ static void startup_tests(void)
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_VM_IO && !test_starts);
     vm_io=0;
     make_vm();
+    unsigned last=4+3*4+2+7+20;
+    vm_sector[last+4+64]=1;
+    vm_sector[last]=ble_crc16_xmodem(0,vm_sector+last+4,68);
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_VM_CRC && !test_starts);
+    make_vm();
     FM1_CLK_CON1_BT=0xc013;
     FM1_WL_BTEN=0x20;
     FM1_RF_REG(wf_regs[0])=0x40;
@@ -205,11 +268,11 @@ static void startup_tests(void)
         BtDiagnostic d;
         bt_radio_diagnostic(&d);
         if (test_fault==BT_END)
-            assert(d.samples==3 && !d.end_written && d.end_final==d.end_target+4 && d.end_target==d.base_target+sizeof bb &&
+            assert(d.samples==(1024|3) && !d.end_written && d.end_final==d.end_target+4 && d.end_target==d.base_target+sizeof bb &&
                    d.pll_final==d.pll_target && d.base_final==d.base_target &&
                    d.guard_head==BT_DMA_GUARD && d.guard_tail==~BT_DMA_GUARD && d.t34_final==0x0901);
-        assert(d.vco_steps==1 && d.bands[0]==31 && d.probes[0]==0x20081 && !d.vco_found);
-        assert(d.vm_base==0xa5000 && d.vm_mask==15 && d.group==4 && d.step);
+        assert(!d.rf_status);
+        assert(d.vm_base==TEST_VM && d.vm_mask==15 && d.group==4 && d.step);
     }
     test_fault=0;
     test_zero_end=1;
@@ -260,35 +323,106 @@ static void startup_tests(void)
     assert(bt_radio_boot(0)==BT_OK);
 }
 
+static void replay(struct BtCalibration *scratch,struct ble_rf_trims *t)
+{
+    test_dem_count=0;
+    *scratch=(struct BtCalibration){0};
+    cal=scratch;
+    radio.run=(BtRunDiagnostic){0};
+    radio.diag=(BtDiagnostic){0};
+    trace=(BtTrace){0};
+    fm1_ble_rf_stat=(struct fm1_ble_rf_stat){0};
+    fm1_ble_rf_run(t->x106,t->x107,t->x108,t->x187);
+}
+
 static void calibration_tests(void)
 {
+    uint8_t bytes[sizeof ble_rf_prog];
+    assert(bt_unpack_rf(bytes) && !memcmp(bytes,ble_rf_prog,sizeof bytes));
+    struct BtCalibration scratch;
+    struct ble_rf_trims t={.x106={3,7},.x107={5,3},.x108={13}};
+    fm1_rfc_put32(t.x187,1023);
+    fm1_rfc_put32(t.x187+8,984);
+    fm1_rfc_put32(t.x187+4,-24);
+    fm1_rfc_put32(t.x187+20,-4);
+    t.x187[24]=77;
+    t.x187[26]=199;
+    t.x187[48]=0x13;
+    t.x187[50]=0x22;
+    struct ble_rf_trims saved=t;
     fk.tick_per_read=FM1_TICKS_PER_US;
-    radio.run=(BtRunDiagnostic){0};
-    bt_calibrate();
+    fk.ticks=UINT32_MAX-400;
+    test_tune=0x5520;
+    replay(&scratch,&t);
     assert(radio.run.calibration==BT_CAL_VALID && radio.run.rows==47 && radio.run.coarse_bank==63);
+    assert(fm1_rf_cal_bank(&scratch.bsp,0)==63 && fm1_rf_cal_bank(&scratch.bsp,255)==16);
+    assert(radio.run.lut_words==128 && fm1_ble_rf_stat.lut_words==512);
+    assert(((FM1_WL_VCO_BAND>>19)&127)==radio.run.bank && ((FM1_WL_VCO_FINE>>5)&255)==121);
+    assert(radio.diag.rf_status==RF_DYNAMIC && radio.diag.rf[4]==2408);
+    assert(scratch.selected==scratch.measured && scratch.selected[24]==47 && scratch.selected[26]==199);
+    assert(bt_rf_c08()==0x031ff803 && bt_rf_c10()==0x80037b7f);
+    assert(test_tx_field(2)==984 && test_tx_field(3)==-24 && test_tx_field(4)==12 && test_tx_field(5)==-8);
+    assert(bt_lut_word(180,14,0x345)==(0x345u|0x200u<<12|0x200u<<22));
+    assert(test_win[3][9]==199 && (FM1_RF_REG(0x1191cu)>>8&127)==47);
+    assert((FM1_RF_REG(0x11930u)>>13&15)==3 && (FM1_RF_REG(0x11924u)>>24&7)==5);
+    assert(FM1_RF_REG(0x1195cu)==0x555555ffu);
     unsigned original=(121u<<21)|0x1ffffu, patched=bt_lut_word(0,13,original);
     assert(((patched>>9)&127)==radio.run.bank && !((original^patched)&~(127u<<9)));
     assert(bt_lut_word(128,13,original)==original && bt_lut_word(0,12,original)==original);
-    for (unsigned i=1;i<128;i++) bt_lut_word(i,13,original);
-    assert(bt_vco_bank(0)==63 && bt_vco_bank(255)==16);
-    assert(radio.run.lut_words==128 && bt_cal_finish());
-    assert(((FM1_WL_VCO_BAND>>19)&127)==radio.run.bank);
-    radio.run=(BtRunDiagnostic){0};
+    assert(bt_lut_word(224,14,original)==original);
     test_comparator=1;
-    bt_calibrate();
+    replay(&scratch,&t);
     assert(radio.run.calibration==BT_CAL_FLAT && radio.run.probes==24 && bt_lut_word(0,13,original)==original);
+    assert(radio.diag.rf_status==RF_SCAN && scratch.selected==t.x187);
+    assert(bt_rf_c08()==0x031ffc00 && bt_rf_c10()==0x80037b7f);
+    assert(bt_lut_word(128,14,0xfff)==(0xfffu|0x13u<<12|0x22u<<22));
     test_comparator=3;
-    radio.run=(BtRunDiagnostic){0};
-    bt_calibrate();
+    replay(&scratch,&t);
     assert(radio.run.calibration==BT_CAL_INVALID);
-    radio.run.probes=512;
-    assert(bt_vco_measure(58,121)<0 && radio.run.calibration==BT_CAL_LIMIT);
-    radio.run=(BtRunDiagnostic){0};
-    fk.tick_per_read=0;
+    radio.run.probes=511;
+    assert(!bt_scan_sample(0) && trace.reject==1);
     test_comparator=0;
-    bt_calibrate();
-    assert(radio.run.calibration==BT_CAL_CLOCK);
+    test_tune=0;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_FILTER && scratch.selected==t.x187);
+    assert((FM1_RF_REG(0x1191cu)>>8&127)==77);
+    test_tune=0x5520;
+    test_busy=1;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_TXLO && scratch.selected==t.x187);
+    test_busy=0;
+    test_fail_at=300;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_TXIQ && scratch.selected==t.x187);
+    test_fail_at=2380;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_RXDC && scratch.selected==t.x187);
+    test_fail_at=0;
+    test_silent=1;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_SIGNAL && scratch.selected==t.x187);
+    test_silent=0;
+    test_stuck=9;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_SIGNAL && scratch.selected==t.x187);
+    test_stuck=0;
+    test_rail=1;
+    replay(&scratch,&t);
+    assert(radio.diag.rf_status==RF_SIGNAL && scratch.selected==t.x187);
+    test_rail=0;
+    struct ble_rf_trims blank={0};
+    test_comparator=1;
+    replay(&scratch,&blank);
+    assert(bt_rf_c08()==0x03100000 && bt_rf_c10()==0x80008080 && radio.diag.rf_status==(RF_SCAN|256));
+    test_comparator=0;
+    fk.tick_per_read=0;
+    replay(&scratch,&t);
+    assert(radio.run.calibration==BT_CAL_CLOCK && fm1_ble_rf_stat.bad_op);
+    assert(!memcmp(&saved,&t,sizeof t));
     fk.tick_per_read=1;
+    cal=0;
+    printf("PASS %s RF replay, PLL, TX LO/IQ/DC, RX DC, factory fallback and timer guards\n",
+           TEST_VM==0xbd000 ? "Modern" : "Legacy");
 }
 
 // Feed the same RX buffers and interrupt bodies used on the pedal. The two

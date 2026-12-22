@@ -165,16 +165,16 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         token=fx_u32(p+1);
     } else bt_radio_diagnostic(&d);
     uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
-                      d.vm_mask,d.expected,d.observed,d.vco_steps,d.vco_found,d.vco_band,d.comparator};
+                      d.vm_mask,d.expected,d.observed,d.vco_steps,d.rf_filter,d.rf_lo,d.rf_rx};
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
         uint32_t extra[]={d.samples|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
-                          d.bands[0],d.bands[1],d.t34_final};
-        _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");
+                          d.rf_status,d.rf_us,d.t34_final};
+        _Static_assert(8+sizeof words+sizeof extra+sizeof d.rf<=sizeof reply,"BLE reply size");
         for (unsigned i=0;i<sizeof extra/sizeof *extra;++i,n+=4) ota_wr32(reply+n,extra[i]);
-        for (unsigned i=0;i<7;++i,n+=4) ota_wr32(reply+n,d.probes[i]);
+        for (unsigned i=0;i<7;++i,n+=4) ota_wr32(reply+n,d.rf[i]);
     }
     ota_send_msg(FX_REPLY,reply,n);
     return 1;

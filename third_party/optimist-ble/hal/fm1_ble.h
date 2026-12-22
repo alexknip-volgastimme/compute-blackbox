@@ -177,7 +177,7 @@ static uint32_t fm1_ble_pll_tbl[81 * 3] __attribute__((aligned(4)));
  * src/ble/ble_vm.c found them in the VM or in Optimist's copy; without them the caller never gets here, §15.4):
  *   HW §16.1 groups 2-13   the Wi-Fi front end the BT RF init runs first (HW §5.2), from the captured program
  *                          (hal/fm1_ble_rf.h, build/gen/ble_rf_tables.h), the trim fields byte by byte (§16.4),
- *                          our own VCO scan (group 7);
+ *                          Felucca VCO scan and full trim (groups 7 and 8);
  *   HW §5.1 steps 3, 4     the BT domain;
  *   HW §5.4 / §16.1 g. 14  the PLL channel table, the AGC table (captured) and configuration, the BT analog words.
  * The clock words of HW §16.1 group 1 (0x10010 bit 10 = our UART's clock, hal/fm1_uart.h; 0x10008 bit 3 = the
@@ -193,16 +193,16 @@ static void fm1_ble_rf_init(const uint8_t *x106, const uint8_t *x107, const uint
     /* HW §5.1 step 3: BT domain power / reset, then the BT / RF enable */
     FM1_BT_ACCESS(FM1_CLK_CON1_BT);
     FM1_CLK_CON1_BT &= ~(3u << 14);                        /* bits 14-15 cleared [M:s] */
-    fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    if (!bt_cal_wait(FM1_BLE_STEP_DELAY_US)) return;
     FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN |= 1u << 7;                                /* -> 0x000C0081 in three steps [M:t] */
-    fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    if (!bt_cal_wait(FM1_BLE_STEP_DELAY_US)) return;
     FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN = (FM1_WL_BTEN & ~(0x1Fu << 16)) | 0x0Cu << 16;
-    fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    if (!bt_cal_wait(FM1_BLE_STEP_DELAY_US)) return;
     FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN |= 1u;
-    fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    if (!bt_cal_wait(FM1_BLE_STEP_DELAY_US)) return;
     /* HW §5.1 step 4 [M:t] */
     FM1_BT_ACCESS(FM1_BT_C40);
     FM1_BT_C40 |= 1u << 10;
@@ -256,13 +256,11 @@ static void fm1_ble_rf_init(const uint8_t *x106, const uint8_t *x107, const uint
     FM1_BT_ACCESS(FM1_BT_C04);
     FM1_BT_C04 = 0x4E143CDFu;
     FM1_BT_ACCESS(FM1_BT_C08);
-    FM1_BT_C08 = 0x03100000u;                              /* TODO(hardware) [9:0] / [19:10]: BT TX trims, live from
-                                                            * BBP read-backs on every boot (HW §16.2, not the VM) */
+    FM1_BT_C08 = bt_rf_c08();
     FM1_BT_ACCESS(FM1_BT_C0C);
     FM1_BT_C0C = 0x80808080u;
     FM1_BT_ACCESS(FM1_BT_C10);
-    FM1_BT_C10 = 0x80008080u;                              /* TODO(hardware) bytes 0..2: the same (HW §16.2, §12);
-                                                            * stock's first write, not calibrated */
+    FM1_BT_C10 = bt_rf_c10();
     FM1_BT_ACCESS(FM1_BT_C14);
     FM1_BT_C14 = 0x80u;
     FM1_BT_ACCESS(FM1_BT_C18);

@@ -175,6 +175,7 @@ if [ "$wet" = 1 ]; then
     service_obj="$service_obj $b/cpu1.o"
 fi
 if [ "$ble" = 1 ]; then
+    python3 firmware/ble/pack_rf.py > "$b/packed_rf.h"
     # Black Box M9 BLE profile: BB END can read zero with valid DMA bounds.
     compile -Oz -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
