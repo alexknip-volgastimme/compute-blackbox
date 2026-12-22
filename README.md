@@ -129,15 +129,15 @@ The [active catalog](web/modules/catalog.json) has 123 entries, spanning origina
 
 We use circuit diagrams and measurements of real hardware to build compact, adjustable models. The fitting happens offline. The pedal runs the resulting DSP directly, so you can turn the controls while you play.
 
-**AMPERE DISTORTION** — Alex Knip built exactly one AMPERE DISTORTION. We measured that pedal to capture its asymmetric clipping and the way it responds to a light touch or a hard pick attack.
+**AMPERE DISTORTION** — A measurement-based model of a one-off, hand-built distortion pedal. Its asymmetric clipping and response to picking dynamics follow the original circuit.
 
-**[MUFF PRO v6](modules/pedal-effects/MUFF-PRO.md)** — A model of Alex Knip’s modified Sovtek Big Muff, with two interacting clipping stages, its measured RAT-style filter, optional Sovtek tone stack and a separate dry blend.
+**[MUFF PRO v6](modules/pedal-effects/MUFF-PRO.md)** — Based on a modified Sovtek Big Muff, with two interacting clipping stages, a measured RAT-style filter, optional Sovtek tone stack and a separate dry blend.
 
-**[HARMONIK FUZZ v2](modules/pedal-effects/harmonik-fuzz/README.md)** — A model of Alex Knip’s four-knob Harmonic Percolator-derived pedal. Coupled nonlinear stages capture its asymmetric drive and overload recovery.
+**[HARMONIK FUZZ v2](modules/pedal-effects/harmonik-fuzz/README.md)** — A measured model of a hand-built, four-knob Harmonic Percolator-derived fuzz. Coupled nonlinear stages capture its asymmetric drive and overload recovery.
 
 **[MISTRESS](modules/pedal-effects/ELADY.md)** — Measured Mooer E-Lady flanger with its swept delay and feedback, fixed Filter mode, a manual delay offset and optional stereo processing.
 
-**[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — We measured how the delay time sweeps through a full cycle on Alex Knip’s hand-built bucket-brigade chorus. The model follows that uneven sweep and the loss of high frequencies as the delay gets longer. The stereo control takes it beyond the original mono pedal.
+**[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — Based on measurements of a hand-built bucket-brigade chorus. The model follows its uneven delay sweep and the loss of high frequencies at longer delay times. Optional stereo expansion extends the original mono circuit.
 
 **[JVM AMP](modules/pedal-effects/jvm-od1.c)** — Recordings from the preamp and speaker outputs of a Marshall JVM helped us model the OD1 channel. Turn up Master to push the power stage, then use Volume to set the output level. Add your own cabinet after the amp.
 
@@ -171,7 +171,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [ROTOVIBE](modules/pedal-effects/optical-vibe.json) / [MISTRESS](modules/pedal-effects/ELADY.md) | Optical Uni-Vibe-inspired modulation and a measured E-Lady flanger. |
 | [TRANSPOSE](modules/pedal-effects/transpose.json) | Polyphonic pitch transposition up or down an octave with attack control. |
 | [MIC PRE](modules/pedal-effects/mic-pre.json) | Clean digital gain to +48 dB, SM58-oriented vocal EQ and compression. |
-| [AMPERE DISTORTION](modules/pedal-effects/ampere-distortion/) / [MUFF PRO](modules/pedal-effects/MUFF-PRO.md) / [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) | Circuit models fitted to measurements of Alex Knip’s own pedals. |
+| [AMPERE DISTORTION](modules/pedal-effects/ampere-distortion/) / [MUFF PRO](modules/pedal-effects/MUFF-PRO.md) / [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) | Circuit models based on measurements of custom-built pedals. |
 | [KENTAUR](modules/kentaur/) | Circuit-inspired drive. |
 | [3 BAND EQ](modules/pedal-effects/eq/three-band-eq.json) | Stereo low and high shelves, tunable mid bell and output gain. MID FREQ and MID Q are on the second panel page. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
