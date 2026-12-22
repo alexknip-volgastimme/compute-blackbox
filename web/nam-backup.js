@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {parseBackup} from "./storage.js?v=nam-4";
+import {parseBackup} from "./storage.js?v=memory-077";
 import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=nam-5";
 import {sha256hex} from "./pxpkg.js";
 

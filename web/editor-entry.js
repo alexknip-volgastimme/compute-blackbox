@@ -1,4 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
 if(new URLSearchParams(location.search).get("demo")==="1")
-  await import("./demo-page.js?v=release-076");
-else await import("./editor-page.js?v=release-076");
+  await import("./demo-page.js?v=memory-077");
+else await import("./editor-page.js?v=memory-077");

@@ -6,10 +6,12 @@ import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, p
 import {supported,supportsInsertion,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 import {midiPage} from "../web/llfx.js";
 
-for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5","0.7.6"])
+for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5","0.7.6","0.7.7-memory"])
   assert.equal(supported({firmwareInfo:{version}}),true);
 assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.6"}}),true);
 assert.equal(midiPage("0.7.6"),11);
+assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.7-memory"}}),true);
+assert.equal(midiPage("0.7.7-memory"),11);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
 assert.equal(supported({firmwareInfo:{version:"0.6.3-unknown"}}),false);

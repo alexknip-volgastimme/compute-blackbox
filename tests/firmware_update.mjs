@@ -51,7 +51,8 @@ globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
 const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
-for (const [base,target,prior] of [[defaultVersion,"0.7.6-ble"],["0.7.6-ble",defaultVersion],
+for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memory",defaultVersion],
+  [defaultVersion,"0.7.6-ble"],["0.7.6-ble",defaultVersion],
   ["0.7.5",defaultVersion],[defaultVersion,"0.7.5"],
   ["0.7.5",defaultVersion,"2c60504e28b6"],["0.5.1-sram",parallel],[parallel,candidate],[candidate,parallel],
   ["0.5.2-dma",parallel],[parallel,"0.5.2-dma"],[defaultVersion,parallel],[parallel,defaultVersion],

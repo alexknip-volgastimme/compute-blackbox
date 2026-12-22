@@ -19,6 +19,7 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
+const memory="0.7.7-memory";
 const candidate="0.7.6-ble";
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
@@ -27,7 +28,10 @@ assert.equal(defaultBuild,"0.7.6");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,previousPublic]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,memory,previousPublic]);
+const memoryPair=await Promise.all([loadBuild(memory),loadBuild(memory,true)]);
+assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
+assert.equal(memoryPair[0].build,memoryPair[1].build);
 const experimentalPair=await Promise.all([loadBuild(candidate),loadBuild(candidate,true)]);
 assert.deepEqual(experimentalPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(experimentalPair[0].build,experimentalPair[1].build);
@@ -127,8 +131,9 @@ assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
 assert.match(picker.options[0].text,/Recommended/);
-assert.match(picker.options[1].text,/Previous/);
-assert.equal(picker.options.length,2);
+assert.match(picker.options[1].text,/Experimental/);
+assert.match(picker.options[2].text,/Previous/);
+assert.equal(picker.options.length,3);
 picker.value=previousPublic;
 const stale=picker.onchange();
 assert(el("install").disabled);
@@ -450,7 +455,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 // Each import URL initializes the installer once.
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, previousPublic], ["?version="+previousBuild, defaultBuild],
-  ["?version="+candidate,defaultBuild], ["?version=0.7.5",defaultBuild],
+  ["?version="+memory,memory], ["?version="+candidate,defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],
