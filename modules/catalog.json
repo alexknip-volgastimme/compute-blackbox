@@ -1138,6 +1138,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1347175473,
+      "version": 1,
+      "name": "PALINDROM DLY — Reverse Delay",
+      "category": "Delay",
+      "origin": "COMPUTE",
+      "panelButton": "DLY",
+      "file": "pedal-effects-v1/palindrom-dly.llfx",
+      "sha256": "190845a05b2e223c48fee13985c4e3f317c63bca4681e03f364690f00b9d9175",
+      "packageBytes": 7962,
+      "stateBytes": 63036,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1095582292,
       "version": 3,
       "name": "AMBIENT",

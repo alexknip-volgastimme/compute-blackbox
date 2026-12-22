@@ -22,10 +22,14 @@ export function moduleOrigin(row,catalog) {
 }
 
 const moduleNames=new Intl.Collator("en",{sensitivity:"base",numeric:true});
+export function libraryName(name) {
+  const subtitle=name.indexOf(" — ");
+  return subtitle<0 ? name.toUpperCase() : name.slice(0,subtitle).toUpperCase()+name.slice(subtitle);
+}
 export function orderedModules(entries,catalog=[]) {
   return entries.map(row=>{
     const published=catalog.find(item=>item.id===row.id && item.version===row.version);
-    return {...row,name:row.name.toUpperCase(),category:categoryName(row.category),origin:moduleOrigin(row,catalog),
+    return {...row,name:libraryName(row.name),category:categoryName(row.category),origin:moduleOrigin(row,catalog),
       packageBytes:row.packageBytes ?? published?.packageBytes,
       stateBytes:row.stateBytes ?? published?.stateBytes,
       splitStateBytes:row.splitStateBytes ?? published?.splitStateBytes};
@@ -110,7 +114,7 @@ export async function moduleCatalog(url=catalogURL) {
         !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
     const file=new URL(m.file,url);
     file.searchParams.set("sha256",m.sha256);
-    return {...m,name:m.name.toUpperCase(),category:categoryName(m.category),panelButton:panelButton(m.category),url:file.href};
+    return {...m,name:libraryName(m.name),category:categoryName(m.category),panelButton:panelButton(m.category),url:file.href};
   });
 }
 
