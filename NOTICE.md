@@ -24,7 +24,7 @@ The standalone installer in `web/`, CLI flasher and MIDI adapter in `tools/`, an
 
 ## Optimist BLE
 
-The optional M9 BLE build uses Optimist's open BLE stack and WL82 HAL. The pin, source attributions and licence texts for the BLE sources and captured RF table are in [third_party/optimist-ble](third_party/optimist-ble/README.md).
+The optional M9 BLE build uses Optimist's open BLE stack and WL82 HAL. The pin, source attributions and licence texts for the BLE sources, captured RF table and adapted Apache-2.0 Felucca RF calibration are in [third_party/optimist-ble](third_party/optimist-ble/README.md).
 
 ## KENTAUR
 
