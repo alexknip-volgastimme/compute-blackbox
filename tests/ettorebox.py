@@ -33,7 +33,14 @@ def check(spec_path, work):
 
 
 if __name__ == "__main__":
-    specs = sorted(modules.glob("*.json"))
+    # Match ETTORE_PACKAGES. A .ui.json file belongs to its module and
+    # must never be treated as another executable (e.g. pad.ui.llfx).
+    sidecars = set(modules.glob("*.ui.json"))
+    specs = sorted(set(modules.glob("*.json")) - sidecars)
+    for ui in sidecars:
+        assert ui.with_suffix("").with_suffix(".json") in specs, ui
+    published = (root / "web/modules/ettorebox").glob("*.llfx")
+    assert {p.stem for p in specs} == {p.stem for p in published}
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda p: check(p, work), specs))
     print(f"PASS {len(specs)} published EttoreBox DSP modules")
