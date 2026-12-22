@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x42443231",
-  "version": 2,
+  "version": 3,
   "name": "BLUES DRIVER",
   "category": "DRV",
   "abi_minor": 4,
-  "state_bytes": 432,
+  "state_bytes": 440,
   "latency_frames": 7,
   "parameters": [
     {"name":"Gain","bits":8,"min":0,"max":100,"default":35,"step":1},

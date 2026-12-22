@@ -5,9 +5,10 @@
 #define HALF_STEP (0.5f / 96000.f)
 #define POINTS 6
 #define PLUS_R 470000.f
-#define C10_Z (HALF_STEP / 47e-9f)
+#define OUT_STEP (2.f*HALF_STEP)
+#define C10_Z (OUT_STEP / 47e-9f)
 #define PLUS_GAIN (PLUS_R / (PLUS_R + C10_Z))
-#define AMP_FB (1.f / 6800.f + 2.2e-9f / HALF_STEP)
+#define AMP_FB (1.f / 6800.f + 2.2e-9f / OUT_STEP)
 
 typedef struct {
     float open_x[POINTS], open_y[2][POINTS], open_pole[2];
@@ -34,16 +35,16 @@ static inline const Bd2Tables *bd2_get_tables(void) { return &bd2_tables; }
 #endif
 
 typedef struct {
-    float leg_mix, fb_mix, fb_history, leg_step, pole;
+    float leg_mix, fb_mix, fb_history, leg_step, memory;
     float knee[POINTS], slope[POINTS-1], offset[POINTS-1];
     float low, high, charge_low, charge_high;
 } Feedback;
 
 typedef struct {
-    float pass_input, pass_c17, pass_c18, pass_tone;
-    float tone_pass, tone_c100, tone_c101, tone_c10;
+    float pass_input, pass_hist, pass_tone;
+    float tone_pass, tone_c101, tone_c10;
     float level_tone, level_c10;
-    float c100_step, c101_step;
+    float c100_step, c101_step, warp, feed;
     float diode_pass_r, diode_tone_r, diode_level_r;
     float diode_knee, diode_low_g, diode_high_g;
 } Tone;
@@ -57,14 +58,14 @@ typedef struct {
     Tone tone;
     Amplifier amp[2];
     float in_c14, in_c19;
-    float c26, c34, c35, c27;
-    float c17, c18, c100, c101, c10;
+    float mode26, mode_fast, mode_slow, c27;
+    float cpass, c100, c101, c10;
     float c8, c9, c16, out_coupling, out_cap;
-    float up[7], down[7], delay[3];
+    float up[7], down[7], delay[6];
     unsigned key;
 } BluesDriver;
 
-_Static_assert(sizeof(BluesDriver) == 432, "manifest state size");
+_Static_assert(sizeof(BluesDriver) == 440, "manifest state size");
 
 static inline __attribute__((always_inline)) float clip(float x, float lo, float hi)
 {
@@ -89,31 +90,32 @@ static void configure_feedback(Feedback *c, const Bd2Tables *t, float gain, unsi
     c->fb_mix = g_fb * inv;
     c->fb_history = g_cap * inv;
     c->leg_step = 2.f * z_leg * g_leg;
-    c->pole = t->open_pole[stage];
+    float pole = t->open_pole[stage];
 
     // Fold each open-loop chord through the implicit feedback equation.
     const float *y = t->open_y[stage];
-    c->low = c->pole * y[0];
-    c->high = c->pole * y[POINTS-1];
+    c->low = pole * y[0];
+    c->high = pole * y[POINTS-1];
     // Collector charging continues after the DC characteristic has hit a
     // rail. Limit the actual voltage in that region, rather than reducing
     // the current to the value for a settled transistor.
-    float hi = c->pole * 440.f;
-    float lo = c->pole * (stage ? 260.f : 440.f);
+    float hi = pole * 440.f;
+    float lo = pole * (stage ? 260.f : 440.f);
     c->charge_high = hi / (1.f + c->fb_mix * hi);
     c->charge_low = lo / (1.f + c->fb_mix * lo);
     for (unsigned i = 0; i < POINTS; ++i)
-        c->knee[i] = t->open_x[i] + c->fb_mix * c->pole * y[i];
+        c->knee[i] = t->open_x[i] + c->fb_mix * pole * y[i];
     for (unsigned i = 0; i < POINTS-1; ++i) {
-        float a = c->pole * (y[i+1] - y[i]) / (c->knee[i+1] - c->knee[i]);
+        float a = pole * (y[i+1] - y[i]) / (c->knee[i+1] - c->knee[i]);
         c->slope[i] = a;
-        c->offset[i] = c->pole * y[i] - a * c->knee[i];
+        c->offset[i] = pole * y[i] - a * c->knee[i];
     }
+    c->memory = 1.f - pole;
 }
 
 static void configure_tone(Tone *c, float tone, float level)
 {
-    const float z = HALF_STEP / 18e-9f;
+    const float z = OUT_STEP / 18e-9f;
     const float g_c10 = 1.f / (PLUS_R + C10_Z);
     float g100 = 1.f / (1.f + 10000.f * (1.f - tone) + z);
     float g101 = 1.f / (1.f + 10000.f * tone + z);
@@ -125,19 +127,22 @@ static void configure_tone(Tone *c, float tone, float level)
     float level_load = g_top * (g_low + g_c10) * il;
     float it = 1.f / (g100 + g101 + level_load);
     c->tone_pass = g100 * it;
-    c->tone_c100 = -c->tone_pass;
     c->tone_c101 = g101 * it;
     c->tone_c10 = g_top * c->level_c10 * it;
     c->c100_step = 2.f * g100 * z;
+    // Two feed-forward terms match the 96 kHz wiper response at 48 kHz.
+    // Apply to the wiper readout, preserving the passive network update.
+    const float *w = bd2_warp, *f = bd2_feed;
+    c->warp = w[0] + tone*(w[1] + tone*(w[2] + tone*w[3]));
+    c->feed = f[0] + tone*(f[1] + tone*(f[2] + tone*f[3]));
     c->c101_step = 2.f * g101 * z;
 
-    const float g17 = 6.8e-9f / HALF_STEP;
-    const float g18 = 5.6e-9f / HALF_STEP;
+    const float g17 = 6.8e-9f / OUT_STEP;
+    const float g18 = 5.6e-9f / OUT_STEP;
     const float g_input = 1.f / 5600.f + g17;
     float ip = 1.f / (g_input + g18 + g100 * (1.f - c->tone_pass));
     c->pass_input = g_input * ip;
-    c->pass_c17 = -g17 * ip;
-    c->pass_c18 = g18 * ip;
+    c->pass_hist = (g17+g18)*ip;
     c->pass_tone = g100 * ip;
 
     // Change of the loaded Tone and Level nodes per amp input-diode ampere.
@@ -151,22 +156,23 @@ static void configure_tone(Tone *c, float tone, float level)
     c->diode_high_g = 1.f / (r_diode + .05f/133e-6f);
 }
 
-static inline __attribute__((always_inline)) float highpass(float *state, float x, float rc)
+static inline __attribute__((always_inline)) float highpass(float *state, float x, float rc, float step)
 {
-    float y = (x - *state) * (rc / (rc + HALF_STEP));
-    *state += (2.f * HALF_STEP / rc) * y;
+    float y = (x - *state) * (rc / (rc + step));
+    *state += (2.f * step / rc) * y;
     return y;
 }
 
 static inline __attribute__((always_inline)) float input_buffer(BluesDriver *s, float x)
 {
-    x = highpass(&s->in_c14, x, 505000.f * 47e-9f);
-    return BD2_BUFFER_GAIN * highpass(&s->in_c19, x, 110250.f * 100e-9f);
+    // Retain the v2 input and final DC blocker coefficients at graph rate.
+    x = highpass(&s->in_c14, x, 505000.f * 47e-9f, HALF_STEP);
+    return BD2_BUFFER_GAIN * highpass(&s->in_c19, x, 110250.f * 100e-9f, HALF_STEP);
 }
 
 static inline __attribute__((always_inline)) float amplifier(Amplifier *s, const Feedback *c, float x)
 {
-    float memory = (1.f - c->pole) * s->open;
+    float memory = c->memory * s->open;
     float history = c->leg_mix * s->leg - c->fb_history * s->cap;
     float demand = x - history - c->fb_mix * memory;
     unsigned segment;
@@ -218,34 +224,30 @@ static inline __attribute__((always_inline)) float diode_node(const Bd2Tables *t
 
 static inline __attribute__((always_inline)) float tone_stack(BluesDriver *s, const Bd2Tables *t, float x)
 {
-    // Eliminate the bass and mid nodes. After the diode solve, update the
-    // capacitor voltages using the actual loaded stack node.
-    const float *c = bd2_stack_node;
-    float unloaded = c[0]*x + c[1]*s->c26 + c[2]*s->c34 + c[3]*s->c35 + c[4]*s->c27;
+    // With the diode node held fixed, the passive companion matrix has
+    // three independent modes. Each state contributes volts at the node.
+    // Feed the loaded voltage back into every mode and the physical C27.
+    const float *a = bd2_stack;
+    float unloaded = a[0]*x + s->mode26 + s->mode_fast + s->mode_slow + a[1]*s->c27;
     float node = diode_node(t, unloaded);
-    float correction = node - unloaded;
-    const float *b = bd2_stack_c34, *m = bd2_stack_c35;
-    float d34 = b[0]*x + b[1]*s->c26 + b[2]*s->c34 + b[3]*s->c35 + b[4]*s->c27;
-    float d35 = m[0]*x + m[1]*s->c26 + m[2]*s->c34 + m[3]*s->c35 + m[4]*s->c27;
-    s->c34 += d34 + bd2_stack_load[0]*correction;
-    s->c35 += d35 + bd2_stack_load[1]*correction;
-    const float z26 = HALF_STEP / 220e-12f;
-    s->c26 += (2.f*z26/(330000.f+z26)) * (x - node - s->c26);
-    float gate = bd2_stack_load[2] * (node - s->c27);
-    s->c27 += bd2_stack_load[3] * (node - s->c27);
+    s->mode26 = a[2]*s->mode26 + a[3]*(node-x);
+    s->mode_fast = a[4]*s->mode_fast + a[5]*x + a[6]*node;
+    s->mode_slow = a[7]*s->mode_slow + a[8]*x + a[9]*node;
+    float gate = a[10] * (node - s->c27);
+    s->c27 += a[11] * (node - s->c27);
     return gate;
 }
 
-static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *s, const Tone *c, float x)
+static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *s, const Tone *c, float x, float slope)
 {
-    float tone_hist = c->tone_c100*s->c100 + c->tone_c101*s->c101 + c->tone_c10*s->c10;
-    float pass = c->pass_input*x + c->pass_c17*s->c17 + c->pass_c18*s->c18
+    float tone_hist = c->tone_c101*s->c101 - c->tone_pass*s->c100 + c->tone_c10*s->c10;
+    float pass = c->pass_input*x + c->pass_hist*s->cpass
                  + c->pass_tone*(s->c100 + tone_hist);
     float tone = c->tone_pass * pass + tone_hist;
-    float level = c->level_tone * tone + c->level_c10 * s->c10;
+    float level = c->level_tone * (tone + c->warp*slope + c->feed*(x-pass)) + c->level_c10 * s->c10;
     float plus = PLUS_GAIN * (level - s->c10);
     float c10_diode_delta = 0.f;
-    const float g8 = 2.2e-9f / HALF_STEP;
+    const float g8 = 2.2e-9f / OUT_STEP;
     const float g = bd2_gyr[0];
     float hist = g8*s->c8 - g*s->c9 - bd2_gyr[1]*s->c16;
     float want = (1.f + g/AMP_FB)*plus + hist/AMP_FB;
@@ -271,8 +273,9 @@ static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *
         }
     }
 
-    s->c17 = 2.f * (x - pass) - s->c17;
-    s->c18 = 2.f * pass - s->c18;
+    // Only the weighted difference (C18*v18 - C17*v17)/(C17+C18)
+    // enters the next pass-node solve. This state also survives knob changes.
+    s->cpass = 2.f*(pass - (6.8f/12.4f)*x) - s->cpass;
     s->c100 += c->c100_step * (pass - tone - s->c100);
     s->c101 += c->c101_step * (tone - s->c101);
     s->c10 += (2.f*C10_Z/(PLUS_R+C10_Z)) * (level - s->c10) + c10_diode_delta;
@@ -286,7 +289,7 @@ static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *
 
 static inline __attribute__((always_inline)) float output_coupling(BluesDriver *s, float out)
 {
-    out = highpass(&s->out_coupling, out, .26f);
+    out = highpass(&s->out_coupling, out, .26f, OUT_STEP);
     out *= .987f;
     if (__builtin_expect(__builtin_fabsf(out) > 3.12f, 0))
         out = clip(out, -3.12f, 4.46f);
@@ -321,6 +324,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->key = key;
     }
 
+    int audible = p[2] != 0;
     float work[16];
     while (frames) {
         unsigned n = frames > 8 ? 8 : frames;
@@ -340,19 +344,31 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         for (unsigned i = 0; i < 2*n; ++i)
             work[i] = amplifier(&a1, &s->feedback[1], BD2_DIFF_2 * work[i]);
         s->amp[1] = a1;
-        for (unsigned i = 0; i < 2*n; ++i)
-            work[i] = tone_and_output(s, &s->tone, work[i]);
-        for (unsigned i = 0; i < n; ++i, pcm += 2) {
-            // Apply the coupling network in time order at 96 kHz before
-            // decimation. Its state no longer spans the gyrator loop.
-            float even = output_coupling(s, work[2*i]);
-            float odd = output_coupling(s, work[2*i+1]);
-            float y = .5f*(s->delay[2] + halfway(s->down, odd));
+        for (unsigned i = 0; i < n; ++i) {
+            const float *h = s->down, *e = s->delay;
+            // Both sums have the same seven-sample center. The odd-symmetric
+            // kernel provides a band-limited slope for the Tone correction.
+            const float *q = bd2_slope;
+            float shape = q[0]*(h[3]-h[2]) + q[1]*(e[3]-e[1])
+                        + q[2]*(h[4]-h[1]) + q[3]*(e[4]-e[0])
+                        + q[4]*(h[5]-h[0]) + q[5]*(e[5]-work[2*i])
+                        + q[6]*(h[6]-work[2*i+1]);
+            float y = .5f*(s->delay[2] + halfway(s->down, work[2*i+1]));
+            s->delay[5] = s->delay[4];
+            s->delay[4] = s->delay[3];
+            s->delay[3] = s->delay[2];
             s->delay[2] = s->delay[1];
             s->delay[1] = s->delay[0];
-            s->delay[0] = even;
-            y = highpass(&s->out_cap, y, 1.82f);
-            pcm[0] = pcm[1] = llfx_volts_to_pcm(p[2] ? y : 0.f);
+            s->delay[0] = work[2*i];
+            work[2*i] = y;
+            work[2*i+1] = shape;
+        }
+        for (unsigned i = 0; i < n; ++i)
+            work[i] = tone_and_output(s, &s->tone, work[2*i], work[2*i+1]);
+        for (unsigned i = 0; i < n; ++i, pcm += 2) {
+            float y = output_coupling(s, work[i]);
+            y = highpass(&s->out_cap, y, 1.82f, HALF_STEP);
+            pcm[0] = pcm[1] = llfx_volts_to_pcm(audible ? y : 0.f);
         }
         frames -= n;
     }

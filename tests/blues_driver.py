@@ -1,7 +1,7 @@
 """Host regressions for the BD-2 voltage path and LLFX control/state contract."""
 from ctypes import CDLL, POINTER, c_int32, c_uint, c_uint8, c_void_p, cast
 import json
-from math import pi, sin, sqrt
+from math import cos, log10, pi, sin, sqrt
 import os
 from pathlib import Path
 import random
@@ -43,12 +43,12 @@ def main():
     if len(sys.argv) > 1:
         image = Path(sys.argv[1]).read_bytes()
         assert image[:4] == b"LLFX" and image[6] == 4 and image[32:36] == bytes((3,1,129,0))
-        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),2)
+        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),3)
         assert struct.unpack_from("<H",image,26)[0] == spec["state_bytes"]
         assert struct.unpack_from("<H",image,36)[0] == spec["latency_frames"]
     assert spec["state_bytes"] <= 512 and spec["latency_frames"] == 7
     assert spec["audio_headroom"] and "split" not in spec
-    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",2)
+    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",3)
     assert [p["name"] for p in spec["parameters"]] == ["Gain","Tone","Level"]
     assert spec["parameters"][0]["default"] == 35 and spec["parameters"][1]["default"] == 50
     for p in spec["parameters"]:
@@ -98,6 +98,32 @@ int valid_calibration(void)
         treble = [gain_at(process,size,35,t,100,.0003,4000) for t in (0,50,100)]
         assert bass[-1]/bass[0] < 1.08
         assert treble[-1]/treble[0] > 4 and treble[0] < treble[1] < treble[2]
+
+        # 96 kHz v2 baselines, 2 mV peak. Tone CCW is most sensitive
+        # to moving the output network across the half-band decimator.
+        for hz, expected in ((4000, (19.251, 26.899, 32.425)),
+                             (8000, (13.181, 26.430, 32.480)),
+                             (12000, (8.752, 25.672, 31.849)),
+                             (16000, (4.877, 24.642, 30.867))):
+            for tone, reference in zip((0, 50, 100), expected):
+                value = 20*log10(gain_at(process, size, 35, tone, 100, .002, hz))
+                assert abs(value - reference) < .1, (hz, tone, value, reference)
+
+        # Pin v2 compression, asymmetry and odd harmonics through overload.
+        # Level 38 keeps IC1B below its rails. Measure the last 100 ms.
+        for gain, hz, peak, reference in (
+                (35, 1000, .12, (.837, -31.248, -17.021, -38.295)),
+                (35, 1000, .40, (-8.832, -29.349, -12.379, -18.043)),
+                (100, 100, .40, (-5.159, -29.239, -10.963, -16.150))):
+            w = 2*pi*hz/FS
+            x = [round(peak*sin(w*n)*CODEC_FS/1.62) for n in range(9600)]
+            y = render(process, size, x, [(0, len(x), (gain,50,38))], 8)[4800:]
+            response = 10*log10(sum(v*v for v in y)/sum(v*v for v in x[4800:]))
+            def amplitude(k):
+                return abs(sum(v*complex(cos(k*w*n), sin(k*w*n)) for n,v in enumerate(y)))
+            h1 = amplitude(1)
+            measured = [response] + [20*log10(amplitude(k)/h1) for k in (2,3,5)]
+            assert max(abs(a-b) for a,b in zip(measured, reference)) < .1, measured
 
         # Distinct instance memory, guard bits, endpoint changes, silence
         # recovery and host block partition. The module owns a mono signal.
