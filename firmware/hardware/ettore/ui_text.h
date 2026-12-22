@@ -7,6 +7,13 @@
  * in a single pixel stream (background included). Nothing is cleared first: no flicker. align 0 = left,
  * 1 = centre, 2 = right. Text that is too long is clipped. */
 #include "fonts.h"
+// Read a whole scanline once per glyph. Only the XL face exceeds 32 pixels.
+static unsigned ft_pattern(const op_font *f, unsigned g, unsigned y)
+{
+    unsigned block = f->index[y * ((f->n + 7u) / 8u) + g / 8];
+    return ft_blocks[block * 8 + g % 8];
+}
+
 static int ft_glyph(const op_font *f, char c)
 {
     if (f->n==95) return c>=32 && (unsigned char)c<127 ? c-32 : 0;
@@ -36,9 +43,13 @@ static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, c
         for (uint32_t i = 0; i < lpad; i++) lcd_px(bg);
         for (uint32_t k = 0; k < n; k++) {
             uint32_t a = f->adv[gi[k]];
-            const uint8_t *b = f->bits + f->off[gi[k]];
-            uint32_t p = f->row[r] * a;
-            for (uint32_t c = 0; c < a; c++, p++) lcd_px((b[p >> 3] & (128u >> (p & 7u))) ? fg : bg);
+            unsigned pattern = ft_pattern(f, gi[k], r);
+            uint32_t bits = f->pixels[pattern];
+            for (uint32_t c = 0; c < a; ++c) {
+                if (c == 32) bits = FT_XL_high[pattern];
+                lcd_px((bits & 1) ? fg : bg);
+                bits >>= 1;
+            }
         }
         for (uint32_t i = 0; i < rpad; i++) lcd_px(bg);
         if ((r & 7u) == 7u) fm1_wdt_feed();

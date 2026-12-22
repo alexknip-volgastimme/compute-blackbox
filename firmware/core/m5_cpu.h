@@ -11,7 +11,7 @@ typedef struct { uint32_t tick, interrupts; } CpuStamp;
 typedef struct { uint32_t start, idle; } CpuWindow;
 
 // A higher-priority ALNK handler may land on either side of the timer read.
-static CpuStamp cpu_audio_stamp(void)
+static inline __attribute__((always_inline)) CpuStamp cpu_audio_stamp(void)
 {
     CpuStamp s;
     do {

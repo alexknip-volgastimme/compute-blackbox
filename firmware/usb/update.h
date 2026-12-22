@@ -40,6 +40,14 @@ static const volatile char product[32] __attribute__((used, aligned(4))) =
 static volatile uint32_t usb_ms;
 #define MIDI_RX_MS usb_ms
 #include "usb.c"
+#if COMPUTE_UNIFIED
+// ota_stage runs only in the terminal session below. The foreground
+// transfer service has returned, BLE and CPU1 are stopped, and even an
+// aborted session reboots before another LLFX request can use this buffer.
+// USB interrupts continue using their own SysEx rings.
+_Static_assert(sizeof fx_transfer >= 0x400 + 512, "OTA header and block");
+#define OTA_SCRATCH fx_transfer
+#endif
 #include "ota.c"
 #if COMPUTE_M7
 #include "midi_transport.h"

@@ -148,10 +148,20 @@ compile() {
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
 done
-compile -g -Xclang -fdebug-compilation-dir -Xclang . -c firmware/core/compute.c -o "$b/core.o"
+# The LIB5 core and the vendor IIS bitcode share one optimisation pass.
+# This lets Clang see the disabled SDK log tags and no-op print hooks.
+# Keep the DMA, route, ASRC, BLE, startup and loader objects independent.
+iis_obj=$b/iis.o
+core_flags=
+if [ "$expanded" = 1 ]; then
+    core_flags="-Oz -Xclang -mlink-bitcode-file -Xclang $sdk/iis.bc"
+    iis_obj=
+else
+    "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$iis_obj"
+fi
+compile $core_flags -g -Xclang -fdebug-compilation-dir -Xclang . -c firmware/core/compute.c -o "$b/core.o"
 compile -c firmware/audio/mode.c -o "$b/mode.o"
 compile -c firmware/audio/raw.c -o "$b/raw.o"
-"$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$b/iis.o"
 service_obj=
 if [ "$scale_trace" = 1 ]; then
     compile -S firmware/audio/raw.c -o "$b/raw.s"
@@ -182,7 +192,7 @@ if [ "$ble" = 1 ]; then
     service_obj="$service_obj $b/ble-radio.o"
 fi
 "$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
-    "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"
+    "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj $iis_obj -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done

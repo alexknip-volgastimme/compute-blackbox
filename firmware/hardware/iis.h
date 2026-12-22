@@ -34,7 +34,7 @@ int gpio_set_pull_up(uint32_t g, int on)     { jl_rmw(g, 0x10, on); return 0; }
 int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
 
-static unsigned alnk_banks(void)
+static inline __attribute__((always_inline)) unsigned alnk_banks(void)
 {
     unsigned con = *(volatile uint16_t *)0x12e00u;
     return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);

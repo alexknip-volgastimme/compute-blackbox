@@ -341,15 +341,13 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
     const op_font *f=&FT_MD;
     int glyph=ft_glyph(f,'A'+scene);
     unsigned advance=f->adv[glyph],pad=(w-2*advance)/2;
-    const uint8_t *bits=f->bits+f->off[glyph];
     lcd_win(x,y,w,36);
     for (unsigned r=0;r<36;++r) {
-        unsigned pos=f->row[3+r/2]*advance;
+        uint32_t bits=f->pixels[ft_pattern(f,glyph,3+r/2)];
         for (unsigned col=0;col<w;++col) {
             if (col<pad || col>=pad+2*advance) lcd_px(bg);
             else {
-                unsigned bit=pos+(col-pad)/2;
-                lcd_px(bits[bit/8] & (128u>>(bit%8)) ? ink : bg);
+                lcd_px((bits>>((col-pad)/2))&1u ? ink : bg);
             }
         }
     }
@@ -992,10 +990,13 @@ static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
     while (*text) {
         unsigned glyph=ft_glyph(&FT_XL,*text++);
         unsigned width=FT_XL.adv[glyph];
-        const uint8_t *bits=FT_XL.bits+FT_XL.off[glyph];
+        unsigned row=y/scale;
+        unsigned pattern=row<FT_XL.h ? ft_pattern(&FT_XL,glyph,row) : 0;
+        uint32_t bits=FT_XL.pixels[pattern];
         for (unsigned x=0;x<width;++x) {
-            unsigned bit=(y/scale<FT_XL.h ? FT_XL.row[y/scale] : 0)*width+x;
-            uint16_t color=y/scale<FT_XL.h && (bits[bit/8] & (128u>>(bit%8))) ? fg : BLK;
+            if (x==32) bits=FT_XL_high[pattern];
+            uint16_t color=bits&1 ? fg : BLK;
+            bits>>=1;
             lcd_px(color);
             if (scale==2) lcd_px(color);
         }
