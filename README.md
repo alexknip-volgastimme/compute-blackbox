@@ -14,7 +14,7 @@ Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for gu
 
 <p align="center"><sub>Photo-based illustration of COMPUTE on the Black Box.</sub></p>
 
-Choose from over 120 independently installable LLFX modules. Run a hand-built distortion into a clean amp, add a cabinet and a bucket-brigade chorus, or take the same guitar into polyphonic resynthesis, pitch sequencing, granular processing and formant synthesis. [Explore the hardware models](#circuit-profiling)
+Choose from 123 independently installable LLFX modules. Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
 
 **We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 40 effects to build with.
 
@@ -22,21 +22,22 @@ Choose from over 120 independently installable LLFX modules. Run a hand-built di
 
 ## Current development release
 
-**COMPUTE 0.7.5** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. See [USB routing](docs/LLP.md#usb-audio) and [DMA measurements](docs/evidence/071-usbdma/README.md). Open [MIDI control and Chocolate examples](docs/MIDI-CONTROL.md) for global CCs, expression ranges and per-effect footswitches. [Changes in 0.7.5](CHANGELOG.md) include a four-square scene indicator outside LIVE and **Replace** selected by default in **Replace FX**. **Recall Scene** starts on A by default. Choose **Last Used** for per-preset recall. The pedal starts on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. To open a fork, hold PARA on an effect and choose **Insert before → SPLIT**. Tap MERGE to adjust Balance. [Controls and compatibility](docs/LLP.md) · [Screens and measurements](docs/evidence/074/README.md)
+**COMPUTE 0.7.5** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. The latest refresh adds a four-square scene indicator, a red dot for unsaved edits, faster effect replacement and contextual effect-button holds. **Recall Scene** starts on A by default, or remembers the last scene for each preset. **Live FSW** can switch scenes or presets, including modes that change when a BLE MIDI controller connects. [Changelog](CHANGELOG.md) · [Current panel captures and measurements](docs/evidence/075/README.md)
 
 **Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.5](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.5)
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation. **Install basic modules** is selected by default. Clear it to keep your installed effects during an update. [Open the installer](https://alexknip-volgastimme.github.io/compute-blackbox/)
 
-[SPEKTRALMASCHINE v15](modules/pedal-effects/SPEKTRALMASCHINE.md) shapes DRY sustain using the attack protection in 0.5.0-blefix. [POLY24 v16](modules/pedal-effects/POLY24.md) groups DECOUPLE and WIDTH under FILTER and defaults new instances to FOLLOW. Both modules are available in the LLFX Library and Basic Pack.
+Recent LLFX additions include the new [OCTAVER](modules/pedal-effects/OCTAVER.md), [CABINET](modules/pedal-effects/cabinet/README.md), measured [MUFF PRO](modules/pedal-effects/MUFF-PRO.md), [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) and [MISTRESS](modules/pedal-effects/ELADY.md), plus independent dry levels on FET COMP and OPTO COMP. Modules can be updated separately from firmware.
 
 Recent milestones:
 
-- **Circuit Profiling:** measurements of real pedals and amplifiers inform the drive, amp and modulation models, including AMPERE DISTORTION, TOMMY OD, RED LLAMA, JVM AMP and CHORUS BBD. [Modeling and hardware calibration](#circuit-profiling)
+- **Circuit Profiling:** measured pedal, amplifier and modulation models, including AMPERE DISTORTION, MUFF PRO, HARMONIK FUZZ, TOMMY OD, RED LLAMA, JVM AMP, CHORUS BBD and MISTRESS. [Modeling and hardware calibration](#circuit-profiling)
+- **Performance MIDI:** global commands, expression mapping to effect parameters and per-effect foot control, with ready-made Chocolate and Chocolate Plus templates. [MIDI guide](docs/MIDI-CONTROL.md)
 - **Master EQ:** three selectable global output EQ settings, independent of the installed effect chain. [Controls](#master-eq)
 - **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
 - **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
-- **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues.
+- **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, USB Audio reservation handling, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues. [USB routing](docs/LLP.md#usb-audio) · [DMA measurements](docs/evidence/071-usbdma/README.md)
 - **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
 - **Direct access in 0.7.0-midi** — FX, AMP, MOD, DLY, REV and CAB cycle through their assigned LLFX categories. A manual Panel Buttons assignment selects one instance instead.
 - **Migration Tool:** browser-based installation, stock restoration, full backups and backup restoration. V20 ↔ V23 boot-layout migration is now physically verified on the owner's pedal, including the 009 workflow without a pre-existing backup.
@@ -73,9 +74,10 @@ These results establish boot and factory-bank verification on one physical Black
 
 ## Play it on the pedal
 
-- Use up to 16 slots in Serial or across PRE, A, B and POST. SPLIT and MERGE are virtual. DSP and memory determine actual capacity.
+- Use up to 16 effect slots in series or create a parallel branch within the chain. Hold PARA on an effect and choose **Insert before → SPLIT**; tap **MERGE** to adjust the branch balance. DSP and memory determine actual capacity.
 - Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
-- Recall and edit sounds without a computer. Use the six panel keys for direct effect access, the encoder for parameters, and the footswitches for performance.
+- Recall and edit sounds without a computer. The pedal opens on CHAIN by default; tap HOME for LIVE or double-tap for Presets. Short taps on the six effect keys cycle through their categories; hold to bypass an open effect, or use the longer hold on CHAIN to replace it.
+- Choose scene or preset navigation for LIVE footswitches. Assign external MIDI commands globally, map an expression pedal to one or more parameters, and control effect-specific hold, latch and ramp functions. [MIDI guide](docs/MIDI-CONTROL.md)
 - Use master BPM, tap tempo, attack-based Auto Tap, MIDI Clock, rhythmic divisions, retrigger and module-specific momentary/hold gestures.
 - Recall individual module settings with LLFX micro presets; LLP presets store the entire rig.
 
@@ -121,13 +123,19 @@ Set **Global Settings → Default Page → Live** and **Live FSW → Presets**. 
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has over 120 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 40 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has 123 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 40 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
 ### Circuit Profiling
 
 We use circuit diagrams and measurements of real hardware to build compact, adjustable models. The fitting happens offline. The pedal runs the resulting DSP directly, so you can turn the controls while you play.
 
 **AMPERE DISTORTION** — Alex Knip built exactly one AMPERE DISTORTION. We measured that pedal to capture its asymmetric clipping and the way it responds to a light touch or a hard pick attack.
+
+**[MUFF PRO v6](modules/pedal-effects/MUFF-PRO.md)** — A model of Alex Knip’s modified Sovtek Big Muff, with two interacting clipping stages, its measured RAT-style filter, optional Sovtek tone stack and a separate dry blend.
+
+**[HARMONIK FUZZ v2](modules/pedal-effects/harmonik-fuzz/README.md)** — A model of Alex Knip’s four-knob Harmonic Percolator-derived pedal. Coupled nonlinear stages capture its asymmetric drive and overload recovery.
+
+**[MISTRESS](modules/pedal-effects/ELADY.md)** — Measured Mooer E-Lady flanger with its swept delay and feedback, fixed Filter mode, a manual delay offset and optional stereo processing.
 
 **[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — We measured how the delay time sweeps through a full cycle on Alex Knip’s hand-built bucket-brigade chorus. The model follows that uneven sweep and the loss of high frequencies as the delay gets longer. The stereo control takes it beyond the original mono pedal.
 
@@ -148,8 +156,9 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | Module | Instrument or effect |
 | --- | --- |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
+| [OCTAVER](modules/pedal-effects/OCTAVER.md) | New monophonic period tracker and synthesized octave voices (−2, −1, +1), with a BASS range down to A0 (27.5 Hz). |
 | [POLY24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |
-| [SPEKTRALMASCHINE](modules/pedal-effects/SPEKTRALMASCHINE.md) | Experimental additive spectrum resynthesis with up to 32 partials, spectral glide, stereo motion, ATOMS and hold. |
+| [SPEKTRALMASCHINE](modules/pedal-effects/SPEKTRALMASCHINE.md) | Experimental additive spectrum resynthesis with up to 32 partials, spectral glide, moving stereo positions and hold. |
 | [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | Up to 48 overlapping grains, stereo processing, freeze and regenerative feedback. |
 | [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
 | [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / [STUTTER](modules/pedal-effects/stutter/) | Glitch, freeze and stutter for live rhythmic audio processing. |
@@ -158,13 +167,16 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on CPU0. Use MINIMAL with NAM and CAB IR Short. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
-| [RITMIK AMP](modules/pedal-effects/ritmik-amp/) / [CAB OPEN](modules/pedal-effects/cab-open/) | Four algorithmic amplifier channels and separate speaker modelling. |
-| [Ampere Distortion](modules/pedal-effects/ampere-distortion/) / [Tommy OD](modules/pedal-effects/tommy-od/) / [RED LLAMA](modules/pedal-effects/red-llama.c) | Circuit models fitted to measurements of physical pedals. |
+| [CABINET](modules/pedal-effects/cabinet/README.md) | Eight guitar and bass cabinets, 50 fitted close-mic voices and optional stereo early room reflections, with no long IR convolution. |
+| [ROTOVIBE](modules/pedal-effects/optical-vibe.json) / [MISTRESS](modules/pedal-effects/ELADY.md) | Optical Uni-Vibe-inspired modulation and a measured E-Lady flanger. |
+| [TRANSPOSE](modules/pedal-effects/transpose.json) | Polyphonic pitch transposition up or down an octave with attack control. |
+| [MIC PRE](modules/pedal-effects/mic-pre.json) | Clean digital gain to +48 dB, SM58-oriented vocal EQ and compression. |
+| [AMPERE DISTORTION](modules/pedal-effects/ampere-distortion/) / [MUFF PRO](modules/pedal-effects/MUFF-PRO.md) / [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) | Circuit models fitted to measurements of Alex Knip’s own pedals. |
 | [KENTAUR](modules/kentaur/) | Circuit-inspired drive. |
 | [3 BAND EQ](modules/pedal-effects/eq/three-band-eq.json) | Stereo low and high shelves, tunable mid bell and output gain. MID FREQ and MID Q are on the second panel page. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
 
-Compressors, EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
+FET COMP and OPTO COMP now have independent dry levels for parallel compression. More EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
 
 [LLFX highlights and catalog](https://alexknip-volgastimme.github.io/llfx.html) · [Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
 
