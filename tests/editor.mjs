@@ -375,8 +375,11 @@ const store={
       const item=checkModule(buffer);
       const target=directory.find(row=>row.id===item.id);
       assert(target && (target.version<item.version || (target.damaged && target.version===item.version)));
-      if (commitError && item.id===harmony.id) code=commitError;
-      else { target.version=item.version; target.damaged=false; written.push(item.id); }
+      if (commitError && commitError!==17 && item.id===harmony.id) code=commitError;
+      else {
+        target.version=item.version; target.damaged=false; written.push(item.id);
+        if (commitError===17 && item.id===pitch.id) code=17;
+      }
     }
     const body=[...d.slice(6,13),code,...data];
     response=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((s,v)=>s+v,0)&255]),0xf7];
@@ -407,7 +410,8 @@ assert.match(await batch(),/Updated 1 of 1/);
 assert.deepEqual(written,[pitch.id,harmony.id,pitch.id]);
 directory[0].version--;
 directory[1].version--;
-assert.deepEqual((await batch()).split("\n"),["Updated 2 of 2 modules.",item(pitch),item(harmony)]);
+commitError=17;
+assert.deepEqual((await batch()).split("\n"),["Updated 2 of 2 modules.",item(pitch)+" · Reload preset to apply",item(harmony)]);
 directory.length=0;
 assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");

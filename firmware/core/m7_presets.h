@@ -671,11 +671,9 @@ static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next
             !memcmp(old->image,file,size)) continue;
         unsigned rc=fx_stage(next,file,size,i,fx_live.parallel);
         if (rc) return rc;
-        FxInstance *fresh=next->slot[i];
         unsigned bit=1u<<i;
-        if (!old || fx_has_stable(fresh->image) || (nam_effect(old) && nam_effect(fresh)))
-            llp_restore_controls(fresh,&llp_edit,i);
-        next->enabled=(next->enabled&~bit) | (llp_edit.enabled[llp_edit.scene]&bit);
+        unsigned enabled=old ? fx_live.enabled : llp_edit.enabled[llp_edit.scene];
+        next->enabled=(next->enabled&~bit) | (enabled&bit);
         *affected|=bit;
     }
     return FX_OK;
@@ -687,9 +685,19 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     if (rc) return rc;
     FxSetup next=fx_live;
     unsigned affected=0;
-    llp_capture(&llp_edit);
     rc=llp_stage_update(&next,file,size,&affected);
-    if (rc) return rc;
+    int pending=rc==FX_CODE_RAM || rc==FX_STATE_RAM || rc==FX_INSTANCES;
+    if (rc && !pending) return rc;
+    if (pending) affected=0; // Discard the whole candidate and keep the live graph.
+    if (affected) {
+        llp_capture(&llp_edit);
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            if (!(affected&(1u<<i))) continue;
+            FxInstance *old=fx_live.slot[i], *fresh=next.slot[i];
+            if (!old || fx_has_stable(fresh->image) || (nam_effect(old) && nam_effect(fresh)))
+                llp_restore_controls(fresh,&llp_edit,i);
+        }
+    }
     if (FX_SPL2 && affected && fixed_mode>=0 &&
         dma_minimum(&next,adaptive_services).frames>modes[fixed_mode].frames) {
         adaptive_notice("LLFX minimum DMA");
@@ -702,7 +710,7 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     if (!store_resume_audio(mode)) return FX_MODE;
     if (!rc && affected) rc=fx_publish_edit(&next) ? FX_UPDATE_PENDING : FX_OK;
     fade_from_silence();
-    if (rc || !affected) return rc;
+    if (rc || !affected) return rc ? rc : pending ? FX_UPDATE_PENDING : FX_OK;
     llp_missing &= ~affected;
     llp_capture(&llp_edit);
     ++preset_epoch;

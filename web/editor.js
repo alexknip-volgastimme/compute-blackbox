@@ -9,7 +9,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=midi-list-072";
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
-import {midiPage,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=memory-077";
+import {midiPage,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=llfx-update-078";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=midi-list-072";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -73,8 +73,9 @@ function availableUpdates(catalog, installed) {
 async function installOnline(link,row,device,send=upload,installed=[],reinstall=false) {
   const bytes=await downloadModule(row,{reinstall});
   checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables,!!device.retainedBypassState);
-  await send(link,bytes,1,false,true,{installed});
+  return send(link,bytes,1,false,true,{installed,acceptPending:true});
 }
+const updatePending="Updated · Reload preset to apply";
 export function pitchText(value) {
   const cents=(value-50)*48;
   const interval=(cents/100).toFixed(cents%100 ? 2 : 0);
@@ -92,8 +93,8 @@ export async function updateInstalled(link,catalog,device,status,send) {
   for (const row of updates) {
     status(`Updating ${completed.length+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
-      await installOnline(link,row,device,send,installed);
-      completed.push(`• ${row.name} v${row.version}`);
+      const result=await installOnline(link,row,device,send,installed);
+      completed.push(`• ${row.name} v${row.version}${result?.pending ? " · Reload preset to apply" : ""}`);
     } catch (error) {
       throw new Error(summary(`Updated ${completed.length}/${updates.length}. Stopped at ${row.name}: ${error.message}`));
     }
@@ -2010,9 +2011,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       report(reinstall ? "Reinstalling…" : add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
+        let result;
         if (add && (force || !current || needsUpdate(row,current))) {
           const allowReinstall=reinstall && !!current && !current.damaged && !needsUpdate(row,current);
-          await installOnline(link,row,device,(...args)=>sendModule(...args,report),current ? [current] : [],allowReinstall);
+          result=await installOnline(link,row,device,(...args)=>sendModule(...args,report),current ? [current] : [],allowReinstall);
         }
         if (!add && current) await removeEffect(link,current);
         const entries=await installedEffects(link);
@@ -2023,7 +2025,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           installed=entries;
           renderCatalog();
         }
-        return row.name+(add ? " installed." : " uninstalled.");
+        return result?.pending ? updatePending : row.name+(add ? " installed." : " uninstalled.");
       },report)?.finally(()=>{
         action.removeAttribute("aria-busy");
         controls();

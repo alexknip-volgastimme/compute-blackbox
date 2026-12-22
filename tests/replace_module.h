@@ -14,6 +14,82 @@ static unsigned replace_command(unsigned entry,unsigned slot)
     return reply[7];
 }
 
+static void library_revision(unsigned n,unsigned version)
+{
+    ota_wr32(fx_transfer+16,version);
+    ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+}
+
+static int test_library_update(const char *drive)
+{
+    store_supported=require_drained=model_dsp_preemption=1;
+    memset(nor,0xff,sizeof nor);
+    assert(!llp_boot() && !store_mount());
+    for (unsigned test=0;test<3;++test) {
+        unsigned n=read_file(drive,fx_transfer,sizeof fx_transfer);
+        unsigned id=fx_u32(fx_transfer+12);
+        if (test==1) {
+            unsigned text=fx_u16(fx_transfer+28), extra=45000;
+            unsigned end=fx_payload(fx_transfer)-fx_transfer+text;
+            memmove(fx_transfer+end+extra,fx_transfer+end,n-end);
+            memset(fx_transfer+end,0,extra);
+            n+=extra;
+            ota_wr32(fx_transfer+8,n);
+            ota_wr16(fx_transfer+28,text+extra);
+        }
+        unsigned state=test==2 ? FX_STATE/4 : fx_state_bytes(fx_transfer);
+        ota_wr16(fx_transfer+26,state);
+        fx_transfer[38]=state>>16;
+        library_revision(n,10+test*2);
+        assert(!store_edit(id,fx_transfer,n,0));
+        assert(!chain_add(0,0) && !chain_add(0,1) && !llp_save(0,0));
+        FxSetup old=fx_live;
+        LlpPreset preset=llp_edit;
+        library_revision(n,11+test*2);
+        if (test==2) {
+            state=FX_STATE/3;
+            ota_wr16(fx_transfer+26,state);
+            fx_transfer[38]=state>>16;
+            library_revision(n,15);
+        }
+        FxSetup next=old;
+        unsigned affected=0;
+        assert(llp_stage_update(&next,fx_transfer,n,&affected)==
+               (test==1 ? FX_CODE_RAM : test==2 ? FX_STATE_RAM : FX_OK));
+        if (test==2) assert(affected==1); // The first instance fits, the second does not.
+
+        uint8_t cmd[7]={FX_PERSIST};
+        ota_wr32(cmd+1,100+test);
+        ota_wr16(cmd+5,n);
+        fx_upload.id=100+test;
+        fx_upload.size=fx_upload.received=n;
+        fx_upload.committed=0;
+        fx_transfer[n-1]^=1;
+        unsigned writes=mutations;
+        assert(fx_request(cmd,sizeof cmd)==FX_CRC && mutations==writes);
+        fx_transfer[n-1]^=1;
+        unsigned expected=test ? FX_UPDATE_PENDING : FX_OK;
+        assert(fx_request(cmd,sizeof cmd)==expected);
+        assert(library.entries[0].version==11+test*2 && running);
+        writes=mutations;
+        assert(fx_request(cmd,sizeof cmd)==expected && mutations==writes);
+        if (test) {
+            assert(fx_live.slot[0]==old.slot[0] && fx_live.slot[1]==old.slot[1]);
+            assert(fx_live.enabled==old.enabled && !memcmp(&preset,&llp_edit,sizeof preset));
+            run_periods(8);
+            assert(running);
+        } else {
+            assert(fx_live.slot[0]!=old.slot[0] && fx_live.slot[1]!=old.slot[1]);
+        }
+        assert(!llp_new() && !llp_load(0,0));
+        for (unsigned i=0;i<2;++i)
+            assert(fx_u32(fx_live.slot[i]->image+16)==11+test*2);
+        assert(!llp_new());
+    }
+    puts("PASS LLFX library update: hot, code/state RAM, atomic graph, recall, CRC and commit retry");
+    return 0;
+}
+
 static int test_replace_module(const char *drive,const char *delay)
 {
     store_supported=require_drained=model_dsp_preemption=1;

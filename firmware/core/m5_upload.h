@@ -83,9 +83,11 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
 #endif
     if (p[0] == FX_PERSIST) {
         if (n != 7 || offset != fx_upload.size || offset != fx_upload.received) return FX_ORDER;
+        if (fx_upload.committed == FX_UPDATE_PENDING) return FX_UPDATE_PENDING;
         if (fx_upload.committed) return fx_upload.committed == FX_PERSIST ? FX_OK : FX_ORDER;
         unsigned rc = store_edit(fx_u32(fx_transfer+12), fx_transfer, offset, 0);
         if (!rc) fx_upload.committed = FX_PERSIST;
+        if (rc == FX_UPDATE_PENDING) fx_upload.committed = FX_UPDATE_PENDING;
         return rc;
     }
     if (fx_upload.committed == FX_PERSIST) return FX_ORDER;

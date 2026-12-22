@@ -149,7 +149,7 @@ static __attribute__((noinline,minsize)) const char *module_result(unsigned rc)
     case FX_PARALLEL: return "Check Split / Merge";
     case FX_INSTANCE_LIMIT: return "Instance limit";
     case FX_AUX_BUSY: return "AUX port occupied";
-    case FX_UPDATE_PENDING: return "Installed; route rejected";
+    case FX_UPDATE_PENDING: return "Installed; reload preset";
     case FX_NOT_INSTALLED: return "Module missing/changed";
     case FX_AUDIO_BUSY: return "Audio did not stop";
     default: return "Unknown load error";
