@@ -5,13 +5,45 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
 import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
-import { Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
+import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
+import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
 import { expandLibrary, readDirectory } from "../web/unified.js?v=lib5-1";
 import { lib5Writer } from "../web/stock-plan.js?v=lib5-1";
 
 const root = new URL("../web/", import.meta.url);
+// A background tab can defer short JavaScript timers while MIDI still arrives.
+{
+  const input={state:"connected"};
+  const output={state:"connected",send(frame) {
+    replies.push(unpack7(frame.slice(1,-1)).slice(14,-1));
+    if (replies.length<requests.length) queueMicrotask(()=>request(...requests[replies.length]));
+  }};
+  const link=new Link(input,output);
+  const updater=pinnedUpdater(new Updater({inputs:new Map(),outputs:new Map()}),{input,output});
+  const requests=[[0,2],[2,2],[0xf0000000,8]], replies=[];
+  function request(addr,len) {
+    const body=[0,89,48,8,0,0,0,addr&255,addr>>>8&255,addr>>>16&255,addr>>>24,len,0,0];
+    body.push(~body.slice(6).reduce((sum,byte)=>sum+byte,0)&255);
+    input.onmidimessage({data:[240,...pack7(body),247]});
+  }
+  const setTimeout=globalThis.setTimeout;
+  globalThis.setTimeout=(callback,ms,...args)=>setTimeout(callback,Math.max(ms,1000),...args);
+  try {
+    queueMicrotask(()=>request(...requests[0]));
+    const result=await Promise.race([
+      updater.serve(link,Uint8Array.of(10,20,30,40),0xf0000000,TIMING.step2Idle),
+      new Promise(resolve=>setImmediate(resolve)),
+    ]);
+    assert.deepEqual(result,{served:2,finished:true},"OTA blocks must be sent without waiting for a background timer");
+    assert.deepEqual(replies,[[10,20],[30,40],[...new TextEncoder().encode("success"),0]]);
+  } finally {
+    globalThis.setTimeout=setTimeout;
+    link.close();
+  }
+}
+
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
 for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.1.0", "0.2.0", "0.2.1", "0.2.2"]) {
   const build = await loadBuild(version);
@@ -209,11 +241,25 @@ assert.equal(el("mode-label").hidden,true);
   const timing={...TIMING};
   TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
   window.showDirectoryPicker=()=>{ throw Error("Unexpected folder request"); };
-  globalThis.requestAnimationFrame=callback=>callback();
+  globalThis.requestAnimationFrame=()=>{ throw Error("Firmware installation waited for a frame"); };
+  const addEventListener=document.addEventListener;
+  document.hidden=true;
+  const hiddenApproval=new Promise(resolve=>{
+    document.addEventListener=(type,listener,options)=>{
+      assert.equal(type,"visibilitychange");
+      assert.deepEqual(options,{once:true});
+      resolve(listener);
+    };
+  });
   let confirms=0, attempt, restarted=false, moduleWrites=0;
   const kit=JSON.parse(await readFile(new URL("basic/manifest.json",root),"utf8")).modules;
   const expectedModules=kit.length;
-  globalThis.confirm=message=>{ assert.match(message,/^Clean Install deletes/); confirms++; return true; };
+  globalThis.confirm=message=>{
+    assert.equal(document.hidden,false);
+    assert.match(message,/^Clean Install deletes/);
+    confirms++;
+    return true;
+  };
   output.send=frame=>{
     if (frame.join()===UPGRADE.join()) return;
     if (frame.length===10 && frame[7]===0x40) return send(frame);
@@ -284,7 +330,14 @@ assert.equal(el("mode-label").hidden,true);
   };
   try {
     el("basic-modules").checked=true;
-    await el("install").onclick();
+    const installing=el("install").onclick();
+    const showTab=await Promise.race([hiddenApproval,installing]);
+    assert.equal(typeof showTab,"function","Clean Install must wait for confirmation when hidden");
+    assert.equal(confirms,0);
+    assert.equal(attempt,undefined);
+    document.hidden=false;
+    showTab();
+    await installing;
     assert.match(el("msg").textContent,/Keep this tab open, reconnect and use Resume/);
     assert.ok(attempt);
     assert.equal(el("resume").disabled,false);
@@ -301,6 +354,8 @@ assert.equal(el("mode-label").hidden,true);
     Updater.prototype.write=write;
     Object.assign(TIMING,timing);
     delete window.showDirectoryPicker;
+    document.addEventListener=addEventListener;
+    delete document.hidden;
     delete globalThis.requestAnimationFrame;
     delete globalThis.confirm;
   }
