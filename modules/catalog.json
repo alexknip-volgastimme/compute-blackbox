@@ -1289,17 +1289,19 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1397772871,
-      "version": 3,
+      "id": 1397772849,
+      "version": 1,
       "name": "SPRING",
       "category": "Reverb",
       "panelButton": "REV",
-      "file": "pedal-effects-v1/spring.llfx",
-      "sha256": "d4e5a7e27226dc9163bce30f109ff0d403b546f22db7ecda73af40d375c5b4a0",
-      "origin": "LEGACY",
-      "packageBytes": 3842,
-      "stateBytes": 10428,
-      "splitStateBytes": 0
+      "file": "pedal-effects-v1/spring-v1.llfx",
+      "sha256": "bb60553671fa422ded79899f78b0abfdebe22236ce734f99b612ced01a71a088",
+      "origin": "COMPUTE",
+      "packageBytes": 5618,
+      "stateBytes": 5792,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
     },
     {
       "id": 1161956103,
