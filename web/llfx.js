@@ -193,9 +193,14 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
       progress?.(end,file.length);
     }
     signal?.throwIfAborted();
-    if (!snapshots.length) return await exchange(link,header(commit,file.length),payload);
+    if (!snapshots.length) {
+      try { return await exchange(link,header(commit,file.length),payload); }
+      catch (error) {
+        if (commit===4 && acceptPending && error.pedalStatus===17) return {pending:true};
+        throw error;
+      }
+    }
   } catch (error) {
-    if (commit===4 && acceptPending && error.pedalStatus===17) return {pending:true};
     if (link.wirelessLibrary && !link.lost) {
       try {await exchange(link,header(60,0),[]);} catch { /* The lease also expires on timeout. */ }
     }

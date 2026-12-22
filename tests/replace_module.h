@@ -35,20 +35,24 @@ static int test_library_update(const char *drive)
             memset(fx_transfer+end,0,extra);
             n+=extra;
             ota_wr32(fx_transfer+8,n);
-            ota_wr16(fx_transfer+28,text+extra);
+            fx_transfer[28]=text+extra;
+            fx_transfer[29]=(text+extra)>>8;
         }
         unsigned state=test==2 ? FX_STATE/4 : fx_state_bytes(fx_transfer);
-        ota_wr16(fx_transfer+26,state);
+        fx_transfer[26]=state;
+        fx_transfer[27]=state>>8;
         fx_transfer[38]=state>>16;
         library_revision(n,10+test*2);
         assert(!store_edit(id,fx_transfer,n,0));
         assert(!chain_add(0,0) && !chain_add(0,1) && !llp_save(0,0));
+        if (test) assert(!fx_toggle(1) && sound_changed());
         FxSetup old=fx_live;
         LlpPreset preset=llp_edit;
         library_revision(n,11+test*2);
         if (test==2) {
             state=FX_STATE/3;
-            ota_wr16(fx_transfer+26,state);
+            fx_transfer[26]=state;
+            fx_transfer[27]=state>>8;
             fx_transfer[38]=state>>16;
             library_revision(n,15);
         }
@@ -60,7 +64,8 @@ static int test_library_update(const char *drive)
 
         uint8_t cmd[7]={FX_PERSIST};
         ota_wr32(cmd+1,100+test);
-        ota_wr16(cmd+5,n);
+        cmd[5]=n;
+        cmd[6]=n>>8;
         fx_upload.id=100+test;
         fx_upload.size=fx_upload.received=n;
         fx_upload.committed=0;
@@ -68,6 +73,13 @@ static int test_library_update(const char *drive)
         unsigned writes=mutations;
         assert(fx_request(cmd,sizeof cmd)==FX_CRC && mutations==writes);
         fx_transfer[n-1]^=1;
+        if (test) {
+            cut_at=mutations+1;
+            assert(fx_request(cmd,sizeof cmd)==FX_IO);
+            assert(fx_live.slot[0]==old.slot[0] && fx_live.slot[1]==old.slot[1]);
+            assert(!fx_upload.committed && running);
+            cut_at=0;
+        }
         unsigned expected=test ? FX_UPDATE_PENDING : FX_OK;
         assert(fx_request(cmd,sizeof cmd)==expected);
         assert(library.entries[0].version==11+test*2 && running);
@@ -75,7 +87,7 @@ static int test_library_update(const char *drive)
         assert(fx_request(cmd,sizeof cmd)==expected && mutations==writes);
         if (test) {
             assert(fx_live.slot[0]==old.slot[0] && fx_live.slot[1]==old.slot[1]);
-            assert(fx_live.enabled==old.enabled && !memcmp(&preset,&llp_edit,sizeof preset));
+            assert(fx_live.enabled==old.enabled && !memcmp(&preset,&llp_edit,sizeof preset) && sound_changed());
             run_periods(8);
             assert(running);
         } else {
@@ -86,7 +98,7 @@ static int test_library_update(const char *drive)
             assert(fx_u32(fx_live.slot[i]->image+16)==11+test*2);
         assert(!llp_new());
     }
-    puts("PASS LLFX library update: hot, code/state RAM, atomic graph, recall, CRC and commit retry");
+    puts("PASS LLFX library update: hot, code/state RAM, atomic graph, recall, CRC, Flash failure and commit retry");
     return 0;
 }
 

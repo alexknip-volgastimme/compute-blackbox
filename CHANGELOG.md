@@ -1,5 +1,12 @@
 # COMPUTE changelog
 
+## 0.7.8
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.8)
+
+- Library updates can succeed when there is too little executable or state SRAM to replace every active instance. The current preset keeps playing the previous version. The next successful preset load uses the library update.
+- The Sound Editor lists deferred modules after Update All. If the same preset still needs more SRAM to reload, save any edits, switch to a lighter preset, then return to it.
+
 ## 0.7.7-memory · Experimental
 
 [Try Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.7-memory) · [Flash, SRAM and audio measurements](docs/evidence/077-memory/README.md)

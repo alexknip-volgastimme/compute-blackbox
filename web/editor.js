@@ -2107,7 +2107,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const files=Array.from($("library-file").files);
     transact(async link=>{
       const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI,!!selectedDevice.audioHeadroom,!!selectedDevice.sequenceUI,!!selectedDevice.sharedTables,!!selectedDevice.retainedBypassState);
-      await sendModule(link,bytes,1,false,true);
+      const result=await sendModule(link,bytes,1,false,true,{acceptPending:true});
+      if (result?.pending) return updatePending;
     });
   };
   function deleteIr(entry) {
