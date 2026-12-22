@@ -10,10 +10,13 @@ enum { BT_OK, BT_NO_TRIMS, BT_VM_IO, BT_VM_CRC, BT_CLOCK, BT_BBP, BT_SPI, BT_PRO
        BT_DMA_LAYOUT, BT_PLL, BT_BASE, BT_END, BT_ENGINE, BT_RESET, BT_AUDIO, BT_STALLED, BT_CAL_TIMER };
 typedef struct {
     uint32_t step, group, op, address, vm_base, vm_mask, expected, observed;
-    uint32_t vco_steps, vco_found, vco_band, comparator;
+    // Page 1 flag 1024 repurposes the retired fixed-divider probe words.
+    // Keep the old count zero and the retained layout stable across updates.
+    uint32_t vco_steps, rf_filter, rf_lo, rf_rx;
     uint32_t samples, pll_target, base_target, end_target, end_written;
     uint32_t pll_final, base_final, end_final, guard_head, guard_tail;
-    uint32_t t34_final, bands[2], probes[7]; // Up to seven bisection probes over 64 bands.
+    uint32_t t34_final, rf_status, rf_us;
+    uint32_t rf[7]; // Filter, TX LO, TX IQ and RX DC times, DEM reads, C08, C10.
 } BtDiagnostic;
 typedef struct {
     uint32_t zero_end, adv_starts, adv_events, event_irq, rx_irq, conn_events;

@@ -15,7 +15,7 @@
  *   trim field               §14.5, §16.4: the next write takes a field from VM 106 / 107 / 108 / 187 (the bytes
  *                            given to fm1_ble_rf_run); a read-modify-write field goes into the last read-back
  *   delay                    the gaps of 20 us or more in stock's trace
- *   VCO scan                 §16.1 group 7: our own search (fm1_ble_vco_scan below), not stock's
+ *   VCO scan                 §16.1 group 7: Felucca scan with Black Box guards
  *   replay                   §16.1 group 10: the BBP reload, the same as the first load (group 4)
  *   skipped                  §16.2: the window-D read-back loop (DC / IQ [I]), TODO(hardware)
  *   section marker           where a §16.1 group starts (found by register pattern: ble_rf_capture.py sections()):
@@ -25,29 +25,22 @@
  *                            'bletrim' prints the last one entered and the set: on a unit where the start-up stops,
  *                            the group it stopped in
  *
- * TODO(hardware), the unknowns in HW §12 and §16.2:
- *   - the window-D read-back loop (§16.2, 3,537 transactions in stock's boot 2): left out; its results depend on
- *     read-backs the emulator returns as 0 (U17). §18.3 step 3, the read-back build: write a window entry and read
- *     it back through 0xD3 (a read-back console command still to write, HW §18), then decide how to measure and
- *     write those entries;
- *   - the RF-die LUT words a stored trim changes (VM 107 -> entries 0xE0-0xFF of both words, VM 187 bytes 48-63, the
- *     scan -> word-1 entries 0x00-0x7F): written as captured (the emulator's calibration), their mapping unknown.
- *     §16.5 row 1: after the scan, read the LUT back (SPI command 0x6);
- *   - the VCO band and the final 0x11934-0x11940: the scan below finds an in-range band, but stock's final writes
- *     (constants of the capture) are kept; compare with the emulator's on hardware (§18.3 step 3);
- *   - the BT TX trims (0x2FC08, 0x2FC10: §16.2, live from BBP read-backs): hal/fm1_ble.h keeps stock's first values;
- *   - delays: stock's gaps in the emulator, not a datasheet's settle times. */
+ * COMPUTE uses the factory crystal and PA fields and patches VM187 fields
+ * with the measured result. The PA-only LUT tail remains as captured. */
 #pragma once
 #include <stdint.h>
+#ifndef FM1_RF_MODEL
 #include "fm1_cc.h"
 #include "fm1_irq.h"
 #include "fm1_time.h"
+#endif
 #include "ble_rf_tables.h"   /* build/gen: tools/build.py copies firmware/hal/ble_rf_tables_v15.h or a fresh capture there */
 
 #if !defined(BLE_RF_TABLES_FORMAT) || BLE_RF_TABLES_FORMAT != 3
 #error "build/gen/ble_rf_tables.h is from another tools/ble_rf_capture.py: capture it again or update ble_rf_tables_v15.h"
 #endif
 
+#ifndef FM1_RF_MODEL
 #define FM1_RF_REG(a)     (*(volatile uint32_t *)(uintptr_t)(a))
 #define FM1_BBP_PORT      (*(volatile uint32_t *)0x3101Cu)   /* HW §5.2: bit17 start, bit16 read, [15:8] reg, [7:0] data */
 #define FM1_RFSPI_CTL     (*(volatile uint32_t *)0x14028u)   /* HW §5.2: [22:20] busy, 0x10000 | address << 8 | command */
@@ -63,10 +56,7 @@
 /* values the sheet does not settle, named so nobody mistakes them for measurements */
 #define FM1_BBP_POLLS 1000u               /* the BBP start bit polled to 0 (stock reads it once; the bound is ours) */
 #define FM1_RFSPI_POLLS 1000u             /* HW §5.2 busy [22:20]; the bound is ours */
-#define FM1_VCO_BANDS 64u                 /* stock's scan used bands 0..63 (§16.1 group 7, 0x11938 [25:19]) */
-#define FM1_VCO_EDGE_US 2u                /* between the step's pulse edges (stock: ~2 us in the emulator) [I] */
-#define FM1_VCO_SETTLE_US 50u             /* before a measurement (stock: ~45 us in the emulator) [I] */
-
+#endif
 /* §16.1 groups run as one burst: decoded first (trim fields applied), then written by fm1_rf_burst_run from RAM
  * with the interrupts off, so nothing reads flash between the group's first and last write. Group 5, the 0x11930
  * ramp (1, 3, 7, 0xF, 0x1F, 0x5F, 0x25F, then the VM 106 trims): on hardware, rf_init hung in group 5 in exactly the
@@ -81,15 +71,15 @@
 struct fm1_ble_rf_stat {                  /* what the start-up did, for the console (io/console.c 'bletrim') */
     uint32_t ops, bbp_timeouts, spi_timeouts, lut_words, trims, skipped, delay_us;
     uint32_t sections;                    /* bit g: §16.1 group g entered (section markers) */
-    uint32_t scan_result;                 /* the last comparator word */
     uint32_t group_op;                    /* ops when the last group was entered */
-    uint8_t ran, scan_found, scan_band, scan_steps, bad_op;
+    uint8_t ran, bad_op;
     uint8_t burst;                        /* writes of the last burst group (FM1_RF_BURST_GROUPS); 0: none ran */
     volatile uint8_t section;             /* the last group entered (0: not started) */
 };
 #define FM1_RF_SECT_BT   14u              /* the BT block (hal/fm1_ble.h fm1_ble_rf_init, HW §16.1 group 14) */
 #define FM1_RF_SECT_DONE 15u
 
+#ifndef FM1_RF_MODEL
 /* The BLE breadcrumb: kept in .noinit, so it survives a watchdog reset (not a power cycle). main.c moves it to
  * prev / prev_irqs at boot (fm1_ble_crumb_boot) and the console's 'dbg' prints both. now: bits [31:24] 0xB1 (the word
  * is valid), [23:16] the step of the BLUETOOTH ON path (FM1_BLE_STEP_*), [15:8] rf_ops / 256 at the last rf_init
@@ -146,6 +136,7 @@ static void fm1_ble_crumb_boot(void)       /* at boot (main.c): what the last ru
     fm1_ble_bc.op = fm1_ble_bc.gop = fm1_ble_bc.addr = fm1_ble_bc.stop = 0;
 }
 
+#endif
 static struct fm1_ble_rf_stat fm1_ble_rf_stat;
 static void fm1_ble_rf_section(uint32_t g)
 {
@@ -155,6 +146,7 @@ static void fm1_ble_rf_section(uint32_t g)
     fm1_ble_rf_stat.sections |= 1u << (g & 31u);
 }
 
+#ifndef FM1_RF_MODEL
 static uint32_t fm1_bbp(uint32_t reg, uint32_t data, uint32_t rd)   /* one BBP transaction -> the port's [7:0] */
 {
     if (fm1_ble_rf_stat.bbp_timeouts) return 0;
@@ -169,6 +161,7 @@ static uint32_t fm1_bbp(uint32_t reg, uint32_t data, uint32_t rd)   /* one BBP t
     return FM1_BBP_PORT & 0xFFu;
 }
 
+#endif
 /* the BBP windows (HW §16.3): window w's commit, address, data, read-back = 0xC8 + 4w .. 0xCB + 4w */
 static void fm1_bbp_win_wr(uint32_t w, uint32_t entry, uint32_t v)
 {
@@ -205,60 +198,6 @@ static void fm1_rfspi(uint32_t addr, uint32_t cmd, uint32_t data)   /* HW §5.2:
         FM1_RFSPI_CTL &= ~0x10u;
 }
 
-/* §16.1 group 7, our own search (not stock's): with the fine code stock starts from, find a band whose comparator
- * reads neither low (bit 17) nor high (bit 18): bisection over FM1_VCO_BANDS, a higher band when low. The step:
- * the band into 0x11938 [25:19], 0x11938 bits 16 / 18 and 0x11934 bit 24 pulsed low then high, 0x11968 bit 28,
- * eight strobes of 0x11978 then 0, the comparator in 0x11978 (the registers and the order as stock's boot-2 trace
- * shows them: BLE-STACK.md §8.1). Its result is reported only: stock's final band and fine code follow as constants
- * (TODO(hardware) above). */
-#ifndef FM1_CAL_WAIT
-#define FM1_CAL_WAIT(us) (fm1_delay_us(us),1)
-#endif
-static void fm1_ble_vco_scan(uint32_t fine0)
-{
-    uint32_t lo = 0, hi = FM1_VCO_BANDS - 1u, b, r, i;
-    FM1_WL_VCO_FINE = fine0;
-    fm1_ble_rf_stat.scan_found = 0;
-    fm1_ble_rf_stat.scan_steps = 0;
-    while (lo <= hi) {
-        b = (lo + hi) / 2u;
-        FM1_WL_VCO_BAND = (FM1_WL_VCO_BAND & ~(0x7Fu << 19)) | b << 19;
-        FM1_WL_VCO_BAND &= ~(1u << 16);
-        FM1_WL_VCO_BAND &= ~(1u << 18);
-        FM1_WL_VCO_EN &= ~(1u << 24);
-        if (!FM1_CAL_WAIT(FM1_VCO_EDGE_US)) return;
-        FM1_WL_VCO_BAND |= 1u << 16;
-        if (!FM1_CAL_WAIT(FM1_VCO_EDGE_US)) return;
-        FM1_WL_VCO_EN |= 1u << 24;
-        FM1_WL_VCO_BAND |= 1u << 18;
-        if (!FM1_CAL_WAIT(FM1_VCO_SETTLE_US)) return;
-        /* Select comparator command 1, replacing any previous command nibble. */
-        FM1_WL_CAL_START = (FM1_WL_CAL_START & 0x0FFFFFFFu) | (1u << 28);
-        for (i = 0; i < 8u; i++)
-            FM1_WL_CAL_STROBE = 1;
-        FM1_WL_CAL_STROBE = 0;
-        r = FM1_WL_CAL_STROBE;
-#ifdef FM1_VCO_PROBE
-        FM1_VCO_PROBE(fm1_ble_rf_stat.scan_steps, b, r);
-#endif
-        fm1_ble_rf_stat.scan_steps++;
-        fm1_ble_rf_stat.scan_result = r;
-        fm1_ble_rf_stat.scan_band = (uint8_t)b;
-        if ((r & (3u << 17)) == (3u << 17))
-            break;                                          /* contradictory flags: no search direction */
-        if (r & 1u << 17)
-            lo = b + 1u;                                    /* low: a higher band */
-        else if (r & 1u << 18) {
-            if (!b)
-                break;
-            hi = b - 1u;                                    /* high: a lower band */
-        } else {
-            fm1_ble_rf_stat.scan_found = 1;
-            break;
-        }
-    }
-}
-
 static uint32_t fm1_rf_field(uint32_t v, uint32_t f, const uint8_t *const rec[4])   /* §14.5 / §16.4 */
 {
     const uint8_t *d = &ble_rf_fields[4u * f];
@@ -288,9 +227,8 @@ static void fm1_rf_burst_run(const uint32_t *a, const uint32_t *v, uint32_t n)
  * section marker, then write them in one burst with the interrupts off (icfg bit 9 is the global enable that
  * cli / sti clear and set: the emulator's model [I]). -> the pc after the group, or pc itself when the group holds
  * anything else (the caller then runs it op by op) */
-static uint32_t fm1_ble_rf_burst(uint32_t pc, uint32_t end, const uint8_t *const rec[4])
+static uint32_t fm1_ble_rf_burst(const uint8_t *p, uint32_t pc, uint32_t end, const uint8_t *const rec[4])
 {
-    const uint8_t *p = ble_rf_prog;
     uint32_t a[FM1_RF_BURST_MAX], v[FM1_RF_BURST_MAX], n = 0, ops = 0, trims = 0, q = pc, i, ie;
     void (*volatile run)(const uint32_t *, const uint32_t *, uint32_t) = fm1_rf_burst_run;   /* (XIP -> RAM: a
                                                          * direct call does not reach, hal/fm1_clock.h fm1_clk_far) */
@@ -371,10 +309,22 @@ static uint32_t fm1_ble_rf_wwg(const uint8_t *p)
     return (uint32_t)(v - p);
 }
 
-/* run ble_rf_prog[pc, end) (one level of replay); rec = the data of VM 106, 107, 108, 187 */
-static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[4], int depth)
+/* Captured byte masks only describe the bits that varied during capture.
+ * Decode VM187 once per write at the actual analog / BBP field widths. */
+static uint32_t fm1_rf_apply(uint32_t v, uint32_t addr, uint32_t window,
+                             const uint8_t *trim, unsigned n, const uint8_t *const rec[4])
 {
-    const uint8_t *p = ble_rf_prog;
+    unsigned has187 = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        if (ble_rf_fields[4u * trim[i]] == 3) has187 = 1;
+        else v = fm1_rf_field(v, trim[i], rec);
+    }
+    return bt_rf_apply(addr, window, v, has187 ? rec[3] : 0);
+}
+
+/* run ble_rf_prog[pc, end) (one level of replay); rec = the data of VM 106, 107, 108, 187 */
+static void fm1_ble_rf_exec(const uint8_t *p, uint32_t pc, uint32_t end, const uint8_t *const rec[4], int depth)
+{
     uint8_t trim[8], rmw = 0, nt = 0;
     uint32_t last = 0, v, a, i, n;
     while (pc < end && !fm1_ble_rf_stat.bbp_timeouts && !fm1_ble_rf_stat.spi_timeouts && !fm1_ble_rf_stat.bad_op) {
@@ -386,15 +336,15 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
             fm1_ble_bc.addr = a;
             if (a == FM1_WL_A00)
                 v = (v & ~(1u << 14)) | (FM1_RF_REG(a) & 1u << 14);
-            for (i = 0; i < nt; i++)
-                v = fm1_rf_field(v, trim[i], rec);
+            v = fm1_rf_apply(v, a, 4, trim, nt, rec);
+            if (fm1_ble_rf_stat.bbp_timeouts || fm1_ble_rf_stat.bad_op) return;
             FM1_RF_REG(a) = v;
             nt = rmw = 0;
             pc += 5;
         } else if ((op & 0xFCu) == 0x80u) {                 /* a window write */
             v = rmw ? last : p[pc + 2];
-            for (i = 0; i < nt; i++)
-                v = fm1_rf_field(v, trim[i], rec);
+            v = fm1_rf_apply(v, p[pc + 1], op & 3u, trim, nt, rec);
+            if (fm1_ble_rf_stat.bbp_timeouts || fm1_ble_rf_stat.bad_op) return;
             fm1_bbp_win_wr(op & 3u, p[pc + 1], v);
             nt = rmw = 0;
             pc += 3;
@@ -423,20 +373,17 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
             pc += 3;
         } else if (op == 0x8Cu) {
             n = p[pc + 1] | p[pc + 2] << 8;
-            fm1_delay_us(n);
+            bt_cal_wait(n);
             fm1_ble_rf_stat.delay_us += n;
             pc += 3;
         } else if (op == 0x8Du) {
-            fm1_ble_vco_scan(fm1_rf_u32(p + pc + 1));
-#ifdef FM1_EXTRA_CAL
-            FM1_EXTRA_CAL();
-#endif
+            bt_calibrate();
             pc += 5;
         } else if (op == 0x8Eu) {
             a = p[pc + 1] | p[pc + 2] << 8;
             n = p[pc + 3] | p[pc + 4] << 8;
             if (!depth && a + n <= sizeof ble_rf_prog)
-                fm1_ble_rf_exec(a, a + n, rec, 1);
+                fm1_ble_rf_exec(p, a, a + n, rec, 1);
             else
                 fm1_ble_rf_stat.bad_op = (uint8_t)op;
             pc += 5;
@@ -452,7 +399,7 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
             fm1_ble_rf_section(p[pc + 1]);
             pc += 2;
             if (p[pc - 1] < 32u && (FM1_RF_BURST_GROUPS >> p[pc - 1] & 1u))
-                pc = fm1_ble_rf_burst(pc, end, rec);        /* (unchanged: run op by op below) */
+                pc = fm1_ble_rf_burst(p, pc, end, rec);        /* (unchanged: run op by op below) */
         } else {                                            /* 0xFF: the end (anything else: stop there) */
             if (op != 0xFFu)
                 fm1_ble_rf_stat.bad_op = (uint8_t)op;
@@ -465,6 +412,9 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
 static void fm1_ble_rf_run(const uint8_t *x106, const uint8_t *x107, const uint8_t *x108, const uint8_t *x187)
 {
     const uint8_t *const rec[4] = {x106, x107, x108, x187};
-    fm1_ble_rf_exec(0, sizeof ble_rf_prog, rec, 0);
+    uint8_t program[sizeof ble_rf_prog];
+    if (!bt_unpack_rf(program)) { fm1_ble_rf_stat.bad_op=0xff; return; }
+    fm1_ble_rf_exec(program, 0, sizeof program, rec, 0);
+    bt_rf_complete();
     fm1_ble_rf_stat.ran = 1;
 }

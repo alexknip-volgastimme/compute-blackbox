@@ -20,11 +20,13 @@
 #define BLE_HW_IRQ_PRIO 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 static void bt_end_written(void);
-static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator);
+static uint32_t bt_rf_apply(unsigned addr,unsigned window,uint32_t v,const uint8_t *factory);
+static void bt_rf_complete(void);
+static uint32_t bt_rf_c08(void);
+static uint32_t bt_rf_c10(void);
 // BlackBox_023 le_hw_init writes 0x0901 to 0x28034 before BASE and END.
 #define FM1_BLE_T34_VALUE 0x0901u
 #define FM1_BB_END_WRITTEN() bt_end_written()
-#define FM1_VCO_PROBE(step,band,result) bt_vco_probe(step,band,result)
 static int bt_before_arm(void);
 static void bt_irq_enter(unsigned event);
 #define BLE_IRQ_BEFORE_ACK(event) bt_irq_enter(event)
@@ -46,8 +48,6 @@ static void bt_adv_started(void);
 #define BLE_CHECK_ARM() bt_before_arm()
 #define BLE_IRQ_ENTER(event) bt_irq_event(event)
 #define BLE_STOP_TIMEOUT() bt_quiesce(BT_STALLED)
-#define FM1_EXTRA_CAL() bt_calibrate()
-#define FM1_CAL_WAIT(us) bt_cal_wait(us)
 #define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
 static BtLinkDiagnostic security[2] __attribute__((section(".ble.report")));
 static uint32_t auth_end;
@@ -154,17 +154,6 @@ static void bt_end_written(void)
     fm1_ble_sync();
     radio.diag.end_written=FM1_BT_BB_END;
     radio.diag.samples|=1u;
-}
-
-static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator)
-{
-    if (step>=7) return;
-    radio.diag.bands[step/4]|=band<<(8*(step%4));
-    radio.diag.probes[step]=comparator;
-    radio.diag.vco_steps=step+1;
-    radio.diag.vco_band=band;
-    radio.diag.comparator=comparator;
-    radio.diag.vco_found=!(comparator&(3u<<17));
 }
 
 int bt_radio_memory_ok(void)
@@ -375,10 +364,7 @@ unsigned bt_radio_health(void)
     return radio.run.fault;
 }
 
-#ifndef BT_VCO_RESULT
-#define BT_VCO_RESULT() FM1_WL_CAL_STROBE
-#endif
-#include "vco_calibration.h"
+#include "rf_calibration.h"
 
 static void bt_clear_stack(void)
 {
@@ -583,12 +569,17 @@ int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     fm1_ble_irqs_hold(1);
     bt_radio_latch(0);
     fm1_ble_crumb_boot();
-    radio.diag=(BtDiagnostic){0};
+    radio.diag=(BtDiagnostic){.samples=1024u};
     radio.run=(BtRunDiagnostic){0};
     trace=(BtTrace){0};
     fm1_ble_step(BT_STEP_VM);
-    // Active factory logs on Black Box revisions. 0xA1000 belongs to LLP on COMPUTE.
-    const uint32_t vm_areas[]={0xbd000u,0xbc000u,0xa3000u,0xa5000u,BLE_VM_HW,BLE_VM_HW2};
+    // Both installers preserve the unit's own log before BTIF. Modern's
+    // stock 0x9f000 is repurposed by LIB5. Never read it as factory data.
+    const uint32_t vm_areas[]={0xbd000u,
+#if !COMPUTE_MODERN
+        0xbc000u,0xa3000u,0xa5000u,BLE_VM_HW,BLE_VM_HW2
+#endif
+    };
     struct ble_rf_trims trims;
     struct ble_vm_info info;
     struct BtVm vm={read_flash,0,0};
@@ -646,14 +637,17 @@ int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     radio.agc=FM1_BT_AGC0;
     radio.owned=RADIO_FRONTEND;
     fm1_ble_step(FM1_BLE_STEP_RF_INIT);
+    struct BtCalibration scratch={.start=0};
+    cal=&scratch;
     rfs_rf_up(trims.x106,trims.x107,trims.x108,trims.x187);
+    cal=0;
     if (radio.run.calibration==BT_CAL_CLOCK) { error=BT_CAL_TIMER; goto failed; }
     if (fm1_ble_rf_stat.bbp_timeouts) { error=BT_BBP; goto failed; }
     if (fm1_ble_rf_stat.spi_timeouts) { error=BT_SPI; goto failed; }
     if (fm1_ble_rf_stat.bad_op) { error=BT_PROGRAM; goto failed; }
 
     if (radio.run.calibration==BT_CAL_VALID && radio.run.lut_words!=128) { error=BT_PROGRAM; goto failed; }
-    if (!bt_cal_finish()) { error=BT_CAL_TIMER; goto failed; }
+    if (radio.run.calibration && !fm1_rfc_rn_en()) { error=BT_CAL_TIMER; goto failed; }
     radio.run.lut_source=radio.run.calibration==BT_CAL_VALID ? 2 : 1;
 #if BT_EXPERIMENT_WIFI_DMA_OFF
     // Controlled isolation experiment: remove the unused bus master after RF
