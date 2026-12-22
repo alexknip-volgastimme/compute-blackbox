@@ -175,7 +175,7 @@ INLINE void configure(Ddly *s,const uint8_t *p)
     s->fb_target=.01f*clamp(p[3],0.f,110.f);
     s->mix_target=.01f*clamp(p[4],0.f,100.f);
     s->spread_target=14.4f*clamp(p[5],0.f,100.f);
-    float hi=clamp(u16(p,7),1000.f,20000.f);
+    float hi=clamp(u16(p,7),450.f,20000.f);
     float lo=clamp(u16(p,9),20.f,1000.f);
     // One-pole coefficients at control rate; endpoints bypass exactly.
     s->lc=hi>=20000.f?1.f:1.f-exp2_control(-hi*.00018884834f);

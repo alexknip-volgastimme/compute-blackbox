@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 4,
+  "version": 5,
   "name": "DDLY",
   "category": "DLY",
   "abi_minor": 4,
@@ -86,10 +86,10 @@
     },
     {
       "name": "HI CUT",
-      "min": 1000,
+      "min": 450,
       "max": 20000,
       "default": 20000,
-      "step": 100,
+      "step": 50,
       "bits": 16
     },
     {
