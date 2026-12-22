@@ -135,7 +135,7 @@ We use circuit diagrams and measurements of real hardware to build compact, adju
 
 **[HARMONIK FUZZ v2](modules/pedal-effects/harmonik-fuzz/README.md)** — A measured model of a hand-built, four-knob Harmonic Percolator-derived fuzz. Coupled nonlinear stages capture its asymmetric drive and overload recovery.
 
-**[MISTRESS](modules/pedal-effects/ELADY.md)** — Measured Mooer E-Lady flanger with its swept delay and feedback, fixed Filter mode, a manual delay offset and optional stereo processing.
+**[MISTRESS](modules/pedal-effects/ELADY.md)** — Based on measurements of an analog flanger pedal, with swept delay and feedback, fixed Filter mode, a manual delay offset and optional stereo processing.
 
 **[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — Based on measurements of a hand-built bucket-brigade chorus. The model follows its uneven delay sweep and the loss of high frequencies at longer delay times. Optional stereo expansion extends the original mono circuit.
 
@@ -168,7 +168,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
 | [CABINET](modules/pedal-effects/cabinet/README.md) | Eight guitar and bass cabinets, 50 fitted close-mic voices and optional stereo early room reflections, with no long IR convolution. |
-| [ROTOVIBE](modules/pedal-effects/optical-vibe.json) / [MISTRESS](modules/pedal-effects/ELADY.md) | Optical Uni-Vibe-inspired modulation and a measured E-Lady flanger. |
+| [ROTOVIBE](modules/pedal-effects/optical-vibe.json) / [MISTRESS](modules/pedal-effects/ELADY.md) | Optical Uni-Vibe-inspired modulation and a measured analog flanger. |
 | [TRANSPOSE](modules/pedal-effects/transpose.json) | Polyphonic pitch transposition up or down an octave with attack control. |
 | [MIC PRE](modules/pedal-effects/mic-pre.json) | Clean digital gain to +48 dB, SM58-oriented vocal EQ and compression. |
 | [AMPERE DISTORTION](modules/pedal-effects/ampere-distortion/) / [MUFF PRO](modules/pedal-effects/MUFF-PRO.md) / [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) | Circuit models based on measurements of custom-built pedals. |
