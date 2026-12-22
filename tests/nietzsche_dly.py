@@ -207,7 +207,7 @@ def verify_package(path):
     img = path.read_bytes()
     assert img[:4] == b"LLFX" and img[6] == 4 and img[33] == 3
     assert (img[4]&0x7f) == 2  # Container 2 with micro presets, 16-byte snapshot.
-    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 1, 48000)
+    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 2, 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert struct.unpack_from("<H", img, 36)[0] == 0
     assert struct.unpack_from("<I", img, len(img)-4)[0] == zlib.crc32(img[:-4])
@@ -215,6 +215,8 @@ def verify_package(path):
     fields.insert(15, {"name": "TAILS", "min": 0, "max": 1, "default": 1,
                        "step": 1, "bits": 1})
     assert img[32] == len(fields)
+    offsets = {struct.unpack_from("<H", img, 68+24*i+22)[0] for i in range(10, 14)}
+    assert len(offsets) == 1 and 0 not in offsets, "share one HEAD level table"
     bit = 0
     for i, p in enumerate(fields):
         offset = 68+24*i

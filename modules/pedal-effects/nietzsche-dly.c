@@ -7,6 +7,7 @@ enum { PAGE=128, PAGES=256, LINE=19712, CROSS=19200, MAX_TIME=28800,
        GUARD=244, TICK=16, RATE_FADE=32, PCM_SCALE=2048 };
 enum { TIME, HEADS, FEEDBACK, MIX, WIDTH, MOD_RATE, MOD_DEPTH, MOD_SHAPE,
        LOW_CUT, HIGH_CUT, HEAD1, FB_MODE=HEAD1+4 };
+enum { GLIDE=1, LEVELS=2, CUTS=4 };
 typedef struct {
     float z[4];
 } Halfband;
@@ -20,7 +21,7 @@ typedef struct {
     unsigned ready, key[4], sync, spill, clock, age, uniform, write, half, short_pages;
     unsigned rate_fade, previous_half, tick, wave, random;
     Halfband down;
-    float odd, wet_l, wet_r, src[32], up_l[16], up_r[16];
+    float odd, src[32], up_l[16], up_r[16];
     float base, base_target, mix, mix_target, fb, fb_target;
     float dc_x, dc_y, phase, increment, depth, amp, mod, mod_step, rand0, rand1;
     Tone low, high;
@@ -32,7 +33,7 @@ typedef struct {
     uint16_t page[PAGES];
     int16_t pcm[LINE];
 } Nietzsche;
-_Static_assert(sizeof(Nietzsche)==40504, "NIETZSCHE DLY state size");
+_Static_assert(sizeof(Nietzsche)==40496, "NIETZSCHE DLY state size");
 _Static_assert(CROSS+GUARD+PAGE<LINE && MAX_TIME+GUARD<PAGE*PAGES,
                "history must cover the longest modulated tap");
 
@@ -245,14 +246,9 @@ static __attribute__((noinline)) float historical_tap(const Nietzsche *s,float d
     return linear(s,a,b,fraction);
 }
 
-INLINE float uniform_tap(const Nietzsche *s,float delay)
+INLINE float half_rate_tap(const Nietzsche *s,float delay)
 {
     const Controls *c=&s->c;
-    if(!c->half) {
-        unsigned n=(unsigned)delay;
-        unsigned pos=(c->write>=n ? c->write : c->write+LINE)-n;
-        return linear(s,pos,retreat(pos),delay-(float)n);
-    }
     // The next 12 kHz write belongs to the logical even tick at t-6 or t-7.
     float lag=.5f*(delay-(6.f+(float)(c->clock&1u)));
     unsigned whole=(unsigned)lag;
@@ -290,8 +286,17 @@ INLINE float tone(Tone *t,float x,unsigned highpass)
     return highpass ? x-t->blend*y : x+t->blend*(y-x);
 }
 
-static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,
-                                                unsigned sync,unsigned spill)
+INLINE void set_time(Controls *c,const uint8_t *p,unsigned sync)
+{
+    c->base_target=clamp(sync ? .5f*llfx_clock_float(p,LLFX_SYNC_FRAMES) :
+                         time_frames(p[TIME]>250 ? 250 : p[TIME]),12.f,MAX_TIME);
+    c->sync=sync;
+    float longest=c->base>c->base_target ? c->base : c->base_target;
+    c->history_needed=(unsigned)longest+GUARD;
+    if(c->base!=c->base_target) c->moving|=GLIDE;
+}
+
+static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,unsigned spill)
 {
     unsigned mask=heads((unsigned)clamp(p[HEADS],0.f,14.f));
     float gain[4], sum=0.f;
@@ -321,8 +326,6 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,
         }
     }
 
-    c->base_target=clamp(sync ? .5f*llfx_clock_float(p,LLFX_SYNC_FRAMES) :
-                         time_frames(p[TIME]>250 ? 250 : p[TIME]),12.f,MAX_TIME);
     c->mix_target=.01f*clamp(p[MIX],0.f,100.f);
     c->fb_target=.01f*clamp(p[FEEDBACK],0.f,150.f);
     // A detached sync tail is processed without the borrowed RAW INPUT
@@ -336,8 +339,7 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,
     c->wave=p[MOD_SHAPE]>2 ? 0 : p[MOD_SHAPE];
     set_filter(&c->low,c->ready,10.f*clamp(p[LOW_CUT],0.f,100.f));
     set_filter(&c->high,c->ready,p[HIGH_CUT]>=106 ? 0.f : 500.f+100.f*p[HIGH_CUT]);
-    c->moving=1;
-    c->sync=sync;
+    c->moving|=LEVELS|CUTS;
     c->spill=spill;
     if(!c->ready) {
         c->base=c->base_target;
@@ -353,55 +355,73 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,
                 c->mask|=1u<<i;
         }
     }
-    float longest=c->base>c->base_target ? c->base : c->base_target;
-    c->history_needed=(unsigned)longest+GUARD;
 }
 
 static __attribute__((noinline)) void move_controls(Controls *c)
 {
-    float delta=c->base_target-c->base;
-    if(delta!=0.f) {
+    if(c->moving&GLIDE) {
         // A slower write rate expands the reachable time window gradually.
-        // Leave capacity for modulation even while sweeping from 800 to 1200.
+        float delta=c->base_target-c->base;
         float limit=c->half ? .45f : .80f;
         float step=clamp(.0016f*delta,-4.f,limit);
         if(__builtin_fabsf(step)<.004f) step=clamp(delta,-.004f,.004f);
         c->base+=step;
+        if(c->base==c->base_target) c->moving&=~GLIDE;
     }
-    c->mix=smooth(c->mix,c->mix_target);
-    c->fb=smooth(c->fb,c->fb_target);
-    c->low.blend=smooth(c->low.blend,c->low.enabled);
-    c->low.gain=smooth(c->low.gain,c->low.target);
-    c->high.blend=smooth(c->high.blend,c->high.enabled);
-    c->high.gain=smooth(c->high.gain,c->high.target);
-    unsigned moving=c->base!=c->base_target || c->mix!=c->mix_target || c->fb!=c->fb_target ||
-        c->low.blend!=c->low.enabled || c->low.gain!=c->low.target ||
-        c->high.blend!=c->high.enabled || c->high.gain!=c->high.target;
-    unsigned wet=0,feed=0;
-    for(unsigned i=0;i<4;++i) {
-        Head *h=&c->head[i];
-        h->left=smooth(h->left,h->left_target);
-        h->right=smooth(h->right,h->right_target);
-        h->feed=smooth(h->feed,h->feed_target);
-        moving|=h->left!=h->left_target || h->right!=h->right_target || h->feed!=h->feed_target;
-        if(h->left!=0.f || h->right!=0.f || h->left_target!=0.f || h->right_target!=0.f) wet|=1u<<i;
-        if(h->feed!=0.f || h->feed_target!=0.f) feed|=1u<<i;
+    if(c->moving&CUTS) {
+        c->low.blend=smooth(c->low.blend,c->low.enabled);
+        c->low.gain=smooth(c->low.gain,c->low.target);
+        c->high.blend=smooth(c->high.blend,c->high.enabled);
+        c->high.gain=smooth(c->high.gain,c->high.target);
+        if(c->low.blend==c->low.enabled && c->low.gain==c->low.target &&
+           c->high.blend==c->high.enabled && c->high.gain==c->high.target)
+            c->moving&=~CUTS;
     }
-    c->moving=moving;
-    if(!moving) c->history_needed=(unsigned)c->base+GUARD;
-    c->mask=(c->mix!=0.f ? wet : 0)|(c->fb!=0.f ? feed : 0);
+    if(c->moving&LEVELS) {
+        c->mix=smooth(c->mix,c->mix_target);
+        c->fb=smooth(c->fb,c->fb_target);
+        unsigned moving=c->mix!=c->mix_target || c->fb!=c->fb_target;
+        unsigned wet=0,feed=0;
+        for(unsigned i=0;i<4;++i) {
+            Head *h=&c->head[i];
+            h->left=smooth(h->left,h->left_target);
+            h->right=smooth(h->right,h->right_target);
+            h->feed=smooth(h->feed,h->feed_target);
+            moving|=h->left!=h->left_target || h->right!=h->right_target || h->feed!=h->feed_target;
+            if(h->left!=0.f || h->right!=0.f || h->left_target!=0.f || h->right_target!=0.f) wet|=1u<<i;
+            if(h->feed!=0.f || h->feed_target!=0.f) feed|=1u<<i;
+        }
+        if(!moving) c->moving&=~LEVELS;
+        c->mask=(c->mix!=0.f ? wet : 0)|(c->fb!=0.f ? feed : 0);
+    }
+    if(!c->moving) c->history_needed=(unsigned)c->base+GUARD;
 }
 
-INLINE void wet_tick(Nietzsche *s,float x)
+typedef struct { float left, right, feed; } Taps;
+
+INLINE void mix_tap(Taps *mix,const Head *h,float sample)
+{
+    mix->left+=sample*h->left;
+    mix->right+=sample*h->right;
+    mix->feed+=sample*h->feed;
+}
+
+INLINE void full_rate_tap(const Nietzsche *s,Taps *mix,unsigned head,float delay)
+{
+    unsigned n=(unsigned)delay;
+    unsigned write=s->c.write;
+    unsigned pos=(write>=n ? write : write+LINE)-n;
+    mix_tap(mix,&s->c.head[head],linear(s,pos,retreat(pos),delay-(float)n));
+}
+
+INLINE Taps wet_tick(Nietzsche *s,float x)
 {
     Controls *c=&s->c;
     unsigned t=c->clock;
     if(!(t&(PAGE-1))) begin_page(s);
     if(c->moving) move_controls(c);
-    if(c->depth!=0.f || c->amp!=0.f) {
-        if(!c->tick) mod_tick(c);
-        if(c->tick) { c->mod+=c->mod_step; --c->tick; }
-    }
+    if(!c->tick && (c->depth!=0.f || c->amp!=0.f)) mod_tick(c);
+    if(c->tick) { c->mod+=c->mod_step; --c->tick; }
     // Even the first head stays at least two past 24 kHz frames away.
     float quarter=.25f*(c->base+c->mod);
     if(c->base<480.f) {
@@ -411,18 +431,23 @@ INLINE void wet_tick(Nietzsche *s,float x)
     }
     unsigned mask=c->mask;
     unsigned direct=c->uniform>=c->history_needed;
-    float left=0.f,right=0.f,feed=0.f;
-    for(;mask;mask&=mask-1) {
-        unsigned i=__builtin_ctz(mask);
-        const Head *h=&c->head[i];
-        float delay=quarter*(i+1);
-        float sample=direct ? uniform_tap(s,delay) : historical_tap(s,delay);
-        left+=sample*h->left;
-        right+=sample*h->right;
-        feed+=sample*h->feed;
+    Taps mix={0.f,0.f,0.f};
+    if(direct && !c->half) {
+        // Fixed head indices avoid a bit scan and rate test for every tap.
+        if(mask&1u) full_rate_tap(s,&mix,0,quarter);
+        if(mask&2u) full_rate_tap(s,&mix,1,quarter*2.f);
+        if(mask&4u) full_rate_tap(s,&mix,2,quarter*3.f);
+        if(mask&8u) full_rate_tap(s,&mix,3,quarter*4.f);
+    } else {
+        for(;mask;mask&=mask-1) {
+            unsigned i=__builtin_ctz(mask);
+            float delay=quarter*(i+1);
+            float sample=direct ? half_rate_tap(s,delay) : historical_tap(s,delay);
+            mix_tap(&mix,&c->head[i],sample);
+        }
     }
     if(c->fb!=0.f) {
-        float limited=clamp((c->fb*(1.f/PCM_SCALE))*feed,-.65f,1.f);
+        float limited=clamp((c->fb*(1.f/PCM_SCALE))*mix.feed,-.65f,1.f);
         float dc=limited-c->dc_x+.99921491f*c->dc_y;
         c->dc_x=limited;
         c->dc_y=dc;
@@ -435,10 +460,12 @@ INLINE void wet_tick(Nietzsche *s,float x)
     if(c->half || c->rate_fade) store_delayed(s,c->src+src+16,t);
     else store(s,x);
     c->clock=t+1;
-    if(c->age<MAX_TIME+GUARD) ++c->age;
-    if(c->uniform<MAX_TIME+GUARD) ++c->uniform;
-    c->wet_l=left;
-    c->wet_r=right;
+    // The uniform-rate span can never exceed the total valid history.
+    if(c->uniform<MAX_TIME+GUARD) {
+        ++c->uniform;
+        if(c->age<MAX_TIME+GUARD) ++c->age;
+    }
+    return mix;
 }
 
 // Two polyphase branches of an 11-tap halfband interpolator. The odd
@@ -469,16 +496,21 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     unsigned d=llfx_clock_word(p,8),e=llfx_clock_word(p,12);
     if(!c->ready || c->key[0]!=a || c->key[1]!=b || c->key[2]!=d ||
        c->key[3]!=e || c->sync!=sync || c->spill!=spill) {
+        // Bytes 1..13 and bit 0 of byte 14 are the audio controls.
+        // Clock edits leave pending level and tone ramps running.
+        set_time(c,p,sync);
+        if(!c->ready || c->spill!=spill || (c->key[0]>>8)!=(a>>8) ||
+           c->key[1]!=b || c->key[2]!=d || ((c->key[3]^e)&0x1ffffu))
+            configure(c,p,spill);
         c->key[0]=a; c->key[1]=b; c->key[2]=d; c->key[3]=e;
-        configure(c,p,sync,spill);
     }
     for(unsigned i=0;i<frames;i+=2,pcm+=4) {
         unsigned j=c->clock&7u;
         float x=(float)llfx_mono(pcm);
-        wet_tick(s,(.5f/LLFX_FS)*(even(&c->down,x)+odd(&c->down,c->odd)));
+        Taps out=wet_tick(s,(.5f/LLFX_FS)*(even(&c->down,x)+odd(&c->down,c->odd)));
         c->odd=(float)llfx_mono(pcm+2);
-        synthesize(c->up_l,j,c->wet_l);
-        synthesize(c->up_r,j,c->wet_r);
+        synthesize(c->up_l,j,out.left);
+        synthesize(c->up_r,j,out.right);
         float mix=c->mix;
         if(mix!=0.f) {
             const float *l=c->up_l+j+8, *r=c->up_r+j+8;

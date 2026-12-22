@@ -1,4 +1,4 @@
-# NIETZSCHE DLY v1
+# NIETZSCHE DLY v2
 
 An original four-head delay for the DLY slot. TIME sets the fourth head's delay. The other heads read the same mono recording at 25%, 50% and 75% of TIME. Dry retains the stereo input and adds zero frames to the signal path.
 
@@ -25,24 +25,38 @@ The 48 kHz stereo port uses a 24 kHz mono wet path. A polyphase input halfband d
 
 The storage halfband writes samples at their logical timestamps. A 32-tick crossfade aligns the raw and filtered paths to the FIR center, and up to eight pending full-rate samples are written when the transition finishes. The 12 kHz reads use cubic fractional interpolation within each page and interpolate linearly across rate boundaries. PCM16 nominal unity is 2048 counts, leaving headroom for the graph signal plus clipped feedback. The package uses synchronous ABI 1.4 and marks the active render through the existing RAW INPUT port. It processes the chain input and uses RAW INPUT presence to distinguish active silence from detached spillover.
 
+Version 2 retains the module ID, control layout, factory snapshot, ABI and sample arithmetic. All four HEAD controls share one label table. Once the ring holds enough 24 kHz history, four fixed mask tests select direct reads. The 12 kHz and mixed-rate paths still use the original interpolation. TIME and clock changes can retarget the glide without rebuilding the head gains or filter coefficients. Level and filter smoothing stop independently as their targets settle.
+
 Run the host and package probe with `python3 tests/nietzsche_dly.py build/modules/pedal-effects/nietzsche-dly.llfx`. For the strict matrix, supply a Legacy firmware package with matching ELF, the LLFX and an output directory to `tests/nietzsche_dly_strict.py`. The matrix measures the factory setup, DDLY and the empty graph on the same input. It exercises short times, live TIME and SYNC changes, the storage-rate transition, 1200 ms, both feedback modes at 95–150%, tails and the PLATFORM, NAM and SCHWARZLOCH chains.
+
+For a version comparison, add `--reference path/to/v1/nietzsche-dly.llfx` to the strict command. It first runs the two PI32 entries in the interpreter with identical DMA8 inputs and control changes. Single-effect captures align the free-running LFO after 52,800 warmup frames. Full-graph startup lengths can vary with package size, and foreground USB delivery can move a live edit by several DMA blocks. The matrix checks that every TIME and SYNC edit takes effect within 2 ms.
 
 ### Strict COMPUMULATOR at 360 MHz, DMA8
 
-Legacy 0.7.7-memory built from the source at `c98ae534679f`. CPU0 is the proportion of capture time in the audio IRQ. Peak and minimum slack are measured independently. DDLY v6 uses TIME 310 ms, FEEDBACK 38%, MIX 32%, LO CUT 120 Hz and HI CUT 6500 Hz with its default modulation and spread. NAM uses the catalog A2-Lite reference capture and Atlanta CAB IR in Short mode.
+Legacy 0.7.7-memory built from the source at `d96e6bd7e82b`. CPU0 is the proportion of capture time in the audio IRQ. Peak and minimum slack are measured independently. DDLY v6 uses TIME 310 ms, FEEDBACK 38%, MIX 32%, LO CUT 120 Hz and HI CUT 6500 Hz with its default modulation and spread. NAM uses the catalog A2-Lite reference capture and Atlanta CAB IR in Short mode.
 
 | Case | CPU0 IRQ | Peak IRQ | Minimum slack |
 | --- | ---: | ---: | ---: |
 | Empty | 3.39% | 8.22 μs | 158.43 μs |
 | DDLY v6 | 6.86% | 15.20 μs | 151.41 μs |
-| NIETZSCHE factory | 8.61% | 24.23 μs | 142.43 μs |
-| Four heads, 1200 ms, maximum modulation | 11.54% | 41.55 μs | 124.25 μs |
-| Short TIME edits, 0.5–20 ms | 13.10% | 35.61 μs | 131.06 μs |
-| Storage crossing, live TIME and SYNC | 12.85% | 53.34 μs | 113.32 μs |
-| PLATFORM → CABINET → NIETZSCHE | 18.31% | 41.52 μs | 125.15 μs |
-| NAM → CAB IR Short → NIETZSCHE | 52.37% | 95.62 μs | 71.04 μs |
-| NAM → CAB IR Short → NIETZSCHE → SCHWARZLOCH | 57.92% | 104.71 μs | 61.96 μs |
+| NIETZSCHE factory | 8.23% | 18.80 μs | 147.20 μs |
+| Four heads, 1200 ms, maximum modulation | 11.29% | 35.12 μs | 131.44 μs |
+| Short TIME edits, 0.5–20 ms | 9.31% | 24.28 μs | 142.37 μs |
+| Storage crossing, live TIME and SYNC | 10.45% | 43.44 μs | 122.88 μs |
+| Bypass, feedback 150%, tails on | 8.17% | 36.97 μs | 108.25 μs |
+| Bypass, feedback 150%, tails off | 4.00% | 33.45 μs | 133.21 μs |
+| PLATFORM → CABINET → NIETZSCHE | 17.91% | 32.64 μs | 134.02 μs |
+| NAM → CAB IR Short → NIETZSCHE | 52.05% | 95.06 μs | 71.60 μs |
+| NAM → CAB IR Short → NIETZSCHE → SCHWARZLOCH | 57.60% | 105.14 μs | 61.52 μs |
 
-The matrix remained at DMA8 with zero late or overwritten blocks and zero DMA gap frames. In the bypass scenario, the self-oscillating loop remained active until bypass, the spillover stayed audible after the switch, and input silence cleared the tail before reactivation. With TAILS OFF, bypass stopped wet audio and reactivation started with clean history.
+All 17 scenarios remained at DMA8 with zero late, masked or overwritten blocks and zero DMA gap frames. In the bypass scenario, the self-oscillating loop remained active until bypass, the spillover stayed audible after the switch, and input silence cleared the tail before reactivation. With TAILS OFF, bypass stopped wet audio and reactivation started with clean history.
 
-The package is 14,800 bytes with 40,504 bytes of private state. DDLY v6 is 8,510 bytes with 83,108 bytes of private state. The factory IRQ duty adds 5.22 percentage points to the empty graph in the main build. The published 0.7.6 Legacy firmware was also exercised using a byte-identical build with symbols. Its factory case took 8.44%, compared with 3.44% for its empty graph. The 0.7.6 NAM and bypass cases passed as well.
+| Resources | NIETZSCHE v1 | NIETZSCHE v2 | DDLY v6 |
+| --- | ---: | ---: | ---: |
+| LLFX bytes | 14,800 | 13,592 | 8,510 |
+| Private bytes | 40,504 | 40,496 | 83,108 |
+| IRQ duty above empty graph | 5.23 pp | 4.84 pp | 3.47 pp |
+
+At matched warmup, factory and maximum-delay renders were bit-identical to v1. The PI32 comparison also matched all 301,056 stereo frames with sample-aligned changes. Live USB and chain captures differed in PCM because edit delivery or startup timing differed. These tests check operation and timing separately. Compared with v1, CPU0 IRQ duty fell from 13.11% to 9.31% during short TIME edits and from 12.85% to 10.45% during storage and SYNC changes. The SCHWARZLOCH chain peak went from 104.71 μs to 105.14 μs.
+
+A byte-identical rebuild of the published Legacy 0.7.6 with symbols measured 8.11% for factory and 3.44% for empty. Both NAM chains and both bypass cases passed there too. The minimum slack among these six runs was 53.28 μs in the NAM chain with Short IR. These measurements are from COMPUMULATOR. Pedal timing and listening remain unverified.

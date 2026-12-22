@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Strict COMPUMULATOR acceptance for NIETZSCHE DLY at 360 MHz and DMA8."""
 import argparse
+import ctypes as ct
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 import wave
 
-from nietzsche_dly import ROOT, rms, sine, time_index
+from nietzsche_dly import ROOT, params, rms, sine, time_index
 
 BANK = ROOT / "web/modules/pedal-effects-v1"
 PLATFORM = BANK / "PLATFORM-v1.llfx"
@@ -93,6 +95,15 @@ def verify(name, spec, report, out):
     mask = (1 << len(spec["modules"]))-1
     assert after["fx_live.enabled"] == mask and not after["llp_missing"], name
     assert after["runtime_deadline_misses"] == before["runtime_deadline_misses"], name
+    if "slot0_warmup_frames" in spec:
+        assert before["slot0.budget_frames"] == spec["slot0_warmup_frames"], name
+    if name in ("short", "storage"):
+        frames = {e["frame"]: e["state"]["slot0.budget_frames"]
+                  for e in report["events"] if "state" in e}
+        for event in spec["events"]:
+            if "cc" in event:
+                # The per-slot budget counter restarts on parameter edits.
+                assert 0 < frames[event["frame"]+96] <= 96, (name, event)
     if name.startswith("nam-"):
         assert after["spl.bound"] and not after["spl.long_on"], name
         assert after["nam_lane.jobs"] > before["nam_lane.jobs"], name
@@ -118,6 +129,56 @@ def verify(name, spec, report, out):
           flush=True)
 
 
+def native_entry(image, work):
+    from pedal_effects import interpreted
+
+    work.mkdir()
+    data = image.read_bytes()
+    size, length, entry = struct.unpack_from("<HHH", data, 26)
+    start = (68+24*data[32]+int.from_bytes(data[64:68], "little")+15) & ~15
+    return interpreted(data[start:start+length], entry, work, size, None), ct.create_string_buffer(size)
+
+
+def compare_native(reference, candidate):
+    # Drive both PI32 images on the same DMA boundary. Live USB edits can
+    # reach different blocks even with exactly matched LFO warmup.
+    with tempfile.TemporaryDirectory() as tmp:
+        entries = [native_entry(reference, Path(tmp)/"before"),
+                   native_entry(candidate, Path(tmp)/"after")]
+        source = sine(48000, 311)
+        active = {"HEADS": 14, "MOD RATE": 140, "MOD DEPTH": 100, "FEEDBACK": 95}
+        moving = {**active, "HEADS": 6, "WIDTH": 18, "LOW CUT": 0, "HIGH CUT": 106,
+                  "FB MODE": 1, "HEAD 4": 42, "MIX": 90}
+        changes = [
+            (48000, params()), (2000, params(.5, **active)), (5000, params(20, **active)),
+            (5000, params(.5, **active)), (48000, params(795, **active)),
+            (12000, params(805, **active)), (12000, params(800, **active)),
+            (48000, params(1200, **active)), (48000, params(795, **active)),
+            (160, params(795, **moving)), (160, params(20, **moving)),
+            (160, params(20, sync_frames=24000, **moving)),
+            (24000, params(20, sync_frames=16000, **moving)), (24000, params(20, **moving)),
+            (8192, params(5, **{**moving, "MOD DEPTH": 0, "FEEDBACK": 150})),
+            (8192, params(5, **{**moving, "MOD SHAPE": 1, "FEEDBACK": 0})),
+            (8192, params(5, **{**moving, "MOD SHAPE": 0, "FEEDBACK": 150})),
+        ]
+        block = ct.c_int32*16
+        frame = 0
+        for count, values in changes:
+            port = (ct.c_uint8*128).from_buffer_copy(bytes(values).ljust(128, b"\0"))
+            port[72] = 1  # PI32 RAW INPUT presence, independent of host pointer size.
+            for _ in range(count//8):
+                offset = 2*(frame % 48000)
+                sample = source[offset:offset+16]
+                outputs = []
+                for process, state in entries:
+                    audio = block(*sample)
+                    process(state, port, audio, 8)
+                    outputs.append(bytes(audio))
+                assert outputs[0] == outputs[1], f"PI32 PCM mismatch at frame {frame}"
+                frame += 8
+        print(f"PASS {frame} frames of bit-identical PI32 output with sample-aligned edits")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
@@ -125,7 +186,10 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--reference", type=Path, help="compare PI32 output to a previous package")
     args = parser.parse_args()
+    if args.reference:
+        compare_native(args.reference, args.module)
     args.out.mkdir(parents=True, exist_ok=True)
     capture = dict(cases(args.module.resolve()))
     names = args.case or list(capture)
@@ -144,6 +208,15 @@ def main():
 
     def run(name):
         spec = capture[name]
+        # Loading a smaller LLFX changes the number of silent blocks before
+        # capture. Align the free-running LFO to compare PCM across builds.
+        if spec["modules"] and spec["modules"][0] == str(args.module.resolve()):
+            spec["slot0_warmup_frames"] = 52800
+        # Allow the foreground 2 ms to deliver each MIDI edit.
+        if name in ("short", "storage"):
+            edits = [e["frame"] for e in spec["events"] if "cc" in e]
+            for frame in edits:
+                spec["events"].append(dict(frame=frame+96, expect={"fx_live.enabled": 1}))
         out = args.out/name
         config = out.with_suffix(".json")
         config.write_text(json.dumps(spec, indent=2))
