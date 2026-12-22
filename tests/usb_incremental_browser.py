@@ -201,7 +201,7 @@ def incremental():
         expect(page.get_by_role("button", name="Remove Effect A from slot 1")).to_be_visible()
         assert writes.count((4, 1)) == 1
         page.get_by_text("+ ADD FX", exact=True).click()
-        expect(page.locator("#add-results")).to_contain_text("Effect B")
+        expect(page.locator("#add-results")).to_contain_text("EFFECT B")
         dialog = page.locator("#add-dialog")
         apply = page.locator("#add-apply")
         selection = page.locator("#add-module")
@@ -245,7 +245,7 @@ def incremental():
         reject_uninstall = False
         page.once("dialog", lambda d: d.accept())
         uninstall.click()
-        expect(page.locator("#add-status")).to_have_text("Effect B uninstalled.")
+        expect(page.locator("#add-status")).to_have_text("EFFECT B uninstalled.")
         expect(uninstall).to_have_count(0)
         expect(dialog).to_be_visible()
         expect(page.locator("#add-module")).to_have_value("103")
@@ -307,7 +307,7 @@ def incremental():
         expect(apply).to_be_enabled()
         page.once("dialog", lambda d: d.accept())
         dialog.get_by_role("button", name="Uninstall Effect C from the pedal").click()
-        expect(page.locator("#add-status")).to_have_text("Effect C uninstalled.")
+        expect(page.locator("#add-status")).to_have_text("EFFECT C uninstalled.")
         expect(results.filter(has_text="Effect A")).to_be_visible()
         expect(selection).to_have_value("")
         expect(apply).to_be_disabled()
