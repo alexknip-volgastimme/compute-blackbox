@@ -1,5 +1,13 @@
 # COMPUTE changelog
 
+## 0.7.7-memory · Experimental
+
+[Try Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.7-memory) · [Flash, SRAM and audio measurements](docs/evidence/077-memory/README.md)
+
+- The application uses 11,376 fewer bytes on Legacy and 11,360 fewer on Modern. The panel font now shares repeated rows. The updater reuses 1,536 bytes of transfer memory after audio and Bluetooth stop.
+- The 0.7.6 RF calibration, LLFX ABI 1.4, DSP pools, LIB5 capacity and bootloaders are unchanged. Standard LIB5 updates work in both directions. Leave Clean install and Install basic modules unchecked to preserve existing data.
+- 0.7.6 remains the recommended default. The new build awaits testing on the pedal.
+
 ## 0.7.6
 
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.6)

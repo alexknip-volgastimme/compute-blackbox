@@ -10,6 +10,7 @@ import subprocess
 from dma_admission_compumulator import MODULES, ROOT
 from dma_bypass_compumulator import editor
 from dma_fixed_nam_compumulator import scenario, verify
+from midi_compumulator import service_frame
 
 
 PAIR = ["NAM-DUAL", "CAB-IR"]
@@ -21,10 +22,22 @@ CHAINS = {
     "scene": ["RED-LLAMA-v2", *PAIR],
     "preset": ["stereotool"],
     "usb": ["RED-LLAMA-v2"],
+    "ble": [],
 }
+# Op 58, a shared snapshot token, and the legacy, full, RF and link pages.
+BT_PAGES = {0: 56, 1: 136, 2: 128, 29: 32}
+
+
+def bt_header(page):
+    return bytes([58, 2, 0, 0, 0, page, 0])
 
 
 def fixture(case, dma):
+    if case == "ble":
+        return dict(dma=dma, usb_attach_ms=1100, events=[
+            dict(frame=1000 + 2500*i, midi=service_frame(0x48, bt_header(page)).hex())
+            for i, page in enumerate(BT_PAGES)
+        ])
     files = [MODULES / (name + ".llfx") for name in CHAINS[case]]
     if "NAM-DUAL" in CHAINS[case]:
         return scenario(files, dma, case == "scene")
@@ -58,8 +71,21 @@ def check(report, case, spec):
     for i in range(8):
         key = f"dma{i}.faults"
         assert before[key] == after[key], key
+    assert not report["dma_gap_frames"]
+    for key in ("runtime_deadline_misses", "fm1_cpu1_fault.count", "fm1_cpu1_mb.rejected",
+                "nam_lane.misses", "spl.misses", "spl.drops", "spl.overruns", "wet.misses"):
+        assert before[key] == after[key], key
     if case != "preset":
-        assert not report["masked_blocks"] and not report["dma_gap_frames"]
+        assert not report["masked_blocks"]
+    if case == "ble":
+        assert not after["bt.mode"] and not after["bt.failure"]
+        frames = report["usb"]["midi_received"]
+        assert len(frames) == len(BT_PAGES)
+        for (page, size), frame in zip(BT_PAGES.items(), frames):
+            bits = sum(v << (7*i) for i, v in enumerate(frame[1:-1]))
+            body = bits.to_bytes((len(frame)-2)*7//8, "little")[6:-1]
+            assert body[:8] == bt_header(page) + bytes(1) and len(body) == 8 + size
+            assert service_frame(0x49, body) == bytes(frame)
     if case in ("scene", "drive", "heavy"):
         verify(report, case, spec["modules"], spec["dma"], case == "scene")
     if case == "split":
