@@ -34,6 +34,7 @@ static int test_effect_menu(int count,char **files)
         inst->image=fx_transfer;
         inst->state=fx_state_pool;
         inst->category=llfx_category(fx_transfer+40);
+        inst->foot_cc=fx_foot_fields(fx_transfer);
         fx_live.slot[0]=inst;
         fx_live.enabled=1;
         unsigned total=fx_transfer[32];
@@ -119,8 +120,11 @@ static int test_effect_menu(int count,char **files)
                 fx_put(inst->image,inst->value,10,sync);
                 panel_effect_open(0);
                 fx_menu_build(&view,inst);
-                uint16_t order[]={sync ? 8 : 0,1,2,3,4,5,sync ? 9 : 6,7,12,10,11};
-                assert(view.setup==8 && view.count==11 && !memcmp(view.items,order,sizeof order));
+                // foot_midi appends two host controls after SYNC and LATCH.
+                assert(total==14 && !strcmp((char *)fx_param(inst->image,12),"FOOT SOURCE"));
+                assert(!strcmp((char *)fx_param(inst->image,13),"FOOT CC"));
+                uint16_t order[]={sync ? 8 : 0,1,2,3,4,5,sync ? 9 : 6,7,14,10,11,12,13};
+                assert(view.setup==8 && view.count==13 && !memcmp(view.items,order,sizeof order));
                 for (unsigned bank=0;bank<2;++bank) {
                     if (bank) panel_effect_turn(7,0);
                     menu_frame(NULL);
@@ -217,7 +221,11 @@ static int test_effect_menu(int count,char **files)
                 if (!strcmp(label,"PEDAL HOLD") || !strcmp(label,"RETRIG RATE")) fx_put(fx_transfer,inst->value,k,1);
             }
             fx_menu_build(&view,inst);
-            assert(view.count-view.setup==5);
+            uint16_t setup_order[]={24,14,16,15,12,22,23};
+            assert(total==24 && view.count-view.setup==7);
+            assert(!memcmp(view.items+view.setup,setup_order,sizeof setup_order));
+            assert(!strcmp((char *)fx_param(inst->image,22),"FOOT SOURCE"));
+            assert(!strcmp((char *)fx_param(inst->image,23),"FOOT CC"));
             fx_field=view.items[view.setup]; menu_frame("setup1");
             panel_effect_turn(4,0); menu_frame("setup2");
             assert(!strcmp(glass[5][0].text,"HOLD MODE"));
@@ -228,7 +236,14 @@ static int test_effect_menu(int count,char **files)
             menu_frame(NULL);
             fx_menu_build(&view,inst);
             assert(fx_field!=foot && view.cursor>=view.first && view.cursor<view.end);
+            // The two extra foot controls keep this window full when
+            // FOOT MODE disappears. Scroll back one row to SCENE A.
+            assert(view.count-view.setup==6 && view.first==view.setup+1);
+            assert(view.cursor==view.first && !strcmp(glass[2][0].text,"SYNC"));
+            panel_effect_turn(-1,0); menu_frame(NULL);
+            fx_menu_build(&view,inst);
             assert(view.first==view.setup && !strcmp(glass[1][0].text,"SETUP"));
+            assert(!strcmp(glass[2][0].text,"SCENE A"));
         }
         for (unsigned k=0;k<total;++k) if (tree && fx_control(fx_transfer,k).unit==LLFX_UNIT_TAILS) {
             assert(u[ui_header(u)+2*k]==UI_SETUP);
