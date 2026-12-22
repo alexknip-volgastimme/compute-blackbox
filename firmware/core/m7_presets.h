@@ -707,8 +707,8 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     if (mode==-2) return FX_AUDIO_BUSY;
     rc=store_ready ? FX_OK : store_mount();
     if (!rc) rc=store_change(fx_u32(file+12),file,size,0);
-    if (!store_resume_audio(mode)) return FX_MODE;
-    if (!rc && affected) rc=fx_publish_edit(&next) ? FX_UPDATE_PENDING : FX_OK;
+    if (!store_resume_audio(mode)) return rc ? rc : FX_MODE;
+    if (!rc && affected) rc=fx_publish_edit(&next);
     fade_from_silence();
     if (rc || !affected) return rc ? rc : pending ? FX_UPDATE_PENDING : FX_OK;
     llp_missing &= ~affected;
