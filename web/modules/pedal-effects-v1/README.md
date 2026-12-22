@@ -16,3 +16,5 @@ The [active catalog](../catalog.json) lists the available LLFX with their catego
 [Source and effect guides](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules) · [LLFX SDK](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/sdk/llfx) · [Firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Credits and licenses](https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/NOTICE.md)
 
 To verify the files in this directory locally, run `sha256sum -c SHA256SUMS`. Preserve the applicable module licenses, including [KENTAUR's license](KENTAUR-LICENSE.txt).
+
+[BEHSWERK](behswerk.llfx) adapts NoAmp Low Rider DI by Leigh Pierce and contributors and is covered by the [GNU Affero General Public License v3](BEHSWERK-LICENSE.txt). Its [corresponding source and build instructions](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules/pedal-effects/behswerk) are available in the COMPUTE repository.

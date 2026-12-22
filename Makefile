@@ -519,6 +519,11 @@ pedal-effects: build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx
 build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere-distortion.c $(AMPERE_SRC)/core.h $(AMPERE_SRC)/calibrated.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/calibration.h $(AMPERE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
+BEHSWERK_SRC := $(PEDAL_FX)/behswerk
+pedal-effects: build/modules/pedal-effects/behswerk.llfx
+build/modules/pedal-effects/behswerk.llfx: $(BEHSWERK_SRC)/module.json $(BEHSWERK_SRC)/behswerk.c $(BEHSWERK_SRC)/tone.h $(BEHSWERK_SRC)/module.ui.json sdk/llfx/calibration.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
 TOMMY_SRC := $(PEDAL_FX)/tommy-od
 pedal-effects: build/modules/pedal-effects/tommy-od.llfx
 build/modules/pedal-effects/tommy-od.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/tommy-od.c $(TOMMY_SRC)/core.h $(TOMMY_SRC)/tommy_cal.h sdk/llfx/calibration.h sdk/llfx/build.py sdk/llfx/llfx.h $(TOMMY_SRC)/module.ui.json

@@ -424,6 +424,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1111836755,
+      "version": 1,
+      "name": "BEHSWERK",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/behswerk.llfx",
+      "sha256": "c9579a502974e67782b202ca0efac1ce0c1dae31bd9f82c0a42e3832d7684c87",
+      "origin": "COMPUTE",
+      "packageBytes": 3340,
+      "stateBytes": 344,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1381253453,
       "version": 6,
       "name": "RITMIK AMP",

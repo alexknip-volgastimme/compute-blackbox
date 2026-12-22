@@ -1,0 +1,19 @@
+{
+  "id": "0x42454853",
+  "version": 1,
+  "name": "BEHSWERK",
+  "category": "AMP",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "optimize": "speed",
+  "state_bytes": 344,
+  "latency_frames": 7,
+  "parameters": [
+    {"name": "DRIVE",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "VOLUME",   "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "BASS",     "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "TREBLE",   "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "PRESENCE", "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "BLEND",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}
