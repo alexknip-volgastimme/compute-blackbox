@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
 import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
 
-import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
+import {supported,supportsInsertion,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
+import {midiPage} from "../web/llfx.js";
 
-for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5"])
+for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5","0.7.6"])
   assert.equal(supported({firmwareInfo:{version}}),true);
+assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.6"}}),true);
+assert.equal(midiPage("0.7.6"),11);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
 assert.equal(supported({firmwareInfo:{version:"0.6.3-unknown"}}),false);

@@ -1,5 +1,12 @@
 # COMPUTE changelog
 
+## 0.7.6
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.6)
+
+- Bluetooth radio startup uses the PLL and TX/RX calibration introduced in 0.7.6-ble. Bluetooth Diagnostics reports the measured values and any factory fallback. [RF calibration and validation](docs/M9-BLE.md#076-ble-rf-calibration)
+- Noise gate Threshold in the Sound Editor uses a slider with AUTO and the threshold in dBFS.
+
 ## 0.7.5
 
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.5) · [Panel captures](docs/evidence/075/README.md)

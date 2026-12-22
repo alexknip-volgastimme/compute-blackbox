@@ -23,11 +23,11 @@ const candidate="0.7.6-ble";
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.7.5");
+assert.equal(defaultBuild,"0.7.6");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.7.6-ble",previousPublic]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,previousPublic]);
 const experimentalPair=await Promise.all([loadBuild(candidate),loadBuild(candidate,true)]);
 assert.deepEqual(experimentalPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(experimentalPair[0].build,experimentalPair[1].build);
@@ -127,9 +127,8 @@ assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
 assert.match(picker.options[0].text,/Recommended/);
-assert.match(picker.options[1].text,/0\.7\.6-ble · Experimental/);
-assert.match(picker.options[2].text,/Previous/);
-assert.equal(picker.options.length,3);
+assert.match(picker.options[1].text,/Previous/);
+assert.equal(picker.options.length,2);
 picker.value=previousPublic;
 const stale=picker.onchange();
 assert(el("install").disabled);
@@ -451,7 +450,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 // Each import URL initializes the installer once.
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, previousPublic], ["?version="+previousBuild, defaultBuild],
-  ["?version="+candidate,candidate],
+  ["?version="+candidate,defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],

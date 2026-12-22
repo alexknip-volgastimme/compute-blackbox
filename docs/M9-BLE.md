@@ -6,7 +6,7 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 ## 0.7.6-ble RF calibration
 
-Select **0.7.6-ble · Experimental** in the public installer. **0.7.5** remains recommended for both profiles. The [pair](../web/firmware/0.7.6-ble/manifest.json) was built from [`5b7ae842eaa8`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/5b7ae842eaa8929916c63d4bcd6b2953aa069e59) on main `1b8fdcf4`. Its source is on `experiment/0.7.6-ble`. Recommended input `dfcef753285d` is the merge base. Main added packaging and the DDLY change since that input. Its BLE and Optimist sources already matched the restored 0.5.0-blefix branch. No separate stack or old DSP experiments were imported.
+The [recommended 0.7.6 pair](../web/firmware/0.7.6/manifest.json) ships this calibration for both profiles. The [experimental pair](../web/firmware/0.7.6-ble/manifest.json) was built from [`5b7ae842eaa8`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/5b7ae842eaa8929916c63d4bcd6b2953aa069e59) on main `1b8fdcf4`. The experiment and 0.7.6 use the same calibration implementation. The measurements below compare the original experiment with the 0.7.5 build at `dfcef753285d`.
 
 ### Startup and recovery
 
@@ -44,7 +44,9 @@ NAM work distribution changed. Both modes differed by up to four PCM24 counts on
 
 The wider suite remains red. The Fraktur DMA and silence assertions, effect menu tail assertion, and demo and USB editor label case mismatches also reproduce on main. The EttoreBox runner tried to load a UI sidecar as pad.ui.llfx. Running the 49 DSP modules separately passed. Browser checks needed a separate Chromium run outside the process sandbox.
 
-Before promotion, use the [bench procedure](BENCH.md) on both generations. Save the original backup, compare the factory sectors before and after repeated cold/warm starts and role switches, and capture reports including fallback reasons. Check stack usage, advertising, scanning, pairing, reconnect, encrypted editor transfers and MIDI under sustained DMA8 playback and USB streaming. Compare range, disconnects, audio dropouts, CPU1 faults and DMA counters against 0.7.5. Investigate the timing and PCM differences before accepting the build.
+The final 0.7.6 applications use 267,584 bytes on Legacy and 267,544 on Modern, leaving 8,704 and 552 bytes in their respective slots. The RF host tests and 0.7.5 ↔ 0.7.6 OTA simulations passed for both profiles. The final strict run of RED LLAMA v2 → NAM-DUAL → CAB IR short at 360 MHz stayed at DMA8 with zero diagnostics and 44 samples of impulse latency. Relative to 0.7.5, the FIXED peak fell from 103.75 µs to 102.31 µs on Legacy and 102.40 µs on Modern. In MINIMAL it rose from 109.00 µs to 109.86 µs and 110.69 µs respectively. FIXED rendered identical PCM and MINIMAL differed by up to five PCM24 counts.
+
+Physical qualification of 0.7.6 is still open. Use the [bench procedure](BENCH.md) on both generations. Save the original backup, compare the factory sectors before and after repeated cold/warm starts and role switches, and capture reports including fallback reasons. Check stack usage, advertising, scanning, pairing, reconnect, editor transfers and MIDI under sustained DMA8 playback and USB streaming. Compare range, disconnects, audio dropouts, CPU1 faults and DMA counters against 0.7.5.
 
 ## m9-ble-07 Bluetooth menu
 

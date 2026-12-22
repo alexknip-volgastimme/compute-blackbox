@@ -576,7 +576,7 @@ export async function editorEventStats(link) {
 }
 
 export function midiPage(version) {
-  if (version==="0.7.4" || version==="0.7.5" || version==="0.7.6-ble") return 11;
+  if (["0.7.4","0.7.5","0.7.6-ble","0.7.6"].includes(version)) return 11;
   if (version==="0.7.3") return 10;
   return ["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(version) ? 9 : 0;
 }
