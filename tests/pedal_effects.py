@@ -273,7 +273,7 @@ def rotary_latch(process, State, spec):
 
 
 def interpreted(code, entry, work, state_bytes, fft):
-    # Disassembling an inline pattern table as instructions is invalid.
+    # Disassembling an inline data table as instructions is invalid.
     # Run the packaged code against the pinned COMPUMULATOR CPU instead.
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tools/compumulator"))
@@ -315,7 +315,7 @@ def check(path, work):
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
     native = (interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
-              if services or path.stem == "fluerescent-micro"
+              if services or path.stem in ("blues-driver", "fluerescent-micro")
               else translate(code, entry, work, state_bytes, 128, frames).process)
     State = ct.c_uint8 * state_bytes
     ref, actual, short = State(), State(), State()

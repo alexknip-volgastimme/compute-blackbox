@@ -43,12 +43,12 @@ def main():
     if len(sys.argv) > 1:
         image = Path(sys.argv[1]).read_bytes()
         assert image[:4] == b"LLFX" and image[6] == 4 and image[32:36] == bytes((3,1,129,0))
-        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),1)
+        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),2)
         assert struct.unpack_from("<H",image,26)[0] == spec["state_bytes"]
         assert struct.unpack_from("<H",image,36)[0] == spec["latency_frames"]
     assert spec["state_bytes"] <= 512 and spec["latency_frames"] == 7
     assert spec["audio_headroom"] and "split" not in spec
-    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",1)
+    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",2)
     assert [p["name"] for p in spec["parameters"]] == ["Gain","Tone","Level"]
     assert spec["parameters"][0]["default"] == 35 and spec["parameters"][1]["default"] == 50
     for p in spec["parameters"]:
@@ -57,11 +57,33 @@ def main():
     assert ui == {"version":2,"primary":["Gain","Tone","Level"]}
 
     with tempfile.TemporaryDirectory() as work:
+        # The symmetric demand check and first diode segment in the hot
+        # loops depend on these properties of the generated calibration.
+        probe = Path(work)/"verify.c"
+        probe.write_text("""
+#include "blues-driver.c"
+int valid_calibration(void)
+{
+    const Bd2Tables *t = bd2_get_tables();
+    if (t->diode_in[0] != 0.f || t->diode_out[0] != 0.f)
+        return 0;
+    for (unsigned p = 0; p <= 100; ++p) {
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            Feedback c;
+            configure_feedback(&c, t, travel(t, p), stage);
+            if (c.knee[2] != -c.knee[3] || !(c.knee[3] > 0.f))
+                return 0;
+        }
+    }
+    return 1;
+}
+""")
         path = Path(work)/"bd2.so"
         subprocess.run([os.environ.get("CC","cc"), "-O3", "-Wall", "-Wextra", "-Werror",
                         "-shared", "-fPIC", "-DLLFX_HEADROOM=1", "-I", ROOT/"sdk/llfx",
-                        MODULE, "-o", path], check=True)
+                        "-I", MODULE.parent, probe, "-o", path], check=True)
         lib = CDLL(str(path))
+        assert lib.valid_calibration() == 1
         process = lib.llfx_process
         process.argtypes = [c_void_p, POINTER(c_uint8), POINTER(c_int32), c_uint]
         process.restype = None

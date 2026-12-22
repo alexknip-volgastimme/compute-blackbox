@@ -172,7 +172,9 @@ static inline __attribute__((always_inline)) float amplifier(Amplifier *s, const
     unsigned segment;
     float out;
 
-    if (demand >= c->knee[2] && demand <= c->knee[3]) {
+    // In both calibration curves, points 2 and 3 are exact opposites
+    // in both x and y. Feedback preserves this symmetry at every gain.
+    if (__builtin_expect(__builtin_fabsf(demand) <= c->knee[3], 1)) {
         segment = 2;
     } else if (demand < c->knee[0]) {
         out = clip(memory + c->low + c->charge_low*(demand-c->knee[0]),
@@ -193,15 +195,21 @@ update:;
     float gate = c->fb_mix * out + history;
     s->leg += c->leg_step * (gate - s->leg);
     s->cap = 2.f * (out - gate) - s->cap;
-    s->open = clip(2.f*out - s->open, -4.25f, 4.01f);
+    float open = 2.f*out - s->open;
+    if (__builtin_expect(__builtin_fabsf(open) > 4.01f, 0))
+        open = clip(open, -4.25f, 4.01f);
+    s->open = open;
     return out;
 }
 
 static inline __attribute__((always_inline)) float diode_node(const Bd2Tables *t, float unloaded)
 {
-    float v = unloaded < 0.f ? -unloaded : unloaded;
+    float v = __builtin_fabsf(unloaded);
     // The Norton resistance is absorbed into the precomputed chord slopes.
-    unsigned i = 0;
+    // The first chord starts at (0, 0), so either polarity uses one multiply.
+    if (__builtin_expect(v <= t->diode_in[1], 1))
+        return t->diode_slope[0] * unloaded;
+    unsigned i = 1;
     while (i < 8 && v > t->diode_in[i+1])
         ++i;
     float y = t->diode_out[i] + t->diode_slope[i] * (v - t->diode_in[i]);
@@ -241,9 +249,10 @@ static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *
     const float g = bd2_gyr[0];
     float hist = g8*s->c8 - g*s->c9 - bd2_gyr[1]*s->c16;
     float want = (1.f + g/AMP_FB)*plus + hist/AMP_FB;
-    float out = clip(want, -3.01f, 3.01f);
+    float out = want;
     float minus = plus;
-    if (out != want) {
+    if (__builtin_expect(__builtin_fabsf(want) > 3.01f, 0)) {
+        out = want < 0.f ? -3.01f : 3.01f;
         // With the amp at a rail the input difference can conduct D1/D3.
         // Solve for current through both source impedances before storing C10.
         minus = (AMP_FB*out - hist) / (AMP_FB + g);
@@ -272,8 +281,16 @@ static inline __attribute__((always_inline)) float tone_and_output(BluesDriver *
     s->c9 += (2.f*(1.f-bd2_gyr[2]))*delta - (2.f*bd2_gyr[3])*s->c16;
     s->c16 += (2.f*(bd2_gyr[2]-bd2_gyr[4]))*delta
               + (2.f*(bd2_gyr[3]-bd2_gyr[5]-1.f))*s->c16;
+    return out;
+}
+
+static inline __attribute__((always_inline)) float output_coupling(BluesDriver *s, float out)
+{
     out = highpass(&s->out_coupling, out, .26f);
-    return clip(.987f*out, -3.12f, 4.46f);
+    out *= .987f;
+    if (__builtin_expect(__builtin_fabsf(out) > 3.12f, 0))
+        out = clip(out, -3.12f, 4.46f);
+    return out;
 }
 
 // The MEGADRIVE v2 15-tap interpolation/decimation pair. The integer phase
@@ -312,19 +329,28 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             work[2*i] = s->up[3];
             work[2*i+1] = halfway(s->up, x);
         }
+        // Keep each 96 kHz stage local and write its state once per block.
+        Amplifier a0 = s->amp[0];
         for (unsigned i = 0; i < 2*n; ++i)
-            work[i] = amplifier(&s->amp[0], &s->feedback[0], BD2_DIFF_1 * work[i]);
+            work[i] = amplifier(&a0, &s->feedback[0], BD2_DIFF_1 * work[i]);
+        s->amp[0] = a0;
         for (unsigned i = 0; i < 2*n; ++i)
             work[i] = tone_stack(s, t, work[i]);
+        Amplifier a1 = s->amp[1];
         for (unsigned i = 0; i < 2*n; ++i)
-            work[i] = amplifier(&s->amp[1], &s->feedback[1], BD2_DIFF_2 * work[i]);
+            work[i] = amplifier(&a1, &s->feedback[1], BD2_DIFF_2 * work[i]);
+        s->amp[1] = a1;
         for (unsigned i = 0; i < 2*n; ++i)
             work[i] = tone_and_output(s, &s->tone, work[i]);
         for (unsigned i = 0; i < n; ++i, pcm += 2) {
-            float y = .5f*(s->delay[2] + halfway(s->down, work[2*i+1]));
+            // Apply the coupling network in time order at 96 kHz before
+            // decimation. Its state no longer spans the gyrator loop.
+            float even = output_coupling(s, work[2*i]);
+            float odd = output_coupling(s, work[2*i+1]);
+            float y = .5f*(s->delay[2] + halfway(s->down, odd));
             s->delay[2] = s->delay[1];
             s->delay[1] = s->delay[0];
-            s->delay[0] = work[2*i];
+            s->delay[0] = even;
             y = highpass(&s->out_cap, y, 1.82f);
             pcm[0] = pcm[1] = llfx_volts_to_pcm(p[2] ? y : 0.f);
         }
