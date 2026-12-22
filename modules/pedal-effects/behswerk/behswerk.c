@@ -2,6 +2,7 @@
 // Derived from NoAmp Low Rider DI V1 Early by Leigh Pierce and contributors.
 // Circuit values and calibration: a8f387a9fe9854a24582b9b358801a65059295e6.
 // Modified for COMPUTE on 2026-12-22: scalar float32 filters and local 2× ADAA.
+// LLFX v2 (2026-12-22): pair both 96 kHz phases within each stage.
 #include "calibration.h"
 #include "tone.h"
 
@@ -103,15 +104,24 @@ static inline float lowpass(Biquad *s, float x, float b0, float a1, float a2)
     return y;
 }
 
-static inline float drive_recovery(Behswerk *s, float x)
+// Advance the full and interpolated samples in time order at each stage.
+// Inlining lets PI32 reuse the first update without spilling it between calls.
+static inline __attribute__((always_inline)) void drive_recovery(Behswerk *s, float phase[2])
 {
-    x = rail(&s->previous, x + s->drive_gain * one_pole(&s->drive_lp, x, 0.136314068f));
+    for (unsigned i = 0; i < 2; ++i) {
+        float x = phase[i];
+        phase[i] = rail(&s->previous, x + s->drive_gain * one_pole(&s->drive_lp, x, 0.136314068f));
+    }
     // E5a: Sallen-Key pair plus the real pole/zero from the R18/C23 shunt.
-    x = lowpass(&s->recovery[0], x, .005536300275f, -1.695786816f, .820594292f);
-    float shelf = one_pole(&s->recovery_pole, x, .00282866195f);
-    x = .991845488f * x + 2.88281518f * shelf;
+    for (unsigned i = 0; i < 2; ++i)
+        phase[i] = lowpass(&s->recovery[0], phase[i], .005536300275f, -1.695786816f, .820594292f);
+    for (unsigned i = 0; i < 2; ++i) {
+        float shelf = one_pole(&s->recovery_pole, phase[i], .00282866195f);
+        phase[i] = .991845488f * phase[i] + 2.88281518f * shelf;
+    }
     // E5b: second Sallen-Key pair, at 96 kHz before decimation.
-    return lowpass(&s->recovery[1], x, .009804808692f, -1.712287694f, .7515069285f);
+    for (unsigned i = 0; i < 2; ++i)
+        phase[i] = lowpass(&s->recovery[1], phase[i], .009804808692f, -1.712287694f, .7515069285f);
 }
 
 // 15-tap half-band from Tommy OD, used on each side of the local 96 kHz region.
@@ -141,16 +151,14 @@ static inline float wet_tick(Behswerk *s, float x)
     // VR5 varies the gain and the high-pass corner.
     float hi = x - one_pole(&s->presence_hp, x, s->presence_pole);
     x += s->presence_gain * one_pole(&s->presence_lp, hi, .239923225f);
-    float full = s->up[3];
-    float mid = halfway(s->up, x);
-    float exact = drive_recovery(s, full);
-    // Keep the 96 kHz passes separate to limit PI32 register spills.
-    __asm__ volatile("" ::: "memory");
-    float frac = drive_recovery(s, mid);
-    x = .5f * (s->delay[2] + halfway(s->down, frac));
+    float phase[2];
+    phase[0] = s->up[3];
+    phase[1] = halfway(s->up, x);
+    drive_recovery(s, phase);
+    x = .5f * (s->delay[2] + halfway(s->down, phase[1]));
     s->delay[2] = s->delay[1];
     s->delay[1] = s->delay[0];
-    s->delay[0] = exact;
+    s->delay[0] = phase[0];
     // The E5 bridged T is linear and runs at the base rate.
     x = biquad(&s->recovery[2], x, .9311209721f, -1.802471291f, .874125908f,
                -1.802471291f, .8052468802f);

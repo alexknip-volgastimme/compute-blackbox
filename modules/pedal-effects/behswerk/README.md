@@ -45,10 +45,14 @@ Strict COMPUMULATOR on COMPUTE 0.7.7-memory, with firmware from `61522ed4`, 360 
 | Empty, Legacy | 3.39% | 8.22 µs | 158.43 µs | | |
 | RED LLAMA, Legacy | 10.81% | 25.71 µs | 140.95 µs | 2,256 B | 152 B |
 | TOMMY OD, Legacy | 12.61% | 23.75 µs | 142.91 µs | 6,072 B | 264 B |
-| BEHSWERK, Legacy | 15.02% | 32.50 µs | 134.17 µs | 3,340 B | 344 B |
-| BEHSWERK, Modern | 14.99% | 31.15 µs | 135.51 µs | 3,340 B | 344 B |
-| BEHSWERK, Legacy with strong low B and MIDI changes | 14.93% | 39.90 µs | 126.07 µs | 3,340 B | 344 B |
+| BEHSWERK v1, Legacy | 15.02% | 32.50 µs | 134.17 µs | 3,340 B | 344 B |
+| BEHSWERK v1, Modern | 14.99% | 31.15 µs | 135.51 µs | 3,340 B | 344 B |
+| BEHSWERK v1, Legacy with strong low B and MIDI changes | 14.93% | 39.90 µs | 126.07 µs | 3,340 B | 344 B |
+| BEHSWERK v2, Legacy | 14.06% | 30.89 µs | 135.77 µs | 3,556 B | 344 B |
+| BEHSWERK v2, Legacy with strong low B and MIDI changes | 14.00% | 37.12 µs | 129.55 µs | 3,556 B | 344 B |
 
-Both default captures measured 23 frames from input to first detected output, including seven frames of LLFX latency. The stress run covered 36,000 frames with no DMA deadline misses, overwrite or stall. Physical-board measurements are pending.
+LLFX v2 processes both 96 kHz samples at each stage before advancing to the next stage. The shared resident image grows by 216 B. Sampled Legacy IRQ stack peaks dropped from 988 to 968 B. CPU1 scheduled time on the default input changed from 1.931% to 1.942%. The module runs entirely on CPU0.
+
+Legacy v1 and v2 produced bit-identical default PCM with the same 23 frames to first detected output, including seven frames of LLFX latency. In a separate 36,000-frame host comparison with controls changed on fixed block boundaries, PCM and filter states matched byte for byte. The 36,000-frame live MIDI runs had no missed deadlines, overwrites or stalls. Their PCM first differed after the second BLEND command. A parameter trace showed the firmware applied that command at different blocks. Physical-board measurements are pending.
 
 BEHSWERK is distributed under [AGPLv3](../../../web/modules/pedal-effects-v1/BEHSWERK-LICENSE.txt). See the [source notices](../../../NOTICE.md#behswerk) for NoAmp, Tommy OD and the SDK.
