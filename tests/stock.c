@@ -9,6 +9,14 @@
 #if COMPUTE_UNIFIED
 #include "../firmware/core/m6_layout.h"
 #define FELUCCA_ID "BlackBox_974"
+// The terminal updater borrows dirty LLFX transfer storage. Exercise the
+// supported override and catch writes outside the header + one block.
+static uint8_t borrowed[16 + 0x400 + 512 + 16];
+#define OTA_SCRATCH (borrowed + 16)
+static void check_scratch(void) {
+    for (unsigned i=0;i<16;++i)
+        assert(borrowed[i]==0xa5 && borrowed[sizeof borrowed-1-i]==0xa5);
+}
 #else
 #define FELUCCA_ID "BlackBox_972"
 #endif
@@ -176,6 +184,8 @@ static void fault(unsigned operation,unsigned request) {
 }
 int main(int argc,char **argv) {
 #if COMPUTE_UNIFIED
+    memset(borrowed,0xa5,sizeof borrowed);
+    assert(!atexit(check_scratch));
     if (argc==3) {
         assert(load(argv[1],nor,sizeof nor)==sizeof nor);
         limit=load(argv[2],host,sizeof host);

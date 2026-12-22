@@ -1257,8 +1257,32 @@ static void test_midi_lists(void)
     midi_panel_open();
 }
 
+// FNV-1a over the advance and every pixel emitted by 0.7.6, including
+// the right-hand portion of the XL glyphs beyond bit 31.
+static uint32_t panel_raster(const op_font *face)
+{
+    uint32_t hash=2166136261u;
+    for (unsigned g=0;g<face->n;++g) {
+        char label[]={face->chars[g],0};
+        unsigned w=face->adv[g];
+        assert(ft_box(0,0,w,label,face,1,0,0)==w);
+        hash=(hash^w)*16777619u;
+        assert(position_in_window==w*face->h);
+        for (unsigned y=0;y<face->h;++y)
+            for (unsigned x=0;x<w;++x)
+                hash=(hash^framebuffer[y][x])*16777619u;
+    }
+    return hash;
+}
+
 static void test_display(void)
 {
+    assert(panel_raster(&FT_SM)==0xdac318ffu);
+    assert(panel_raster(&FT_MD)==0xdf4d537bu);
+    assert(panel_raster(&FT_NM)==0xa48b457fu);
+    assert(panel_raster(&FT_XL)==0xa5b31282u);
+    memset(framebuffer,0,sizeof framebuffer);
+    ui_pixels=0;
     panel_home();
     test_foot_holds();
     unsigned preset=llp_active, current_scene=llp_edit.scene;
