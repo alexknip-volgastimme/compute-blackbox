@@ -3,7 +3,7 @@
 
 enum {
     RATE = 24000, LINES = 8, SHORT = 512, LONG = 1024,
-    PRE = 3072, DIFF = 128, FADE = 1024, MOD_TICK = 32
+    PRE = 3072, DIFF = 128, FADE = 1024, MOD_TICK = 32, MOD_VOICES = 2
 };
 
 typedef struct { float in[4], out[4], low; } Channel;
@@ -57,7 +57,7 @@ typedef struct {
 typedef struct {
     unsigned key[3], ready, clock, pre_pos, age, active, fade, move_lines, move_early;
     unsigned mod_ticks, mod_active;
-    float pole[LINES], phase[2], movement[4], step[4];
+    float pole[LINES], phase[2], movement[MOD_VOICES], step[MOD_VOICES];
     Channel ch[2];
     Tuning tuning[2];
 } Controls;
@@ -68,7 +68,7 @@ typedef struct {
     float ap[2][2][DIFF];
     float short_line[4][SHORT], long_line[4][LONG];
 } Reverb;
-_Static_assert(sizeof(Reverb) == 39476, "REVERB state size");
+_Static_assert(sizeof(Reverb) == 39460, "REVERB state size");
 
 // The two polyphase allpass branches used by SCHWARZLOCH. Reverse the
 // commutator for synthesis. Only the wet path passes through these filters.
@@ -220,14 +220,14 @@ static __attribute__((noinline)) void modulate(Controls *c, float depth, float r
     c->mod_active = depth != 0.f;
     c->phase[0] = wrap1(c->phase[0] + rate);
     c->phase[1] = wrap1(c->phase[1] + .813f * rate);
-    for (unsigned i = 0; i < 4; ++i) {
-        float phase = wrap1(c->phase[i & 1] + .25f * (i >> 1));
+    for (unsigned i = 0; i < MOD_VOICES; ++i) {
+        float phase = c->phase[i];
         float offset = c->movement[i];
         c->step[i] = (depth * sine(phase) - offset) * (1.f / MOD_TICK);
         c->mod_active |= __builtin_fabsf(offset) > .0001f;
     }
     if (!c->mod_active)
-        for (unsigned i = 0; i < 4; ++i) c->movement[i] = 0.f;
+        for (unsigned i = 0; i < MOD_VOICES; ++i) c->movement[i] = 0.f;
 }
 
 INLINE float moving_tap(const float *line, unsigned mask, unsigned clock, unsigned age,
@@ -235,8 +235,8 @@ INLINE float moving_tap(const float *line, unsigned mask, unsigned clock, unsign
 {
     // Bias by the maximum excursion to floor the signed offset.
     float position = offset + 32.f;
-    unsigned n = (unsigned)position;
-    lag += n - 32u;
+    int n = (int)position;
+    lag = lag + (unsigned)n - 32u;
     return lerp(tap(line, mask, clock, age, lag), tap(line, mask, clock, age, lag + 1),
                 position - n);
 }
@@ -247,8 +247,9 @@ INLINE float read_line(Reverb *s, const Tuning *a, const Tuning *b,
     Controls *c = &s->c;
     unsigned clock = c->clock;
     float x;
-    if ((i & 1) && c->mod_active) {
-        unsigned voice = i >> 1;
+    // Modulate one short line and one long line.
+    if ((i & 3) == 1 && c->mod_active) {
+        unsigned voice = i >> 2;
         float offset = c->movement[voice] + c->step[voice];
         c->movement[voice] = offset;
         x = moving_tap(line, mask, clock, age, a->line[i], offset);
@@ -313,23 +314,33 @@ INLINE void render(Reverb *s, int32_t *pcm, unsigned frames, unsigned steady)
         if (!c->mod_ticks && (a->depth || (fade && b->depth) || c->mod_active))
             modulate(c, morph(a->depth, b->depth, fade), morph(a->rate, b->rate, fade));
 
-        // Give the compiler fixed masks and specialize the four modulated reads.
+        float y[LINES], w[LINES];
+        if (steady) {
+            // Fixed masks keep the steady reads cheap. Parameter edits use the loop below.
 #define ARM(i, line, capacity) \
-        float y##i = read_line(s, a, b, line, capacity - 1, i, fade, age); \
-        float w##i = damp(c, a, b, i, y##i, fade)
-        ARM(0, s->short_line[0], SHORT);
-        ARM(1, s->short_line[1], SHORT);
-        ARM(2, s->short_line[2], SHORT);
-        ARM(3, s->short_line[3], SHORT);
-        ARM(4, s->long_line[0], LONG);
-        ARM(5, s->long_line[1], LONG);
-        ARM(6, s->long_line[2], LONG);
-        ARM(7, s->long_line[3], LONG);
+        y[i] = read_line(s, a, b, line, capacity - 1, i, fade, age); \
+        w[i] = damp(c, a, b, i, y[i], fade)
+            ARM(0, s->short_line[0], SHORT);
+            ARM(1, s->short_line[1], SHORT);
+            ARM(2, s->short_line[2], SHORT);
+            ARM(3, s->short_line[3], SHORT);
+            ARM(4, s->long_line[0], LONG);
+            ARM(5, s->long_line[1], LONG);
+            ARM(6, s->long_line[2], LONG);
+            ARM(7, s->long_line[3], LONG);
 #undef ARM
+        } else {
+            for (unsigned k = 0; k < LINES; ++k) {
+                const float *line = k < 4 ? s->short_line[k] : s->long_line[k - 4];
+                unsigned mask = k < 4 ? SHORT - 1 : LONG - 1;
+                y[k] = read_line(s, a, b, line, mask, k, fade, age);
+                w[k] = damp(c, a, b, k, y[k], fade);
+            }
+        }
         // Orthonormal 8x8 Hadamard with signed rows and two independent
         // excitation vectors. Different orthogonal projections read the tail.
-        float s0 = w0 + w1, d0 = w0 - w1, s1 = w2 + w3, d1 = w2 - w3;
-        float s2 = w4 + w5, d2 = w4 - w5, s3 = w6 + w7, d3 = w6 - w7;
+        float s0 = w[0] + w[1], d0 = w[0] - w[1], s1 = w[2] + w[3], d1 = w[2] - w[3];
+        float s2 = w[4] + w[5], d2 = w[4] - w[5], s3 = w[6] + w[7], d3 = w[6] - w[7];
         float u0 = s0 + s1, v0 = s2 + s3, u1 = s0 - s1, v1 = s2 - s3;
         float u2 = d0 + d1, v2 = d2 + d3, u3 = d0 - d1, v3 = d2 - d3;
         unsigned i = c->clock & (SHORT - 1), j = c->clock & (LONG - 1);
@@ -347,8 +358,8 @@ INLINE void render(Reverb *s, int32_t *pcm, unsigned frames, unsigned steady)
         s->long_line[3][j] = l - h * (u3 - v3);
 
         float late = morph(a->late, b->late, fade);
-        float common = y0 + y3 - y6 - y7;
-        float side = y1 - y2 - y4 + y5;
+        float common = y[0] + y[3] - y[6] - y[7];
+        float side = y[1] - y[2] - y[4] + y[5];
         float wet_l = early_l + late * (common + side);
         float wet_r = early_r + late * (common - side);
         float cut = morph(a->cut, b->cut, fade);
@@ -388,7 +399,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         // discontinuity with live state by invalidating taps and filters.
         c->age = c->mod_ticks = c->mod_active = 0;
         for (unsigned i = 0; i < LINES; ++i) c->pole[i] = 0.f;
-        for (unsigned i = 0; i < 4; ++i) c->movement[i] = c->step[i] = 0.f;
+        for (unsigned i = 0; i < MOD_VOICES; ++i) c->movement[i] = c->step[i] = 0.f;
         for (unsigned ch = 0; ch < 2; ++ch) {
             for (unsigned i = 0; i < 4; ++i) c->ch[ch].in[i] = c->ch[ch].out[i] = 0.f;
             c->ch[ch].low = 0.f;
