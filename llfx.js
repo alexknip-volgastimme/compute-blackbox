@@ -177,7 +177,7 @@ export async function effectCapabilities(link) {
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
-async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[], {progress,signal}={}) {
+async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[], {progress,signal,acceptPending}={}) {
   if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16) throw new Error("Invalid file size or slot");
   const header = transaction();
   if (parallel && slot>2) await requireSplitMerge(link);
@@ -193,7 +193,13 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
       progress?.(end,file.length);
     }
     signal?.throwIfAborted();
-    if (!snapshots.length) return await exchange(link,header(commit,file.length),payload);
+    if (!snapshots.length) {
+      try { return await exchange(link,header(commit,file.length),payload); }
+      catch (error) {
+        if (commit===4 && acceptPending && error.pedalStatus===17) return {pending:true};
+        throw error;
+      }
+    }
   } catch (error) {
     if (link.wirelessLibrary && !link.lost) {
       try {await exchange(link,header(60,0),[]);} catch { /* The lease also expires on timeout. */ }
