@@ -1,4 +1,4 @@
-import {validateRoute,supported} from "./split-merge.js?v=midi-list-072";
+import {validateRoute,supported} from "./split-merge.js?v=memory-077";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=midi-list-072";
@@ -576,7 +576,7 @@ export async function editorEventStats(link) {
 }
 
 export function midiPage(version) {
-  if (["0.7.4","0.7.5","0.7.6-ble","0.7.6"].includes(version)) return 11;
+  if (["0.7.4","0.7.5","0.7.6-ble","0.7.6","0.7.7-memory"].includes(version)) return 11;
   if (version==="0.7.3") return 10;
   return ["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(version) ? 9 : 0;
 }
