@@ -61,7 +61,7 @@ typedef struct {
     unsigned polyphonic, tail;
     uint32_t random;
     uint8_t values[20];
-    uint8_t press, cancel, latch, held;
+    uint8_t press, cancel, latch, bypassed;
     unsigned active, primary, latest, valid, size[2];
     unsigned capture, capture_delay, writing, count, limit;
     unsigned gap, quiet, armed, gate;
@@ -349,7 +349,7 @@ INLINE void start_envelope(Streckwerk *s, Envelope *e)
     e->amp.left = 0;
     e->releasing = 0;
     // A note that ended during capture still gets an audible start.
-    e->late_attack = !s->gate && !s->next_trig && !s->held;
+    e->late_attack = !s->gate && !s->next_trig;
     ramp_to(&e->amp, 1.f, e->late_attack ? min_u(s->amp_attack, 20 * MS) : s->amp_attack);
 }
 
@@ -366,9 +366,9 @@ static __attribute__((noinline)) void articulate(Streckwerk *s, Envelope *e)
 
 INLINE void envelope_gate(Streckwerk *s, Envelope *e)
 {
-    if ((!e->releasing && !s->gate && !s->held && !s->next_trig &&
+    if ((!e->releasing && !s->gate && !s->next_trig &&
          (!e->late_attack || !e->amp.left)) ||
-        (e->releasing && (s->held || s->next_trig)))
+        (e->releasing && s->next_trig))
         articulate(s, e);
 }
 
@@ -465,14 +465,8 @@ INLINE void foot_control(Streckwerk *s, const uint8_t *port, unsigned reset)
     }
     s->cancel = cancel;
     s->press = press;
-    s->held = s->foot_enabled && (s->foot_mode ? s->latch : llfx_foot_held(port, LLFX_FOOT_UP));
-    if (s->held) {
-        s->capture = IDLE;
-        if (!s->active && s->valid) {
-            start_envelope(s, &s->envelope[s->latest]);
-            select_player(s, s->latest, TRANSITION, s->size[s->latest]);
-        }
-    }
+    unsigned on = s->foot_mode ? s->latch : llfx_foot_held(port, LLFX_FOOT_UP);
+    s->bypassed = s->foot_enabled && !on;
 }
 
 INLINE void render(Streckwerk *s, Player *p, Output *out)
@@ -483,7 +477,7 @@ INLINE void render(Streckwerk *s, Player *p, Output *out)
 
 INLINE void dry_target(Streckwerk *s)
 {
-    float target = s->held ? 1.f : s->active && !s->capture ? 1.f - s->mix : s->attack_gain;
+    float target = s->bypassed ? 1.f : s->active && !s->capture ? 1.f - s->mix : s->attack_gain;
     ramp_to(&s->dry, target, TRANSITION);
 }
 
@@ -577,7 +571,7 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
         if (peak < magnitude) peak = magnitude;
     }
     s->input_peak = peak;
-    if (s->tail && (!s->polyphonic || (onset && !s->held && !s->capture))) {
+    if (s->tail && (!s->polyphonic || (onset && !s->capture))) {
         // Retire the older voice before writing into its PCM bank.
         Ramp *amp = &s->envelope[s->latest ^ 1].amp;
         if (amp->left > 2 * MS) {
@@ -585,7 +579,7 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
             amp->step = -amp->value / amp->left;
         }
     }
-    if (onset && !s->held && !s->capture && (!s->swap.left ||
+    if (onset && !s->capture && (!s->swap.left ||
         (s->polyphonic && s->player[0].bank == s->player[1].bank))) {
         s->writing = s->valid ? s->latest ^ 1 : 0;
         s->capture_delay = s->engine == GRAIN ? GRAIN_SETTLE : 0;
@@ -709,7 +703,7 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
     Streckwerk *s = state;
     const uint8_t *p = llfx_parameter_data(port);
     unsigned first = !s->random, changed = first;
-    unsigned old_foot = s->foot_mode + 2 * s->foot_enabled;
+    unsigned foot_changed = FOOT_MODE(p) != s->foot_mode || PEDAL_HOLD(p) != s->foot_enabled;
     for (unsigned i = 0; i < sizeof s->values; i += 4) {
         // The last load also includes unused snapshot padding.
         uint32_t a, b;
@@ -719,17 +713,33 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
         __builtin_memcpy(s->values + i, &b, 4);
     }
     if (changed) configure(s, p);
+    unsigned was_bypassed = s->bypassed;
+    foot_control(s, port, first || foot_changed);
     if (first) {
         s->random = 0xc07d1e97u;
         s->armed = 1;
-        s->dry.value = s->dry.target = s->attack_gain;
-        s->wet.value = s->wet.target = s->mix;
+        s->dry.value = s->dry.target = s->bypassed ? 1.f : s->attack_gain;
+        s->wet.value = s->wet.target = s->bypassed ? 0.f : s->mix;
     }
-    foot_control(s, port, first || old_foot != s->foot_mode + 2 * s->foot_enabled);
+    if (was_bypassed) {
+        // Finish the 24-frame fade even on a very fast MIDI re-press.
+        if (s->wet.left || s->dry.left) s->bypassed = 1;
+        else if (s->bypassed) return;
+    } else if (s->bypassed) {
+        // Re-arm detection for a note already sounding on the next press.
+        s->capture = IDLE;
+        s->gap = s->gate = s->input_peak = 0;
+        s->fast = s->slow = s->gate_peak = 0.f;
+        s->recent_crest = s->crest_window = 0.f;
+        s->crest_slices = 0;
+    }
+    const int32_t *raw = s->bypassed ? 0 : llfx_raw_input(port);
     float retrig = s->retrig_mode ? llfx_sync_hz(port, 0.f) * (1.f / RATE) : s->retrig_step;
-    ramp_to(&s->wet, s->mix, TRANSITION);
-
-    const int32_t *raw = llfx_raw_input(port);
+    ramp_to(&s->wet, s->bypassed ? 0.f : s->mix, TRANSITION);
     for (unsigned i = 0; i < frames; i += SLICE)
         process_slice(s, pcm + 2*i, raw ? raw + 2*i : 0, min_u(SLICE, frames-i), retrig);
+    if (s->bypassed && !s->wet.left && !s->dry.left) {
+        s->active = s->tail = s->valid = 0;
+        s->swap.left = s->restart_blend.left = 0;
+    }
 }

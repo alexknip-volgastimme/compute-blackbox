@@ -58,7 +58,7 @@ def main():
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
                      "INITIAL ATK": 0, "CAPTURE": 80, "STRETCH": 32,
                      "AMP ATTACK": 20, "AMP RELEASE": 250, "GRAIN SIZE": 40,
-                     "DETUNE": 0, "POLY": 0, "SIZE RAND": 0, "STRETCH RAND": 0,
+                     "DETUNE": 0, "POLY": 0, "SIZE RAND": 0, "STRCH RAND": 0,
                      "WINDOW RAND": 0, "XFADE": 35}
             if "-pad" in mode:
                 knobs.update({"POLY": int("mono" not in mode), "CAPTURE": 40,
@@ -67,7 +67,7 @@ def main():
                 knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
                 knobs.update({"CAPTURE": 80, "WINDOW RAND": 100, "CHANGE FADE": 100,
-                              "XFADE": 63, "GRAIN SIZE": 5, "SIZE RAND": 100, "STRETCH RAND": 100,
+                              "XFADE": 63, "GRAIN SIZE": 5, "SIZE RAND": 100, "STRCH RAND": 100,
                               "RETRIG RATE": 122, "SPREAD": 100,
                               "DETUNE": 100})
             if mode == "loop-overlap":
@@ -78,7 +78,7 @@ def main():
                               "HOLD MODE": 0, "CHANGE FADE": 0,
                               "SIZE RAND": 100 if mode.endswith("-rand") else 0})
             if mode == "grain-window":
-                knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "STRETCH RAND": 100, "SIZE RAND": 100})
+                knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "STRCH RAND": 100, "SIZE RAND": 100})
             if mode == "grain-learn":
                 # From PLAY, open the FX group and edit its first field.
                 # PARA + MOD learns the next CC for ENGINE on the pedal.
@@ -132,7 +132,7 @@ def main():
             samples = pcm.read(folder / "output.wav")
             assert min(samples) > -8388608 and max(samples) < 8388607
             assert any(samples)
-            if mode != "dry" and not mode.startswith("grain-body"):
+            if mode not in ("dry", "grain-edit") and not mode.startswith("grain-body"):
                 assert not any(samples[:wanted_dma*4 + 960])
             assert report["frames"] == (len(held) if sustained else len(signal)) // 2
             if sustained:
@@ -158,6 +158,13 @@ def main():
         hashes = dict(zip(cases, pool.map(run, cases)))
     if not args.di:
         for dma in (8, 16):
+            raw = pcm.read(out / f"raw-{dma}/output.wav")
+            pedal = pcm.read(out / f"grain-edit-{dma}/output.wav")
+            # With INITIAL ATK at zero the note during capture is muted.
+            # Idle notes before and after the press retain the stereo input.
+            assert pedal[:2*5500] == raw[:2*5500]
+            assert any(raw[2*8500:2*9500]) and not any(pedal[2*8500:2*9500])
+            assert pedal[2*16000:2*19000] == raw[2*16000:2*19000]
             assert hashes["grain-body", dma] != hashes["grain-body-rand", dma]
         for engine in ("loop", "grain"):
             for dma in (8, 16):

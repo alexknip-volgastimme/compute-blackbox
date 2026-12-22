@@ -2,7 +2,7 @@
   "audio_headroom": true,
   "id": "0x5354524b",
   "foot_midi": true,
-  "version": 13,
+  "version": 14,
   "name": "STRECKWERK",
   "category": "SFX",
   "sample_rate": 48000,

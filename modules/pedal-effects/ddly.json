@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 5,
+  "version": 6,
   "name": "DDLY",
   "category": "DLY",
   "abi_minor": 4,

@@ -75,24 +75,29 @@ def verify(proc,State,full):
     y=render(proc,State,params(time=1,mix=100,feedback=50),impulse(250))[::2]
     for i in range(1,5):
         assert abs(y[48*i]-(FS//4)*.5**(i-1))<=512
-    # Measure the low-pass response on the second echo. The first is dry
-    # input delayed once, before the feedback filter has acted.
+    # The first echo crosses HI CUT once, the second crosses it twice.
     lag=50*48
-    def feedback_response(hi):
-        echo=render(proc,State,params(time=50,mix=100,feedback=90,hi=hi),
-                    impulse(3*lag))[::2]
-        assert echo[lag]==FS//4
-        return echo[2*lag:3*lag]
+    def echoes(hi,feedback=90,spread=0,lo=20):
+        return render(proc,State,params(time=50,mix=100,feedback=feedback,
+                      hi=hi,spread=spread,lo=lo),impulse(3*lag))
     def relative_amplitude(echo,hz):
         phase=2*math.pi*hz/48000
         response=sum(v*complex(math.cos(i*phase),math.sin(i*phase))
                      for i,v in enumerate(echo))
         return abs(response)/sum(echo)
-    lowest=feedback_response(450)
-    assert lowest==feedback_response(0)
-    corner=relative_amplitude(lowest,450)
-    assert .69<corner<.73,corner
-    assert relative_amplitude(feedback_response(1000),450)>.89
+    left=echoes(450)[::2]
+    lowest=left[lag:2*lag]
+    assert left==echoes(0)[::2]
+    assert .69<relative_amplitude(lowest,450)<.73
+    assert relative_amplitude(lowest,4000)<.13
+    assert .47<relative_amplitude(left[2*lag:],450)<.54
+    assert relative_amplitude(echoes(1000)[2*lag:4*lag:2],450)>.89
+    assert echoes(450,lo=1000)[2*lag:4*lag:2]==lowest
+    for spread in (0,100):
+        single=echoes(450,feedback=0,spread=spread)
+        offset=lag+spread*1440//100
+        assert single[2*lag:4*lag:2]==single[2*offset+1:2*(offset+lag):2]==lowest
+        assert not any(single[4*lag::2])
     # Straight 1/32 at 250 BPM is exactly 30 ms, overriding free TIME.
     y=render(proc,State,params(time=1,div=5,sync=1,bpm=250,mix=100,feedback=0),impulse(1456))[::2]
     assert [i for i,v in enumerate(y) if v]==[1440]

@@ -153,6 +153,15 @@ INLINE float soft_bound(float x)
     if(x<-.75f) return clamp(-.75f+.25f*(x+.75f),-1.25f,0.f);
     return x;
 }
+// Filter the shared write once, including the first echo at zero feedback.
+// Keep lp in PCM16 units in both paths and track the input during bypass.
+INLINE float record_sample(Ddly *s,float x)
+{
+    x=clamp(x,-32767.f,32767.f);
+    if(s->lc<1.f) x=s->lp+s->lc*(x-s->lp);
+    s->lp=x;
+    return x;
+}
 INLINE float division_frames(unsigned div,unsigned bpm)
 {
     // Same 18 straight/triplet/dotted values as the native clock service.
@@ -224,12 +233,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 if(half && odd) x=.5f*(x+s->ring[read?read-1:LINE-1]);
             }
             float feed=x*(1.f/16384.f);
-            if(fb!=0.f && s->lc<1.f) { s->lp+=s->lc*(feed-s->lp); feed=s->lp; }
-            else s->lp=feed;
             if(fb!=0.f && s->hc>0.f) { s->hp+=s->hc*(feed-s->hp); feed-=s->hp; }
             else s->hp=0.f;
             float input=(float)llfx_mono(pcm)*(1.f/512.f);
-            float q=clamp(input+fb*16384.f*soft_bound(feed),-32767.f,32767.f);
+            float q=record_sample(s,input+fb*16384.f*soft_bound(feed));
             if(!half || !odd) {
                 if(half) q=clamp(decimate(s,q),-32767.f,32767.f);
                 s->ring[s->write]=(int16_t)q;
@@ -272,15 +279,13 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         if(spread!=0.f) r=direct?uniform_tap(s,length+spread):historical_tap(s,length+spread);
         float feed=l;
         if(fb!=0.f) {
-            if(s->lc<1.f) { s->lp+=s->lc*(feed-s->lp); feed=s->lp; }
-            else s->lp=feed;
             if(s->hc>0.f) { s->hp+=s->hc*(feed-s->hp); feed-=s->hp; }
             else s->hp=0.f;
             feed=fb*soft_bound(feed);
-        } else { feed=0.f; s->lp=l; s->hp=0.f; }
+        } else { feed=0.f; s->hp=0.f; }
         float input=(float)llfx_mono(pcm)*(1.f/LLFX_FS);
         // Truncate toward zero, preventing PCM16 quantization limit cycles.
-        float q=clamp((input+feed)*16384.f,-32767.f,32767.f);
+        float q=record_sample(s,(input+feed)*16384.f);
         if(!s->half || !(s->clock&1u)) {
             if(s->half) q=clamp(decimate(s,q),-32767.f,32767.f);
             s->ring[s->write]=(int16_t)q;

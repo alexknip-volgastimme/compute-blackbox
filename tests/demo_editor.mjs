@@ -28,6 +28,7 @@ for(const name of names) {
   await link.installModule(bytes);
   const m=(await installedEffects(link)).find(x=>x.id===row.id);
   assert(m);
+  assert.equal(m.version,row.version,name);
   await add(m,0);
   const snap=await state();
   const schema=await editorSlot(link,0,snap.rev,true,true,true);
@@ -119,7 +120,7 @@ await command(edit.namModel,[2,...le32(captures[1].id),0]);
 assert.equal((await state()).ids[2],captures[1].id);
 await uploadImpulse(link,encodeCab(Float64Array.of(1,.1),3,"Demo cabinet"));
 const cab=(await installedEffects(link,true,12)).find(m=>m.id===3);
-assert.equal(cab.name,"Demo cabinet");
+assert.equal(cab.name,"DEMO CABINET");
 assert.equal((new DemoPedal()).modules.size,0);
 assert.equal((new DemoPedal()).impulses.size,0);
 console.log("PASS virtual transport, actual LLFX descriptors ("+names.length+"), upload, add/remove/move, controls, scenes, save/recall, uninstall, memory and isolated session");

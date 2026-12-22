@@ -88,13 +88,12 @@ static void factory_patch(void)
     assert(!state.active && !state.tail);
 }
 
-static void capture_and_hold(void)
+static void short_note_release(void)
 {
     reset();
     set(F_INITIAL_ATK, 0);
     set(F_CAPTURE, 200);
     set(F_WINDOW_RAND, 100);
-    set(F_PEDAL_HOLD, 1);
     tone(480, 82.4f, 1600000);
     assert(state.capture == WAIT_CAPTURE && !state.count);
     tone(480, 82.4f, 1600000);
@@ -104,31 +103,72 @@ static void capture_and_hold(void)
     assert(state.valid && state.size[0] >= MIN_CAPTURE && state.size[0] < 9600);
     assert(state.active && state.envelope[0].amp.value > 0.f && state.envelope[0].releasing);
 
-    port[LLFX_FOOT_HELD] = 1;
-    tone(6000, 0.f, 0);
-    assert(state.held && !state.envelope[0].releasing && state.dry.value == 1.f);
-    tone(6000, 220.f, 1800000);
-    assert(state.latest == 0 && !state.capture);
-    port[LLFX_FOOT_HELD] = 0;
-    tone(6000, 0.f, 0);
-    assert(!state.held && state.envelope[0].releasing && state.dry.value == 0.f);
     tone(14000, 0.f, 0);
     assert(!state.active);
+}
 
-    set(F_FOOT_MODE, 1);
-    tone(8, 0.f, 0);
+static void pedal_processing(unsigned engine, unsigned latch)
+{
+    reset();
+    set(F_ENGINE, engine);
+    set(F_INITIAL_ATK, 0);
+    set(F_CAPTURE, 20);
+    set(F_HOLD_MODE, 1);
+    set(F_PEDAL_HOLD, 1);
+    set(F_FOOT_MODE, latch);
+    int32_t stereo[32], block[32];
+    for (unsigned i=0; i<32; ++i) stereo[i] = i&1 ? -250000 : 900000;
+    for (unsigned i=0; i<200; ++i) {
+        memcpy(block, stereo, sizeof block);
+        process(&state, block, 16);
+        assert(!memcmp(block, stereo, sizeof block));
+    }
+    assert(state.bypassed && !state.capture && !state.valid && !state.active);
     ++port[LLFX_FOOT_PRESSES];
-    tone(608, 0.f, 0);
-    assert(state.held && state.active);
+    port[LLFX_FOOT_HELD] = 1;
+    tone(48, 110.f, 1600000);
+    if (latch) port[LLFX_FOOT_HELD] = 0;
+    tone(3600, 110.f, 1600000);
+    assert(!state.bypassed && state.active && state.valid && !state.dry.value);
+    memset(block, 0, sizeof block);
+    process(&state, block, 16);
+    assert(block[0] || block[2]);
+    // NEXT TRIG must not keep playing after a release or a second tap.
+    if (latch) ++port[LLFX_FOOT_PRESSES];
+    port[LLFX_FOOT_HELD] = 0;
+    tone(TRANSITION, 0.f, 0);
+    assert(state.bypassed && !state.active && !state.valid && !state.tail);
+    memcpy(block, stereo, sizeof block);
+    process(&state, block, 16);
+    assert(!memcmp(block, stereo, sizeof block));
+
+    // Re-enable in silence, then cancel a pending capture.
+    ++port[LLFX_FOOT_PRESSES];
+    port[LLFX_FOOT_HELD] = 1;
+    tone(200, 0.f, 0);
+    assert(!state.bypassed && !state.active && !state.capture);
+    tone(480, 110.f, 1600000);
+    assert(state.capture == (engine ? WAIT_CAPTURE : RECORDING));
     ++port[LLFX_HOLD_CANCEL];
-    tone(8, 0.f, 0);
-    assert(!state.held);
+    port[LLFX_FOOT_HELD] = 0;
+    tone(48, 110.f, 1600000);
+    assert(state.bypassed && !state.capture && !state.active && !state.valid);
+    set(F_PEDAL_HOLD, 0);
+    tone(3600, 110.f, 1600000);
+    assert(state.active && !state.bypassed);
+    set(F_PEDAL_HOLD, 1);
+    tone(8, 110.f, 1600000);
+    assert(state.bypassed && state.wet.left);
+    // A very fast press during fade-out must not restore the old loop.
     ++port[LLFX_FOOT_PRESSES];
-    tone(8, 0.f, 0);
-    assert(state.held);
-    ++port[LLFX_FOOT_PRESSES];
-    tone(8, 0.f, 0);
-    assert(!state.held);
+    port[LLFX_FOOT_HELD] = 1;
+    tone(48, 0.f, 0);
+    assert(!state.bypassed && !state.active && !state.valid && !state.capture);
+    set(F_HOLD_MODE, 0);
+    tone(3600, 110.f, 1600000);
+    assert(state.active);
+    tone(RATE, 0.f, 0);
+    assert(!state.bypassed && !state.active);
 }
 
 static void playback(void)
@@ -732,7 +772,7 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
         if (state.capture==RECORDING) assert(!state.tail);
     }
     assert(steals && state.latest==0 && state.tail);
-    // A held foreground voice can change engine and retrigger at 200 Hz.
+    // A pedal-enabled foreground voice can change engine and retrigger at 200 Hz.
     // Its separate, older reader must continue its existing release.
     unsigned tail_bank=state.latest^1;
     unsigned remaining=state.envelope[tail_bank].amp.left;
@@ -741,11 +781,18 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
     set(F_ENGINE,!engine);
     port[LLFX_FOOT_HELD]=1;
     tone(2048,0,0);
-    assert(state.held && state.tail && state.latest==0);
+    assert(!state.bypassed && state.tail && state.latest==0);
     assert(state.envelope[tail_bank].amp.left==remaining-2048);
     assert(state.player[state.primary].engine!=engine);
     assert(state.player[state.primary^1].engine==engine);
+    // The pedal must stop both voices, including the releasing tail.
+    Streckwerk both = state;
+    port[LLFX_FOOT_HELD]=0;
+    tone(TRANSITION,0,0);
+    assert(!state.tail && !state.active && state.bypassed);
     // Retire one voice when returning to monophonic operation.
+    state = both;
+    port[LLFX_FOOT_HELD]=1;
     set(F_POLY,0);
     tone(128,0,0);
     assert(!state.tail);
@@ -770,7 +817,9 @@ int main(void)
     grain_size_variation();
     sustained_grain_body();
     polyphonic_sum();
-    capture_and_hold();
+    short_note_release();
+    for (unsigned engine=0; engine<2; ++engine)
+        for (unsigned latch=0; latch<2; ++latch) pedal_processing(engine, latch);
     playback();
     raw_trigger_and_slot_capture(GRAIN);
     raw_trigger_and_slot_capture(0);

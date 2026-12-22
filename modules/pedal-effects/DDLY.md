@@ -12,7 +12,7 @@ A directory entry describes 128 input frames. New entries can use either rate wh
 
 ## Signal path
 
-TIME and tempo changes slew the read head. MOD RATE covers 0.05–20 Hz with SINE, SQUARE, S&H and 85/15 SOFT SAW. HI CUT and LO CUT act in the feedback path. DDLY v5 sets HI CUT from 450 Hz to 20 kHz in 50 Hz steps, with bypass at 20 kHz. Feedback reaches 110% with bounded recirculation. A stationary integer delay uses a direct tap, and zero spread shares the left tap. Dry adds no block latency.
+TIME and tempo changes slew the read head. MOD RATE covers 0.05–20 Hz with SINE, SQUARE, S&H and 85/15 SOFT SAW. In v6, HI CUT filters the input and feedback together before each write to the shared delay line. It shapes the first repeat even at zero FEEDBACK and progressively darkens later repeats. The range is 450 Hz to 20 kHz in 50 Hz steps, with bypass at 20 kHz. LO CUT acts only in the feedback path. Neither control filters the stereo dry signal. Feedback reaches 110% with bounded recirculation. A stationary integer delay uses a direct tap, and zero spread shares the left tap. Dry adds no block latency.
 
 Build with `make build/modules/pedal-effects/ddly.llfx`. Run `python3 tests/ddly.py build/modules/pedal-effects/ddly.llfx` for host and packaged PI32 regressions.
 
