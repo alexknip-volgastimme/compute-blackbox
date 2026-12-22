@@ -6,7 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.7.5", "d9bdd5baa6f0480b20f1d0fd3fd7301a2fa81becda79b08385530354859d4649"),
+  release("0.7.6", "8532c69f07b13a0bb5769cef3d68436b3c183d99492bb710ee4a83637daed30c"),
 ];
 const experiments = [
   release("0.7.6-ble", "722de8a694c0897cf48b608519b8c8b09e3d9cb99ef33825deba92fb5cff19b6"),
@@ -20,7 +20,7 @@ const experiments = [
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [...builds, ...experiments.filter(entry=>entry.version==="0.7.6-ble"), {version:"0.5.2-dma3",previous:true}];
+  return [...builds, {version:"0.5.2-dma3",previous:true}];
 }
 
 async function getBytes(url) {
