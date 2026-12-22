@@ -152,3 +152,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+COMPUTE 0.7.6-ble adapts chip/fm1_rf_cal.h from hugelton/felucca-bsp
+033f8279df35af942973964fae01872be12759a1 under Apache-2.0.
+Copyright (c) 2024-2026 Zhuhai Jieli Technology Co., Ltd.
+Copyright (C) 2026 Charles Vestal.
+See third_party/optimist-ble/README.md and Apache-2.0.txt in that directory.

@@ -346,6 +346,13 @@ export async function bluetoothDiagnostic(link, scope="full") {
   if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const report=Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));
+  if (report.samples & 1024) {
+    // Same page length as 0.7.5. The old fixed-divider search is retired.
+    report.rf={status:report.bands0&255,neutral:!!(report.bands0&256),us:report.bands1,
+      filter:report.vcoFound,lo:report.vcoBand,rx:report.comparator,
+      filterUs:report.probe0,loUs:report.probe1,iqUs:report.probe2,rxUs:report.probe3,
+      reads:report.probe4,dc:report.probe5,iq:report.probe6};
+  }
   if (report.samples & 32) {
     const id=await exchange(link,header(58,25),[]);
     report.buildId=new TextDecoder().decode(id);
@@ -569,7 +576,7 @@ export async function editorEventStats(link) {
 }
 
 export function midiPage(version) {
-  if (version==="0.7.4" || version==="0.7.5") return 11;
+  if (version==="0.7.4" || version==="0.7.5" || version==="0.7.6-ble") return 11;
   if (version==="0.7.3") return 10;
   return ["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(version) ? 9 : 0;
 }

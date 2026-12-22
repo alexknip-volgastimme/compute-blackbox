@@ -22,7 +22,7 @@ Choose from 123 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Current development release
 
-**COMPUTE 0.7.5** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3**. The latest refresh adds a four-square scene indicator, a red dot for unsaved edits, faster effect replacement and contextual effect-button holds. **Recall Scene** starts on A by default, or remembers the last scene for each preset. **Live FSW** can switch scenes or presets, including modes that change when a BLE MIDI controller connects. [Changelog](CHANGELOG.md) · [Current panel captures and measurements](docs/evidence/075/README.md)
+**COMPUTE 0.7.5** is the recommended firmware for Legacy and Modern. The installer also offers **0.5.2-dma3** and experimental Bluetooth RF calibration in **0.7.6-ble**. The latest refresh adds a four-square scene indicator, a red dot for unsaved edits, faster effect replacement and contextual effect-button holds. **Recall Scene** starts on A by default, or remembers the last scene for each preset. **Live FSW** can switch scenes or presets, including modes that change when a BLE MIDI controller connects. [Changelog](CHANGELOG.md) · [Current panel captures and measurements](docs/evidence/075/README.md) · [RF calibration notes](docs/M9-BLE.md#076-ble-rf-calibration)
 
 **Back up before updating.** For an in-place LIB5 update leave **Clean install** off and uncheck **Install basic modules**. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments. [Recommended firmware · 0.7.5](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.5)
 

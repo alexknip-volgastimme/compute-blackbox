@@ -4,6 +4,48 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.6-ble RF calibration
+
+Select **0.7.6-ble · Experimental** in the public installer. **0.7.5** remains recommended for both profiles. The [pair](../web/firmware/0.7.6-ble/manifest.json) was built from [`5b7ae842eaa8`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/5b7ae842eaa8929916c63d4bcd6b2953aa069e59) on main `1b8fdcf4`. Its source is on `experiment/0.7.6-ble`. Recommended input `dfcef753285d` is the merge base. Main added packaging and the DDLY change since that input. Its BLE and Optimist sources already matched the restored 0.5.0-blefix branch. No separate stack or old DSP experiments were imported.
+
+### Startup and recovery
+
+The [Felucca implementation and license](https://github.com/alexknip-volgastimme/compute-blackbox/blob/experiment/0.7.6-ble/third_party/optimist-ble/README.md) run only during radio preparation between the existing CPU1 checkpoints, with audio drained and BLE interrupts held. The Optimist replay still provides the PLL sequence, power settings and uncalibrated fields. No new work runs in the audio interrupt or on CPU1.
+
+* Read one CRC-checked factory log. Modern uses the preserved copy at `0xbd000`. The stock `0x9f000` sector has been repurposed. Legacy tries the preserved copy first and retains its earlier alternatives. Missing required records prevent radio startup. No calibration writes to Flash.
+* Group 7 makes one VCO scan with a 512-probe / 60 ms guard. Validate both comparator directions, monotone thresholds and coverage of divider 121. Use the resulting bank in group 8 and recompute 128 frequency entries. A rejected scan keeps the captured settings and skips loopback.
+* After PLL setup, measure the RC filters, TX LO, TX DC, gain and phase, then RX DC at four gain steps. Use the in-memory result for analog and BBP fields, 96 RX table entries and modem C08/C10. Preserve VM106/107/108 and the factory RX IQ values. PA entries 224–255 stay as captured.
+* Individual RC and estimator waits are bounded at 5 ms. Stop accepting trim measurements after 1 s. On an unusable signal or failed trim, use VM187 while retaining a valid PLL scan. Invalid TX gains select neutral modem compensation. A stalled timer or BBP/RF-SPI fault takes the existing shutdown and DMA recovery path.
+* Bluetooth Diagnostics reuses the retired bisection slots on op 58 page 1 with flag 0x400. Check the VCO table source separately from the trim source, stage times, estimates, filter codes, TX LO, final RX DC step and modem compensation. The editor still reads older reports.
+
+### Evidence and open checks
+
+The native builds use unchanged app slots, loaders and LLFX ABI 1.4. Both baseline applications occupy 264,436 bytes. The Optimist replay expands on the CPU0 user stack once per preparation. The local frame in `bt_radio_prepare` grew from 680 to 6,712 bytes in the Modern disassembly. This excludes nested calls. The reserved stack is unchanged and its high-water mark still needs measurement.
+
+| Profile | App bytes | Flash change | Free slot bytes | FWSC bytes | Static SRAM change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Legacy | 267,600 | +3,164 | 8,688 | 303,941 | −16 |
+| Modern | 267,576 | +3,140 | 520 | 303,940 | −16 |
+
+Only the static BLE section shrank, from 16,088 to 16,072 bytes. The effect pool and states, RAM code, data, BSS and retained allocation are unchanged. The packages keep the same padded sizes. The default zero-growth Flash check fails.
+
+Host tests exercised the actual replay against a simulated RF front end, including a known nonzero optimum, rejected measurements, factory fallback and rollback. Run `make m9-ble-test CC=gcc` and `node tests/bluetooth_report.mjs`. Installer checks covered both profiles, including modeled OTA updates and downgrades between 0.7.5 and 0.7.6-ble.
+
+Strict COMPUMULATOR runs used 360 MHz, 48 kHz, 12,000 frames, RED LLAMA v2 → NAM-DUAL → CAB IR short (Atlanta) from the fixed NAM test. All runs stayed at DMA8 with zero late or lost blocks and no diagnostics. CPU columns give percentages over the run. The two peak columns separate the first 128 frames from subsequent playback. Values compare main → experiment.
+
+| Profile / mode | CPU0 IRQ % | CPU1 scheduled % | Initial peak µs | Later peak µs | Minimum slack µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Legacy FIXED | 55.06 → 51.65 | 58.46 → 61.76 | 98.75 → 95.60 | 103.75 → 103.61 | 61.74 → 62.28 |
+| Modern FIXED | 55.06 → 51.65 | 58.46 → 61.76 | 98.75 → 95.60 | 103.75 → 103.61 | 61.77 → 62.51 |
+| Legacy MINIMAL | 57.28 → 56.09 | 56.32 → 57.46 | 100.44 → 101.68 | 109.00 → 117.14 | 57.66 → 48.84 |
+| Modern MINIMAL | 57.38 → 55.35 | 56.22 → 58.17 | 100.44 → 101.68 | 109.00 → 108.34 | 57.66 → 58.32 |
+
+NAM work distribution changed. Both modes differed by up to four PCM24 counts on identical input. The Legacy SPL2 DMA8 control matched bit for bit. Empty DMA16 also matched on both boards, with IRQ peak rising from 13.92 to 15.17 µs and CPU0 IRQ load from 1.992% to 2.005%. This exceeds the zero-growth timing limit. These runs do not model RF quality or sustained Bluetooth contention.
+
+The wider suite remains red. The Fraktur DMA and silence assertions, effect menu tail assertion, and demo and USB editor label case mismatches also reproduce on main. The EttoreBox runner tried to load a UI sidecar as pad.ui.llfx. Running the 49 DSP modules separately passed. Browser checks needed a separate Chromium run outside the process sandbox.
+
+Before promotion, use the [bench procedure](BENCH.md) on both generations. Save the original backup, compare the factory sectors before and after repeated cold/warm starts and role switches, and capture reports including fallback reasons. Check stack usage, advertising, scanning, pairing, reconnect, encrypted editor transfers and MIDI under sustained DMA8 playback and USB streaming. Compare range, disconnects, audio dropouts, CPU1 faults and DMA counters against 0.7.5. Investigate the timing and PCM differences before accepting the build.
+
 ## m9-ble-07 Bluetooth menu
 
 Settings → Bluetooth contains the radio switch, the Mode picker and two role-specific submenus. Choose **Device** for a phone or computer that connects to COMPUTE. Choose **Host** for a controller that COMPUTE connects to. Rotate PARA in the Mode picker, then press PARA to apply. Use the usual double press of HOME to cancel. Switching Mode with the radio off stores the choice for the next enable.

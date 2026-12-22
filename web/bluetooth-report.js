@@ -37,9 +37,26 @@ export function formatBluetoothReport(d, device,scope="full") {
     "Last RF operation address/code "+hex(d.address),
     "Factory VM "+hex(d.vmBase)+" · trim mask "+hex(d.trimMask),
     "Failure expected "+hex(d.expected)+" · observed "+hex(d.observed),
-    "Fixed-divider VCO steps "+d.vcoSteps+" · found "+d.vcoFound+" · last band "+d.vcoBand,
-    "Comparator [0x00011978] "+hex(d.comparator)
+    ...d.rf ? [] : ["Fixed-divider VCO steps "+d.vcoSteps+" · found "+d.vcoFound+" · last band "+d.vcoBand,
+    "Comparator [0x00011978] "+hex(d.comparator)]
   ];
+  if (d.rf) {
+    const r=d.rf, reason=["not run","dynamic","VCO scan","RC filter","TX LO","TX IQ / DC","RX DC",
+      "weak, flat or saturated signal","time limit","hardware I/O"][r.status] ?? "unknown";
+    const source=r.status===9 ? "aborted" : r.status>1 ? "factory VM187 fallback · "+reason : reason;
+    lines.push("RF calibration · "+source+" · trim "+r.us+" µs · "+r.reads+" estimates");
+    if (r.status && r.status!==9) {
+      const signed=(x,bits)=>x<<(32-bits)>>(32-bits);
+      const rx=x=>(x&512 ? 1 : -1)*(x&511);
+      lines.push("RC filter / TX LO / TX IQ + DC / RX DC · "+[r.filterUs,r.loUs,r.iqUs,r.rxUs].join(" / ")+" µs",
+        "Filter codes 6 / 10 / 20 MHz · "+[8,16,24].map(s=>r.filter>>>s&255).join(" / ")+
+        " · TX LO I / Q "+(r.lo&127)+" / "+(r.lo>>>8&127),
+        "RX DC I / Q (gain step 4) · "+rx(r.rx)+" / "+rx(r.rx>>>16));
+      if (r.iq) lines.push("TX gain I / Q "+(r.iq&255)+" / "+(r.iq>>>8&255)+" · phase "+signed(r.iq>>>16,8)+
+        " · DC I / Q "+signed(r.dc,10)+" / "+signed(r.dc>>>10,10),
+        "Modem C08 / C10 · "+hex(r.dc)+" / "+hex(r.iq)+(r.neutral ? " · neutral TX defaults" : ""));
+    }
+  }
   const byte=n=>"0x"+n.toString(16).padStart(2,"0");
   d.links?.forEach((s,i)=>{
     if (!s.session) return;

@@ -31,6 +31,21 @@ const modern=await bluetoothDiagnostic(linkFor(page=>{
 const report=formatBluetoothReport(modern,device);
 for (const value of ["E11 · BB END","0x00BBD001","0x0002FCBC","0x01C045E8","Probe 6 · band 58 · 0x00020081 (low)",
                       "Warning · VCO","DMA guard head 0x94BDE712","0x00000000"]) assert.ok(report.includes(value),value);
+function calibrated(status) {
+  return bluetoothDiagnostic(linkFor(page=>{
+    assert.equal(page,1);
+    return {words:[...baseline.slice(0,10),0,0x563412ff,0x402f,0x0010020a,1024,
+      ...extra.slice(1,10),status,42000,0x0901,40,4000,31000,6000,2408,0x031ffc00,0x80037b7f]};
+  }));
+}
+const measured=formatBluetoothReport(await calibrated(1),device);
+assert.match(measured,/RF calibration · dynamic · trim 42000 µs · 2408 estimates/);
+assert.match(measured,/18 \/ 52 \/ 86 · TX LO I \/ Q 47 \/ 64/);
+assert.match(measured,/RX DC I \/ Q .*10 \/ -16/);
+assert.match(measured,/TX gain I \/ Q 127 \/ 123 · phase 3 · DC I \/ Q 0 \/ -1/);
+assert.doesNotMatch(measured,/Fixed-divider|Probe 1/);
+assert.match(formatBluetoothReport(await calibrated(5),device),/factory VM187 fallback · TX IQ/);
+assert.match(formatBluetoothReport(await calibrated(258),device),/neutral TX defaults/);
 const pages=[];
 const experimental=await bluetoothDiagnostic(linkFor(page=>{
   pages.push(page);
