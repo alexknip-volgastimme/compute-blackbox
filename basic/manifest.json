@@ -207,12 +207,12 @@
     },
     {
       "id": 1145326642,
-      "version": 5,
+      "version": 6,
       "name": "DDLY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ddly.llfx",
-      "sha256": "86b83a5d64fd1ba4ce04c8607f8e13fa78b9cd04be3c11ae652b53c476e787d0",
+      "sha256": "65769de485132f8699ffe165e3d555706c29fedd656e7af072f3706391345e7b",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -303,12 +303,12 @@
     },
     {
       "id": 1398035019,
-      "version": 13,
+      "version": 14,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "STRECKWERK.llfx",
-      "sha256": "b9c6305ebc9745dc5c07e30cc2b1119b9168d27cc0ea76f791c0c1a9db2c9b62",
+      "sha256": "2c290ce8c6282c472435faa1121c5cc73f69039561e84715f918185d0f2ea076",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi"
