@@ -1246,6 +1246,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1380275761,
+      "version": 1,
+      "name": "REVERB",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "pedal-effects-v1/reverb.llfx",
+      "sha256": "d5d9991d36a104b9b10a2b1b37b1016dff6a17ee8c486e37ffc9f1454a61952c",
+      "packageBytes": 15236,
+      "stateBytes": 39476,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1396918362,
       "version": 10,
       "name": "SCHWARZLOCH",

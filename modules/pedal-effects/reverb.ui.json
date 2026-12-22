@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "primary": [
+    "MIX",
+    "DECAY",
+    "MOD",
+    {
+      "title": "ADVANCED",
+      "fields": [
+        "MODE",
+        "PRE-DELAY",
+        "SIZE",
+        "TONE",
+        "LOW CUT",
+        "WIDTH",
+        "MOD RATE"
+      ]
+    }
+  ],
+  "controls": {
+    "MIX": {
+      "widget": "slider"
+    },
+    "DECAY": {
+      "widget": "slider"
+    },
+    "MOD": {
+      "widget": "slider"
+    },
+    "SIZE": {
+      "widget": "slider"
+    },
+    "TONE": {
+      "widget": "slider"
+    },
+    "LOW CUT": {
+      "widget": "slider"
+    },
+    "WIDTH": {
+      "widget": "slider"
+    },
+    "MOD RATE": {
+      "widget": "slider"
+    }
+  }
+}
