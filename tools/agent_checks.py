@@ -47,7 +47,7 @@ NATIVE_PROBES = {
     "repeat",
     "tnmschn-comb",
 }
-HOST_PROBES = {"computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer"}
+HOST_PROBES = {"computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly"}
 SPECIAL = {
     "streckwerk": "streckwerk-test",
     "stereotool": "stereotool-test",
@@ -107,6 +107,7 @@ def select(paths, mode):
         return {"groups": ["quick"], "modules": []}
     probes = {"tests/" + n.replace("-", "_") + ".py": n for n in HOST_PROBES}
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
+    probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
     rows = (
         inventory()
         if mode in ("full", "release")

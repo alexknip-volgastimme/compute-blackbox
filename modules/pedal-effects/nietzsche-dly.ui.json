@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "primary": [
+    "TIME",
+    "HEADS",
+    "FEEDBACK",
+    "MIX",
+    "WIDTH",
+    {
+      "title": "MODULATION",
+      "fields": [
+        "MOD RATE",
+        "MOD DEPTH",
+        "MOD SHAPE",
+        "LOW CUT",
+        "HIGH CUT"
+      ]
+    },
+    {
+      "title": "HEAD LEVELS",
+      "fields": [
+        "HEAD 1",
+        "HEAD 2",
+        "HEAD 3",
+        "HEAD 4",
+        "FB MODE"
+      ]
+    }
+  ],
+  "controls": {
+    "TIME": {
+      "widget": "slider"
+    },
+    "MOD RATE": {
+      "widget": "slider"
+    },
+    "LOW CUT": {
+      "widget": "slider"
+    },
+    "HIGH CUT": {
+      "widget": "slider"
+    },
+    "HEAD 1": {
+      "widget": "slider"
+    },
+    "HEAD 2": {
+      "widget": "slider"
+    },
+    "HEAD 3": {
+      "widget": "slider"
+    },
+    "HEAD 4": {
+      "widget": "slider"
+    }
+  }
+}

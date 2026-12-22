@@ -1123,6 +1123,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1313102129,
+      "version": 1,
+      "name": "NIETZSCHE DLY",
+      "category": "Delay",
+      "origin": "COMPUTE",
+      "panelButton": "DLY",
+      "file": "pedal-effects-v1/nietzsche-dly.llfx",
+      "sha256": "9f2c4d151f19ef8c7be879ad76f3fa79649bc19c0131aae9f9bbb35b2716fe92",
+      "packageBytes": 14800,
+      "stateBytes": 40504,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1095582292,
       "version": 3,
       "name": "AMBIENT",
