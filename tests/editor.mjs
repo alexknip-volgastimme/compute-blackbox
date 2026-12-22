@@ -72,6 +72,9 @@ assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
 assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
   [[0x55564231,3,"COMPUTE"]]);
+assert.deepEqual(rows.filter(row=>row.name==="SPRING").map(row=>[row.id,row.version]),
+  [[0x53505231,1]]);
+assert(!byId.has(0x53505247), "LEGACY SPRING v3 lives in the archive");
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
 for (const file of await readdir(root,{recursive:true})) {
@@ -95,7 +98,7 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
 const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","PHASE 90","SMALL STONE","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
-const computeReverbs=new Set(["NEBELMASCHINE","REVERB","SCHWARZLOCH"]);
+const computeReverbs=new Set(["NEBELMASCHINE","REVERB","SCHWARZLOCH","SPRING"]);
 const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
 assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
 assert(!byId.has(0x504f4c50));
@@ -112,6 +115,15 @@ for (const row of rows) {
     (row.category==="Reverb" && !computeReverbs.has(row.name)) || legacyModules.has(row.name);
   assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (row.name==="SPRING") {
+    const {decodeModuleUI}=await import("../web/module-ui.js");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const count=bytes[32], end=68+24*count+view.getUint32(64,true);
+    const ui=decodeModuleUI(bytes.subarray(end-2-view.getUint16(end-4,true),end-4),count);
+    assert.deepEqual(ui.sections,[]);
+    assert.deepEqual(ui.fields.map(f=>f.group),[0,0,0,0,0,62,63,62,62]);
+    assert.deepEqual(ui.fields.slice(0,5).map(f=>f.widget),[1,1,1,1,1]);
+  }
   if (["ORGANOID","COMPUTRESSOR"].includes(row.name)) {
     const {decodeModuleUI}=await import("../web/module-ui.js");
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);

@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": ["MIX", "DECAY", "DWELL", "TONE", "WIDTH"],
+  "controls": {
+    "MIX": {"widget": "slider"},
+    "DECAY": {"widget": "slider"},
+    "DWELL": {"widget": "slider"},
+    "TONE": {"widget": "slider"},
+    "WIDTH": {"widget": "slider"}
+  },
+  "setup": {"fields": ["KICK"]}
+}
