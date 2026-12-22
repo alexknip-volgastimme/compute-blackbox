@@ -257,6 +257,8 @@ export function handoff(updater,selected) {
 // its handles, and only when a single replacement appears.
 export function pinnedUpdater(updater,selected) {
   const follow=handoff(updater,selected);
+  // The pedal requests each block when it is ready. Skip the per-block timer
+  // so a background tab can answer as soon as its MIDI event is delivered.
   return new class extends Updater {
     async find(filter) {
       if (filter && !filter(selected.id)) return null;
@@ -266,5 +268,5 @@ export function pinnedUpdater(updater,selected) {
       selected=await follow(filter,ms);
       return this.find(filter);
     }
-  }(updater.access,updater.log,updater.t);
+  }(updater.access,updater.log,{...updater.t,perRequest:0});
 }

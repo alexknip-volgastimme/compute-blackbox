@@ -7,7 +7,7 @@ import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
 import {sha256hex} from "./pxpkg.js?v=lib5-1";
 import {verifiedArchive,backupDevice} from "./recovery.js?v=lib5-1";
 import {storageRequest} from "./llfx.js?v=identity-1";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=lib5-1";
+import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=background-ota-1";
 import {LibraryError} from "./unified.js?v=lib5-1";
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
 import {validPrefs} from "./storage.js?v=dist-a8e7037d956e";
@@ -17,11 +17,11 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const check=(ok,message)=>{ if (!ok) throw Error(message); };
 const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 
-// Paint the instruction before a blocking browser permission or confirmation.
-const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
 async function approve(progress,message) {
   progress(null,message);
-  await painted();
+  // Browsers can suppress a native confirmation in a background tab.
+  while (document.hidden)
+    await new Promise(resolve=>document.addEventListener("visibilitychange",resolve,{once:true}));
   return confirm(message);
 }
 
@@ -614,8 +614,7 @@ export function stockUI($,run) {
       if (route!=="resume" && !backup) {
         check(window.showDirectoryPicker,"Use desktop Chrome or Edge to save and verify the backup.");
         progress(1,"Select a folder to save your device backup.");
-        await painted();
-        // A network download can outlive Chrome's transient user activation.
+        // Earlier async checks can outlive Chrome's transient user activation.
         if (!backupFolder && navigator.userActivation && !navigator.userActivation.isActive) {
           progress(null,"Click again to select a folder for the backup.");
           return;
