@@ -129,6 +129,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1111765553,
+      "version": 1,
+      "name": "BLUES DRIVER",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/BLUES-DRIVER-v1.llfx",
+      "sha256": "9d5583f9e359231c7c256abeaffd99f6bec9c17a9cc154213540bf7f8d1f14b9",
+      "origin": "COMPUTE",
+      "packageBytes": 4256,
+      "stateBytes": 432,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1297306673,
       "version": 1,
       "name": "MASS DISTORTION",

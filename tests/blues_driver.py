@@ -1,0 +1,103 @@
+"""Host regressions for the BD-2 voltage path and LLFX control/state contract."""
+from ctypes import CDLL, POINTER, c_int32, c_uint, c_uint8, c_void_p, cast
+import json
+from math import pi, sin, sqrt
+import os
+from pathlib import Path
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "modules/pedal-effects/blues-driver.c"
+FS = 48_000
+CODEC_FS = 1 << 23
+
+
+def render(process, state_bytes, samples, schedule, block):
+    guard = b"\x97" * 32
+    state = bytearray(state_bytes) + guard
+    state_array = (c_uint8 * len(state)).from_buffer(state)
+    pcm = (c_int32 * (2*len(samples)))(*(v for x in samples for v in (x,x)))
+    for start, stop, knobs in schedule:
+        p = (c_uint8 * 3)(*knobs)
+        for offset in range(start, stop, block):
+            buf = cast(c_void_p(cast(pcm, c_void_p).value+offset*8), POINTER(c_int32))
+            process(state_array, p, buf, min(block, stop-offset))
+    assert state[state_bytes:] == guard
+    assert pcm[::2] == pcm[1::2]
+    return pcm[::2]
+
+
+def gain_at(process, size, gain, tone, level, peak, hz):
+    x = [round(peak * sin(2*pi*hz*n/FS) * CODEC_FS/1.62) for n in range(4800)]
+    y = render(process, size, x, [(0, len(x), (gain,tone,level))], 8)
+    return sqrt(sum(v*v for v in y[2400:]) / sum(v*v for v in x[2400:]))
+
+
+def main():
+    spec = json.loads(MODULE.with_suffix(".json").read_text())
+    if len(sys.argv) > 1:
+        image = Path(sys.argv[1]).read_bytes()
+        assert image[:4] == b"LLFX" and image[6] == 4 and image[32:36] == bytes((3,1,129,0))
+        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),1)
+        assert struct.unpack_from("<H",image,26)[0] == spec["state_bytes"]
+        assert struct.unpack_from("<H",image,36)[0] == spec["latency_frames"]
+    assert spec["state_bytes"] <= 512 and spec["latency_frames"] == 7
+    assert spec["audio_headroom"] and "split" not in spec
+    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",1)
+    assert [p["name"] for p in spec["parameters"]] == ["Gain","Tone","Level"]
+    assert spec["parameters"][0]["default"] == 35 and spec["parameters"][1]["default"] == 50
+    for p in spec["parameters"]:
+        assert (p["bits"],p["min"],p["max"],p["step"]) == (8,0,100,1)
+    ui = json.loads(MODULE.with_suffix(".ui.json").read_text())
+    assert ui == {"version":2,"primary":["Gain","Tone","Level"]}
+
+    with tempfile.TemporaryDirectory() as work:
+        path = Path(work)/"bd2.so"
+        subprocess.run([os.environ.get("CC","cc"), "-O3", "-Wall", "-Wextra", "-Werror",
+                        "-shared", "-fPIC", "-DLLFX_HEADROOM=1", "-I", ROOT/"sdk/llfx",
+                        MODULE, "-o", path], check=True)
+        lib = CDLL(str(path))
+        process = lib.llfx_process
+        process.argtypes = [c_void_p, POINTER(c_uint8), POINTER(c_int32), c_uint]
+        process.restype = None
+        size = spec["state_bytes"]
+
+        # A quiet signal stays monotonic through the entire low-Gain range.
+        low = [gain_at(process,size,g,50,100,.0003,200) for g in range(41)]
+        assert all(a <= b for a,b in zip(low,low[1:]))
+        assert 1.8 < low[-1]/low[0] < 3.2
+        # The linear Tone control changes treble and leaves the bass nearly fixed.
+        bass = [gain_at(process,size,35,t,100,.0003,100) for t in (0,50,100)]
+        treble = [gain_at(process,size,35,t,100,.0003,4000) for t in (0,50,100)]
+        assert bass[-1]/bass[0] < 1.08
+        assert treble[-1]/treble[0] > 4 and treble[0] < treble[1] < treble[2]
+
+        # Distinct instance memory, guard bits, endpoint changes, silence
+        # recovery and host block partition. The module owns a mono signal.
+        rng = random.Random(199502)
+        noise = [rng.randrange(-8*CODEC_FS, 8*CODEC_FS) for _ in range(24_000)]
+        schedule = []
+        for i in range(0, len(noise), 32):
+            controls = tuple(rng.randrange(101) for _ in range(3))
+            if i % 160 == 0:
+                controls = (100,100,0)
+            schedule.append((i,i+32,controls))
+        silence = 3*FS
+        samples = noise + [0]*silence
+        schedule.append((len(noise),len(samples),(100,100,100)))
+        y = render(process,size,samples,schedule,8)
+        assert y == render(process,size,samples,schedule,32)
+        assert y == render(process,size,samples,schedule,1)
+        assert all(v == 0 for lo,hi,p in schedule if p[2] == 0 for v in y[lo:hi])
+        assert max(abs(v) for v in y[-FS:]) < 64
+        assert 0 < max(abs(v) for v in y[:len(noise)]) <= 4*CODEC_FS
+    print("PASS BLUES DRIVER controls, low-Gain sweep, headroom, block parity and recovery")
+
+
+if __name__ == "__main__":
+    main()

@@ -49,7 +49,7 @@ NATIVE_PROBES = {
 }
 HOST_PROBES = {
     "computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly",
-    "palindrom-dly",
+    "palindrom-dly", "blues-driver",
 }
 SPECIAL = {
     "streckwerk": "streckwerk-test",
