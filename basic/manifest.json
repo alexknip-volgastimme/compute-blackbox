@@ -479,6 +479,18 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1380275761,
+      "version": 2,
+      "name": "REVERB",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "reverb.llfx",
+      "sha256": "ddb0828eac9a4d216c77d3b0e0c33e73b5d6614a62a136c0aaad208afcce9e82",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
     }
   ]
 }
