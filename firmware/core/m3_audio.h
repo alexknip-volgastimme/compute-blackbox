@@ -273,6 +273,10 @@ static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_output(
 }
 #endif
 
+#if COMPUTE_M7
+// Both the tuner and the admission pass read at most one stereo slice.
+static const int32_t slice_silence[2*EFFECT_FRAMES];
+#endif
 #if COMPUTE_BLE
 __attribute__((noinline,aligned(32)))
 #endif
@@ -294,8 +298,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     processed_load = m3_available() ? m3_load() : 0;
 #endif
 #if COMPUTE_M7
-    static const int32_t silence[2*EFFECT_FRAMES];
-    const int32_t *instrument=processed_load & LOAD_TUNER ? silence : raw;
+    const int32_t *instrument=processed_load & LOAD_TUNER ? slice_silence : raw;
     unsigned listeners=(processed_load & LOAD_REAMP) ? 0 : guitar_route.attack_listeners;
     unsigned auto_mode=auto_tap.mode;
     if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(instrument,frames,listeners);
@@ -363,7 +366,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         auto_tap_fade(rx,tx,frames);
         rx=tx;
     }
-    if (processed_load & LOAD_TUNER) rx=silence;
+    if (processed_load & LOAD_TUNER) rx=slice_silence;
 #endif
     if (processed_load & LOAD_REAMP) {
         for (unsigned i = 0; i < frames; ++i) {
@@ -453,11 +456,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M7
 static __attribute__((noinline)) void admission_slice(Master *m,int32_t *tx,unsigned frames)
 {
-    static const int32_t silence[2*EFFECT_FRAMES];
     unsigned first=admission_frame-1;
     unsigned offset=(first+(first>>11)*31) & (PROBE_SIGNAL_FRAMES-1);
     admission_frame+=frames;
-    m3_slice(m,admission_signal ? admission_signal+2*offset : silence,tx,frames*2);
+    m3_slice(m,admission_signal ? admission_signal+2*offset : slice_silence,tx,frames*2);
 }
 #endif
 

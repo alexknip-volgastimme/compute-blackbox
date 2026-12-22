@@ -884,7 +884,8 @@ static __attribute__((noinline)) void fx_alignment(EffectRoute *r)
     r->align_suspended=0;
 }
 
-static inline void fx_sync_process(FxInstance *inst,int32_t *pcm,unsigned frames)
+// Keep the ordinary LLFX dispatch in the audio path under -Oz.
+static inline __attribute__((always_inline)) void fx_sync_process(FxInstance *inst,int32_t *pcm,unsigned frames)
 {
     if (!inst->dynamic_latency) {
         inst->process(inst->state,inst->value,pcm,frames);

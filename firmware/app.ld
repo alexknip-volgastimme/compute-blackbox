@@ -23,17 +23,21 @@ SECTIONS {
         *m12-unified/*.o(.text.isr_alnk0 .text.fm1_alnk0_irq .text.iis_irq_handler
             .text.receive .text.transmit .text.callback .text.dma_callback .text.adaptive_observe
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
-            .text.m3_slice .text.raw_transfer .text.graph_transfer)
+            .text.m3_slice .text.raw_transfer .text.graph_transfer .text.scale)
         *m12-modern/*.o(.text.isr_alnk0 .text.fm1_alnk0_irq .text.iis_irq_handler
             .text.receive .text.transmit .text.callback .text.dma_callback .text.adaptive_observe
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
-            .text.m3_slice .text.raw_transfer .text.graph_transfer)
-        *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr)
-        *m12-modern/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr)
+            .text.m3_slice .text.raw_transfer .text.graph_transfer .text.scale)
+        *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
+            .text.panel_shift .text.foreground_due)
+        *m12-modern/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
+            .text.panel_shift .text.foreground_due)
         *m12-unified/*.o(.text.fx_process .text.effect_chain_process
-            .text.worker_busy .text.worker_online .text.worker_submit)
+            .text.worker_busy .text.worker_online .text.worker_submit
+            .text.fx_u16 .text.fx_get .text.fx_budget_key .text.llfx_bus_sample)
         *m12-modern/*.o(.text.fx_process .text.effect_chain_process
-            .text.worker_busy .text.worker_online .text.worker_submit)
+            .text.worker_busy .text.worker_online .text.worker_submit
+            .text.fx_u16 .text.fx_get .text.fx_budget_key .text.llfx_bus_sample)
         /* Unified only. Avoid conflicts between the UI, USB poll and audio
            IRQ in the 64-byte XIP cache lines. Keep .rodata (notably modes)
            in object order. See docs/UNIFIED-INTEGRATION-STATUS.md. */
