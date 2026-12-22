@@ -1,4 +1,4 @@
-COMPUTE OCTAVER v3
+COMPUTE OCTAVER v4
 SPDX-License-Identifier: GPL-3.0-only
 Source and build instructions
 https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/modules/pedal-effects/OCTAVER.md

@@ -72,7 +72,7 @@ INLINE float match(const Tracker *d, float period, unsigned width)
     return 1.f - ab*ab/(aa*bb) + .35f*(aa-bb)*(aa-bb)/((aa+bb)*(aa+bb)) + .4f*bit_error;
 }
 
-INLINE void accept(Tracker *d)
+INLINE void accept(Tracker *d, unsigned bass)
 {
     if (!d->best || (!d->period && d->peak < .002f)) {
         d->confirmations = 0;
@@ -83,7 +83,10 @@ INLINE void accept(Tracker *d)
         if (d->error > .23f) return;
         d->period += .6f*(period-d->period);
     } else {
-        if (d->error > .07f) {
+        // Allow some residual string energy on a new bass note. Keep the
+        // tighter gate below 36 Hz where double periods can mimic low B/A.
+        float max_error = bass && period <= 165.f ? .125f : .07f;
+        if (d->error > max_error) {
             d->confirmations = 0;
             return;
         }
@@ -134,7 +137,9 @@ INLINE void track(Tracker *d, float input, unsigned bass)
     if (d->high) d->bits[at>>5] |= mask;
     else d->bits[at>>5] &= ~mask;
 
-    if (d->period && ++d->age > (bass ? 420u : 360u)) d->period = 0.f;
+    // Extend the 30 ms GUITAR hold only for the new low-string range.
+    unsigned hold = bass ? 420u : (d->period > 220.f ? 504u : 360u);
+    if (d->period && ++d->age > hold) d->period = 0.f;
     if (!d->cursor && d->count >= 2 && t-d->scan >= (bass ? 15u : 30u)) {
         d->scan = t;
         d->anchor = (d->next-1) & (EDGES-1);
@@ -147,18 +152,23 @@ INLINE void track(Tracker *d, float input, unsigned bass)
     Crossing head = d->edge[d->anchor];
     Crossing old = d->edge[(d->anchor-d->cursor) & (EDGES-1)];
     float period = (float)(head.time-old.time) + old.fraction - head.fraction;
-    if (period > (bass ? 246.f : 220.f)) d->cursor = d->limit;
+    // Leave tuning margin below A0 at 6 kHz and E1 at 12 kHz.
+    if (period > (bass ? 228.f : 312.f)) d->cursor = d->limit;
     else if (period >= (bass ? 7.f : 7.2f) && d->scan-head.time < period+8.f) {
-        // On low strings use part of the second cycle for acquisition,
-        // then compare a full cycle, rounded up to a word boundary.
+        // On low strings use part of the second cycle for acquisition.
+        // Keep room for the lag, interpolation and seven more scan ticks
+        // in the 512-sample history even at the longest GUITAR period.
         unsigned width = ((unsigned)period+31) & ~31u;
         if (!d->period && period > 120.f) width = ((unsigned)(period*.56f)+31) & ~31u;
-        if (width > 224) width = 224;
+        if (width > 224) width = period > 280.f ? 192 : 224;
         if (width + (unsigned)period + 1 <= d->valid - (t-d->scan)) {
             float error = match(d, period, width);
             // Discount interpolation error at short fractional lags.
             if (period < 18.f) error *= .72f;
-            if (error + .045f < d->error) {
+            // A ringing bass string can improve the fit at twice the
+            // period. Require a clear win before dropping an octave.
+            float margin = bass && period > 1.8f*d->best ? .08f : .045f;
+            if (error + margin < d->error) {
                 d->error = error;
                 d->best = period;
                 if (error < .032f) d->cursor = d->limit;
@@ -167,7 +177,7 @@ INLINE void track(Tracker *d, float input, unsigned bass)
     }
     if (++d->cursor > d->limit) {
         d->cursor = 0;
-        accept(d);
+        accept(d, bass);
     }
 }
 

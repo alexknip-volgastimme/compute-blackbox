@@ -23,6 +23,39 @@ def frequency(samples):
     return 48000 * (len(edges)-1) / (edges[-1]-edges[0])
 
 
+def low_strings(process, State):
+    sub = Params(0, 50, 0, 0, 40, 0, 0, 50)
+    for key in range(28, 34):  # E1 through A1 on a four-string bass
+        samples = pluck(key, 24000, bass=True)
+        for bass in (0, 1):
+            sub[5] = bass
+            audio = mono(process, State(), sub, samples)
+            measured = frequency(audio[6000:])
+            assert abs(measured / (hz(key)*.5) - 1) < .02, (key, bass, measured)
+
+    # B0 still ringing under G1 used to pull SUB -1 down to about 12 Hz.
+    def note(key, t):
+        p = 2*math.pi*hz(key)*t
+        wave = math.sin(p) + .44*math.sin(2*p+.3) + .29*math.sin(3*p+.4)
+        return wave * min(250*t, 1) * math.exp(-1.6*t)
+
+    samples = []
+    for i in range(36000):
+        t = i/48000
+        x = note(23, t)
+        if t >= .24:
+            x = x*.45*math.exp(-(t-.24)/.52) + note(31, t-.24)
+        samples.append(int(1300000*x))
+    sub[5] = 1
+    audio = mono(process, State(), sub, samples)
+    # Check individual cycles after acquisition so a short dip can't hide
+    # in the average pitch of the sustained note.
+    edges = [i for i in range(18000, len(audio)) if audio[i-1] <= 0 < audio[i]]
+    assert len(edges) >= 8, edges
+    for a, b in zip(edges, edges[1:]):
+        assert abs(48000/(b-a) / (hz(31)*.5) - 1) < .05, (a, b)
+
+
 def exercise(process, State):
     frame = [123456, -654321] + [0]*14
     dry = Params(50, 0, 0, 0, 40, 0, 55, 50)
@@ -51,6 +84,8 @@ def exercise(process, State):
             assert abs(measured / (hz(key)*ratio) - 1) < .02, (key, voice, measured)
             tail = mono(process, state, controls, [0]*14400)
             assert not any(tail[-480:])
+
+    low_strings(process, State)
 
     # Shape has a continuous midpoint. Muting all wet voices returns to
     # the exact dry stream, even with live envelope and filter history.

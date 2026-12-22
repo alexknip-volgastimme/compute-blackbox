@@ -1,6 +1,8 @@
-# OCTAVER v3
+# OCTAVER v4
 
-Play single notes. Use BASS for extended low strings down to A0 (27.5 Hz).
+Play single notes. GUITAR covers standard four-string bass down to E1
+(41.2 Hz). Use BASS for five strings including B0 (30.87 Hz) and Drop A
+(27.5 Hz). Mute the previous string when crossing strings.
 DRY passes the input immediately. The octave voices fade in when the tracker
 has a period and follow the input envelope. Leave headroom when adding voices.
 
@@ -17,8 +19,8 @@ into saturated, asymmetric switched waveforms inspired by the Boss OC-2.
 The switches follow tracked phase to avoid false toggles on bright attacks.
 UP +1 is a separate sine voice.
 
-The module ID is 0x45420200. Earlier presets can sound louder with
-the new scale. Check DRY, UP +1 and VOLUME when reopening them.
+The module ID is 0x45420200. Version 4 keeps the v3 controls and levels.
+Check DRY, UP +1 and VOLUME when reopening presets from before v3.
 
 ## Tracking
 
@@ -67,13 +69,24 @@ of active audio with no jumps above ten semitones between adjacent voiced
 estimates. Activity used 10 ms windows with peaks above 1% full scale.
 Those performances have no frame-by-frame pitch labels.
 
-Strict COMPUMULATOR, 0.7.4 Legacy, 360 MHz, DMA8, 48 kHz, 2,452 bytes of
-state. On 19,000 frames of Q low E2, CPU0 IRQ was 3.413% empty, 6.424%
-at the v2 defaults and 6.698% with SUB -2 at 35 and UP +1 at 65 on v2. The latter adds
-3.285 percentage points. No late blocks or DMA gaps occurred. Minimum
-slack across the runs was 147 µs.
+### Low strings in v4
 
-In separate strict runs, isolated SUB -1 tracked five DI plucks and two
-synthetic plucks with a dominant second harmonic without a sustained octave
-error. After subtracting the 16-frame transport baseline, onset on B0 took
-55.2 ms and A0 took 59.9 ms. Hardware timing and listening remain unverified.
+The bass tests used regular plucks from [Karoryfer Black and Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/tree/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples).
+The host tracker found the correct first pitch within 60 cents on 99/99
+BASS attacks (B0–A1) and 54/54 GUITAR attacks (E1–A1). On the translated
+package, median SUB -1 onset from 5% of each input peak was 72.3 ms and
+69.3 ms respectively. The largest sustained errors over 200–550 ms were
+31.5 and 14.7 cents.
+
+On 300 simulated string changes with overlapping recordings, v3 sometimes
+chose twice the correct period. The number of transitions with over 5 ms
+of estimates more than 850 cents low fell from 12 to 0, excluding estimates
+within 70 cents of the previous note. This monophonic test still allows
+gaps during acquisition. Two sustained notes can confuse the tracker.
+
+Strict COMPUMULATOR, 0.7.5 Legacy, 360 MHz, DMA8, 48 kHz, 2,452 bytes of
+state. On 24,000 frames of darkblack_e2_f_rr1 (sounding E1), isolated
+SUB -1 measured about 20.7 Hz in both ranges. CPU0 IRQ was 3.446% empty,
+6.715% in GUITAR and 6.450% in BASS with SUB -2 at 35 and UP +1 at 65.
+No late blocks or DMA gaps occurred. Hardware timing and listening remain
+unverified.
