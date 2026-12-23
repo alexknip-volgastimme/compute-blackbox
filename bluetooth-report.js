@@ -82,6 +82,15 @@ export function formatBluetoothReport(d, device,scope="full") {
     const t=d.discovery, control=n=>n===255 ? "none" : byte(n);
     const origin=["no disconnect recorded","peer LL_TERMINATE_IND","local disconnect","link loss / stack error","local radio stop","radio fault"];
     const stage=["CONNECT_IND","LL control","L2CAP start","L2CAP continuation","L2CAP complete","ATT request"];
+    const procedure=["none","feature","length","terminate","connection update","PHY","encryption","version"];
+    for (const p of d.procedures ?? []) {
+      if (!p.session) continue;
+      lines.push("LL link #"+p.session+" · "+(p.elapsed10===65535 ? "≥" : "")+p.elapsed10*10+" ms · "+
+        origin[p.origin]+(p.reason ? " "+byte(p.reason) : "")+" · ATT "+(p.att ? "seen" : "none"),
+        "Control RX / TX "+control(p.rx)+" / "+control(p.tx)+" · pending local / remote "+
+        procedure[p.local]+" / "+procedure[p.remote]+" · queue head "+control(p.queued),
+        "Driver / ACK (mod 256) "+p.handed+" / "+p.acked+" · via IRQ45 "+p.eventTx);
+    }
     lines.push("Discovery · link #"+t.session+" · "+origin[t.origin]+(t.reason ? " "+byte(t.reason) : ""),
       "Last stage "+stage[t.stage]+" · LL control RX / TX "+control(t.llRx)+" / "+control(t.llTx)+
       " · interval "+t.interval*1.25+" ms · TX / RX octets "+t.txOctets+" / "+t.rxOctets,
