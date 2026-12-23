@@ -78,6 +78,25 @@ export function formatBluetoothReport(d, device,scope="full") {
       "SMP pairing "+s.pairing+" peer failure "+byte(s.failed)+" · encrypted "+s.encrypted+
       " · bond new "+s.newBond+" reused "+s.reused+" key missing "+s.missing+" · CCCD enabled "+s.subscribed+" restored "+s.restored);
   });
+  if (d.discovery?.session) {
+    const t=d.discovery, control=n=>n===255 ? "none" : byte(n);
+    const origin=["no disconnect recorded","peer LL_TERMINATE_IND","local disconnect","link loss / stack error","local radio stop","radio fault"];
+    const stage=["CONNECT_IND","LL control","L2CAP start","L2CAP continuation","L2CAP complete","ATT request"];
+    lines.push("Discovery · link #"+t.session+" · "+origin[t.origin]+(t.reason ? " "+byte(t.reason) : ""),
+      "Last stage "+stage[t.stage]+" · LL control RX / TX "+control(t.llRx)+" / "+control(t.llTx)+
+      " · interval "+t.interval*1.25+" ms · TX / RX octets "+t.txOctets+" / "+t.rxOctets,
+      "LL driver / ACK (mod 256) "+t.handed+" / "+t.acked+" · L2CAP CID "+byte(t.cid)+" · partial "+t.have+"/"+t.need,
+      "ATT MTU "+t.mtu+" · rejected "+t.rejected+" · lost before driver "+t.lost+
+      (t.requests.length ? " · oldest first" : " · no requests"));
+    const names={2:"MTU",4:"Find Information",6:"Find By Type Value",8:"Read By Type",10:"Read",12:"Read Blob",16:"Read By Group Type",18:"Write"};
+    for (const r of t.requests) {
+      const range=[4,6,8,16].includes(r.op);
+      lines.push("ATT "+byte(r.op)+" "+(names[r.op] ?? "request")+
+        (range ? " "+r.first+"–"+r.last : r.first ? " handle "+r.first : "")+" ("+r.size+" B) → "+
+        (r.length ? byte(r.reply)+" ("+r.length+" B)" : "no response")+(r.error ? " error "+byte(r.error) : "")+
+        " · queued "+(r.flags&1)+" driver "+(r.flags>>1&1)+(r.flags&4 ? " TX busy" : "")+(r.flags&8 ? " lost" : ""));
+    }
+  } else if (d.discovery) lines.push("No peripheral connection since boot.");
   if (d.vcoSteps && !d.vcoFound) lines.push("Warning · VCO fixed-divider search did not find an in-range band.");
   if (d.samples === undefined) {
     lines.push("Legacy report · individual probes and baseband samples unavailable.");

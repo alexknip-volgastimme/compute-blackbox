@@ -454,7 +454,7 @@ def incremental():
         expect(page.get_by_role("button", name="Remove Effect A from slot 1")).to_be_visible()
         assert writes.count((4, 1)) == 1
         page.get_by_text("+ ADD FX", exact=True).tap()
-        expect(page.locator("#add-results")).to_contain_text("Effect B")
+        expect(page.locator("#add-results")).to_contain_text("EFFECT B")
         page.locator("#add-cancel").tap()
         page.get_by_role("link", name="Copilot", exact=True).click()
         expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")

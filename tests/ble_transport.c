@@ -496,6 +496,21 @@ static void discovery_tests(void)
     peer_packet(3,term,2);
     assert(bt_discovery.stage==1 && !bt_discovery.next && bt_discovery.ll_rx==LL_VERSION_IND);
     assert(bt_discovery.ll_tx==LL_VERSION_IND && bt_discovery.origin==1 && bt_discovery.reason==0x13);
+    // Duplicate RX SN while the engine still owns the TX buffer. Only a
+    // released buffer counts as an ACK. No duplicate ATT transaction.
+    connect_peer();
+    unsigned tx=CB->txtog&1, repeats=ble_hw_stat.rx_repeat;
+    const uint8_t exchange[]={3,0,4,0,2,247,0};
+    peer_packet(2,exchange,sizeof exchange);
+    assert(drv.tx_rec[tx] && bll.handed==1 && !bll.acked);
+    CB->rxdhdr[drv.rx_next]=(sizeof exchange<<8)|((drv.rx_sn^1)<<3)|2;
+    CB->rxstat[drv.rx_next]=1;
+    CB->rxbufcntl[drv.rx_next]|=1;
+    ble_wl82_rx_irq();
+    assert(ble_hw_stat.rx_repeat==repeats+1 && bt_discovery.next==1 && !bll.acked);
+    CB->txbufcntl[tx]|=1;
+    peer_packet(3,term,2);
+    assert(bt_discovery.handed==1 && bt_discovery.acked==1 && !bt_discovery.lost);
     for (unsigned mtu=23;mtu<=247;mtu+=112) {
         connect_peer();
         assert(!bt_discovery.next && !bt_discovery.origin);
@@ -531,6 +546,8 @@ static void discovery_tests(void)
         uint8_t find[23]={6,1,0,255,255,0,0x28};
         memcpy(find+7,V_EDITOR,16);
         assert(!memcmp(exchange_att(find,23),(uint8_t[]){7,16,0,19,0},5));
+        assert(!memcmp(exchange_att((uint8_t[]){6,1,0,255,255,3,0x28,2,3,0,0,0x2a},12),
+                       (uint8_t[]){7,2,0,3,0},5));
         assert(exchange_att((uint8_t[]){6,1,0,255,255,2,0x29,0,0},9)[0]==7);
         assert(exchange_att((uint8_t[]){6,19,0,19,0,2,0x29,0,0},9)[4]==ATT_ERR_NOT_FOUND);
         assert(exchange_att((uint8_t[]){8,2,0,1,0,3,0x28},7)[4]==ATT_ERR_HANDLE);

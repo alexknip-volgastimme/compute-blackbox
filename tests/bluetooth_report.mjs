@@ -113,7 +113,6 @@ await assert.rejects(bluetoothDiagnostic(linkFor(()=>({words:baseline}))),/lengt
 const empty=formatBluetoothReport({...modern,samples:0,vcoSteps:0},device);
 assert.match(empty,/samples unavailable/);
 assert.doesNotMatch(empty,/Warning|DMA guard head/);
-console.log("PASS Bluetooth SysEx report, raw comparator probes, legacy firmware and incomplete snapshots");
 
 const journal=await bluetoothDiagnostic(linkFor(page=>{
   if (page===1) return {words:[...baseline,63,...extra.slice(1)]};
@@ -158,3 +157,22 @@ const bounded=await bluetoothDiagnostic(linkFor(page=>{
 const boundedText=formatBluetoothReport(bounded,device);
 for (const part of ["Audio DMA · boot 3","pending pair","TX 0x01C73F88","count 16 words","CPU1 2400 / 100"])
   assert.ok(boundedText.includes(part),part);
+
+const discovery=async bytes=>bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,4096,...extra.slice(1)]};
+  assert.equal(page,31);
+  return {bytes};
+}));
+const packet=new Uint8Array(102);
+packet.set([3,1,247,1,12,12,27,27,24,0,4,0,0,0,0,0,1,1,18,17,5,0x13]);
+packet.set([20,0,255,255,16,7,1,5,10,7],92);
+packet.set([3,0,0,0,10,3,11,8,0,9],22);
+const early=formatBluetoothReport(await discovery(packet),device);
+assert.match(early,/link #3 · peer LL_TERMINATE_IND 0x13/);
+assert.match(early,/MTU 247 · rejected 1 · lost before driver 1/);
+assert.match(early,/Group Type 20–65535 .*error 0x0a · queued 1 driver 1 TX busy[\s\S]*Read handle 3 .*driver 0 lost/);
+packet.fill(0,22);
+packet[20]=1;
+assert.match(formatBluetoothReport(await discovery(packet),device),/LL control RX \/ TX 0x0c \/ 0x0c[\s\S]*no requests/);
+await assert.rejects(discovery(packet.slice(0,101)),/Incomplete Bluetooth discovery/);
+console.log("PASS Bluetooth SysEx, discovery ring, raw comparator probes, legacy firmware and incomplete snapshots");
