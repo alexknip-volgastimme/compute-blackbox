@@ -39,9 +39,11 @@ typedef struct {
     Poles poles[SECTIONS];
     Filter memory[SECTIONS];
     unsigned model, cab;
+    float ratio;
+    uint16_t shift, next_section;
     float gain, fade, wet, predelay, width, volume;
 } State;
-_Static_assert(sizeof(State) == 2404, "manifest state");
+_Static_assert(sizeof(State) == 2412, "manifest state");
 
 INLINE float unpack(unsigned bits)
 {
@@ -49,22 +51,58 @@ INLINE float unpack(unsigned bits)
     return value.f;
 }
 
-static void select_model(State *s, const Bank *bank, unsigned index, unsigned cab)
+INLINE float shift_ratio(unsigned shift)
+{
+    return exp2_control(((float)shift-50.f)*.01f);
+}
+
+INLINE Poles section(const Model *m, unsigned j, float ratio)
+{
+    uint32_t u = m->section[j];
+    float c = unpack((u & 2047) << 17);
+    float d = unpack(((u >> 11) & 1023) << 18);
+    float t = unpack(((u >> 21) & 1023) << 18);
+    if (u >> 31) t = -t;
+    // Scale analog frequency before the bilinear transform. The packed
+    // denominator in s=(1-z^-1)/(1+z^-1) is (4-c-2d)s^2 + 2ds + c.
+    if (ratio!=1.f) {
+        float square=ratio*ratio;
+        float norm=1.f/(1.f+.25f*c*(square-1.f)+.5f*d*(ratio-1.f));
+        c*=square*norm;
+        d*=ratio*norm;
+        t*=ratio*norm;
+    }
+    if (j==0) t=1.f-.5f*d-.25f*c;
+    if (j==1) t=.25f*c;
+    return (Poles){t,c+d-2.f,1.f-d};
+}
+
+INLINE void move_shift(State *s, const Bank *bank, unsigned target)
+{
+    // Finish each sweep even if another MIDI value arrives mid-sweep.
+    if (!s->next_section) {
+        if (target==s->shift) return;
+        int delta=(int)target-s->shift;
+        s->shift+=delta>5 ? 5 : delta<-5 ? -5 : delta;
+        s->ratio=shift_ratio(s->shift);
+    }
+    unsigned j=s->next_section;
+    s->poles[j]=section(&bank->models[s->model-1],j,s->ratio);
+    s->next_section=(j+1==SECTIONS) ? 0 : j+1;
+}
+
+INLINE void select_model(State *s, const Bank *bank, unsigned index, unsigned cab, unsigned shift)
 {
     const Model *m = &bank->models[index];
     s->air_mid.memory = s->air_high.memory = s->thump.memory = (Filter){0};
     s->model = index+1;
     s->cab = cab;
     s->gain = m->gain;
+    s->shift=shift;
+    s->ratio=shift_ratio(shift);
+    s->next_section=0;
     for (unsigned j=0; j<SECTIONS; ++j) {
-        uint32_t u = m->section[j];
-        float c = unpack((u & 2047) << 17);
-        float d = unpack(((u >> 11) & 1023) << 18);
-        float t = unpack(((u >> 21) & 1023) << 18);
-        if (u >> 31) t = -t;
-        if (j == 0) t = 1.f - .5f*d - .25f*c;
-        if (j == 1) t = .25f*c;
-        s->poles[j] = (Poles){ t, c+d-2.f, 1.f-d };
+        s->poles[j]=section(m,j,s->ratio);
         s->memory[j] = (Filter){0,0};
     }
     s->room.valid = 0;
@@ -217,13 +255,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->air_mid.amount=mid_cut;
         s->air_high.amount=treble;
         s->thump.amount=bass;
-        select_model(s,bank,index,cab);
         s->fade=1.f;
         s->wet=wet;
         s->predelay=delay; s->width=width; s->volume=volume;
-    } else if (s->model!=index+1 && s->fade==0.f) {
-        select_model(s,bank,index,cab);
     }
+    if (!s->model || (s->model!=index+1 && s->fade==0.f)) {
+        select_model(s,bank,index,cab,p[10]);
+    }
+    move_shift(s,bank,p[10]);
     float fade=s->model==index+1 ? 1.f : 0.f;
     float x[16];
     for (unsigned i=0; i<frames; ++i) x[i]=(float)llfx_mono(pcm+2*i);

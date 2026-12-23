@@ -21,6 +21,12 @@ Vox also have Rear. If the stored Rear selection is unavailable, the DSP
 uses Balanced, matching the display. The selection returns on a compatible
 cabinet. A short fade through silence isolates changes to the filter bank.
 
+**SHIFT** moves all twelve CAB/MIC sections together. 50 is neutral,
+0 lowers the tuning by six semitones and 100 raises it by six. This
+scales the analog frequencies before the bilinear transform, so the
+shift tapers towards Nyquist. AIR, THUMP and room timing stay fixed.
+Knob changes update one section per block, up to five units per sweep.
+
 **AIR** and **THUMP** scale the supplied EQ curves from 0 to 100% after
 the mic and before the room feed. AIR combines a dip around 2.62 kHz
 with a broad boost around 12.88 kHz (about −6.3 and +11.7 dB combined

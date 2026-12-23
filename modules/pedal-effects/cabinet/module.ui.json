@@ -1,7 +1,7 @@
 {
   "version": 2,
   "primary": [
-    "CAB", "MIC", "AIR", "THUMP", "ROOM", "PRE-DELAY", "WIDTH", "VOLUME",
+    "CAB", "MIC", "SHIFT", "AIR", "THUMP", "ROOM", "PRE-DELAY", "WIDTH", "VOLUME",
     {"title": "MORE", "fields": ["MODE", "DRY MIX"]}
   ],
   "controls": {

@@ -34,7 +34,7 @@ static double magnitude(const int32_t *buffer, double hz)
 
 static void check_tone(void)
 {
-    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={[10]=50};
     p[5]=100;
     impulse(dry,p,8);
     for (unsigned depth=50; depth<=100; depth+=50) {
@@ -58,7 +58,7 @@ static void check_tone(void)
 
 static void check_dry_mix(void)
 {
-    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={[10]=50};
     int32_t raw[2*N], input[2*N];
     const int32_t *source=raw;
     memcpy(p+LLFX_RAW_INPUT_OFFSET,&source,sizeof source);
@@ -111,7 +111,7 @@ static void check_dry_mix(void)
 
 int main(void)
 {
-    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={[10]=50};
     p[5]=100;
     for (unsigned cab=0; cab<8; ++cab) {
         p[0]=cab;
@@ -186,6 +186,20 @@ int main(void)
         float a=read_room(store_room(i));
         assert(a==-read_room(store_room(-i)) && fabsf(a-i)<=1+i*.0003f);
     }
+    // A rapid reversal must finish at the original tuning without drift.
+    State sweep={0};
+    uint8_t knobs[LLFX_RAW_INPUT_PORT_BYTES]={[5]=100,[10]=50};
+    llfx_process(&sweep,knobs,signal,8);
+    Poles original[SECTIONS];
+    memcpy(original,sweep.poles,sizeof original);
+    for (unsigned i=0; i<500; ++i) {
+        knobs[10]=i<120 ? 0 : i<360 ? 100 : 50;
+        memset(signal,0,sizeof signal);
+        llfx_process(&sweep,knobs,signal,8);
+        if (i==119) assert(sweep.poles[1].b0<original[1].b0);
+        if (i==359) assert(sweep.poles[1].b0>original[1].b0);
+    }
+    assert(!memcmp(original,sweep.poles,sizeof original));
     check_tone();
     check_dry_mix();
 }
