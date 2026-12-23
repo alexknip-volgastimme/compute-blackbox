@@ -254,9 +254,6 @@ BLE_API int ble_ll_hw_connect_ind(const uint8_t *pdu, uint8_t len)
     c.latency = 0;                                 /* we listen at every event */
     ble_hw_conn_start(&c);
     ble_host_connected();
-#ifdef COMPUTE_PERIPHERAL_START
-    COMPUTE_PERIPHERAL_START();
-#endif
     return 1;
 }
 

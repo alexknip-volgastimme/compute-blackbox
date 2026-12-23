@@ -66,8 +66,6 @@ static void editor_disconnected(uint8_t reason);
 #define COMPUTE_ENCRYPTED() editor_encrypted()
 #define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
 static void controller_tx(unsigned s);
-static void peripheral_start(void);
-#define COMPUTE_PERIPHERAL_START() peripheral_start()
 #define COMPUTE_EDITOR_GATT 1
 #define BLE_CCM_CACHE_ROUNDS 1
 #include "ble_stack.c"
@@ -80,7 +78,11 @@ static void __attribute__((section(".xip_cold"),noinline)) peripheral_start(void
 {
     if (drv.state!=HW_CONN || drv.master || bll.interval!=48) return;
     unsigned s=hw_tx_read();
-    if ((s&6u)!=6u || hw_tx_read()!=s || !ll_version_send()) return;
+    if ((s&6u)!=6u || hw_tx_read()!=s) {
+        bt_discovery.controller.first=0x20u; // Already busy or changing.
+        return;
+    }
+    if (!ll_version_send()) return;
     bll.lproc=P_VER;
     bll.lproc_t=ble_hw_time_us();
     hw_tx_service(); // Fresh ownership snapshot and the normal handoff.
@@ -94,7 +96,7 @@ static void __attribute__((section(".xip_cold"),noinline)) controller_tx(unsigne
     BtController *c=&bt_discovery.controller;
     unsigned recorded=drv.tx_rec[0] | (drv.tx_rec[1]<<1);
     unsigned sample=s | (recorded<<3);
-    if (!c->calls) c->first=sample;
+    if (!c->calls) c->first|=sample;
     else if ((c->last^sample)&1u) ++c->toggles;
     c->last=sample;
     c->len0=CB->txdhdr[0]>>8;
@@ -496,6 +498,7 @@ BLE_API void ble_app_state(void)
         bt_discovery=(BtDiscovery){.session=security[0].session,.mtu=23,.ll_rx=255,.ll_tx=255};
         bt_discovery.proc[1]=prior;
         bt_discovery.controller.session=security[0].session;
+        peripheral_start();
         response_end=0;
     }
     if (connected!=link.connected || (link.ready && !ready)) bt_stream_reset();

@@ -52,6 +52,7 @@ typedef struct {
 // Op 58, page 33. Latest peripheral link up to first observed TX release.
 // Sample bits: 0 TXTOG, 1..2 free buffers, 3..4 driver records (before service).
 // first only: 7 = early version queued, 5..6 = recorded buffers after setup.
+// Bit 5 alone (bit 7 clear) means setup found a busy or unstable slot.
 typedef struct {
     uint16_t events, rx_seen, evt_only, irq45, calls, busy, blocked, toggles, repeats, errors;
     uint8_t first, last, len0, len1, rx_header, rx_status, stopped, session;
