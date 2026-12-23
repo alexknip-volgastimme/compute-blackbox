@@ -427,7 +427,7 @@ static void calibration_tests(void)
 
 // Feed the same RX buffers and interrupt bodies used on the pedal. The two
 // advertising interrupts bracket the arrival of a content-only CONNECT_IND.
-static void connect_peer(void)
+static void connect_interval(uint8_t interval)
 {
     static const uint8_t peer[]={1,2,3,4,5,0x46};
     static const uint8_t params[]={0xdb,0xac,0x9a,0xaf,0xa4,0xef,0x2d,3,
@@ -439,6 +439,7 @@ static void connect_peer(void)
     ble_wl82_rx_irq();
     assert(drv.state==HW_ADV);
     memcpy(p+12,params,sizeof params);
+    p[22]=interval;
     CB->rxahdr[b]=0x2285;
     CB->rxdhdr[b]=0x2200;
     CB->rxstat[b]=0x9401;
@@ -446,6 +447,12 @@ static void connect_peer(void)
     fk.col3=0;
     ble_wl82_event_irq();
     assert(drv.state==HW_CONN && link.connected && bt_before_arm());
+}
+
+static void connect_peer(void)
+{
+    connect_interval(24);
+    assert(!bll.ver_sent && !bll.handed);
 }
 
 static void peer_packet(unsigned llid,const uint8_t *data,unsigned len)
@@ -573,6 +580,45 @@ static void held_buffers(void)
     }
 }
 
+// Exercise the actual CONNECT_IND interval field. Simulate only engine
+// releases here. Peer messages alone must never count as a TX ACK.
+static void early_version(void)
+{
+    const uint8_t version[]={LL_VERSION_IND,9,0,0,1,0};
+    for (unsigned slot=0;slot<2;slot++) {
+        CB->txtog=slot;
+        connect_interval(48);
+        BtController *c=&bt_discovery.controller;
+        assert(bll.lproc==P_VER && bll.ver_sent && bll.handed==1 && !bll.acked);
+        assert(c->first==(0x80u|(32u<<slot)|6u|slot) && c->calls==1);
+        assert(drv.tx_rec[slot] && !(CB->txbufcntl[slot]&1) && (CB->txbufcntl[slot^1]&1));
+        assert(CB->txdhdr[slot]==0x603 && bb.tx[slot].buf[HW_SWHDR]==LL_VERSION_IND);
+        peer_packet(3,version,sizeof version);
+        assert(!bll.lproc && !bll.ctrl_n && bll.handed==1 && !bll.acked);
+        CB->txbufcntl[slot]|=1;
+        CB->txtog^=1;
+        for (unsigned i=1;i<6;i++) quiet_event();
+        assert(c->stopped==1 && bll.acked==1 && bll.handed==2 && bll.lproc==P_LEN);
+        CB->txbufcntl[slot^1]|=1;
+        peer_packet(3,(uint8_t[]){LL_LENGTH_RSP,251,0,80,8,251,0,80,8},9);
+        assert(bll.max_tx==251 && bll.lproc==P_FEAT);
+        CB->txbufcntl[slot^1]|=1;
+        peer_packet(3,(uint8_t[]){LL_FEATURE_RSP,63,0,0,0,0,0,0,0},9);
+        assert(!bll.lproc && bll.handed==bll.acked);
+        peer_packet(2,(uint8_t[]){3,0,4,0,2,247,0},7);
+        assert(bt_discovery.mtu==247 && bt_last_request()->flags==(BT_QUEUED|BT_DRIVER));
+        peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
+    }
+    // A peer starting with MTU can use the second slot even before
+    // version exchange completes. A silent peer still times out.
+    connect_interval(48);
+    peer_packet(2,(uint8_t[]){3,0,4,0,2,247,0},7);
+    assert(bll.lproc==P_VER && bll.handed==2 && drv.tx_rec[0] && drv.tx_rec[1]);
+    for (unsigned i=1;i<700 && ble_connected();i++) quiet_event();
+    BtProcedure p=bt_discovery.proc[0];
+    assert(p.reason==BLE_ERR_LL_RSP_TIMEOUT && p.local==P_VER && !p.acked && p.handed==2);
+}
+
 static void discovery_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
@@ -580,6 +626,7 @@ static void discovery_tests(void)
     assert(!memcmp(bll.sr+8,"\x08\x09" "COMPUTE",9));
     quiet_discovery();
     held_buffers();
+    early_version();
     const uint8_t term[]={LL_TERMINATE_IND,0x13};
     connect_peer();
     peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0x1f,0,0,0,0,0,0,0},9);

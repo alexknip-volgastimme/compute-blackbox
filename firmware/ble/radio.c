@@ -66,10 +66,26 @@ static void editor_disconnected(uint8_t reason);
 #define COMPUTE_ENCRYPTED() editor_encrypted()
 #define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
 static void controller_tx(unsigned s);
+static void peripheral_start(void);
+#define COMPUTE_PERIPHERAL_START() peripheral_start()
 #define COMPUTE_EDITOR_GATT 1
 #define BLE_CCM_CACHE_ROUNDS 1
 #include "ble_stack.c"
 #include "editor_transport.h"
+
+// Only the observed initial 60 ms interval, regardless of peer OS.
+// Put one legal LL_VERSION_IND in the first TX slot before the engine
+// claims it for an empty PDU (Core Vol 6 B 5.1.5). Never reclaim a slot.
+static void __attribute__((section(".xip_cold"),noinline)) peripheral_start(void)
+{
+    if (drv.state!=HW_CONN || drv.master || bll.interval!=48) return;
+    unsigned s=hw_tx_read();
+    if ((s&6u)!=6u || hw_tx_read()!=s || !ll_version_send()) return;
+    bll.lproc=P_VER;
+    bll.lproc_t=ble_hw_time_us();
+    hw_tx_service(); // Fresh ownership snapshot and the normal handoff.
+    bt_discovery.controller.first |= 0x80u | (drv.tx_rec[0]<<5) | (drv.tx_rec[1]<<6);
+}
 
 // Read only the driver's existing decision and header lengths. No extra
 // controller polling. Freeze on release even if the 8-bit ACK counter wraps.

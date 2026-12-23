@@ -20,7 +20,7 @@
 #define LL_RING_MASK (BLE_LL_TX_RING - 1u)
 #define LL_PROC_US 40000000u                       /* the LL response timeout: 40 s */
 enum { LL_OFF, LL_ADV, LL_CONN, LL_SCAN, LL_INIT };
-/* procedures waiting on the peer: ours (lproc) and the peer's (rproc); P_VER: our version exchange (as master) */
+/* procedures waiting on the peer: ours (lproc) and the peer's (rproc); P_VER: our version exchange */
 enum { P_NONE, P_FEAT, P_LEN, P_TERM, P_UPD, P_PHY, P_ENC, P_VER };
 
 #define LL_OUR_FEAT ((BLE_LL_ENC ? BLE_FEAT_ENC | BLE_FEAT_PING : 0u) | BLE_FEAT_CONN_PARAM | BLE_FEAT_EXT_REJECT | \
@@ -254,6 +254,9 @@ BLE_API int ble_ll_hw_connect_ind(const uint8_t *pdu, uint8_t len)
     c.latency = 0;                                 /* we listen at every event */
     ble_hw_conn_start(&c);
     ble_host_connected();
+#ifdef COMPUTE_PERIPHERAL_START
+    COMPUTE_PERIPHERAL_START();
+#endif
     return 1;
 }
 
@@ -534,7 +537,7 @@ static void ll_rx_ctrl(const uint8_t *p, uint8_t n)
         return;
     case LL_VERSION_IND:
         if (bll.lproc == P_VER)
-            bll.lproc = P_NONE;                     /* (the answer to ours, as master) */
+            bll.lproc = P_NONE;                     /* response or simultaneous exchange */
         ll_version_send();                          /* once per connection */
         return;
     case LL_PING_REQ:
