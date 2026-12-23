@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Mass Distortion v1. The drive below is the fixed JVM OD1 v1 profile
+// Mass Distortion v2. The drive below is the fixed JVM OD1 v1 profile
 // through the V7a/V8b tap (drive-profiler/jvm, mode 4). No tone stack or PA.
 #include "calibration.h"
-#include "eq_svf.h"
+#include "jvm-input.h"
 _Static_assert(LLFX_SAMPLE_RATE==48000,"48 kHz required");
 typedef float Real;
 #define INL static inline __attribute__((always_inline))
@@ -136,13 +136,14 @@ enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, KNOBS };
 typedef struct {
     Pre pre;
     Gain gain;
+    float input_gain;
     Coeff md;
     Memory mem;
     EqHistory z;
     float a1, a2, mix;
     uint8_t knob[KNOBS], ready;
 } Mass;
-_Static_assert(sizeof(Mass)==440, "manifest state size");
+_Static_assert(sizeof(Mass)==444, "manifest state size");
 
 // Single bell before the MD output circuit. SVF at 96 kHz, Q=0.7.
 // g = tan(pi*800/96000). At noon the wet contribution is exactly zero.
@@ -169,7 +170,10 @@ INL void controls(Mass *s, const uint8_t *p)
         }
     }
     const uint8_t *v=s->knob;
-    if(dirty&(1u<<GAIN)) gain_setup(&s->gain,gain_taper(v[GAIN]));
+    if(dirty&(1u<<GAIN)){
+        gain_setup(&s->gain,gain_taper(v[GAIN]));
+        s->input_gain=jvm_input_gain(v[GAIN]);
+    }
     if(dirty&(1u<<MIDDLE)) middle_setup(s,v[MIDDLE]);
     if(dirty&((1u<<VOLUME)|(1u<<BASS)|(1u<<TREBLE))){
         const uint8_t md[5]={0,0,v[TREBLE],v[BASS],v[VOLUME]};
@@ -216,7 +220,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         unsigned n=frames>8?8:frames;
         frames-=n;
         for(;n;n--,pcm+=2){
-            float volts=llfx_pcm_to_volts(llfx_mono(pcm));
+            float volts=llfx_pcm_to_volts(llfx_mono(pcm))*s->input_gain;
             pcm[0]=pcm[1]=llfx_volts_to_pcm(tick(s,volts));
         }
     }

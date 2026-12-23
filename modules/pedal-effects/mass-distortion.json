@@ -1,12 +1,12 @@
 {
   "id": "0x4D535431",
-  "version": 1,
+  "version": 2,
   "name": "Mass Distortion",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 440,
+  "state_bytes": 444,
   "latency_frames": 3,
   "parameters": [
     {"name":"GAIN",   "bits":8,"min":0,"max":100,"default":50,"step":1},
