@@ -29,13 +29,19 @@ typedef struct {
 } Room;
 
 typedef struct {
+    Filter memory;
+    float amount;
+} Bell;
+
+typedef struct {
     Room room;
+    Bell air_mid, air_high, thump;
     Poles poles[SECTIONS];
     Filter memory[SECTIONS];
     unsigned model, cab;
     float gain, fade, wet, predelay, width, volume;
 } State;
-_Static_assert(sizeof(State) == 2368, "manifest state");
+_Static_assert(sizeof(State) == 2404, "manifest state");
 
 INLINE float unpack(unsigned bits)
 {
@@ -46,6 +52,7 @@ INLINE float unpack(unsigned bits)
 static void select_model(State *s, const Bank *bank, unsigned index, unsigned cab)
 {
     const Model *m = &bank->models[index];
+    s->air_mid.memory = s->air_high.memory = s->thump.memory = (Filter){0};
     s->model = index+1;
     s->cab = cab;
     s->gain = m->gain;
@@ -98,6 +105,27 @@ INLINE float slew(float x, float target, float step)
     if (target-x > step) return x+step;
     if (x-target > step) return x-step;
     return target;
+}
+
+// Fixed poles for the full-depth RBJ bell. Scale only its bandpass
+// contribution, with a quadratic taper matching half the dB at 50%.
+INLINE void bell(Bell *band, float *x, unsigned frames, Poles k, float target)
+{
+    float amount=band->amount;
+    if (!frames || (amount==0.f && target==0.f)) return;
+    // A constant ramp keeps control comparisons out of the sample loop.
+    float end=slew(amount,target,frames*(1.f/256));
+    float step=(end-amount)/frames;
+    float z1=band->memory.z1, z2=band->memory.z2;
+    for (unsigned i=0; i<frames; ++i) {
+        float b=k.b0*x[i], delta=b+z1;
+        z1=z2-k.a1*delta;
+        z2=-b-k.a2*delta;
+        amount+=step;
+        x[i]+=amount*delta;
+    }
+    band->amount=end;
+    band->memory=end==0.f ? (Filter){0} : (Filter){z1,z2};
 }
 
 // The room sees PCM counts with 3 guard bits. A linear int16 ring would
@@ -181,7 +209,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     float wet=p[2]*.01f, delay=p[3]*24.f;
     float width=p[4]*.01f, volume=p[5]*.01f, dry=p[7]*.01f;
     const int32_t *raw=mode==2 ? llfx_raw_input(p) : 0;
+    float air=p[8]*.01f, thump=p[9]*.01f;
+    float mid_cut=air*(1.412286f-.412286f*air);
+    float treble=air*(.341030f+.658970f*air);
+    float bass=thump*(.374120f+.625880f*thump);
     if (!s->model) {
+        s->air_mid.amount=mid_cut;
+        s->air_high.amount=treble;
+        s->thump.amount=bass;
         select_model(s,bank,index,cab);
         s->fade=1.f;
         s->wet=wet;
@@ -193,6 +228,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     float x[16];
     for (unsigned i=0; i<frames; ++i) x[i]=(float)llfx_mono(pcm+2*i);
     cabinet(s,x,frames);
+    // Air.ffp: 2618 Hz -7.27 dB Q 1 and 12876 Hz +11.89 dB Q ~0.62.
+    bell(&s->air_mid,x,frames,(Poles){-.11525726f,-1.50067307f,.59330603f},mid_cut);
+    bell(&s->air_high,x,frames,(Poles){.84748967f,.16275091f,.42178997f},treble);
+    // thump.ffp: 72.95 Hz +11.25 dB Q 1.
+    bell(&s->thump,x,frames,(Poles){.006609048f,-1.99492435f,.99501531f},bass);
     // With no room or gain transition, both channels share the wet signal.
     if (wet==0.f && s->wet==0.f && s->fade==fade && s->volume==volume && s->width==width) {
         s->predelay=delay;

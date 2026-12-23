@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x4341424e",
-  "version": 2,
+  "version": 3,
   "name": "CABINET",
   "category": "CAB",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 2368,
+  "state_bytes": 2404,
   "latency_frames": 0,
   "raw_input": true,
   "parameters": [
@@ -20,6 +20,8 @@
     {"name":"VOLUME", "min":0, "max":200, "default":100, "step":1, "bits":8},
     {"name":"MODE", "min":0, "max":2, "default":0, "step":1, "bits":8,
      "choices":["CAB","LR MIX","RECORDING"]},
-    {"name":"DRY MIX", "min":0, "max":200, "default":0, "step":1, "bits":8}
+    {"name":"DRY MIX", "min":0, "max":200, "default":0, "step":1, "bits":8},
+    {"name":"AIR", "min":0, "max":100, "default":0, "step":1, "bits":8},
+    {"name":"THUMP", "min":0, "max":100, "default":0, "step":1, "bits":8}
   ]
 }

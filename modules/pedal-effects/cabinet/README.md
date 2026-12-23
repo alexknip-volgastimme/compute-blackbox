@@ -21,6 +21,13 @@ Vox also have Rear. If the stored Rear selection is unavailable, the DSP
 uses Balanced, matching the display. The selection returns on a compatible
 cabinet. A short fade through silence isolates changes to the filter bank.
 
+**AIR** and **THUMP** scale the supplied EQ curves from 0 to 100% after
+the mic and before the room feed. AIR combines a dip around 2.62 kHz
+with a broad boost around 12.88 kHz (about −6.3 and +11.7 dB combined
+at full depth). THUMP adds up to 11.25 dB around 73 Hz. Each bell uses
+fixed poles and a smoothed depth control. At zero its processing stops.
+Both default to zero and leave the direct input independent.
+
 **ROOM** adds eight early reflections derived from the corresponding stereo
 TLM 107 recording. The offline fit picks the strongest 0.25 ms interval per
 window from 2 to 32 ms. Its signed level and channel energy imbalance set

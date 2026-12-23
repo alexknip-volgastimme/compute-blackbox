@@ -21,6 +21,41 @@ static void impulse(int32_t *buffer, uint8_t *params, unsigned block)
     }
 }
 
+static double magnitude(const int32_t *buffer, double hz)
+{
+    double re=0, im=0;
+    for (unsigned i=0; i<N; ++i) {
+        double phase=6.283185307179586*hz*i/48000;
+        re+=buffer[2*i]*cos(phase);
+        im-=buffer[2*i]*sin(phase);
+    }
+    return hypot(re,im);
+}
+
+static void check_tone(void)
+{
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    p[5]=100;
+    impulse(dry,p,8);
+    for (unsigned depth=50; depth<=100; depth+=50) {
+        p[8]=depth;
+        p[9]=0;
+        impulse(test,p,8);
+        double high=20*log10(magnitude(test,12876)/magnitude(dry,12876));
+        double mid=20*log10(magnitude(test,2618)/magnitude(dry,2618));
+        assert(fabs(high-.117*depth)<.25 && fabs(mid+.0634*depth)<.4);
+        p[8]=0;
+        p[9]=depth;
+        impulse(test,p,16);
+        double bass=20*log10(magnitude(test,73)/magnitude(dry,73));
+        assert(fabs(bass-.1125*depth)<.15);
+    }
+    p[8]=100;
+    impulse(test,p,8);
+    impulse(wide,p,16);
+    assert(!memcmp(test,wide,sizeof test));
+}
+
 static void check_dry_mix(void)
 {
     uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
@@ -62,6 +97,7 @@ static void check_dry_mix(void)
 
     // At 100% and zero cabinet volume, retain the two input channels.
     p[2]=p[5]=p[6]=0;
+    p[8]=p[9]=100;
     p[7]=100;
     State direct={0};
     int32_t y[2]={LLFX_FS,-(LLFX_FS/2)};
@@ -150,5 +186,6 @@ int main(void)
         float a=read_room(store_room(i));
         assert(a==-read_room(store_room(-i)) && fabsf(a-i)<=1+i*.0003f);
     }
+    check_tone();
     check_dry_mix();
 }
