@@ -3,6 +3,7 @@
   "id": "0x54524d46",
   "version": 3,
   "name": "TRIANGLE MUFF",
+  "publish": false,
   "category": "DRV",
   "abi_minor": 4,
   "sample_rate": 48000,
