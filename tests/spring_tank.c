@@ -16,8 +16,8 @@ static void check_overload(double amplitude)
     uint8_t wide_controls[LLFX_PROCESS_BYTES] = {0};
     double fundamental_re = 0, fundamental_im = 0, alias_re = 0, alias_im = 0;
     int32_t peak = 0;
-    // MIX=100%, DECAY=2.2 s, DWELL=100%, TONE=100%.
-    const uint64_t controls = 100u | 13u << 7 | 100u << 12 | 100u << 19;
+    // WET=0 dB, DRY off, DECAY=2.2 s, DWELL=100%, TONE=100%.
+    const uint64_t controls = 61u | 13u << 7 | 100u << 12 | 100u << 19;
     const uint64_t wide_values = controls | (uint64_t)100 << 26;
     for (unsigned i = 0; i < 5; ++i) {
         mono_controls[i] = controls >> (8*i);

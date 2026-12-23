@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "dsp.h"
+#include "levels.h"
 
 enum {
     RATE = 24000, LINES = 8, SHORT = 512, LONG = 1024,
@@ -51,11 +52,12 @@ typedef struct {
     unsigned line[LINES], pre, early[2][3], diffuser[2][2];
     float low_gain[LINES], direct_gain[LINES];
     float early_gain[3], diffusion, late, send;
-    float mix, width, cut, depth, rate;
+    float wet, dry, width, cut, depth, rate;
 } Tuning;
 
 typedef struct {
-    unsigned key[3], ready, clock, pre_pos, age, active, fade, move_lines, move_early;
+    unsigned key[3], clock, pre_pos, age, fade;
+    uint16_t ready, active, move_lines, move_early;
     unsigned mod_ticks, mod_active;
     float pole[LINES], phase[2], movement[MOD_VOICES], step[MOD_VOICES];
     Channel ch[2];
@@ -171,7 +173,8 @@ static __attribute__((noinline)) void configure(Reverb *s, const uint8_t *p, uin
     t->diffusion = room->diffusion;
     t->late = room->late_level;
     t->send = .50f / (1.f + .14f * decay);
-    t->mix = .01f * p[0];
+    t->wet = llfx_level_gain(p[0]);
+    t->dry = llfx_level_gain(p[11] & 127);
     t->width = .01f * p[9];
     t->cut = 1.f - exp2_control(-.0003776967f * cut);
     t->depth = .32f * p[2];
@@ -275,13 +278,12 @@ INLINE float damp(Controls *c, const Tuning *a, const Tuning *b, unsigned i, flo
     return low * lp + direct * x;
 }
 
-INLINE void mix_pair(int32_t *pcm, Channel *c, float wet, float mix)
+INLINE void mix_pair(int32_t *pcm, Channel *c, float wet, float gain, float dry)
 {
     float a = slow(c->out, wet), b = fast(c->out + 2, wet);
-    if (mix != 0.f) {
-        float dry = 1.f - mix;
-        pcm[0] = pcm24(dry * pcm[0] + mix * a);
-        pcm[2] = pcm24(dry * pcm[2] + mix * b);
+    if (gain != 0.f || dry != 1.f) {
+        pcm[0] = pcm24(dry * pcm[0] + gain * a);
+        pcm[2] = pcm24(dry * pcm[2] + gain * b);
     }
 }
 
@@ -369,9 +371,10 @@ INLINE void render(Reverb *s, int32_t *pcm, unsigned frames, unsigned steady)
         wet_r -= c->ch[1].low;
         float mid = .5f * (wet_l + wet_r);
         side = .5f * morph(a->width, b->width, fade) * (wet_l - wet_r);
-        float mix = morph(a->mix, b->mix, fade);
-        mix_pair(pcm, &c->ch[0], mid + side, mix);
-        mix_pair(pcm + 1, &c->ch[1], mid - side, mix);
+        float wet = morph(a->wet, b->wet, fade);
+        float dry = morph(a->dry, b->dry, fade);
+        mix_pair(pcm, &c->ch[0], mid + side, wet, dry);
+        mix_pair(pcm + 1, &c->ch[1], mid - side, wet, dry);
 
         ++c->clock;
         if (++c->pre_pos == PRE) c->pre_pos = 0;
@@ -406,7 +409,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
     }
     uint32_t first = llfx_clock_word(p, 0), second = llfx_clock_word(p, 4);
-    uint32_t third = llfx_clock_word(p, 8) & 0xffffffu;
+    uint32_t third = llfx_clock_word(p, 8) & 0x7fffffffu;
     if (!c->fade && (!c->ready || c->key[0] != first || c->key[1] != second || c->key[2] != third))
         configure(s, p, first, second, third);
 

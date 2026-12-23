@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "llfx.h"
+#include "levels.h"
 
 enum {
     RATE_DIV = 4,
     A_ROUND_TRIP = 556, B_ROUND_TRIP = 701,
     A_PICKUP = 231, B_PICKUP = 316,
-    A_SECTIONS = 20, B_SECTIONS = 17,
-    KICK_VOICES = 4, KICK_LENGTH = 960,
+    A_SECTIONS = 16, B_SECTIONS = 13, A_LONG = 15, B_LONG = 12,
+    KICK_VOICES = 4, KICK_LENGTH = 5400,
     FIR_RING = 32,
     DECAY_MAX = 27
 };
@@ -18,36 +18,43 @@ typedef struct {
     float dc, previous;
 } Loss;
 typedef struct {
-    float low, high;
+    float low, high, coil;
 } Tone;
 typedef struct {
     float value, step;
 } Interpolator;
 typedef struct {
     unsigned age, next;
-    float amplitude, balance;
-} Impact;
+    float amplitude, balance, brightness, burst, noise;
+} ImpactVoice;
+typedef struct {
+    float x, y;
+} Mode;
 
 typedef struct {
     float line_a[A_ROUND_TRIP], line_b[B_ROUND_TRIP];
     Allpass dispersion_a[A_SECTIONS], dispersion_b[B_SECTIONS];
-    unsigned index_a, index_b, phase, fir_index;
+    float long_a[A_LONG][3], long_b[B_LONG][3];
+    float winding;
+    unsigned wave_phase, index_a, index_b, phase, fir_index;
     float fir[2 * FIR_RING];
     float input_dc, input_body, previous_input, attack, pickup_peak;
     Loss loss_a, loss_b;
     Tone tone_mid, tone_side;
     Interpolator mid, side;
-    float width, mix, dwell, tone, gain_a, gain_b;
+    float width, wet, dry, dwell, tone, gain_a, gain_b;
     float target_gain_a, target_gain_b;
     uint8_t initialized, decay, presses, cancel;
     uint16_t foot_route;
     uint32_t rng;
     unsigned impact_active, impact_samples;
-    Impact impact[KICK_VOICES];
-    float thump_x, thump_y, noise;
+    ImpactVoice impact[KICK_VOICES];
+    Mode shell, spring, wire;
 } Spring;
 
-_Static_assert(sizeof(Spring) == 5792, "SPRING state manifest");
+_Static_assert(sizeof(Spring) == 6132, "SPRING state manifest");
+
+
 
 static inline float magnitude(float x) { return x < 0.f ? -x : x; }
 static inline float limit(float x, float max)
@@ -93,20 +100,34 @@ static inline float disperse(Allpass *memory, unsigned count, float a, float x)
     return x;
 }
 
-static inline float reflect(Loss *s, float x)
+// A second delay maximum near 2 kHz spreads the pick transient below
+// the upper chirp. Three interleaved phases share a circular cursor.
+static inline float lower_wave(float line[][3], unsigned n, unsigned phase, float a, float x)
 {
-    s->dc += .045f * (x - s->dc);
+    for (unsigned i = 0; i < n; ++i) {
+        float y = line[i][phase] + a * x;
+        line[i][phase] = x - a * y;
+        x = y;
+    }
+    return x;
+}
+
+static inline float reflect(Loss *s, float x, float loss)
+{
+    s->dc += .061f * (x - s->dc);
     x -= s->dc;
-    float y = x + .027f * (s->previous - x);
+    float y = x + loss * (s->previous - x);
     s->previous = x;
     return y;
 }
 
 static inline float colour(Tone *s, float x, float tone)
 {
-    s->low += (.35f + .57f * tone) * (x - s->low);
-    s->high += (.033f + .052f * tone) * (s->low - s->high);
-    return s->low - s->high;
+    float open = tone * tone;
+    s->high += .113f * (x - s->high);
+    s->low += (.38f + .56f * open) * (x - s->high - s->low);
+    s->coil += (.52f + .46f * open) * (s->low - s->coil);
+    return 1.35f * s->coil;
 }
 
 static uint32_t random_bits(Spring *s)
@@ -125,7 +146,7 @@ static inline float random_unit(Spring *s)
 
 static void strike(Spring *s)
 {
-    Impact *voice = s->impact;
+    ImpactVoice *voice = s->impact;
     for (unsigned i = 0; i < KICK_VOICES; ++i) {
         if (!(s->impact_active & (1u << i))) {
             voice = s->impact + i;
@@ -134,50 +155,57 @@ static void strike(Spring *s)
         if (s->impact[i].age > voice->age)
             voice = s->impact + i;
     }
-    float strength = .15f + .09f * random_unit(s);
-    *voice = (Impact){0, 14 + (random_bits(s) & 63u), strength,
-                      .25f + .5f * random_unit(s)};
+    // Exponential approximation to a uniform -6 .. +6 dB strike.
+    float u = random_unit(s);
+    float strength = .50f * (1.f + u * (1.39f + u * (.80f + .80f * u)));
+    *voice = (ImpactVoice){0, 76 + (random_bits(s) & 255u), strength,
+                           .21f + .58f * random_unit(s), .32f + .66f * random_unit(s),
+                           strength, 0.f};
     s->impact_active |= 1u << (voice - s->impact);
-    // Every press adds to the initial mechanical mode, including when
-    // the oldest voice has already yielded its remaining small rattles.
-    s->thump_x = limit(s->thump_x + strength, .65f);
     s->impact_samples = KICK_LENGTH;
+}
+
+// Damped quadrature pairs give the case and two loose spring modes
+// different ring times. Collisions add momentum to the current motion.
+static inline float ring(Mode *m, float c, float d, float impulse)
+{
+    float x = m->x + impulse;
+    m->x = c * x - d * m->y;
+    m->y = d * x + c * m->y;
+    return x;
 }
 
 static void kick_step(Spring *s, float *a, float *b, float *local)
 {
-    float thump = s->thump_x;
-    s->thump_x = .9908f * thump - .0489f * s->thump_y;
-    s->thump_y = .0489f * thump + .9908f * s->thump_y;
-    *a = .58f * thump;
-    *b = .45f * s->thump_y;
-    *local = .62f * thump;
-
+    float hit = 0.f, rattle = 0.f;
     for (unsigned bits = s->impact_active; bits; bits &= bits - 1) {
-        unsigned i = __builtin_ctz(bits);
-        Impact *voice = s->impact + i;
-        unsigned age = voice->age++;
-        if (age < 56) {
-            s->noise += .36f * (2.f * random_unit(s) - 1.f - s->noise);
-            float burst = .24f * voice->amplitude * s->noise * (1.f - age / 56.f);
-            *a += voice->balance * burst;
-            *b -= (1.f - voice->balance) * burst;
+        ImpactVoice *v = s->impact + __builtin_ctz(bits);
+        unsigned age = v->age++;
+        float knock = 0.f;
+        if (!age) knock = v->amplitude;
+        else if (age == v->next && age < KICK_LENGTH - 960) {
+            float bounce = (.24f + .54f * random_unit(s)) * (1.f - age / (float)KICK_LENGTH);
+            knock = v->amplitude * bounce * (random_bits(s) & 1 ? 1.f : -1.f);
+            v->burst += magnitude(knock);
+            v->next += 85 + (age >> 4) + (random_bits(s) & 511u);
         }
-        if (age == voice->next) {
-            float bounce = voice->amplitude * (random_bits(s) & 1u ? .65f : -.49f);
-            *a += voice->balance * bounce;
-            *b += (1.f - voice->balance) * bounce;
-            s->thump_y = limit(s->thump_y + .23f * bounce, .65f);
-            voice->amplitude *= .68f;
-            voice->next += 22 + (age >> 2) + (random_bits(s) & 63u);
-        }
-        if (voice->age == KICK_LENGTH)
-            s->impact_active &= ~(1u << i);
+        hit += knock;
+        v->noise += v->brightness * (2.f * random_unit(s) - 1.f - v->noise);
+        float scrape = v->burst * v->noise;
+        v->burst *= .988f;
+        rattle += scrape;
+        *a += v->balance * (knock + .72f * scrape);
+        *b += (1.f - v->balance) * (knock - .85f * scrape);
+        if (v->age == KICK_LENGTH) s->impact_active &= ~(1u << (v - s->impact));
     }
-    *a = limit(*a, .42f);
-    *b = limit(*b, .42f);
+    float shell = ring(&s->shell, .993f, .093f, hit);
+    float spring = ring(&s->spring, .956f, .272f, hit + .13f * rattle);
+    float wire = ring(&s->wire, .633f, .752f, hit - .25f * rattle);
+    *a = limit(*a + .19f * shell + .16f * spring + .21f * wire, 2.f);
+    *b = limit(*b + .17f * s->shell.y - .19f * s->spring.y + .17f * wire, 2.f);
+    *local = .28f * shell + .16f * spring + .14f * wire + .23f * rattle;
     if (!--s->impact_samples)
-        s->thump_x = s->thump_y = s->noise = 0.f;
+        s->shell = s->spring = s->wire = (Mode){0};
 }
 
 static void foot_events(Spring *s, const uint8_t *p, unsigned route)
@@ -217,7 +245,7 @@ static float round_trip_gain(float seconds, float rt60)
     g *= g;
     // Compensate passive filter insertion loss in the working band.
     // Keep the short end unchanged and bound the longest-loop gain.
-    return g + .043f * (rt60 - .3f) / (rt60 + .5f);
+    return g + .065f * (rt60 - .3f) / (rt60 + .5f);
 }
 
 static inline void interpolate(Interpolator *s, float next)
@@ -227,7 +255,7 @@ static inline void interpolate(Interpolator *s, float next)
 
 static inline float electric_driver(Spring *s, float input)
 {
-    s->input_dc += .0146f * (input - s->input_dc);
+    s->input_dc += .028f * (input - s->input_dc);
     float x = input - s->input_dc;
     float level = magnitude(x);
     s->input_body += .0133f * (level - s->input_body);
@@ -236,13 +264,13 @@ static inline float electric_driver(Spring *s, float input)
     if (accent > s->attack) s->attack = accent > 1.f ? 1.f : accent;
 
     float dwell = s->dwell * s->dwell;
-    float drive = soft_drive(x * (.88f + 3.0f * dwell));
+    float drive = soft_drive(x * (1.f + 4.1f * dwell));
     float edge = limit(3.5f * (x - s->previous_input), .85f);
     s->previous_input = x;
     // Nonlinear drive at 48 kHz. The following decimator filters the
     // harmonics and emphasised leading edge before they enter the tank.
     float body = (.92f - .61f * s->dwell) * drive;
-    float splash = (.05f + 2.5f * dwell) * (.23f + 1.5f * s->attack) * edge;
+    float splash = (.08f + 3.2f * dwell) * (.23f + 1.5f * s->attack) * edge;
     return body + splash;
 }
 
@@ -252,6 +280,8 @@ static void tank_step(Spring *s, float input, float width, int stereo)
     if (s->impact_samples)
         kick_step(s, &kick_a, &kick_b, &local);
 
+    s->winding += (.63f + .30f * s->tone * s->tone) * (input - s->winding);
+    input = s->winding;
     unsigned a = s->index_a, b = s->index_b;
     unsigned tap_a = a >= A_PICKUP ? a - A_PICKUP : a + A_ROUND_TRIP - A_PICKUP;
     unsigned tap_b = b >= B_PICKUP ? b - B_PICKUP : b + B_ROUND_TRIP - B_PICKUP;
@@ -259,14 +289,16 @@ static void tank_step(Spring *s, float input, float width, int stereo)
     float pickup_a = .81f * s->line_a[tap_a] + .19f * return_a;
     float pickup_b = .84f * s->line_b[tap_b] + .16f * return_b;
 
-    float echo_a = s->gain_a * reflect(&s->loss_a, return_a);
-    float echo_b = s->gain_b * reflect(&s->loss_b, return_b);
-    // Near-orthogonal coupling spreads later arrivals without increasing
-    // the loop gain. The passive loss filters darken successive passes.
-    s->line_a[a] = disperse(s->dispersion_a, A_SECTIONS, .74f,
-                           input + kick_a + .995f * echo_a + .098f * echo_b);
-    s->line_b[b] = disperse(s->dispersion_b, B_SECTIONS, .69f,
-                           .86f * input + kick_b + .995f * echo_b - .098f * echo_a);
+    float echo_a = s->gain_a * reflect(&s->loss_a, return_a, .165f - .079f * s->tone);
+    float echo_b = s->gain_b * reflect(&s->loss_b, return_b, .203f - .098f * s->tone);
+    // Opposite winding polarities on reflection, with passive cross-coupling.
+    float xa = input + kick_a + .978f * echo_a + .206f * echo_b;
+    float xb = .91f * input + kick_b + .206f * echo_a - .978f * echo_b;
+    xa = lower_wave(s->long_a, A_LONG, s->wave_phase, .827f, xa);
+    xb = lower_wave(s->long_b, B_LONG, s->wave_phase, .761f, xb);
+    if (++s->wave_phase == 3) s->wave_phase = 0;
+    s->line_a[a] = disperse(s->dispersion_a, A_SECTIONS, .79f, xa);
+    s->line_b[b] = disperse(s->dispersion_b, B_SECTIONS, .72f, xb);
     s->index_a = a + 1 == A_ROUND_TRIP ? 0 : a + 1;
     s->index_b = b + 1 == B_ROUND_TRIP ? 0 : b + 1;
 
@@ -277,7 +309,7 @@ static void tank_step(Spring *s, float input, float width, int stereo)
     float level = level_a > level_b ? level_a : level_b;
     s->pickup_peak *= .996f;
     if (level > s->pickup_peak) s->pickup_peak = level;
-    float gain = s->pickup_peak > .44f ? .84f / (.40f + s->pickup_peak) : 1.f;
+    float gain = s->pickup_peak > .38f ? .68f / (.30f + s->pickup_peak) : 1.f;
     float mid = colour(&s->tone_mid, gain * (.5f * (pickup_a + pickup_b) + local), s->tone);
     mid = limit(mid, .92f);
     interpolate(&s->mid, mid);
@@ -293,12 +325,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
 {
     Spring *s = state;
     const uint8_t *values = llfx_parameter_data(p);
-    float mix = .01f * llfx_bits(values, 0, 7);
+    float wet_target = llfx_level_gain(llfx_bits(values, 0, 7));
+    float dry_target = llfx_level_gain(llfx_bits(values, 34, 7));
     unsigned decay = llfx_bits(values, 7, 5);
     float dwell = .01f * llfx_bits(values, 12, 7);
     float tone = .01f * llfx_bits(values, 19, 7);
     float width = .01f * llfx_bits(values, 26, 7);
-    unsigned foot_route = llfx_bits(values, 33, 1) | llfx_bits(values, 35, 9) << 1;
+    unsigned foot_route = llfx_bits(values, 33, 1) | llfx_bits(values, 42, 9) << 1;
     foot_events(s, p, foot_route);
 
     if (!s->initialized || s->decay != decay) {
@@ -310,7 +343,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
     if (!s->initialized) {
         s->initialized = 1;
         s->rng = 0x21bf003du;
-        s->mix = mix;
+        s->wet = wet_target;
+        s->dry = dry_target;
         s->tone = tone;
         s->dwell = dwell;
         s->width = width;
@@ -340,17 +374,19 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
         s->phase = (s->phase + 1) & (RATE_DIV - 1);
         s->mid.value += s->mid.step;
 
-        s->mix += .005f * (mix - s->mix);
-        if (magnitude(mix - s->mix) < .00001f)
-            s->mix = mix;
-        if (s->mix == 0.f) {
+        if (s->wet != wet_target) {
+            s->wet += .005f * (wet_target - s->wet);
+            if (magnitude(wet_target - s->wet) < .00002f) s->wet = wet_target;
+        }
+        if (s->dry != dry_target) {
+            s->dry += .005f * (dry_target - s->dry);
+            if (magnitude(dry_target - s->dry) < .00002f) s->dry = dry_target;
+        }
+        if (s->wet == 0.f && s->dry == 1.f) {
             if (stereo) s->side.value += s->side.step;
             continue;
         }
-        // Quadratic approximation to an equal-power mix, exact at the endpoints.
-        float m = s->mix, d = 1.f - m;
-        float dry = d * (1.f + .5f * m);
-        float wet = (LLFX_FS * m) * (1.f + .5f * d);
+        float dry = s->dry, wet = LLFX_FS * s->wet;
         float mid = wet * s->mid.value;
         if (stereo) {
             s->side.value += s->side.step;

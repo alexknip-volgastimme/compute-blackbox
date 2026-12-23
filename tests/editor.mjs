@@ -73,7 +73,7 @@ assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
 assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
   [[0x55564231,3,"COMPUTE"]]);
 assert.deepEqual(rows.filter(row=>row.name==="SPRING").map(row=>[row.id,row.version]),
-  [[0x53505231,1]]);
+  [[0x53505231,2]]);
 assert(!byId.has(0x53505247), "LEGACY SPRING v3 lives in the archive");
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
@@ -121,7 +121,7 @@ for (const row of rows) {
     const count=bytes[32], end=68+24*count+view.getUint32(64,true);
     const ui=decodeModuleUI(bytes.subarray(end-2-view.getUint16(end-4,true),end-4),count);
     assert.deepEqual(ui.sections,[]);
-    assert.deepEqual(ui.fields.map(f=>f.group),[0,0,0,0,0,62,63,62,62]);
+    assert.deepEqual(ui.fields.map(f=>f.group),[0,0,0,0,0,62,0,63,62,62]);
     assert.deepEqual(ui.fields.slice(0,5).map(f=>f.widget),[1,1,1,1,1]);
   }
   if (["ORGANOID","COMPUTRESSOR"].includes(row.name)) {

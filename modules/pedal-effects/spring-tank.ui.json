@@ -1,8 +1,9 @@
 {
   "version": 2,
-  "primary": ["MIX", "DECAY", "DWELL", "TONE", "WIDTH"],
+  "primary": ["WET", "DRY", "DECAY", "DWELL", "TONE", "WIDTH"],
   "controls": {
-    "MIX": {"widget": "slider"},
+    "WET": {"widget": "slider"},
+    "DRY": {"widget": "slider"},
     "DECAY": {"widget": "slider"},
     "DWELL": {"widget": "slider"},
     "TONE": {"widget": "slider"},

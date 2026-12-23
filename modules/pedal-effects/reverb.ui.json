@@ -1,7 +1,7 @@
 {
   "version": 2,
   "primary": [
-    "MIX",
+    "WET", "DRY",
     "DECAY",
     "MOD",
     {
@@ -18,7 +18,8 @@
     }
   ],
   "controls": {
-    "MIX": {
+    "WET": {"widget": "slider"},
+    "DRY": {
       "widget": "slider"
     },
     "DECAY": {
