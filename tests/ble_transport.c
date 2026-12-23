@@ -427,7 +427,7 @@ static void calibration_tests(void)
 
 // Feed the same RX buffers and interrupt bodies used on the pedal. The two
 // advertising interrupts bracket the arrival of a content-only CONNECT_IND.
-static void connect_interval(uint8_t interval)
+static void connect_timing(uint8_t interval,uint8_t sca)
 {
     static const uint8_t peer[]={1,2,3,4,5,0x46};
     static const uint8_t params[]={0xdb,0xac,0x9a,0xaf,0xa4,0xef,0x2d,3,
@@ -440,6 +440,7 @@ static void connect_interval(uint8_t interval)
     assert(drv.state==HW_ADV);
     memcpy(p+12,params,sizeof params);
     p[22]=interval;
+    p[33]=13u | (sca<<5);
     CB->rxahdr[b]=0x2285;
     CB->rxdhdr[b]=0x2200;
     CB->rxstat[b]=0x9401;
@@ -447,6 +448,11 @@ static void connect_interval(uint8_t interval)
     fk.col3=0;
     ble_wl82_event_irq();
     assert(drv.state==HW_CONN && link.connected && bt_before_arm());
+}
+
+static void connect_interval(uint8_t interval)
+{
+    connect_timing(interval,1);
 }
 
 static void connect_peer(void)
@@ -629,6 +635,28 @@ static void early_version(void)
     assert(p.reason==BLE_ERR_LL_RSP_TIMEOUT && p.local==P_VER && !p.acked && p.handed==2);
 }
 
+static void receive_window(void)
+{
+    const unsigned expected[]={222,162,138,126,118,114,106,106};
+    for (unsigned i=0;i<9;i++) {
+        unsigned interval=i==8 ? 24 : 48, us=i==8 ? 50 : expected[i];
+        connect_timing(interval,i&7);
+        assert(bt_discovery.window.session==bt_discovery.session && !bt_discovery.window.us);
+        assert(bt_discovery.window.interval==interval && bt_discovery.window.timeout==72);
+        assert(bt_discovery.window.sca==(i&7) && CB->wincntl[0]==5000);
+        unsigned widen=CB->widen[1];
+        peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0,0,0,0,0,0,0,0},9);
+        assert(CB->wincntl[0]==us && !CB->wincntl[1] && CB->wincntl2==50 && CB->widen[1]==widen);
+        if (interval==48) {
+            assert(bll.handed==2 && !bll.acked);
+            quiet_event();
+            assert(CB->wincntl[0]==us && !bll.acked && bt_discovery.controller.evt_only==1);
+        }
+        peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
+        assert(bt_discovery.window.us==us);
+    }
+}
+
 static void discovery_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
@@ -637,6 +665,7 @@ static void discovery_tests(void)
     quiet_discovery();
     held_buffers();
     early_version();
+    receive_window();
     const uint8_t term[]={LL_TERMINATE_IND,0x13};
     connect_peer();
     peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0x1f,0,0,0,0,0,0,0},9);

@@ -128,6 +128,7 @@ enum { HWS_ADV, HWS_SCAN, HWS_INIT, HWS_CONN, HWS_OPEN };
 /* how an advertising-state RX was found (hw_adv_find; 0: nothing): RXBUFnCNTL bit0 on rx_next, on the other buffer,
  * the content alone in the buffer RXTOG moved past / still points at (those two wait for the packet's end) */
 enum { HWF_NONE, HWF_CNTL, HWF_CNTL_OTHER, HWF_TOG_PREV, HWF_TOG_CUR };
+enum { WIN_INITIAL_PERIPHERAL = 2 }; /* win_wide: 0 settled, 1 update or central, 2 initial peripheral */
 enum { UPD_CONN = 1, UPD_CHM = 2 };
 
 static struct {
@@ -526,7 +527,7 @@ BLE_API void ble_hw_conn_start(const struct ble_hw_conn *c)
     drv.tx_rec[0] = drv.tx_rec[1] = 0;                     /* no PDU recorded in either buffer (HW §8.2 point 7) */
     drv.tx_md[0] = drv.tx_md[1] = 0;
     drv.upd = 0;
-    drv.win_wide = 1;
+    drv.win_wide = WIN_INITIAL_PERIPHERAL;
     drv.wide_from = 0;
     drv.interval = c->interval;
     drv.sca = c->sca;
@@ -912,8 +913,8 @@ static void hw_event_service(void)
 #ifdef COMPUTE_EDITOR_GATT
         /* Initial 60 ms peripheral sync only. WL82 adds twice the clock
          * widening to WINCNTL0/1. Keep WINCNTL2 and WIDEN unchanged. */
-        if (!bt_discovery.window.us) {
-            if (drv.interval == 48u && bt_discovery.window.interval == 48u)
+        if (drv.win_wide == WIN_INITIAL_PERIPHERAL) {
+            if (drv.interval == 48u)
                 us += 2u * hw_widening(drv.interval, drv.sca);
             bt_discovery.window.us = (uint16_t)us;
         }
