@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check packed legacy layouts and exercise both independent return mixers."""
+"""Exercise the independent WET and DRY controls in both return mixers."""
 import ctypes as c
 from pathlib import Path
 import random
-import struct
 import subprocess
 import tempfile
 
@@ -12,36 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def descriptors(blob):
     fields = {}
-    schema = bytearray(blob[6:7])
     table = 68 + 24 * blob[32]
     for pos in range(68, table, 24):
         d = blob[pos:pos + 24]
         name = d[:12].rstrip(b'\0').decode()
         fields[name] = tuple(d[20:22])
-        schema.extend(d[:16] + d[18:22])
-        low, high, _, step, unit, _, _, offset = struct.unpack_from('<3H4BH', d, 12)
-        if offset:
-            start = table + offset - 1
-            size = (1 + (high - low) // step) * (2 if unit >= 9 else 12)
-            schema.extend(blob[start:start + size])
-    h = 2166136261
-    for byte in schema:
-        h = ((h ^ byte) * 16777619) & 0xffffffff
-    return fields, h
+    return fields
 
 
-def verify(name, version, package):
-    old = (ROOT / f'archive/llfx/{name}/{name}-v{version}.llfx').read_bytes()
+def verify(name, package):
     new = (ROOT / f'web/modules/pedal-effects-v1/{package}.llfx').read_bytes()
-    assert old[12:16] == new[12:16]
-    fields, schema = descriptors(old)
-    current, _ = descriptors(new)
-    assert set(current) == (set(fields) - {'MIX'}) | {'WET', 'DRY'}
-    layout = new.index(b'LMD1') + 10 + 14 * len(current)
-    assert struct.unpack_from('<cBI', new, layout) == (
-        b'N' if old[33] == 3 else b'P', len(fields), schema)
-    for i, key in enumerate(current):
-        assert struct.unpack_from('BB', new, layout + 6 + 2*i) == fields.get(key, (0, 0))
+    current = descriptors(new)
+    assert {'WET', 'DRY'} <= current.keys() and 'MIX' not in current
+    assert new[new.index(b'LMD1') + 8] == 0
 
     with tempfile.TemporaryDirectory() as tmp:
         module = 'spring-tank' if name == 'spring' else 'reverb'
@@ -82,9 +64,9 @@ def verify(name, version, package):
             assert max(abs(x * 10**.3 - y) for x, y in zip(signal, boosted)) < 5
         ramp = render(61, 0, True)
         assert any(ramp[4100:4200]) and not any(ramp[12000:])
-        print(name, 'legacy coordinates, levels and smoothing passed')
+        print(name, 'levels and smoothing passed')
 
 
 if __name__ == '__main__':
-    verify('spring', 1, 'spring-v2')
-    verify('reverb', 2, 'reverb')
+    verify('spring', 'spring-v3')
+    verify('reverb', 'reverb')

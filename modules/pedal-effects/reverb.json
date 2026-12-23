@@ -1,6 +1,6 @@
 {
   "id": "0x52455631",
-  "version": 3,
+  "version": 4,
   "name": "REVERB",
   "category": "REV",
   "abi_minor": 4,
@@ -170,9 +170,6 @@
     },
     {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "bits": 7, "unit": "dry_db"}
   ],
-  "metadata": {
-    "legacy": [{"tag": "P", "count": 11, "schema": "0x10b9eaa9", "fields": {"DECAY": [8, 8], "MOD": [16, 8], "MODE": [24, 8], "PRE-DELAY": [32, 8], "SIZE": [40, 8], "TONE": [48, 8], "LOW CUT": [56, 16], "WIDTH": [72, 8], "MOD RATE": [80, 8], "TAILS": [88, 1]}}]
-  },
   "host_tails": {
     "index": 11,
     "default": true,

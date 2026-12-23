@@ -1,4 +1,4 @@
-# SPRING v2
+# SPRING
 
 WET, DRY, DECAY, DWELL, TONE and WIDTH share the scrollable effect menu. SETUP has
 standard TAILS, KICK, FOOT SOURCE and FOOT CC. The local KICK gesture uses the
@@ -29,15 +29,10 @@ share the modes. A fifth simultaneous strike replaces the oldest rattle
 without clearing the modes or either tank line. The extra work stops after
 the last envelope. The mechanical input bypasses DWELL.
 
-## Levels and presets
+## Levels
 
-SPRING v2 and REVERB v3 use the LLFX OFF, −60 to +6 dB level scale.
-DRY defaults to unity. WET starts at −9 and −14 dB respectively. The old
-MIX slot now controls WET, including existing MIDI mappings to that index.
-The N/9 and P/11 legacy layouts map every other saved field by its old bit
-offset, including TAILS and the SPRING foot routing. These layouts cannot
-convert a percentage to two dB levels. Old presets start with both level
-defaults. Keep original presets for rollback before saving in the new format.
+SPRING and REVERB use the LLFX OFF, −60 to +6 dB level scale.
+DRY defaults to unity. WET starts at −9 dB in SPRING and −14 dB in REVERB.
 
 The active SPRING ID is `0x53505231`. The earlier `0x53505247` is a
 separate [legacy effect](../../archive/llfx/spring/).

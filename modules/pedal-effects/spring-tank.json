@@ -1,6 +1,6 @@
 {
   "id": "0x53505231",
-  "version": 2,
+  "version": 3,
   "name": "SPRING",
   "category": "REV",
   "abi_minor": 4,
@@ -70,8 +70,5 @@
     {"name": "KICK", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 1, "unit": "pedal_hold"},
     {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "bits": 7, "unit": "dry_db"}
   ],
-  "metadata": {
-    "legacy": [{"tag": "N", "count": 9, "schema": "0x575ffd9f", "fields": {"DECAY": [7, 5], "DWELL": [12, 7], "TONE": [19, 7], "WIDTH": [26, 7], "KICK": [33, 1], "TAILS": [34, 1], "FOOT SOURCE": [35, 2], "FOOT CC": [37, 7]}}]
-  },
   "host_tails": {"index": 7, "default": true, "bits": 1}
 }

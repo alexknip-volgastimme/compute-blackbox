@@ -482,12 +482,12 @@
     },
     {
       "id": 1380275761,
-      "version": 3,
+      "version": 4,
       "name": "REVERB",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "reverb.llfx",
-      "sha256": "9e57f1e5edce598590ba50ea1892753dce5de249862a7a75c68ae5a58a27682b",
+      "sha256": "c4d4bff9cbbaf5a0fb6dc854f8e871ef29269c8f2c160ba584546e0c7800d225",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

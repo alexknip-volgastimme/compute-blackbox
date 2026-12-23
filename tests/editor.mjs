@@ -73,7 +73,7 @@ assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
 assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
   [[0x55564231,3,"COMPUTE"]]);
 assert.deepEqual(rows.filter(row=>row.name==="SPRING").map(row=>[row.id,row.version]),
-  [[0x53505231,2]]);
+  [[0x53505231,3]]);
 assert(!byId.has(0x53505247), "LEGACY SPRING v3 lives in the archive");
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
