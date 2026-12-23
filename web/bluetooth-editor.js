@@ -12,6 +12,7 @@ const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59,66]);
 const reads=new Set([5,9,12,35,36,37,39,40,41,66]);
 
 class BluetoothTimeout extends Error {}
+class DiscoveryDisconnected extends Error {}
 
 function within(promise,ms,reason,signal) {
   let timer, abort;
@@ -27,8 +28,8 @@ function within(promise,ms,reason,signal) {
   });
 }
 
-// A JS timeout does not cancel the native operation. Keep the device leased
-// until both the operation and the browser's disconnect event have finished.
+// A JS timeout cannot cancel native GATT. Only a read-only discovery
+// result can be abandoned, and only after a confirmed disconnect.
 const connections=new Map();
 let number=0;
 
@@ -48,7 +49,7 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null,i
     since=performance.now();
     if (label) {log(label);stage(label);}
   }
-  log(new Date().toISOString()+" · Editor 0.7.14-ble · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
+  log(new Date().toISOString()+" · Editor 0.7.15-ble · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
   let pedal=previous;
   try {
     show(previous ? "Reconnecting to selected pedal" : "Selecting pedal");
@@ -62,7 +63,16 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null,i
       show("Finishing previous Bluetooth session");
       await within(prior,5000,"Previous GATT operation or disconnect still pending. Wait or reload the editor.",new AbortController().signal);
     }
-    const result=await openEditor(pedal,key,disconnected,show,initialize,log);
+    let result;
+    try {
+      result=await openEditor(pedal,key,disconnected,show,initialize,log);
+    } catch (error) {
+      // Windows sometimes drops the first reconnect during discovery.
+      // No protected read, notification registration or command has run.
+      if (!previous || !(error instanceof DiscoveryDisconnected) || connections.has(key)) throw error;
+      log("Discovery disconnected · retrying selected pedal once");
+      result=await openEditor(pedal,key,disconnected,show,initialize,log);
+    }
     show(null);
     log("Connected");
     return result;
@@ -78,12 +88,18 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
   let eventListener,active,release,connected=false,ended=false;
   const session=new AbortController();
   if (connections.has(key)) throw new Error("Bluetooth editor busy");
-  connections.set(key,new Promise(resolve=>{release=resolve;}));
+  const lease=new Promise(resolve=>{release=resolve;});
+  connections.set(key,lease);
+  let discovery=null;
   function whileConnected(operation,ms,reason) {
     return within(operation,ms,reason,session.signal);
   }
   function finish() {
-    if (!closed || active || (connected && !ended)) return;
+    if (!closed || connections.get(key)!==lease || (connected && !ended)) return;
+    if (active) {
+      if (active!==discovery || !ended || pedal.gatt.connected) return;
+      log("Ignoring late discovery result on disconnected link");
+    }
     pedal.removeEventListener("gattserverdisconnected",onDisconnect);
     connections.delete(key);
     release();
@@ -192,9 +208,15 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
     const server=await whileConnected(connecting,20000,"Bluetooth connection timed out");
     async function discover(operation,reason) {
       for (let retry=0;;retry++) {
+        if (ended && !pedal.gatt.connected) throw new DiscoveryDisconnected(message);
         checkConnection();
-        try {return await whileConnected(track(operation()),10000,reason);}
+        try {
+          discovery=track(operation());
+          return await whileConnected(discovery,10000,reason);
+        }
         catch(error) {
+          if (ended && !pedal.gatt.connected && error===session.signal.reason)
+            throw new DiscoveryDisconnected(message,{cause:error});
           if (retry || error?.name!=="NetworkError" || !pedal.gatt.connected ||
               /auth|pair|bond|deni|reject|cancel|permission|refus/i.test(detail(error))) throw error;
           log("Retry discovery on same connection");

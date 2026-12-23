@@ -1,5 +1,7 @@
 # Bluetooth first connection · 0.5.0-blefix
 
+> [0.7.15-ble Windows reconnect](M9-BLE.md#0715-ble--windows-reconnect-and-one-saved-editor-pairing) adds one persistent approved pairing and a bounded discovery reconnect. The RAM-only procedure below describes older builds.
+
 [Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Regular installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Firmware source](https://github.com/alexknip-volgastimme/compute-blackbox/tree/27c3c0123f5bb46a39abbe9e3390a986e1b67d63)
 
 The regular installer offers 0.5.0-blefix for Legacy and Modern. Both profiles use LIB4, LLFX ABI 1.4 and the existing 974/975 protocols.

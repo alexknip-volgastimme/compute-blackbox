@@ -4,6 +4,26 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.15-ble · Windows reconnect and one saved editor pairing
+
+[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.15-ble) · [Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Manifest](../web/firmware/0.7.15-ble/manifest.json). Legacy and Modern inherit 0.7.14-ble on main. The input commit of recommended 0.7.9 (6b4b1cc8fa64) is an ancestor. No firmware changes were dropped. RF settings, LL timing, Flash layout, LLFX ABI and preset format remain unchanged.
+
+**Pedal observation.** Windows editing worked after system pairing on Legacy 0.7.14-ble. The first warm reconnect failed during discovery on three trials and the second succeeded each time. After a power cycle links 3 and 4 reported a missing key, no encryption and no ATT. Windows retained the bond across a restart while the pedal held it only in RAM. The warm disconnect cause remains open.
+
+**First use and recovery.** Remove the stale COMPUTE pairing in Windows once, enable Device mode and pair in Windows before opening the Bluetooth editor. Choose Allow on the pedal. The pedal saves one encrypted link's pairing when editor access is approved. Approving a different pairing replaces the previous one. Only the key and its identifiers persist. A matching encrypted reconnect restores the subscription used for approval, even when Windows skips the CCCD write. Editor access requires a fresh decision after radio restart. Forget editor revokes permission for the active session. Bluetooth → Settings → Forget pairing stops Bluetooth and clears the saved key. Remove COMPUTE in Windows too. Older firmware ignores the record and may discard it during settings compaction.
+
+**Storage.** A separate CRC-checked 40-byte record shares the existing Bluetooth journal. The foreground saves a changed pairing in the normal audio pause, which can briefly mute audio. It verifies clearing the old record before replacing it. An interrupted replacement can require pairing again. The record is in plain NOR. Keep full USB NOR backups private. The Bluetooth diagnostic report contains no keys.
+
+**Browser.** For a selected pedal only, the editor retries once on a confirmed disconnect at discovery before protected reads, authorization or editing. A timed-out service or characteristic lookup can finish late after the disconnect event. Its result has no effect on a newer connection. A pending connect, protected read, subscription, write or missing disconnect event still blocks a new session. Save the connection log before reloading if the platform stalls.
+
+**Verification.** Host register and NOR models covered encrypted reuse without a CCCD rewrite, cold permission checks, corrupt records, I/O errors, journal gaps, replacement and deletion. A separate host probe exercised actual preference compaction, MIDI, EQ and factory reset. Chromium with a simulated peer tested early drops, retry bounds, a hanging discovery, delayed disconnect, a late result and authorization. OTA tests covered both directions with 0.7.9 and 0.7.14-ble.
+
+Strict COMPUMULATOR at 360 MHz DMA8 matched continuous PCM for two chains on each profile against both baselines. Heavy chain peak IRQ fell from 71.51 µs to 69.97/70.30 µs (Legacy/Modern). Six preset switches in FIXED and MINIMAL retained at least 50.77 µs slack with no late blocks, overwrites or gaps. In the short Legacy DMA16 render the zero-growth comparison flagged CPU0 IRQ from 1.9625% to 1.9793% and peak from 8.96 to 20.21 µs. Minimum slack was 313.12 µs. The physical Flash pause and RF contention remain unmeasured.
+
+Both profiles add 1,208 bytes XIP and 48 bytes BSS over 0.7.14-ble, or 2,868 and 384 bytes over 0.7.9. Slot headroom is 14,604 bytes Legacy and 6,452 bytes Modern.
+
+**Hardware check.** Repeat Disconnect and Reconnect three times. Power cycle the pedal without removing the Windows pairing, reconnect, approve access and verify edits. Look for encrypted 1, reused 1 and key missing 0. Save both the browser log and the USB report before another attempt. Check Forget pairing separately.
+
 ## 0.7.14-ble · Peripheral receive window after first synchronization
 
 [Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.14-ble) · [Manifest](../web/firmware/0.7.14-ble/manifest.json). Legacy and Modern inherit 0.7.13-ble on main, including the early version exchange. The recommended pair remains 0.7.9. Use a normal update.

@@ -29,9 +29,16 @@ GATT = """() => {
     window.gattAttempts++;
     if (window.holdConnect) await new Promise(resolve=>window.finishConnect=resolve);
     if(window.competitor) throw new DOMException("busy","NetworkError");
+    if (window.dropBeforeService) {
+      window.dropBeforeService=false;
+      // After connect resolves, before the service lookup starts.
+      queueMicrotask(()=>queueMicrotask(()=>queueMicrotask(()=>this.disconnect())));
+    }
     this.connected=true;window.readBeforeSubscribe=false;decision=serial=0;cached=null;return this;
   },
     async getPrimaryService(uuid){
+      if(window.dropDiscovery) {window.dropDiscovery--;this.disconnect();return new Promise(()=>{});}
+      if(window.holdDiscovery) await new Promise(resolve=>window.finishDiscovery=resolve);
       if(window.failDiscovery) {window.failDiscovery=false;throw new DOMException("Windows GATT service unavailable","NetworkError");}
       if(uuid!=="77cc0001-b177-4cb0-9e45-e681bd6a9c01") throw Error("service");
       return {getCharacteristic:async id=>{
@@ -427,8 +434,23 @@ def incremental():
         expect(page.locator("#state")).to_have_text("Disconnected — Reconnect")
         requests.clear()
         selections = page.evaluate("window.choosers")
+        attempts = page.evaluate("gattAttempts")
+        page.evaluate("window.dropBeforeService=true;window.dropDiscovery=1")
         page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Discovering services — Disconnected")
+        assert page.evaluate("[gattAttempts,listenerCount()]")==[attempts+2,0]
+        page.evaluate("window.holdDiscovery=true;window.delayDisconnect=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Editor service discovery timed out",timeout=13000)
+        page.evaluate("window.holdDiscovery=false;window.dropDiscovery=1;window.delayDisconnect=false")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Finishing previous")
+        assert page.evaluate("gattAttempts")==attempts+3
+        page.evaluate("finishDisconnect()")
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        assert page.evaluate("[gattAttempts,listenerCount()]")==[attempts+5,2]
+        page.evaluate("finishDiscovery()")
+        assert page.evaluate("listenerCount()")==2
         page.evaluate("decide(1)")
         expect(knob).to_have_value("24")
         assert page.evaluate("window.choosers") == selections
