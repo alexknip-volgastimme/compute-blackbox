@@ -11,7 +11,12 @@ for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","
 assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.6"}}),true);
 assert.equal(midiPage("0.7.6"),11);
 assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.7-memory"}}),true);
-assert.equal(midiPage("0.7.7-memory"),11);
+for (const [page,versions] of [
+  [0,[undefined,"","unknown","0.7","0.7.x","0.6.99","0.7.4-"]],
+  [9,["0.7.0-midi","0.7.0","0.7.1-usbdma","0.7.2"]],
+  [10,["0.7.3","0.7.3-rc.1"]],
+  [11,["0.7.4","0.7.7-memory","0.7.8","0.7.10","0.8.0-beta.1+build.2","0.10.0","1.0.0"]]
+]) for (const version of versions) assert.equal(midiPage(version),page,version);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
 assert.equal(supported({firmwareInfo:{version:"0.6.3-unknown"}}),false);

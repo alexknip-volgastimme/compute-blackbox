@@ -259,6 +259,39 @@ def verify_midi(browser, bluetooth, legacy=False):
     print("PASS MIDI settings, pedal Learn, toggle, inverted endpoints and delete", "BLE" if bluetooth else "USB")
 
 
+def verify_foot_learn(browser, bluetooth):
+    class FootPedal(MidiPedal):
+        def request(self, body):
+            if len(body) >= 7 and body[0] == 9 and body[5] == 1:
+                version = "0.8.0-rc.1" if bluetooth else "0.7.8"
+                return [*body[:7], 0, *f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
+            if body[0] == 36:
+                if body[12] == 3:
+                    data = struct.pack("<IIBHHBHHB", 11, 1, 2, 1, 3, 0, 39, 127, 0)
+                else:
+                    assert body[12] == 4
+                    data = struct.pack("<20sBB", b"Effect A", 2, 0)
+                    for name, maximum, value in [(b"FOOT SOURCE", 3, 1), (b"FOOT CC", 127, 39)]:
+                        data += struct.pack("<12sHHHHBBBB", name, 0, maximum, 1, value, 0, 0, 255, 0)
+                return [*body[:7], 0, *data]
+            return super().request(body)
+
+    pedal = FootPedal()
+    pedal.panel = [0, 0, 0]
+    page, errors = connect(browser, bluetooth, pedal)
+    learn = page.locator('#block [data-control-index="1"] .midi-learn')
+    expect(learn).to_have_text("Learn")
+    learn.click()
+    expect(learn).to_have_text("Cancel")
+    assert pedal.learn == [3, 0, 1]
+    learn.click()
+    expect(learn).to_have_text("Learn")
+    assert pedal.learn == [0, 0, 0]
+    assert not errors, errors
+    page.close()
+    print("PASS FOOT CC Learn and cancel", "BLE" if bluetooth else "USB")
+
+
 def verify_routes(browser, bluetooth):
     pedal=RoutePedal()
     for attempt in range(2):
@@ -765,6 +798,7 @@ if __name__ == "__main__":
         for bluetooth in (False, True):
             verify_gate(browser, bluetooth)
             verify_midi(browser, bluetooth)
+            verify_foot_learn(browser, bluetooth)
             verify_routes(browser, bluetooth)
             verify_sync(browser, bluetooth)
             verify(browser, bluetooth)

@@ -43,13 +43,13 @@ if (!refresh) assert.deepEqual(wantedFiles.sort(), files.sort());
 const manifest = JSON.stringify({format: 1, modules}, null, 2) + "\n";
 expected.set("web/basic/manifest.json", manifest);
 const digest = sha256(manifest);
-// The installer entry point must be refreshed when either the pack or the firmware catalog changes.
-const revision = "dist-" + sha256(manifest + read("web/catalog.js", "utf8")).slice(0, 12);
 const storage = read("web/storage.js", "utf8");
 const manifestPin = /(?<=const basicManifestSHA256=")[a-f0-9]{64}(?=";)/;
 assert.match(storage, manifestPin);
 expected.set("web/storage.js", storage.replace(manifestPin, digest));
 
+// Invalidate cached backup code when its imports or the Basic Pack pin change.
+const revision = "dist-" + sha256(expected.get("web/storage.js") + read("web/catalog.js", "utf8")).slice(0, 12);
 function versionImport(file, dependency, key=revision) {
   const source = expected.get(file) ?? read(file, "utf8");
   const query = new RegExp(`(?<=["/]\\b${dependency.replace(".", "\\.")}\\?v=)[\\w-]+(?=")`);

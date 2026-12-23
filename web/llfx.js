@@ -582,9 +582,15 @@ export async function editorEventStats(link) {
 }
 
 export function midiPage(version) {
-  if (["0.7.4","0.7.5","0.7.6-ble","0.7.6","0.7.7-memory"].includes(version)) return 11;
-  if (version==="0.7.3") return 10;
-  return ["0.7.0-midi","0.7.1-usbdma","0.7.2"].includes(version) ? 9 : 0;
+  // Firmware suffixes identify builds of the same MIDI protocol revision.
+  const parts=/^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+  if (!parts) return 0;
+  const [major,minor,patch]=parts.slice(1).map(Number);
+  if (major>0 || minor>7) return 11;
+  if (minor<7) return 0;
+  if (patch>=4) return 11; // Recall Scene and extended Live FSW
+  if (patch===3) return 10; // Panel defaults
+  return 9; // MIDI settings and Learn since 0.7.0
 }
 export async function midiState(link,rev,page=9) {
   const b=await exchange(link,transaction()(35,page),le32(rev));
