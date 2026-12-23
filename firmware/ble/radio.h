@@ -69,6 +69,12 @@ typedef struct {
     BtAttRecord requests[8];
     BtProcedure proc[2];
     BtController controller;
+    // Op 58, page 34. CONNECT_IND and the first post-sync WINCNTL0/1
+    // setting in us (zero until applied), retained through disconnect.
+    struct {
+        uint16_t interval, timeout, us;
+        uint8_t sca, session;
+    } window;
 } BtDiscovery;
 extern BtDiscovery bt_discovery;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,

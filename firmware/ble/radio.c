@@ -76,7 +76,12 @@ static void controller_tx(unsigned s);
 // claims it for an empty PDU (Core Vol 6 B 5.1.5). Never reclaim a slot.
 static void __attribute__((section(".xip_cold"),noinline)) peripheral_start(void)
 {
-    if (drv.state!=HW_CONN || drv.master || bll.interval!=48) return;
+    if (drv.state!=HW_CONN || drv.master) return;
+    bt_discovery.window.session=bt_discovery.session;
+    bt_discovery.window.interval=bll.interval;
+    bt_discovery.window.timeout=bll.timeout;
+    bt_discovery.window.sca=drv.sca;
+    if (bll.interval!=48) return;
     unsigned s=hw_tx_read();
     if ((s&6u)!=6u || hw_tx_read()!=s) {
         bt_discovery.controller.first=0x20u; // Already busy or changing.

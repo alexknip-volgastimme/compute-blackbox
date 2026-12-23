@@ -908,7 +908,17 @@ static void hw_event_service(void)
     }
 #endif
     if (drv.win_wide && rx_ok && (int16_t)(counter - drv.wide_from) >= 0 && !drv.upd) {
-        cb_window(HW_WIN_NORMAL);       /* in step: the normal window (WINCNTL2), the offset spent */
+        uint32_t us = HW_WIN_NORMAL;
+#ifdef COMPUTE_EDITOR_GATT
+        /* Initial 60 ms peripheral sync only. WL82 adds twice the clock
+         * widening to WINCNTL0/1. Keep WINCNTL2 and WIDEN unchanged. */
+        if (!bt_discovery.window.us) {
+            if (drv.interval == 48u && bt_discovery.window.interval == 48u)
+                us += 2u * hw_widening(drv.interval, drv.sca);
+            bt_discovery.window.us = (uint16_t)us;
+        }
+#endif
+        cb_window(us);
         fm1_ble_col_wr(HW_LINK, 4, 0);
         cb_rfprio(28u);
         drv.win_wide = 0;
