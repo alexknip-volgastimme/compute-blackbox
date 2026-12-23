@@ -1695,9 +1695,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
 
   };
   $("live-export").onclick=()=>{
-    const slot=dest(), gen=state.bank;
-    if (names[slot]===null) {status("Select a saved preset.");return;}
-    transact(async link=>saveFile(await readPreset(link,slot+1,gen),"COMPUTE-"+presetNumber(slot)+".llp"));
+    const slot=dest(), gen=state.bank, savedName=names[slot];
+    if (savedName===null) {status("Select a saved preset.");return;}
+    let filename=savedName.replace(/[<>:"/\\|?*]/g,"_").trim().replace(/[. ]+$/,"");
+    // Windows reserves device names even when they have a file extension.
+    if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\.|$)/i.test(filename)) filename="_"+filename;
+    if (!filename) filename="COMPUTE-"+presetNumber(slot);
+    transact(async link=>saveFile(await readPreset(link,slot+1,gen),filename+".llp"));
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
