@@ -19,7 +19,18 @@ for (const [page,versions] of [
 ]) for (const version of versions) assert.equal(midiPage(version),page,version);
 assert.equal(supported({firmwareInfo:{version:"0.5.2-dma3"}}),false);
 assert.equal(supported({}),false);
-assert.equal(supported({firmwareInfo:{version:"0.6.3-unknown"}}),false);
+for (const version of ["0.6.0","0.6.1-parallel"]) {
+  const device={firmwareInfo:{version}};
+  assert.equal(supported(device),true);
+  assert.equal(supportsInsertion(device),false);
+}
+for (const version of ["0.6.2","0.6.3-unknown","0.7.8","0.7.9","0.7.11-ble","0.10.0","1.0.0-rc.1+build.2"]) {
+  const device={firmwareInfo:{version}};
+  assert.equal(supported(device),true,version);
+  assert.equal(supportsInsertion(device),true,version);
+}
+for (const version of ["0.5.99","0.7.x","unknown","0.7.9-"])
+  assert.equal(supported({firmwareInfo:{version}}),false,version);
 const empty=()=>({slots:Array(16).fill(null),parallel:0});
 assert.deepEqual(splitAt(empty(),0),[1,0,1,1,50]);
 const sparse=empty();
