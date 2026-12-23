@@ -2,6 +2,8 @@
 #include "../ble/radio.h"
 
 BtDiscovery bt_discovery; // Main BSS, survives radio resets until next peripheral connection.
+// Keep the frozen USB copy in common BSS too, preserving the layout of DSP state.
+BtDiscovery bt_discovery_copy;
 
 typedef struct {
     uint32_t tag;

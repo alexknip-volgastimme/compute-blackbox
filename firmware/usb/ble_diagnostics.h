@@ -23,7 +23,6 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         ExceptionPeer peer[2];
         ExceptionEntry entries[EX_SLOTS];
     } report __attribute__((section(".ble.report")));
-    static BtDiscovery discovery;
     static uint32_t recall_snapshot[21];
     static uint32_t token;
     _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
@@ -38,9 +37,9 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         } else
 #endif
         if (page_id==31) {
-            data=&discovery;
-            size=sizeof discovery;
-            _Static_assert(sizeof discovery==102 && sizeof(BtAttRecord)==10,"BLE discovery wire layout");
+            data=&bt_discovery_copy;
+            size=sizeof bt_discovery_copy;
+            _Static_assert(sizeof bt_discovery_copy==102 && sizeof(BtAttRecord)==10,"BLE discovery wire layout");
         } else if (page_id==30) {
             data=recall_snapshot;
             size=sizeof recall_snapshot;
@@ -115,7 +114,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
     }
     BtDiagnostic d;
     if (fx_u16(p+5)==1) {
-        bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot,report.links,&discovery);
+        bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot,report.links,&bt_discovery_copy);
         bt_irq_timing_read(&report.timing.irq);
         _Static_assert(sizeof audio_faults==sizeof report.timing.audio,"DMA cause counters");
         fm1_irq_off();
