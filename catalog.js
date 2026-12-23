@@ -9,6 +9,7 @@ const builds = [
   release("0.7.9", "56eea249a3ae614b2526507a15e9cd4ba57c3dc58bd84bf89a8e183579b54d0b"),
 ];
 const experiments = [
+  release("0.7.14-ble", "e50c401d866e9e051beb957d77217676c16e42a03de0a8573b336f1db247db8c"),
   release("0.7.13-ble", "d2f30f619c42bbd67da3e83c72216373b4ba89b7b494fdaeb23fc280c4669e3b"),
   release("0.7.12-ble", "a88a417d45d7dceab1cf1312a597766b2a6bf6176dbe363bb212bd243ac48b14"),
   release("0.7.11-ble", "bd939c94632a67d855e8dbceae5ab3fa2852fa4f736495c009d384fbc9390f67"),
@@ -25,7 +26,8 @@ const experiments = [
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [...builds, experiments.find(entry => entry.version === "0.7.13-ble"),
+  return [...builds, experiments.find(entry => entry.version === "0.7.14-ble"),
+          experiments.find(entry => entry.version === "0.7.13-ble"),
           experiments.find(entry => entry.version === "0.7.12-ble"),
           experiments.find(entry => entry.version === "0.7.11-ble"),
           experiments.find(entry => entry.version === "0.7.10-ble"),

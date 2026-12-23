@@ -91,6 +91,12 @@ export function formatBluetoothReport(d, device,scope="full") {
         procedure[p.local]+" / "+procedure[p.remote]+" · queue head "+control(p.queued),
         "Driver / ACK (mod 256) "+p.handed+" / "+p.acked+" · via IRQ45 "+p.eventTx);
     }
+    const w=d.rxWindow;
+    if (w?.session===t.session) {
+      const ppm=[500,250,150,100,75,50,30,20][w.sca];
+      lines.push("Initial interval "+w.interval*1.25+" ms · SCA "+w.sca+" (≤"+ppm+" ppm) · supervision timeout "+
+        w.timeout*10+" ms · first post-sync RX window "+(w.us ? w.us+" µs" : "not set"));
+    }
     const c=d.controller;
     if (c?.session===t.session) {
       const sample=s=>"TXTOG "+(s&1)+" · free "+(s>>1&1)+"/"+(s>>2&1)+" · recorded "+(s>>3&1)+"/"+(s>>4&1);
