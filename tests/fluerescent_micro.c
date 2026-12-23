@@ -68,7 +68,11 @@ static void dry_and_controls(void)
     assert(s.running && s.transport.step == 1 && s.voice[KICK].age == 1);
     p[START_STOP] = 0;
     llfx_process(&s, p, audio, 2);
-    assert(!s.running && s.voice[KICK].age == 2);
+    assert(s.running && s.voice[KICK].age == 2);  // release
+    p[START_STOP] = 1;
+    llfx_process(&s, p, audio, 2);
+    assert(!s.running && s.voice[KICK].age == 3);
+    p[START_STOP] = 0;
     ++p[LLFX_FOOT_PRESSES];
     llfx_process(&s, p, audio, 2);
     assert(s.running && s.voice[KICK].age == 1);
@@ -83,6 +87,53 @@ static void dry_and_controls(void)
         assert(audio[2] - dry[2] == audio[3] - dry[3]);
     }
     assert(!s.active && !memcmp(audio, dry, sizeof audio));
+}
+
+static void momentary_controls(void)
+{
+    Micro s = {0};
+    uint8_t p[LLFX_PROCESS_BYTES];
+    defaults(p);
+    p[BUTTON] = 1;
+    p[LLFX_FOOT_PRESSES] = 255;
+    p[START_STOP] = p[NEXT_BEAT] = 1;
+    transport_control(&s, p, 0);
+    assert(!s.running && s.transport.selected == 0);
+    p[START_STOP] = p[NEXT_BEAT] = 0;
+    transport_control(&s, p, 0);
+    p[PREV_BEAT] = 1;
+    for (unsigned i = 0; i < 32; ++i) transport_control(&s, p, 0);
+    assert(!s.running && s.transport.selected == 19);
+    p[PREV_BEAT] = 0;
+    ++p[LLFX_FOOT_PRESSES];
+    transport_control(&s, p, 0);
+    assert(s.running && s.transport.active == 19);
+    p[NEXT_BEAT] = 1;
+    for (unsigned i = 0; i < 32; ++i) transport_control(&s, p, 0);
+    assert(s.running && s.transport.selected == 0 && s.transport.active == 19);
+    p[NEXT_BEAT] = 0;
+    transport_control(&s, p, 0);
+    p[NEXT_BEAT] = 1;
+    transport_control(&s, p, 0);
+    assert(s.transport.selected == 1 && s.transport.active == 19);
+    p[NEXT_BEAT] = 0;
+    p[PATTERN] = 7;
+    transport_control(&s, p, 0);
+    assert(s.transport.selected == 6);
+    p[PREV_BEAT] = p[NEXT_BEAT] = 1;
+    transport_control(&s, p, 0);
+    assert(s.transport.selected == 6);
+    ++p[LLFX_HOLD_CANCEL];
+    ++p[LLFX_FOOT_PRESSES];
+    transport_control(&s, p, 0);
+    assert(s.running);
+    p[START_STOP] = 1;
+    ++p[LLFX_FOOT_PRESSES];
+    transport_control(&s, p, 0);
+    assert(!s.running);
+    p[START_STOP] = 0;
+    transport_control(&s, p, 0);
+    assert(!s.running);
 }
 
 static void timing(void)
@@ -233,8 +284,10 @@ static void demos(char **paths)
         int32_t audio[2] = {0};
         llfx_process(&s, p, audio, 1);
         p[START_STOP] = 1;
-        render(f, &s, p, lengths[i] - 1);
+        render(f, &s, p, 8);
         p[START_STOP] = 0;
+        render(f, &s, p, lengths[i] - 9);
+        p[START_STOP] = 1;
         render(f, &s, p, HIT + 1);
     }
     fclose(f);
@@ -244,6 +297,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 1 || argc == 4);
     dry_and_controls();
+    momentary_controls();
     timing();
     choke_and_retrigger();
     if (argc == 4) demos(argv + 1);

@@ -114,8 +114,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const button=h("button",{type:"button",className:"midi-learn",disabled:!!selectedDevice.demo,
       title:selectedDevice.demo ? "Connect a pedal to learn" : "Move a controller connected to the pedal"});
     button.refresh=()=>{
-      const armed=midi?.learn===kind && midi.field===field && (kind!==3 || midi.slot===slot);
-      button.textContent=armed ? "Cancel" : "Learn";
+      const armed=midi?.learn===kind && midi.field===field && ((kind!==1 && kind!==3) || midi.slot===slot);
+      const mapping=kind===1 && midi?.maps.find(m=>m?.slot===slot && m.field===field);
+      button.textContent=armed ? "Cancel" : mapping ? "CC "+mapping.cc+" · Learn" : "Learn";
       button.setAttribute("aria-pressed",armed);
       button.onclick=e=>{e.preventDefault();send(edit.learn,armed ? [0,0,0] : [kind,slot,field]);};
     };
@@ -966,6 +967,39 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
+      // Explicit two-state action descriptors. Unlike slider edits, both
+      // edges must be acknowledged in order and must never be coalesced.
+      if (p.min===0 && p.max===1 && p.choices?.[0]==="RELEASE" && p.choices[1]==="PRESS") {
+        const push=h("button",{type:"button",textContent:p.name,disabled:!!p.readOnly});
+        push.onclick=()=>{
+          if (state!==s || working || locked || draining || p.readOnly) return;
+          const device=selectedDevice;
+          transact(async link=>{
+            let rev=s.rev;
+            // A saved high level or an interrupted release needs rearming.
+            for (const level of (p.value ? [0,1,0] : [1,0])) {
+              if (device!==selectedDevice || state!==s) throw Error("Pedal changed");
+              const data=[i,k,level,0];
+              if (device.incremental && !device.demo) {
+                const ack=await quickEdit(link,rev,edit.param,data);
+                if (ack.scene!==s.scene || ack.value!==level) throw Error("Action changed");
+                rev=ack.rev;
+              } else {
+                await editorEdit(link,rev,edit.param,data);
+                if (level || rev===s.rev) {
+                  const current=await readState(link,device,null);
+                  if (current.active!==s.active || current.scene!==s.scene || current.ids[i]!==s.ids[i])
+                    throw Error("Preset changed");
+                  rev=current.rev;
+                }
+              }
+            }
+          });
+        };
+        const row=h("div",{className:"choice",confirmValue:n=>{p.value=n;}},push);
+        if (midi && layout?.fields[k].group===62 && !p.readOnly) row.append(learnButton(1,i,k));
+        return row;
+      }
       // TALK descriptors encode AUTO as one choice alongside OFF and durations.
       // Keep that wire value and expose the manual choices as a separate range.
       const autoIndex=p.choices?.indexOf("AUTO") ?? -1;

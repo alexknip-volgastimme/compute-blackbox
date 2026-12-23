@@ -5,7 +5,7 @@ enum { KICK, SNARE, PERC, LOW_TOM, HIGH_TOM, CLOSED_HAT, OPEN_HAT, CRASH, VOICES
 enum { DRUM_RATE = 24000, STEP_PHASE = LLFX_SAMPLE_RATE * 60 / 4, MAX_STEPS = 40 };
 enum { KICK_MODES = 6, SNARE_MODES = 4, SNARE_BANDS = 4, PULSES = 4, RETRIGGER = 24 };
 enum { SNARE_NOISE_END = DRUM_RATE * 75 / 1000 };
-enum { PATTERN, START_STOP, SWING, LEVEL, BD_PITCH, BD_DECAY, SD_PITCH, SD_DECAY, BUTTON };
+enum { PATTERN, START_STOP, SWING, LEVEL, BD_PITCH, BD_DECAY, SD_PITCH, SD_DECAY, BUTTON, PREV_BEAT, NEXT_BEAT };
 
 typedef struct {
     uint8_t numerator, denominator, bars, triplet, steps_per_bar, groups[5];
@@ -119,7 +119,7 @@ typedef struct {
     Transport transport;
     uint32_t rng;
     unsigned active, half;
-    uint8_t initialized, running, start_value, presses, cancel, button;
+    uint8_t initialized, running, contacts, presses, cancel, button, pattern_value;
     uint8_t kick_decay, snare_decay, snare_pitch;
     float kick_speed, snare_speed, kick_pitch, gain, previous;
 } Micro;
@@ -434,23 +434,33 @@ static float drum_sample(const MicroTables *tables, Micro *s)
 
 static void transport_control(Micro *s, const uint8_t *p, float level)
 {
-    uint8_t start = p[START_STOP], button = p[BUTTON];
+    Transport *t = &s->transport;
+    unsigned contacts = p[START_STOP] | (p[PREV_BEAT] << 1) | (p[NEXT_BEAT] << 2);
     uint8_t presses = llfx_foot_presses(p, LLFX_FOOT_UP), cancel = p[LLFX_HOLD_CANCEL];
     unsigned next = s->running;
+    // The host snapshot is read-only. Keep a pending selection across blocks
+    // until the selector itself changes. Never fire a stored button level.
+    if (!s->initialized || p[PATTERN] != s->pattern_value) {
+        s->pattern_value = p[PATTERN];
+        t->selected = p[PATTERN] - 1;
+        if (t->selected >= 20) t->selected = 0;
+    }
     if (!s->initialized) {
         s->rng = 0xa5295ba7u;
         s->gain = level;
         s->initialized = 1;
-    } else if (start != s->start_value) next = start;
-    else if (button && s->button && cancel == s->cancel)
-        next ^= (uint8_t)(presses - s->presses) & 1;
-    s->start_value = start;
+    } else if (cancel == s->cancel) {
+        unsigned down = contacts & ~s->contacts;
+        if ((down & 6) == 2) t->selected = t->selected ? t->selected - 1 : 19;
+        if ((down & 6) == 4) t->selected = t->selected == 19 ? 0 : t->selected + 1;
+        // A mapped parameter and FOOT CC can refer to the same contact.
+        if ((down & 1) || (p[BUTTON] && s->button && ((presses - s->presses) & 1)))
+            next ^= 1;
+    }
+    s->contacts = contacts;
     s->presses = presses;
     s->cancel = cancel;
-    s->button = button;
-    Transport *t = &s->transport;
-    t->selected = p[PATTERN] - 1;
-    if (t->selected >= 20) t->selected = 0;
+    s->button = p[BUTTON];
     t->swing = p[SWING];
     if (next && !s->running) {
         t->active = t->selected;
