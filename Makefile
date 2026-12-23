@@ -294,6 +294,7 @@ pitschbend-test pitschlens-test: %-test:
 build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
+$(addprefix build/modules/pedal-effects/,ddly.llfx nietzsche-dly.llfx palindrom-dly.llfx): sdk/llfx/levels.h
 
 POLYHARM_SRC := $(PEDAL_FX)/polyharm
 pedal-effects: build/modules/pedal-effects/polyharm.llfx

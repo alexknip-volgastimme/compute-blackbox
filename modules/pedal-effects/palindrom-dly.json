@@ -1,13 +1,13 @@
 {
   "id": "0x504c4431",
-  "version": 1,
-  "name": "PALINDROM DLY — Reverse Delay",
+  "version": 2,
+  "name": "PALINDROM DLY",
   "lcd_name": "PALINDROM DLY",
   "category": "DLY",
   "abi_minor": 4,
   "raw_input": true,
   "audio_headroom": true,
-  "state_bytes": 63036,
+  "state_bytes": 63044,
   "latency_frames": 0,
   "sync_tail_ms": 2450,
   "parameters": [
@@ -15,7 +15,7 @@
       "name": "TIME",
       "min": 10,
       "max": 1200,
-      "default": 450,
+      "default": 250,
       "step": 1,
       "bits": 16,
       "unit": "ms"
@@ -49,12 +49,22 @@
       "bits": 8
     },
     {
-      "name": "MIX",
+      "name": "WET",
       "min": 0,
-      "max": 100,
-      "default": 35,
+      "max": 67,
+      "default": 52,
       "step": 1,
-      "bits": 8
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 61,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
     },
     {
       "name": "MOD RATE",
@@ -334,7 +344,7 @@
     }
   ],
   "host_tails": {
-    "index": 11,
+    "index": 12,
     "default": true,
     "bits": 1
   },
@@ -342,11 +352,12 @@
     {
       "name": "Factory Default",
       "values": [
-        450,
+        250,
         35,
         1,
         70,
-        35,
+        52,
+        61,
         50,
         10,
         2,

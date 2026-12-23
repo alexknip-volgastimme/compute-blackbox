@@ -32,9 +32,10 @@ def cases(module):
     all_heads = {"HEADS": 14, "MOD RATE": 140, "MOD DEPTH": 100}
     yield "empty", make_case([])
     yield "ddly", make_case([BANK/"ddly.llfx"],
-                           {"0": {"#0": 310, "#2": 38, "#3": 32, "#6": 6500, "#7": 120}})
+                           {"0": {"#0": 310, "FEEDBACK": 38, "WET": 51,
+                                  "HI CUT": 6500, "LO CUT": 120}})
     yield "factory", make_case([module])
-    yield "maximum", make_case([module], {"0": {"TIME": time_index(1200), "MIX": 100,
+    yield "maximum", make_case([module], {"0": {"TIME": time_index(1200), "WET": 61, "DRY": 0,
                                               "FEEDBACK": 150, "FB MODE": 1, **all_heads}},
                               pcm=[dict(start=58000, end=61000, min_rms=70)])
     yield "short", make_case([module], {"0": {"TIME": time_index(.5), "FEEDBACK": 95, **all_heads}},
@@ -42,9 +43,9 @@ def cases(module):
                                 dict(frame=2000, cc=21, value=127),
                                 dict(frame=7000, cc=21, value=0),
                             ])
-    yield "storage", make_case([module], {"0": {"TIME": time_index(795), "MIX": 100,
+    yield "storage", make_case([module], {"0": {"TIME": time_index(795), "WET": 61, "DRY": 0,
                                                "FEEDBACK": 0, **all_heads}},
-        mappings=[[21, 0, 0, time_index(795), time_index(1200)], [22, 0, 17, 0, 18]],
+        mappings=[[21, 0, 0, time_index(795), time_index(1200)], [22, 0, 18, 0, 18]],
         events=[
             dict(frame=48000, cc=21, value=5),   # 805 ms
             dict(frame=60000, cc=21, value=2),   # 800 ms
@@ -60,12 +61,12 @@ def cases(module):
         for gain in (95, 100, 150):
             yield f"{'sum' if mode else 'last'}-{gain}", make_case([module], {"0": {
                 "TIME": time_index(5), "FEEDBACK": gain, "FB MODE": mode, "HEADS": 3,
-                "LOW CUT": 0, "HIGH CUT": 106, "MOD DEPTH": 0, "MIX": 100,
+                "LOW CUT": 0, "HIGH CUT": 106, "MOD DEPTH": 0, "WET": 61, "DRY": 0,
             }})
     for name, tails in (("bypass", 1), ("bypass-no-tails", 0)):
         yield name, make_case([module], {"0": {
             "TIME": time_index(5), "FEEDBACK": 150, "HEADS": 3, "LOW CUT": 0,
-            "HIGH CUT": 106, "MOD DEPTH": 0, "MIX": 100, "#15": tails,
+            "HIGH CUT": 106, "MOD DEPTH": 0, "WET": 61, "DRY": 0, "TAILS": tails,
         }}, mappings=[[21, 0, 8]], events=[
             dict(frame=7000, cc=21, value=0),
             dict(frame=8000, expect={"fx_live.enabled": 0}),
@@ -148,7 +149,7 @@ def compare_native(reference, candidate):
         source = sine(48000, 311)
         active = {"HEADS": 14, "MOD RATE": 140, "MOD DEPTH": 100, "FEEDBACK": 95}
         moving = {**active, "HEADS": 6, "WIDTH": 18, "LOW CUT": 0, "HIGH CUT": 106,
-                  "FB MODE": 1, "HEAD 4": 42, "MIX": 90}
+                  "FB MODE": 1, "HEAD 4": 42, "WET": 60, "DRY": 41}
         changes = [
             (48000, params()), (2000, params(.5, **active)), (5000, params(20, **active)),
             (5000, params(.5, **active)), (48000, params(795, **active)),
@@ -186,7 +187,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--jobs", type=int, default=3)
-    parser.add_argument("--reference", type=Path, help="compare PI32 output to a previous package")
+    parser.add_argument("--reference", type=Path, help="compare PI32 output to a package with the same control layout")
     args = parser.parse_args()
     if args.reference:
         compare_native(args.reference, args.module)

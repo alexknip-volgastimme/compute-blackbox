@@ -66,7 +66,7 @@ const packages=new Set(rows.map(row=>row.file));
 const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
 const palindrom=byId.get(0x504c4431);
-assert.equal(orderedModules([palindrom])[0].name,"PALINDROM DLY — Reverse Delay");
+assert.equal(orderedModules([palindrom])[0].name,"PALINDROM DLY");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");

@@ -1,8 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x4d443231",
-  "version": 2,
-  "name": "MEGADRIVE",
+  "version": 3,
+  "name": "MEGA DISTORTION",
   "category": "DRV",
   "abi_minor": 4,
   "state_bytes": 392,

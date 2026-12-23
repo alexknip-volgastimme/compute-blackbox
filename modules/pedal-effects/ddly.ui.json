@@ -4,7 +4,8 @@
     "TIME",
     "TIME DIV",
     "FEEDBACK",
-    "MIX",
+    "WET",
+    "DRY",
     {
       "title": "TONE",
       "fields": [

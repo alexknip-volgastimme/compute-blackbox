@@ -207,12 +207,12 @@
     },
     {
       "id": 1145326642,
-      "version": 6,
+      "version": 7,
       "name": "DDLY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ddly.llfx",
-      "sha256": "65769de485132f8699ffe165e3d555706c29fedd656e7af072f3706391345e7b",
+      "sha256": "bbf65cd8300439735837513688fa0735660612bbc99165e8acb0b967a821d0e3",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -327,12 +327,12 @@
     },
     {
       "id": 1296314929,
-      "version": 2,
-      "name": "MEGADRIVE",
+      "version": 3,
+      "name": "MEGA DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
       "file": "MEGADRIVE.llfx",
-      "sha256": "983a41ba44948df2a718c81bba536c0643a9060926be0628e802b438647c4dc5",
+      "sha256": "fcae2036454886808943b44cd0ceb0c2e8f58a8ceb214af11d83b50ad4ba741a",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

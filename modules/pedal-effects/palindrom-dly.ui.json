@@ -5,7 +5,8 @@
     "FEEDBACK",
     "RETRIG",
     "WIDTH",
-    "MIX",
+    "WET",
+    "DRY",
     {
       "title": "MOD & FILTERS",
       "fields": [
@@ -27,7 +28,10 @@
     "WIDTH": {
       "widget": "slider"
     },
-    "MIX": {
+    "WET": {
+      "widget": "slider"
+    },
+    "DRY": {
       "widget": "slider"
     },
     "MOD RATE": {

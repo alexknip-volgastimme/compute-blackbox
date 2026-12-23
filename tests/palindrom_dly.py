@@ -65,14 +65,27 @@ def level(signal, start, end):
     return max(map(abs, signal[2*start:2*end]), default=0)
 
 
-FLAT = {"MIX": 100, "LOW CUT": 0, "HIGH CUT": 11100, "MOD DEPTH": 0, "WIDTH": 0}
+FLAT = {"WET": 61, "DRY": 0, "LOW CUT": 0, "HIGH CUT": 11100, "MOD DEPTH": 0, "WIDTH": 0}
 
 
 def verify_host(proc):
     rng = random.Random(49)
     x = [rng.randrange(-8 * FS, 8 * FS) for _ in range(4096)]
-    assert render(proc, x, params(MIX=0), block=7) == x
-    for ms in (10, 50, 450, 1200):
+    assert render(proc, x, params(WET=0), block=7) == x
+    source = [0]*4096
+    pulse(source, 200, 80, FS//4)
+    source[401] //= 2
+    opts = {**FLAT, "TIME": 10, "FEEDBACK": 0, "RETRIG": 0}
+    dry = render(proc, source, params(WET=0, DRY=67))
+    wet = render(proc, source, params(**{**opts, "WET": 67}))
+    unity = render(proc, source, params(**opts))
+    both = render(proc, source, params(**{**opts, "WET": 67, "DRY": 67}))
+    boost = 10**(6/20)
+    assert not any(render(proc, source, params(WET=0, DRY=0)))
+    assert max(abs(a-boost*b) for a,b in zip(dry,source)) < 3
+    assert max(abs(a-boost*b) for a,b in zip(wet,unity)) < 4
+    assert both == [a+b for a,b in zip(dry,wet)]
+    for ms in (10, 50, 250, 1200):
         n = ms * 48
         marks = [round(n * f) for f in (.22, .46, .71)]
         x = [0] * (8*n)
@@ -161,7 +174,7 @@ def verify_host(proc):
     reset = params(**{**flat, "TIME": 1200, "FEEDBACK": 100})
     reset[16] = 1
     x = [FS//4, FS//3]*57600 + [0]*120000
-    y = render(proc, x, params(TIME=1200, MIX=100), edits={57600: reset})
+    y = render(proc, x, params(TIME=1200, WET=61, DRY=0), edits={57600: reset})
     assert not any(y[2*57600:]), "reset exposed stale history"
     print("PASS host dry, palindrome, feedback, SRC, filters, stereo, mod, RAW INPUT, Sync and reset")
 
@@ -169,7 +182,7 @@ def verify_host(proc):
 def verify_package(package):
     img = package.read_bytes()
     assert struct.unpack_from("<4s4B", img) == (b"LLFX", 0x82, 1, 4, 1)
-    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 1, 48000)
+    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), SPEC["version"], 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert img[35] == 0 and img[36:38] == b"\0\0"
     assert img[40:60].split(b"\0")[:2] == [b"PALINDROM DLY", b"DLY"]
@@ -184,7 +197,7 @@ def verify_package(package):
         assert d[:12].rstrip(b"\0").decode() == field["name"]
         assert struct.unpack_from("<3H", d, 12) == tuple(field[k] for k in ("min", "max", "default"))
     bank = ((68+24*img[32]+int.from_bytes(img[64:68], "little")+15)&~15) + int.from_bytes(img[28:30], "little")
-    assert img[bank:bank+8] == b"MPR1\x01\x01\x10\x0c"
+    assert img[bank:bank+8] == b"MPR1\x01\x01\x10" + bytes([len(fields)+1])
     assert img[bank+24:bank+40] == params()[:16]
     print(f"PASS native LLFX header, factory preset and CRC ({len(img)} bytes)")
 
@@ -195,10 +208,10 @@ def strict_cases(module):
     yield "factory", [module], {}, {}
     yield "10ms", [module], {"0": {"TIME": 10, "FEEDBACK": 0}}, {}
     yield "50ms", [module], {"0": {"TIME": 50, "FEEDBACK": 50}}, {}
-    yield "triangle-max", [module], {"0": {"TIME": 10, "FEEDBACK": 100, "MIX": 100,
+    yield "triangle-max", [module], {"0": {"TIME": 10, "FEEDBACK": 100, "WET": 61, "DRY": 0,
                                           "WIDTH": 100, "MOD DEPTH": 100, "MOD RATE": 140,
                                           "MOD SHAPE": 1}}, {}
-    yield "1200ms-max", [module], {"0": {"TIME": 1200, "FEEDBACK": 100, "MIX": 100,
+    yield "1200ms-max", [module], {"0": {"TIME": 1200, "FEEDBACK": 100, "WET": 61, "DRY": 0,
                                         "WIDTH": 100, "MOD DEPTH": 100, "MOD RATE": 140}}, {
         "tail_frames": 114000, "pcm": [{"start": 110000, "end": 116000, "min_rms": 200}]}
     yield "platform-cabinet", [BANK/"PLATFORM-v1.llfx", BANK/"CABINET.llfx", module], {}, {}
@@ -208,7 +221,7 @@ def strict_cases(module):
             "ir": str(BANK/"ir/Atlanta.llir"), "require_cpu1_jobs": True}
     yield "drive-comp", [BANK/"tommy-od.llfx", BANK/"computressor.llfx", module], {"2": {"TIME": 50}}, {}
     sync_field = next(i for i, field in enumerate(SPEC["parameters"]) if field["name"] == "SYNC")
-    yield "time-sync", [module], {"0": {"TIME": 50, "MIX": 100}}, {
+    yield "time-sync", [module], {"0": {"TIME": 50, "WET": 61, "DRY": 0}}, {
         "mappings": [[21, 0, 0, 10, 450], [22, 0, sync_field+1, 0, 18]], "tail_frames": 80000,
         "events": [
             {"frame": 5200, "cc": 21, "value": 127}, {"frame": 8000, "cc": 22, "value": 21},
@@ -216,7 +229,7 @@ def strict_cases(module):
             {"frame": 32000, "cc": 22, "value": 0}, {"frame": 34000, "cc": 21, "value": 0},
         ]}
     for tails in (0, 1):
-        yield f"tails-{tails}", [module], {"0": {"TIME": 50, "FEEDBACK": 100, "MIX": 100,
+        yield f"tails-{tails}", [module], {"0": {"TIME": 50, "FEEDBACK": 100, "WET": 61, "DRY": 0,
                                                 "LOW CUT": 0, "HIGH CUT": 11100, "TAILS": tails}}, {
             "mappings": [[21, 0, 8]], "tail_frames": 152000, "events": [
                 {"frame": 4064, "cc": 21, "value": 0},

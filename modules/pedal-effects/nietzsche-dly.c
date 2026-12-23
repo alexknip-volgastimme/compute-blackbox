@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "levels.h"
 
 // Use DDLY's time-indexed directory. A page occupies 128 or 64 PCM16
 // words, so a change of write rate leaves each older page readable.
 enum { PAGE=128, PAGES=256, LINE=19712, CROSS=19200, MAX_TIME=28800,
        GUARD=244, TICK=16, RATE_FADE=32, PCM_SCALE=2048 };
-enum { TIME, HEADS, FEEDBACK, MIX, WIDTH, MOD_RATE, MOD_DEPTH, MOD_SHAPE,
+enum { TIME, HEADS, FEEDBACK, WET, DRY, WIDTH, MOD_RATE, MOD_DEPTH, MOD_SHAPE,
        LOW_CUT, HIGH_CUT, HEAD1, FB_MODE=HEAD1+4 };
 enum { GLIDE=1, LEVELS=2, CUTS=4 };
 typedef struct {
@@ -22,7 +23,7 @@ typedef struct {
     unsigned rate_fade, previous_half, tick, wave, random;
     Halfband down;
     float odd, src[32], up_l[16], up_r[16];
-    float base, base_target, mix, mix_target, fb, fb_target;
+    float base, base_target, wet_gain, wet_target, dry_gain, dry_target, fb, fb_target;
     float dc_x, dc_y, phase, increment, depth, amp, mod, mod_step, rand0, rand1;
     Tone low, high;
     Head head[4];
@@ -33,7 +34,7 @@ typedef struct {
     uint16_t page[PAGES];
     int16_t pcm[LINE];
 } Nietzsche;
-_Static_assert(sizeof(Nietzsche)==40496, "NIETZSCHE DLY state size");
+_Static_assert(sizeof(Nietzsche)==40504, "NIETZSCHE DLY state size");
 _Static_assert(CROSS+GUARD+PAGE<LINE && MAX_TIME+GUARD<PAGE*PAGES,
                "history must cover the longest modulated tap");
 
@@ -326,7 +327,8 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,uns
         }
     }
 
-    c->mix_target=.01f*clamp(p[MIX],0.f,100.f);
+    c->wet_target=llfx_level_gain(p[WET]);
+    c->dry_target=llfx_level_gain(p[DRY]);
     c->fb_target=.01f*clamp(p[FEEDBACK],0.f,150.f);
     // A detached sync tail is processed without the borrowed RAW INPUT
     // slice. Release regenerative settings only after bypass.
@@ -343,7 +345,8 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,uns
     c->spill=spill;
     if(!c->ready) {
         c->base=c->base_target;
-        c->mix=c->mix_target;
+        c->wet_gain=c->wet_target;
+        c->dry_gain=c->dry_target;
         c->fb=c->fb_target;
         c->random=0x5da83f29u;
         c->rand0=random_value(c);
@@ -351,7 +354,7 @@ static __attribute__((noinline)) void configure(Controls *c,const uint8_t *p,uns
         c->ready=1;
         c->moving=0;
         for(unsigned i=0;i<4;++i) {
-            if((c->mix!=0.f && gain[i]!=0.f) || (c->fb!=0.f && c->head[i].feed!=0.f))
+            if((c->wet_gain!=0.f && gain[i]!=0.f) || (c->fb!=0.f && c->head[i].feed!=0.f))
                 c->mask|=1u<<i;
         }
     }
@@ -378,9 +381,10 @@ static __attribute__((noinline)) void move_controls(Controls *c)
             c->moving&=~CUTS;
     }
     if(c->moving&LEVELS) {
-        c->mix=smooth(c->mix,c->mix_target);
+        c->wet_gain=smooth(c->wet_gain,c->wet_target);
+        c->dry_gain=smooth(c->dry_gain,c->dry_target);
         c->fb=smooth(c->fb,c->fb_target);
-        unsigned moving=c->mix!=c->mix_target || c->fb!=c->fb_target;
+        unsigned moving=c->wet_gain!=c->wet_target || c->dry_gain!=c->dry_target || c->fb!=c->fb_target;
         unsigned wet=0,feed=0;
         for(unsigned i=0;i<4;++i) {
             Head *h=&c->head[i];
@@ -392,7 +396,7 @@ static __attribute__((noinline)) void move_controls(Controls *c)
             if(h->feed!=0.f || h->feed_target!=0.f) feed|=1u<<i;
         }
         if(!moving) c->moving&=~LEVELS;
-        c->mask=(c->mix!=0.f ? wet : 0)|(c->fb!=0.f ? feed : 0);
+        c->mask=(c->wet_gain!=0.f ? wet : 0)|(c->fb!=0.f ? feed : 0);
     }
     if(!c->moving) c->history_needed=(unsigned)c->base+GUARD;
 }
@@ -496,11 +500,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     unsigned d=llfx_clock_word(p,8),e=llfx_clock_word(p,12);
     if(!c->ready || c->key[0]!=a || c->key[1]!=b || c->key[2]!=d ||
        c->key[3]!=e || c->sync!=sync || c->spill!=spill) {
-        // Bytes 1..13 and bit 0 of byte 14 are the audio controls.
+        // Bytes 1..14 and bit 0 of byte 15 are the audio controls.
         // Clock edits leave pending level and tone ramps running.
         set_time(c,p,sync);
         if(!c->ready || c->spill!=spill || (c->key[0]>>8)!=(a>>8) ||
-           c->key[1]!=b || c->key[2]!=d || ((c->key[3]^e)&0x1ffffu))
+           c->key[1]!=b || c->key[2]!=d || ((c->key[3]^e)&0x1ffffffu))
             configure(c,p,spill);
         c->key[0]=a; c->key[1]=b; c->key[2]=d; c->key[3]=e;
     }
@@ -511,14 +515,16 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         c->odd=(float)llfx_mono(pcm+2);
         synthesize(c->up_l,j,out.left);
         synthesize(c->up_r,j,out.right);
-        float mix=c->mix;
-        if(mix!=0.f) {
+        float dry=c->dry_gain;
+        if(c->wet_gain!=0.f) {
             const float *l=c->up_l+j+8, *r=c->up_r+j+8;
-            float dry=1.f-mix, wet=mix*(LLFX_FS/PCM_SCALE);
+            float wet=c->wet_gain*(LLFX_FS/PCM_SCALE);
             pcm[0]=pcm24(dry*pcm[0]+wet*synthesis_even(l));
             pcm[1]=pcm24(dry*pcm[1]+wet*synthesis_even(r));
             pcm[2]=pcm24(dry*pcm[2]+wet*l[-2]);
             pcm[3]=pcm24(dry*pcm[3]+wet*r[-2]);
+        } else if(dry!=1.f) {
+            for(unsigned k=0;k<4;++k) pcm[k]=pcm24(dry*pcm[k]);
         }
     }
 }

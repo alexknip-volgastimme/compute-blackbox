@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "levels.h"
 
 // Each 128-frame page stores either 128 PCM16 words or 64 filtered words.
 // A time-indexed directory keeps old taps readable across rate changes.
@@ -12,11 +13,11 @@ typedef struct {
     float aa[6], odd;
     unsigned write, age, ready, tick, random, wave, key[4], bpm;
     float base, base_target, spread, spread_target;
-    float mix, mix_target, fb, fb_target;
+    float wet_gain, wet_target, dry_gain, dry_target, fb, fb_target;
     float lp, hp, lc, hc;
     float phase, increment, depth, amp, held, mod, mod_step;
 } Ddly;
-_Static_assert(sizeof(Ddly)==83108, "DDLY state size");
+_Static_assert(sizeof(Ddly)==83116, "DDLY state size");
 INLINE unsigned u16(const uint8_t *p,unsigned n) { return p[n]|((unsigned)p[n+1]<<8); }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
 INLINE float smooth(float v,float target,float k)
@@ -174,31 +175,30 @@ INLINE void configure(Ddly *s,const uint8_t *p)
 {
     unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4);
     unsigned c=llfx_clock_word(p,8),d=llfx_clock_word(p,12);
-    unsigned bpm=p[6]?llfx_master_bpm(p):LLFX_DEFAULT_BPM;
+    unsigned bpm=p[7]?llfx_master_bpm(p):LLFX_DEFAULT_BPM;
     if(bpm<LLFX_MIN_BPM || bpm>LLFX_MAX_BPM) bpm=LLFX_DEFAULT_BPM;
     if(s->ready && s->key[0]==a && s->key[1]==b && s->key[2]==c &&
        s->key[3]==d && s->bpm==bpm) return;
     s->key[0]=a; s->key[1]=b; s->key[2]=c; s->key[3]=d; s->bpm=bpm;
     unsigned div=p[2]>17?17:p[2];
-    s->base_target=clamp(p[6]?division_frames(div,bpm):48.f*u16(p,0),MIN_TIME,MAX_TIME);
+    s->base_target=clamp(p[7]?division_frames(div,bpm):48.f*u16(p,0),MIN_TIME,MAX_TIME);
     s->fb_target=.01f*clamp(p[3],0.f,110.f);
-    s->mix_target=.01f*clamp(p[4],0.f,100.f);
-    s->spread_target=14.4f*clamp(p[5],0.f,100.f);
-    float hi=clamp(u16(p,7),450.f,20000.f);
-    float lo=clamp(u16(p,9),20.f,1000.f);
+    s->wet_target=llfx_level_gain(p[4]);
+    s->dry_target=llfx_level_gain(p[5]);
+    s->spread_target=14.4f*clamp(p[6],0.f,100.f);
+    float hi=clamp(u16(p,8),450.f,20000.f);
+    float lo=clamp(u16(p,10),20.f,1000.f);
     // One-pole coefficients at control rate; endpoints bypass exactly.
     s->lc=hi>=20000.f?1.f:1.f-exp2_control(-hi*.00018884834f);
     s->hc=lo<=20.f?0.f:1.f-exp2_control(-lo*.00018884834f);
-    // The previously unused high bit of the depth byte is the new rate LSB.
-    // A v1 packed snapshot therefore decodes to rate*2, preserving its Hz.
-    s->depth=12.f*clamp(p[11]&127u,0.f,60.f);
-    float rate=.05f*exp2_control(clamp(llfx_bits(p,95,9),0.f,160.f)*.0540241012f);
+    s->depth=12.f*clamp(p[12]&127u,0.f,60.f);
+    float rate=.05f*exp2_control(clamp(llfx_bits(p,103,9),0.f,160.f)*.0540241012f);
     s->increment=rate*(TICK/48000.f);
-    s->wave=p[13]&3u;
+    s->wave=p[14]&3u;
     if(!s->ready) {
         s->ready=1;
         s->base=s->base_target; s->spread=s->spread_target;
-        s->fb=s->fb_target; s->mix=s->mix_target;
+        s->fb=s->fb_target; s->wet_gain=s->wet_target; s->dry_gain=s->dry_target;
         s->write=s->clock=s->age=s->tick=s->uniform=0;
         s->half=s->short_pages=0; s->odd=0.f;
         for(unsigned j=0;j<6;++j) s->aa[j]=0.f;
@@ -213,17 +213,17 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     Ddly *s=state;
     if(p[LLFX_RESET]) s->ready=0;
     configure(s,p);
-    float base=s->base, spread=s->spread, fb=s->fb, mix=s->mix;
+    float base=s->base, spread=s->spread, fb=s->fb, wet_gain=s->wet_gain, dry=s->dry_gain;
     unsigned n=(unsigned)base;
     unsigned stationary=base==s->base_target && base==n && s->half==(n>CROSS) && (!s->half || !(n&1u));
     if(stationary && !s->spread_target && !spread && !s->depth && !s->amp && !s->mod &&
-       fb==s->fb_target && mix==s->mix_target &&
+       fb==s->fb_target && wet_gain==s->wet_target && dry==s->dry_target &&
        (s->uniform>=n+2 || s->uniform==s->age)) {
         // Integer TIME, no moving taps. A half-rate tap advances once per
         // pair; odd positions interpolate adjacent words. No page lookups.
         unsigned half=s->half, lag=n>>half;
         unsigned read=s->write>=lag?s->write-lag:s->write+LINE-lag;
-        float dry=1.f-mix, wet=mix*512.f;
+        float wet=wet_gain*512.f;
         for(unsigned j=0;j<frames;++j,pcm+=2) {
             unsigned odd=s->clock&1u;
             if(!(s->clock&(PAGE-1))) s->page[(s->clock>>7)&(PAGES-1)]=(uint16_t)((s->write>>6)*2+half);
@@ -243,7 +243,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 if(++s->write==LINE) s->write=0;
                 if(++read==LINE) read=0;
             }
-            if(mix!=0.f) {
+            if(wet_gain!=0.f || dry!=1.f) {
                 pcm[0]=pcm24(dry*pcm[0]+wet*x);
                 pcm[1]=pcm24(dry*pcm[1]+wet*x);
             }
@@ -268,7 +268,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         }
         if(spread!=s->spread_target) spread=smooth(spread,s->spread_target,.002f);
         if(fb!=s->fb_target) fb=smooth(fb,s->fb_target,.01f);
-        if(mix!=s->mix_target) mix=smooth(mix,s->mix_target,.01f);
+        if(wet_gain!=s->wet_target) wet_gain=smooth(wet_gain,s->wet_target,.01f);
+        if(dry!=s->dry_target) dry=smooth(dry,s->dry_target,.01f);
         if(s->depth!=0.f || s->amp!=0.f || s->mod!=0.f) {
             if(!s->tick) mod_tick(s);
             if(s->tick) { s->mod+=s->mod_step; --s->tick; }
@@ -295,11 +296,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         ++s->clock;
         if(s->age<65535) ++s->age;
         if(s->uniform<65535) ++s->uniform;
-        if(mix!=0.f) {
-            float dry=1.f-mix, wet=mix*LLFX_FS;
+        if(wet_gain!=0.f || dry!=1.f) {
+            float wet=wet_gain*LLFX_FS;
             pcm[0]=pcm24(dry*(float)pcm[0]+wet*l);
             pcm[1]=pcm24(dry*(float)pcm[1]+wet*r);
         }
     }
-    s->base=base; s->spread=spread; s->mix=mix; s->fb=fb;
+    s->base=base; s->spread=spread; s->wet_gain=wet_gain; s->dry_gain=dry; s->fb=fb;
 }

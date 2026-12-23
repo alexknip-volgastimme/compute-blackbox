@@ -1,13 +1,13 @@
 {
   "id": "0x4e445931",
-  "version": 2,
+  "version": 3,
   "shared_tables": true,
   "name": "NIETZSCHE DLY",
   "category": "DLY",
   "abi_minor": 4,
   "raw_input": true,
   "audio_headroom": true,
-  "state_bytes": 40496,
+  "state_bytes": 40504,
   "latency_frames": 0,
   "sync_tail_ms": 1300,
   "parameters": [
@@ -306,12 +306,22 @@
       "bits": 8
     },
     {
-      "name": "MIX",
+      "name": "WET",
       "min": 0,
-      "max": 100,
-      "default": 32,
+      "max": 67,
+      "default": 51,
       "step": 1,
-      "bits": 8
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 61,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
     },
     {
       "name": "WIDTH",
@@ -827,7 +837,7 @@
     }
   ],
   "host_tails": {
-    "index": 15,
+    "index": 16,
     "default": true,
     "bits": 1
   },
@@ -838,7 +848,8 @@
         146,
         9,
         38,
-        32,
+        51,
+        61,
         75,
         50,
         12,

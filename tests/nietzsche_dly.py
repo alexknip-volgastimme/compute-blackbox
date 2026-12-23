@@ -74,13 +74,24 @@ def verify(process):
         return call(State(), p, source, dma)
 
     cuts_off = {"LOW CUT": 0, "HIGH CUT": 106}
-    clean = {"MIX": 100, "FEEDBACK": 0, "MOD DEPTH": 0, "WIDTH": 0, **cuts_off}
+    clean = {"WET": 61, "DRY": 0, "FEEDBACK": 0, "MOD DEPTH": 0, "WIDTH": 0, **cuts_off}
     factory = params()
     assert FIELDS["TIME"]["choices"][factory[0]] == "310 ms"
     stereo = [v for i in range(1024) for v in (i*51143%(8*FS), -i*51173%(8*FS))]
-    assert render(params(MIX=0), stereo) == stereo
-    assert not any(render(params(MIX=100), [v for _ in range(1200) for v in (FS, -FS)]))
+    assert render(params(WET=0), stereo) == stereo
+    assert not any(render(params(WET=61, DRY=0), [v for _ in range(1200) for v in (FS, -FS)]))
 
+    source = impulse(1300)
+    source[1] //= 2
+    dry = render(params(20, WET=0, DRY=67), source)
+    both = render(params(20, HEADS=3, **{**clean, "WET": 67, "DRY": 67}), source)
+    wet = render(params(20, HEADS=3, **{**clean, "WET": 67}), source)
+    unity = render(params(20, HEADS=3, **clean), source)
+    boost = 10**(6/20)
+    assert not any(render(params(20, WET=0, DRY=0), source))
+    assert max(abs(a-boost*b) for a,b in zip(dry,source)) < 3
+    assert max(abs(a-boost*b) for a,b in zip(wet,unity)) < 4
+    assert both == [a+b for a,b in zip(dry,wet)]
     for ms in (0.5, 1, 5, 10, 20, 795, 800, 805, 1200):
         lag = round(ms*RATE/1000)
         source = impulse(lag+192)
@@ -207,15 +218,15 @@ def verify_package(path):
     img = path.read_bytes()
     assert img[:4] == b"LLFX" and img[6] == 4 and img[33] == 3
     assert (img[4]&0x7f) == 2  # Container 2 with micro presets, 16-byte snapshot.
-    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 2, 48000)
+    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), SPEC["version"], 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert struct.unpack_from("<H", img, 36)[0] == 0
     assert struct.unpack_from("<I", img, len(img)-4)[0] == zlib.crc32(img[:-4])
     fields = SPEC["parameters"].copy()
-    fields.insert(15, {"name": "TAILS", "min": 0, "max": 1, "default": 1,
+    fields.insert(SPEC["host_tails"]["index"], {"name": "TAILS", "min": 0, "max": 1, "default": 1,
                        "step": 1, "bits": 1})
     assert img[32] == len(fields)
-    offsets = {struct.unpack_from("<H", img, 68+24*i+22)[0] for i in range(10, 14)}
+    offsets = {struct.unpack_from("<H", img, 68+24*i+22)[0] for i in range(11, 15)}
     assert len(offsets) == 1 and 0 not in offsets, "share one HEAD level table"
     bit = 0
     for i, p in enumerate(fields):

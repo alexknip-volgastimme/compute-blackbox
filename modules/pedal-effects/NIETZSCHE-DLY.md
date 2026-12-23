@@ -1,10 +1,10 @@
-# NIETZSCHE DLY v2
+# NIETZSCHE DLY
 
 An original four-head delay for the DLY slot. TIME sets the fourth head's delay. The other heads read the same mono recording at 25%, 50% and 75% of TIME. Dry retains the stereo input and adds zero frames to the signal path.
 
 | Panel | Controls | Factory settings |
 | --- | --- | --- |
-| Main | TIME, HEADS, FEEDBACK, MIX, WIDTH | 310 ms, 3+4, 38%, 32%, 75% |
+| Main | TIME, HEADS, FEEDBACK, WET, DRY, WIDTH | 310 ms, 3+4, 38%, −10 dB, 0 dB, 75% |
 | MODULATION | MOD RATE, MOD DEPTH, MOD SHAPE, LOW CUT, HIGH CUT | 0.35 Hz, 12%, SMOOTH RAND, 120 Hz, 6500 Hz |
 | HEAD LEVELS | HEAD 1–4, FB MODE | All 0 dB, LAST |
 | SETUP | SYNC, TAILS | OFF, ON |
@@ -13,9 +13,9 @@ The pedal scrolls each group through its standard four visible rows. The editor 
 
 The TIME slider covers 0.5–1200 ms in 251 positions. It steps by 0.1 ms through 5 ms, 0.5 ms through 20 ms, 1 ms through 50 ms, 5 ms through 200 ms, and 10 ms through 1200 ms with 5 ms steps from 700 to 850 ms. The SETUP SYNC control uses the Master Clock's straight, triplet and dotted divisions and caps the result at 1200 ms. TIME and tempo edits glide the read heads. The Factory Default micro preset stores the complete snapshot.
 
-HEADS selects any of the fifteen combinations. Each head also has an OFF setting and a fader from −36 to +6 dB. The stereo sum scales by the inverse square root of the number of audible heads. At full WIDTH, equal-power pans are L100, R60, L60 and R100. At zero WIDTH the four heads are centered. MIX crossfades dry and wet.
+HEADS selects any of the fifteen combinations. Each head also has an OFF setting and a fader from −36 to +6 dB. The stereo sum scales by the inverse square root of the number of audible heads. At full WIDTH, equal-power pans are L100, R60, L60 and R100. At zero WIDTH the four heads are centered. WET sets the repeat level and DRY sets the direct signal level. Both offer mute and −60 to +6 dB.
 
-LAST uses head 4 before its fader and the HEADS mask. SUM uses the enabled head gains and divides their sum by the combined gain when it exceeds unity. This bounds the coherent sum at unity and preserves below-unity individual gain. MIX and the pan gains stay outside the feedback path. The asymmetric clipper limits the amplified feedback return at +1.0 and −0.65. A DC blocker follows it. During bypass, settings of 100% and above ramp to 55% feedback and the ordinary TAILS window lets the echoes decay. Active self-oscillation can continue with silent input.
+LAST uses head 4 before its fader and the HEADS mask. SUM uses the enabled head gains and divides their sum by the combined gain when it exceeds unity. This bounds the coherent sum at unity and preserves below-unity individual gain. Output and pan gains sit after the feedback tap. The asymmetric clipper limits the amplified feedback return at +1.0 and −0.65. A DC blocker follows it. During bypass, settings of 100% and above ramp to 55% feedback and the ordinary TAILS window lets the echoes decay. Active self-oscillation can continue with silent input.
 
 A single shared LFO sweeps the heads in proportion to their positions. The fourth head reaches ±10 ms at full depth on long settings. Short positions cap the sweep to protect causal reads. SMOOTH RAND interpolates between successive random endpoints with a cubic curve and zero slope at each endpoint. Both cuts filter the recording before the first repeat and again on every round trip.
 
@@ -29,7 +29,7 @@ Version 2 retains the module ID, control layout, factory snapshot, ABI and sampl
 
 Run the host and package probe with `python3 tests/nietzsche_dly.py build/modules/pedal-effects/nietzsche-dly.llfx`. For the strict matrix, supply a Legacy firmware package with matching ELF, the LLFX and an output directory to `tests/nietzsche_dly_strict.py`. The matrix measures the factory setup, DDLY and the empty graph on the same input. It exercises short times, live TIME and SYNC changes, the storage-rate transition, 1200 ms, both feedback modes at 95–150%, tails and the PLATFORM, NAM and SCHWARZLOCH chains.
 
-For a version comparison, add `--reference path/to/v1/nietzsche-dly.llfx` to the strict command. It first runs the two PI32 entries in the interpreter with identical DMA8 inputs and control changes. Single-effect captures align the free-running LFO after 52,800 warmup frames. Full-graph startup lengths can vary with package size, and foreground USB delivery can move a live edit by several DMA blocks. The matrix checks that every TIME and SYNC edit takes effect within 2 ms.
+Use `--reference` with a package that shares the current control layout to compare the two PI32 entries in the interpreter with identical DMA8 inputs and control changes. Single-effect captures align the free-running LFO after 52,800 warmup frames. Full-graph startup lengths can vary with package size, and foreground USB delivery can move a live edit by several DMA blocks. The matrix checks that every TIME and SYNC edit takes effect within 2 ms.
 
 ### Strict COMPUMULATOR at 360 MHz, DMA8
 

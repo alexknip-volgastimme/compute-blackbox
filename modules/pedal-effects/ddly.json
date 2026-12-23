@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 6,
+  "version": 7,
   "name": "DDLY",
   "category": "DLY",
   "abi_minor": 4,
   "host_controls": true,
-  "state_bytes": 83108,
+  "state_bytes": 83116,
   "latency_frames": 0,
   "sync_tail_ms": 1300,
   "parameters": [
@@ -57,12 +57,22 @@
       "bits": 8
     },
     {
-      "name": "MIX",
+      "name": "WET",
       "min": 0,
-      "max": 100,
-      "default": 25,
+      "max": 67,
+      "default": 49,
       "step": 1,
-      "bits": 8
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 61,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
     },
     {
       "name": "SPREAD",
@@ -371,120 +381,10 @@
           1
         ]
       ]
-    },
-    "legacy": [
-      {
-        "count": 12,
-        "schema": "0x37ece9a8",
-        "fields": {
-          "TIME": [
-            0,
-            16
-          ],
-          "TIME DIV": [
-            16,
-            8
-          ],
-          "FEEDBACK": [
-            24,
-            8
-          ],
-          "MIX": [
-            32,
-            8
-          ],
-          "SPREAD": [
-            40,
-            8
-          ],
-          "SYNC": [
-            48,
-            8
-          ],
-          "HI CUT": [
-            56,
-            16
-          ],
-          "LO CUT": [
-            72,
-            16
-          ],
-          "MOD DEPTH": [
-            88,
-            7
-          ],
-          "MOD RATE": [
-            95,
-            9
-          ],
-          "MOD WAVE": [
-            104,
-            8
-          ],
-          "TAILS": [
-            112,
-            8
-          ]
-        }
-      },
-      {
-        "count": 12,
-        "schema": "0xeb650db0",
-        "fields": {
-          "TIME": [
-            0,
-            16
-          ],
-          "TIME DIV": [
-            16,
-            8
-          ],
-          "FEEDBACK": [
-            24,
-            8
-          ],
-          "MIX": [
-            32,
-            8
-          ],
-          "SPREAD": [
-            40,
-            8
-          ],
-          "SYNC": [
-            48,
-            8
-          ],
-          "HI CUT": [
-            56,
-            16
-          ],
-          "LO CUT": [
-            72,
-            16
-          ],
-          "MOD DEPTH": [
-            88,
-            7
-          ],
-          "MOD RATE": [
-            95,
-            9
-          ],
-          "MOD WAVE": [
-            104,
-            8
-          ],
-          "TAILS": [
-            112,
-            8
-          ]
-        }
-      }
-    ]
+    }
   },
   "host_tails": {
-    "index": 11,
+    "index": 12,
     "default": true,
     "bits": 8
   }

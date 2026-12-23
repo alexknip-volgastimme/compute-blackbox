@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "levels.h"
 
 enum {
     WET_RATE = 24000, MIN_TIME = 240, MAX_TIME = 28800,
@@ -39,7 +40,7 @@ typedef struct {
     unsigned edge_pos, fade_from, fade_left, fade_length;
     float fade_inv;
     unsigned spatial_pos;
-    float mix, mix_target, feedback, feedback_target, width, width_target;
+    float wet_gain, wet_target, dry_gain, dry_target, feedback, feedback_target, width, width_target;
     float input_first, odd_left, odd_right, dc_in, dc_out;
     Halfband down, up_left, up_right;
     Cut low, high;
@@ -57,7 +58,7 @@ typedef struct {
 // pending window, the active reader and the writer can each own one partial
 // block. This leaves space for the extra lookahead sample during resizing.
 _Static_assert(PENDING > MAX_TIME / QUIET_SAMPLES + 4, "PALINDROM pool reserve");
-_Static_assert(sizeof(Palindrom) == 63036, "PALINDROM manifest state size");
+_Static_assert(sizeof(Palindrom) == 63044, "PALINDROM manifest state size");
 
 INLINE float clamp(float x, float lo, float hi)
 {
@@ -350,23 +351,25 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
 {
     float time = llfx_sync_frames(p, 48.f * llfx_bits(p, 0, 16));
     e->target = (unsigned)(clamp(.5f * time, MIN_TIME, MAX_TIME) + .5f);
-    e->mix_target = clamp(p[5], 0.f, 100.f) * .01f;
+    e->wet_target = llfx_level_gain(p[5]);
+    e->dry_target = llfx_level_gain(p[6]);
     e->feedback_target = clamp(p[2], 0.f, 100.f) * .01f;
     e->width_target = clamp(p[4], 0.f, 100.f) * .01f;
-    unsigned rate = p[6] < 140 ? p[6] : 140;
+    unsigned rate = p[7] < 140 ? p[7] : 140;
     float hz = rate <= 50 ? .05f * exp2_control(rate * .0561470984f) :
                           .35f * exp2_control((rate - 50) * .0537389030f);
     e->mod.rate = hz * (MOD_TICK / (float)WET_RATE);
-    e->mod.target = clamp(p[7], 0.f, 100.f) * .01f;
-    e->mod.shape = p[8];
-    unsigned low = llfx_bits(p, 72, 16), high = llfx_bits(p, 88, 16);
+    e->mod.target = clamp(p[8], 0.f, 100.f) * .01f;
+    e->mod.shape = p[9];
+    unsigned low = llfx_bits(p, 80, 16), high = llfx_bits(p, 96, 16);
     set_cut(&e->low, low <= 1000 ? low : 1000);
     set_cut(&e->high, high <= 11000 ? (high >= 500 ? high : 500) : 0);
 
     if (!e->ready) {
         e->period = e->duration = e->left = e->target;
         e->quiet = QUIET_SAMPLES;
-        e->mix = e->mix_target;
+        e->wet_gain = e->wet_target;
+        e->dry_gain = e->dry_target;
         e->feedback = e->feedback_target;
         e->width = e->width_target;
         e->low.gain = e->low.target;
@@ -435,7 +438,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             write_sample(s, cut(&e->high, cut(&e->low, input + fb, 1), 0), raw != 0);
 
             e->width = follow(e->width, e->width_target, .003f);
-            e->mix = follow(e->mix, e->mix_target, .003f);
+            e->wet_gain = follow(e->wet_gain, e->wet_target, .003f);
+            e->dry_gain = follow(e->dry_gain, e->dry_target, .003f);
             stereo(s, crossfade(s, wet), &l, &r);
             if (--e->left == 0) next_playback(e);
             if (e->width == 0.f) {
@@ -454,8 +458,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             }
         }
         e->phase ^= 1;
-        if (e->mix != 0.f) {
-            float dry = 1.f - e->mix, wet = e->mix * LLFX_FS;
+        if (e->wet_gain != 0.f || e->dry_gain != 1.f) {
+            float dry = e->dry_gain, wet = e->wet_gain * LLFX_FS;
             pcm[0] = pcm24(dry * pcm[0] + wet * l);
             pcm[1] = pcm24(dry * pcm[1] + wet * r);
         }

@@ -1,14 +1,15 @@
 # PALINDROM DLY
 
-PALINDROM DLY is a stereo reverse delay in the DLY category. The dry signal keeps its original stereo channels and timing at 48 kHz. A polyphase halfband converts the mono wet input to 24 kHz and reconstructs the stereo return at 48 kHz. At MIX 100% the output is entirely wet.
+PALINDROM DLY is a stereo reverse delay in the DLY category. The dry signal keeps its original stereo channels and timing at 48 kHz. A polyphase halfband converts the mono wet input to 24 kHz and reconstructs the stereo return at 48 kHz. WET sets the repeat level and DRY sets the direct signal level. Both offer mute and −60 to +6 dB.
 
 | Page | Control | Range | Factory Default |
 | --- | --- | --- | --- |
-| 1 | TIME | 10–1200 ms | 450 ms |
+| 1 | TIME | 10–1200 ms | 250 ms |
 | 1 | FEEDBACK | 0–100% | 35% |
 | 1 | RETRIG | OFF / ON | ON |
 | 1 | WIDTH | 0–100% | 70% |
-| 1 | MIX | 0–100% | 35% |
+| 1 | WET | MUTE, −60 to +6 dB | −9 dB |
+| 1 | DRY | MUTE, −60 to +6 dB | 0 dB |
 | 2 | MOD RATE | 0.05–10 Hz | 0.35 Hz |
 | 2 | MOD DEPTH | 0–100% | 10% |
 | 2 | MOD SHAPE | SINE / TRIANGLE / SMOOTH RAND | SMOOTH RAND |
@@ -21,7 +22,7 @@ SYNC uses the standard straight, dotted and triplet divisions and clamps the res
 
 ## Reverse engine
 
-A single pool stores mono PCM16 in 64-sample blocks. Capture pushes blocks onto a stack. Playback reads that stack in reverse and returns each exhausted block to the same pool, where capture can reuse it. At a steady TIME the captured signal and its feedback go through the same reversal, so a phrase reverses again on every repeat. The main pool holds 29,824 samples (59,648 bytes), including space for partially used blocks during retrigger and resizing. A live instance requests 63,036 bytes (61.56 KiB) of private SRAM. All processing is synchronous on CPU0.
+A single pool stores mono PCM16 in 64-sample blocks. Capture pushes blocks onto a stack. Playback reads that stack in reverse and returns each exhausted block to the same pool, where capture can reuse it. At a steady TIME the captured signal and its feedback go through the same reversal, so a phrase reverses again on every repeat. The main pool holds 29,824 samples (59,648 bytes), including space for partially used blocks during retrigger and resizing. A live instance requests 63,044 bytes (61.57 KiB) of private SRAM. All processing is synchronous on CPU0.
 
 The audible return uses a short window-dependent crossfade across turns. An outgoing edge folds back briefly as the new window fades in. Feedback stays on the unblended reverse path. A single asymmetric limiter and a DC blocker protect the shared loop. The low and high cuts process the sum at each write, so they shape both the first repeat and successive repeats. Active FEEDBACK reaches unity. During detached spillover the loop ramps to at most 55% so even a unity setting decays.
 
