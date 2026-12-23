@@ -15,7 +15,6 @@
 static struct {
     uint8_t rx[4 + BLE_ATT_MTU_MAX];           /* one L2CAP frame being reassembled */
     uint16_t have, need;                       /* octets in rx / of the frame (header included) */
-    uint16_t skip;                             /* octets of a frame too big for rx still to come */
     uint8_t sig_id, fast;                      /* our last signalling identifier; 0 / 1 asked / 2 retried / 3 done */
     uint8_t audio;                             /* Bluetooth audio streams: a faster interval refused (ble_ll.c) */
     uint8_t slow;                              /* audio streamed on this link: the fast interval to ask for again after */
@@ -86,7 +85,7 @@ BLE_API int ble_connected(void) { return ble_ll_connected(); }
 
 BLE_API void ble_host_connected(void)
 {
-    bhs.have = bhs.need = bhs.skip = 0;
+    bhs.have = bhs.need = 0;
     bhs.fast = bhs.slow = bhs.asked = 0;
     ble_att_reset();
     ble_smp_connected();
@@ -102,7 +101,7 @@ BLE_API void ble_host_disconnected(uint8_t reason)
     COMPUTE_LINK_DOWN(reason);
 #endif
     (void)reason;
-    bhs.have = bhs.need = bhs.skip = 0;
+    bhs.have = bhs.need = 0;
     ble_att_reset();
     ble_smp_reset();
 #if BLE_CENTRAL
@@ -240,6 +239,12 @@ static void sig_rx(const uint8_t *p, uint16_t n)
 static void l2cap_frame(const uint8_t *f, uint16_t n)
 {
     uint16_t cid = ble_rd16(f + 2);
+#ifdef COMPUTE_EDITOR_GATT
+    if (!ble_ll_central()) {
+        bt_discovery.cid = cid;
+        bt_discovery.stage = 4;
+    }
+#endif
     if (cid == L2CAP_CID_ATT)
         ble_att_rx(f + 4, (uint16_t)(n - 4u));
     else if (cid == L2CAP_CID_SIG)
@@ -251,19 +256,15 @@ static void l2cap_frame(const uint8_t *f, uint16_t n)
 BLE_API void ble_host_rx(const uint8_t *p, uint8_t len, uint8_t start)
 {
     uint32_t take;
+#ifdef COMPUTE_EDITOR_GATT
+    if (!ble_ll_central()) bt_discovery.stage = start ? 2 : 3;
+#endif
     if (start) {
-        bhs.have = bhs.need = bhs.skip = 0;       /* (an unfinished frame before it is dropped) */
+        bhs.have = bhs.need = 0;       /* (an unfinished frame before it is dropped) */
         if (len < 2u)
             return;
+        if (ble_rd16(p) > sizeof bhs.rx - 4u) return;
         bhs.need = (uint16_t)(ble_rd16(p) + 4u);
-        if (bhs.need > sizeof bhs.rx) {          /* too big for us: let it pass */
-            bhs.skip = (uint16_t)(bhs.need - ble_min(len, bhs.need));
-            bhs.need = 0;
-            return;
-        }
-    } else if (bhs.skip) {
-        bhs.skip = (uint16_t)(bhs.skip - ble_min(len, bhs.skip));
-        return;
     } else if (!bhs.need)
         return;                                /* a continuation without a start */
     take = ble_min(len, (uint32_t)(bhs.need - bhs.have));

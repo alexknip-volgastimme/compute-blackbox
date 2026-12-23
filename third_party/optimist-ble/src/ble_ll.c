@@ -281,7 +281,7 @@ static void ll_reject(uint8_t op, uint8_t err)
     uint8_t d[2];
     d[0] = op;
     d[1] = err;
-    if (bll.feat_known && (bll.peer_feat & BLE_FEAT_EXT_REJECT))
+    if (op == LL_CONNECTION_PARAM_REQ || (bll.feat_known && (bll.peer_feat & BLE_FEAT_EXT_REJECT)))
         ll_ctrl(LL_REJECT_EXT_IND, d, 2);
     else
         ll_ctrl(LL_REJECT_IND, d + 1, 1);
@@ -326,7 +326,7 @@ static int ll_data_ready(void)
     return bll.rd != bll.wr;
 }
 
-BLE_API uint8_t ble_ll_hw_tx(uint8_t *pdu)
+BLE_API uint16_t ble_ll_hw_tx(uint8_t *pdu)
 {
     uint32_t n, i, room = bll.max_tx;               /* (the data length counts the payload without the MIC) */
     if (bll.state != LL_CONN)
@@ -335,6 +335,9 @@ BLE_API uint8_t ble_ll_hw_tx(uint8_t *pdu)
         n = bll.ctrl_len[bll.ctrl_rd];
         pdu[0] = 3u;
         ble_cpy(pdu + 2, bll.ctrl[bll.ctrl_rd], n);
+#ifdef COMPUTE_EDITOR_GATT
+        if (!bll.central) bt_discovery.ll_tx = pdu[2];
+#endif
         if (pdu[2] == LL_TERMINATE_IND) {
             bll.term_seq = (uint8_t)(bll.handed + 1u);
             bll.term_out = 1;
@@ -350,6 +353,10 @@ BLE_API uint8_t ble_ll_hw_tx(uint8_t *pdu)
         bll.off += n;
         if (bll.off == total) {
             bll.rd += total;
+#ifdef COMPUTE_EDITOR_GATT
+            if (!bll.central && bll.rd == response_end)
+                bt_last_request()->flags |= BT_DRIVER;
+#endif
             bll.off = 0;
         }
     } else
@@ -364,7 +371,7 @@ BLE_API uint8_t ble_ll_hw_tx(uint8_t *pdu)
     }
 #endif
     bll.handed++;
-    return (uint8_t)(2u + pdu[1]);
+    return 2u + pdu[1];  /* up to 257 with header and MIC */
 }
 
 BLE_API int ble_ll_hw_tx_pending(void)
@@ -454,9 +461,16 @@ static int ll_instant_ok(uint16_t instant)
 static void ll_rx_ctrl(const uint8_t *p, uint8_t n)
 {
     static const uint8_t LEN[] = {12, 8, 2, 23, 13, 1, 1, 2, 9, 9, 1, 1, 6, 2, 9, 24, 24, 3, 1, 1, 9, 9, 3, 3, 5, 3};
-    uint8_t op = p[0], d[24];
+    uint8_t d[24];
     if (!n)
         return;
+    uint8_t op = p[0];
+#ifdef COMPUTE_EDITOR_GATT
+    if (!bll.central && op != LL_TERMINATE_IND) {
+        bt_discovery.ll_rx = op;
+        bt_discovery.stage = 1;
+    }
+#endif
     if (op >= sizeof LEN || n != LEN[op]) {        /* unknown, or not its length */
         ll_unknown(op);
         return;
@@ -567,6 +581,11 @@ static void ll_rx_ctrl(const uint8_t *p, uint8_t n)
     case LL_UNKNOWN_RSP:
     case LL_REJECT_IND:
     case LL_REJECT_EXT_IND:
+        if ((op == LL_REJECT_EXT_IND || op == LL_UNKNOWN_RSP) && p[1] == LL_CONNECTION_PARAM_RSP) {
+            if (bll.rproc == P_UPD)
+                bll.rproc = P_NONE;              /* no update instant will follow this rejection */
+            return;
+        }
         if (bll.lproc == P_FEAT || bll.lproc == P_LEN)
             bll.lproc = P_NONE;                     /* the central does not do it: carry on without */
         if (op == LL_UNKNOWN_RSP && p[1] == LL_PERIPHERAL_FEATURE_REQ)
@@ -625,7 +644,7 @@ static void ll_rx_ctrl(const uint8_t *p, uint8_t n)
     }
 }
 
-BLE_API void ble_ll_hw_rx(const uint8_t *pdu, uint8_t len)
+BLE_API void ble_ll_hw_rx(const uint8_t *pdu, uint16_t len)
 {
     uint8_t n, llid;
     const uint8_t *p = pdu + 2;

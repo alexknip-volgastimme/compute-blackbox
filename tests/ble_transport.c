@@ -461,6 +461,122 @@ static void peer_packet(unsigned llid,const uint8_t *data,unsigned len)
     assert(!radio.run.fault);
 }
 
+// Fixed bearer, actual L2CAP reassembly and LL fragmentation, including the
+// final Attribute Not Found transaction. No OS-specific ordering assumed.
+static uint8_t response[BLE_ATT_MTU_MAX+4];
+static uint8_t *exchange_att(const uint8_t *req,unsigned n)
+{
+    uint8_t frame[4+BLE_ATT_MTU_MAX]={n,0,4,0},pdu[257];
+    memcpy(frame+4,req,n);
+    ble_host_rx(frame,5,1);
+    ble_host_rx(frame+5,n-1,0);
+    ed_poll();
+    unsigned used=0;
+    while (ble_ll_hw_tx(pdu)) {
+        assert((pdu[0]&3)==(used ? 1 : 2) && pdu[1]<=bll.max_tx);
+        assert(used+pdu[1]<=sizeof response);
+        memcpy(response+used,pdu+2,pdu[1]);
+        used+=pdu[1];
+        ble_ll_hw_tx_acked();
+    }
+    assert(used>=5 && used==ble_rd16(response)+4u && used<=batt.mtu+4u);
+    assert(bt_last_request()->flags==(BT_QUEUED|BT_DRIVER));
+    return response+4;
+}
+
+static void discovery_tests(void)
+{
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
+    assert(!memcmp(bll.adv+8,(uint8_t[]){2,1,6,17,6},5) && !memcmp(bll.adv+13,BLE_UUID_MIDI_SVC,16));
+    assert(!memcmp(bll.sr+8,"\x08\x09" "COMPUTE",9));
+    const uint8_t term[]={LL_TERMINATE_IND,0x13};
+    connect_peer();
+    peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0x1f,0,0,0,0,0,0,0},9);
+    peer_packet(3,(uint8_t[]){LL_VERSION_IND,9,0,0,1,0},6);
+    peer_packet(3,term,2);
+    assert(bt_discovery.stage==1 && !bt_discovery.next && bt_discovery.ll_rx==LL_VERSION_IND);
+    assert(bt_discovery.ll_tx==LL_VERSION_IND && bt_discovery.origin==1 && bt_discovery.reason==0x13);
+    for (unsigned mtu=23;mtu<=247;mtu+=112) {
+        connect_peer();
+        assert(!bt_discovery.next && !bt_discovery.origin);
+        uint8_t *r=exchange_att((uint8_t[]){2,mtu,0},3);
+        assert(r[0]==3 && ble_rd16(r+1)==247 && bt_discovery.mtu==mtu);
+        for (unsigned op=4;op<=16;op*=2) {
+            uint8_t req[]={op,1,0,255,255,op==8 ? 3 : 0,0x28};
+            unsigned count=0;
+            for (;;) {
+                r=exchange_att(req,op==4 ? 5 : 7);
+                if (r[0]==1) {
+                    assert(r[1]==op && ble_rd16(r+2)==req[1] && r[4]==ATT_ERR_NOT_FOUND);
+                    break;
+                }
+                assert(r[0]==op+1);
+                unsigned stride=op==4 ? (r[1]==1 ? 4 : 18) : r[1];
+                for (unsigned i=2;i<ble_rd16(response);i+=stride) {
+                    unsigned h=ble_rd16(r+i),end=op==16 ? ble_rd16(r+i+2) : h;
+                    assert(stride && h>=req[1] && end>=h && end<=19);
+                    if (op==16) {
+                        assert(h==((unsigned[]){1,8,12,16})[count] && end==((unsigned[]){7,11,15,19})[count]);
+                        assert(stride==ATT_DB[h].len+4u && !memcmp(r+i+4,ATT_DB[h].val,stride-4));
+                    } else if (op==8) {
+                        assert(ATT_DB[h].type==0x2803 && stride==ATT_DB[h].len+2u);
+                        assert(!memcmp(r+i+2,ATT_DB[h].val,stride-2));
+                    } else assert(h==count+1 && att_type_is(h,r+i+2,stride-2));
+                    req[1]=end+1;
+                    ++count;
+                }
+            }
+            assert(count==(op==4 ? 19 : op==8 ? 6 : 4));
+        }
+        uint8_t find[23]={6,1,0,255,255,0,0x28};
+        memcpy(find+7,V_EDITOR,16);
+        assert(!memcmp(exchange_att(find,23),(uint8_t[]){7,16,0,19,0},5));
+        assert(exchange_att((uint8_t[]){6,1,0,255,255,2,0x29,0,0},9)[0]==7);
+        assert(exchange_att((uint8_t[]){6,19,0,19,0,2,0x29,0,0},9)[4]==ATT_ERR_NOT_FOUND);
+        assert(exchange_att((uint8_t[]){8,2,0,1,0,3,0x28},7)[4]==ATT_ERR_HANDLE);
+        assert(exchange_att((uint8_t[]){0x10,1,0,255,255,3,0x28},7)[4]==ATT_ERR_GROUP);
+        assert(exchange_att((uint8_t[]){10,3},2)[4]==ATT_ERR_PDU);
+        assert(exchange_att((uint8_t[]){0x20,1,0,2,0},5)[4]==ATT_ERR_NOT_SUPP);
+        assert(!security[0].first_op && !bt_discovery.lost);
+        // Busy MTU response must survive an invalid second request.
+        bll.wr=bll.rd+BLE_LL_TX_RING-4;
+        ble_att_rx((uint8_t[]){2,64,0},3);
+        ble_att_rx((uint8_t[]){10,3,0},3);
+        assert(att_work.retry && bt_discovery.rejected==1 && bt_last_request()->flags==BT_BUSY);
+        bll.rd=bll.wr;
+        ed_poll();
+        uint8_t pdu[257];
+        assert(ble_ll_hw_tx(pdu)==9 && pdu[6]==3 && !att_work.len);
+        assert(bt_last_request()->flags==(BT_BUSY|BT_QUEUED|BT_DRIVER));
+        ble_ll_hw_tx_acked();
+        ble_att_rx((uint8_t[]){4,1,0,19,0},5);
+        peer_packet(3,term,2);
+        assert(bt_discovery.lost==1 && bt_last_request()->flags==BT_LOST && bt_discovery.mtu==64);
+    }
+    connect_peer();
+    uint8_t params[24]={LL_CONNECTION_PARAM_REQ,5,0,24,0,0,0,72,0},pdu[257];
+    ll_rx_ctrl(params,24);
+    assert(ble_ll_hw_tx(pdu)==5 && pdu[2]==LL_REJECT_EXT_IND && pdu[3]==params[0] && pdu[4]==0x1e);
+    params[1]=12;
+    ll_rx_ctrl(params,24);
+    assert(ble_ll_hw_tx(pdu)==26 && pdu[2]==LL_CONNECTION_PARAM_RSP && bll.rproc==P_UPD);
+    ll_rx_ctrl((uint8_t[]){LL_REJECT_EXT_IND,LL_CONNECTION_PARAM_RSP,0x3b},3);
+    assert(bll.rproc==P_NONE);
+    ll_rx_ctrl((uint8_t[]){LL_LENGTH_REQ,251,0,80,8,251,0,80,8},9);
+    uint8_t body[247]={0x52};
+    assert(ble_ll_hw_tx(pdu)==11 && pdu[2]==LL_LENGTH_RSP);
+    bll.enc_tx=bll.enc_rx=1;
+    bll.ccm_tx=bll.ccm_rx=(struct ble_ccm){0};
+    for (unsigned n=246;n<=247;++n) {
+        assert(ble_ll_send(4,body,n) && ble_ll_hw_tx(pdu)==n+10);
+        ble_ll_hw_rx(pdu,n+10);
+        assert(bll.ccm_rx.ctr==n-245 && ble_connected());
+    }
+    bt_radio_stop();
+    assert(bt_discovery.origin==4 && bt_discovery.interval==24 && bt_discovery.tx_octets==251);
+    puts("PASS GATT discovery, busy TX, reconnect, driver handoff, encrypted 256/257-byte LL frames");
+}
+
 static void staged_start_tests(void)
 {
     assert(bt_radio_prepare(BT_PERIPHERAL,read_vm)==BT_OK);
@@ -857,6 +973,7 @@ int main(void)
     startup_tests();
     staged_start_tests();
     runtime_tests();
+    discovery_tests();
     crypto_timing_tests();
     editor_transport_tests();
     menu_tests();

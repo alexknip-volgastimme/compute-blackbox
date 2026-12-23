@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "../ble/radio.h"
 
+BtDiscovery bt_discovery; // Main BSS, survives radio resets until next peripheral connection.
+
 typedef struct {
     uint32_t tag;
     uint8_t enabled, role, reconnect, reserved;

@@ -140,7 +140,19 @@ BLE_API void ble_att_set_mtu(uint16_t client_mtu)
 
 BLE_API uint16_t ble_att_mtu(void) { return batt.mtu; }
 
-static void att_send(uint16_t n) { ble_ll_send(L2CAP_CID_ATT, batt.buf, n); }
+#ifdef COMPUTE_EDITOR_GATT
+static void ed_response(const uint8_t *p, unsigned n);
+#endif
+static void att_send(uint16_t n)
+{
+#ifdef COMPUTE_EDITOR_GATT
+    if (!ble_ll_central() && batt.buf[0]!=0x1B && batt.buf[0]!=0x1D) {
+        ed_response(batt.buf,n);
+        return;
+    }
+#endif
+    ble_ll_send(L2CAP_CID_ATT, batt.buf, n);
+}
 
 /* BLE_MIDI_NEED_ENC: the MIDI I/O value and its CCCD only over an encrypted link */
 static int att_need_enc(uint16_t h)
@@ -251,13 +263,20 @@ static uint16_t att_find_by_type(uint8_t *out,uint16_t mtu,const uint8_t *p, uin
         uint8_t dyn[6];
         const uint8_t *v;
         uint8_t vl;
-        if ((ATT_DB[h].flags & A_128) || ATT_DB[h].type != type)
+        if ((ATT_DB[h].flags & A_128) || ATT_DB[h].type != type ||
+            !(ATT_DB[h].flags & A_R) || att_need_enc(h))
             continue;
         vl = att_len(h,&v,dyn);
         if (vl != n - 7u || !ble_eq(v, p + 7, vl))
             continue;
         ble_wr16(out + k, h);
-        ble_wr16(out + k + 2u, (ATT_DB[h].flags & A_SVC) ? att_group_end(h) : h);
+        uint16_t end = h;
+        if (ATT_DB[h].flags & A_SVC)
+            end = att_group_end(h);
+        else if (type == 0x2803u)
+            while (end < H_LAST && !(ATT_DB[end+1].flags & A_SVC) && ATT_DB[end+1].type != type)
+                ++end;
+        ble_wr16(out + k + 2u, end);
         k = (uint16_t)(k + 4u);
     }
     if (k == 1u)
@@ -322,13 +341,15 @@ static uint16_t att_discovery(uint8_t *out,uint16_t mtu,const uint8_t *p,uint16_
 
 static void att_read(const uint8_t *p, uint16_t n)
 {
-    uint16_t h = ble_rd16(p + 1), off = p[0] == 0x0Cu ? ble_rd16(p + 3) : 0u;
+    uint16_t h, off;
     const uint8_t *v;
     uint32_t vl;
-    if (n < (p[0] == 0x0Cu ? 5u : 3u)) {
+    if (n != (p[0] == 0x0Cu ? 5u : 3u)) {
         att_error(p[0], 0, ATT_ERR_PDU);
         return;
     }
+    h = ble_rd16(p + 1);
+    off = p[0] == 0x0Cu ? ble_rd16(p + 3) : 0u;
     if (!h || h > H_LAST) {
         att_error(p[0], h, ATT_ERR_HANDLE);
         return;
@@ -453,7 +474,7 @@ static void att_dispatch(const uint8_t *p, uint16_t n)
             att_error(op, 0, ATT_ERR_NOT_SUPP);   /* requests (even opcodes) we do not serve */
         return;
     }
-    att_error(op, 0, ATT_ERR_PDU);
+    if (!(op & 0x40u)) att_error(op, 0, ATT_ERR_PDU);
 }
 
 BLE_API void ble_att_rx(const uint8_t *p, uint16_t n)

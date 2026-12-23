@@ -44,8 +44,20 @@ typedef struct {
     uint8_t session, first_op, first_handle, deferred, auth, admitted, drained, pairing;
     uint8_t failed, encrypted, new_bond, reused, missing, subscribed, restored, reason;
 } BtLinkDiagnostic;
+// Op 58, page 31. Only control metadata, never request/response payloads.
+typedef struct {
+    uint16_t first, last;
+    uint8_t op, size, reply, length, error, flags;
+} BtAttRecord;
+typedef struct {
+    uint8_t session, next, mtu, origin, ll_rx, ll_tx, tx_octets, rx_octets;
+    uint16_t interval, cid, have, need;
+    uint8_t rejected, lost, handed, acked, stage, reason;
+    BtAttRecord requests[8];
+} BtDiscovery;
+extern BtDiscovery bt_discovery;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
-                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2]);
+                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2],BtDiscovery *discovery);
 typedef struct {
     uint32_t wall, audio, timer, own_max, vector, state;
 } BtIrqTiming;

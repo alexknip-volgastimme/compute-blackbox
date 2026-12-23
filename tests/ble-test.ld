@@ -2,7 +2,7 @@
    Keep the fake MMIO, clock and retained breadcrumbs outside the arena. */
 SECTIONS {
   .bt_test_device (NOLOAD) : {
-    *ble-test.o(.bss.registers .bss.fk .bss.fkb .bss.test_* .bss.rf_* .bss.vm_* .bss.receipt)
+    *ble-test.o(.bss.bt_discovery .bss.registers .bss.fk .bss.fkb .bss.test_* .bss.rf_* .bss.vm_* .bss.receipt)
   }
   .bt_test_arena (NOLOAD) : {
     _ble_radio_start = .;

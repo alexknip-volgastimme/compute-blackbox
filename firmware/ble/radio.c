@@ -50,7 +50,12 @@ static void bt_adv_started(void);
 #define BLE_STOP_TIMEOUT() bt_quiesce(BT_STALLED)
 #define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
 static BtLinkDiagnostic security[2] __attribute__((section(".ble.report")));
-static uint32_t auth_end;
+static uint32_t auth_end, response_end;
+enum { BT_QUEUED=1, BT_DRIVER=2, BT_BUSY=4, BT_LOST=8 };
+static BtAttRecord *bt_last_request(void)
+{
+    return &bt_discovery.requests[(bt_discovery.next-1u)&7u];
+}
 static void editor_key_used(int bonded);
 static void editor_encrypted(void);
 static void editor_disconnected(uint8_t reason);
@@ -89,11 +94,30 @@ static void editor_tx_snapshot(void)
     if (security[0].admitted && bll.lproc!=P_TERM && (int32_t)(bll.rd-auth_end)>=0)
         security[0].drained=1;
 }
+static void discovery_snapshot(void)
+{
+    bt_discovery.interval=bll.interval;
+    bt_discovery.tx_octets=bll.max_tx;
+    bt_discovery.rx_octets=bll.max_rx;
+    bt_discovery.handed=bll.handed;
+    bt_discovery.acked=bll.acked;
+    bt_discovery.have=bhs.have;
+    bt_discovery.need=bhs.need;
+    if (bhs.have>=4) bt_discovery.cid=ble_rd16(bhs.rx+2);
+}
 static void editor_disconnected(uint8_t reason)
 {
     if (bll.central) return;
     editor_tx_snapshot();
     security[0].reason=reason;
+    discovery_snapshot();
+    bt_discovery.reason=reason;
+    bt_discovery.origin=bll.term_rx ? 1 : bll.lproc==P_TERM ? 2 : 3;
+    BtAttRecord *record=bt_last_request();
+    if (record->size && !(record->flags & (BT_DRIVER|BT_LOST))) {
+        record->flags|=BT_LOST;
+        ++bt_discovery.lost;
+    }
 }
 void bt_editor_status(uint8_t *out)
 {
@@ -316,14 +340,18 @@ static void bt_radio_history(BtTrace *live,BtCrash *crash,BtTrace *prior,BtRollb
 }
 
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
-                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2])
+                             BtTrace *prior,BtRollback *rollback,BtLinkDiagnostic links[2],BtDiscovery *discovery)
 {
     int active=radio.owned==RADIO_BASEBAND && !radio.run.fault;
     if (active) {
         fm1_ble_irqs_hold(1);
         radio.run.conn_events=ble_hw_stat.events;
     }
-    if (active && ble_connected() && !ble_ll_central()) editor_tx_snapshot();
+    if (active && ble_connected() && !ble_ll_central()) {
+        editor_tx_snapshot();
+        discovery_snapshot();
+    }
+    *discovery=bt_discovery;
     links[0]=security[0];
     links[1]=security[1];
     *startup=radio.diag;
@@ -413,6 +441,8 @@ BLE_API void ble_app_state(void)
     if (connected && !link.connected && !ble_ll_central()) {
         security[1]=security[0];
         security[0]=(BtLinkDiagnostic){.session=security[1].session==255 ? 1 : security[1].session+1};
+        bt_discovery=(BtDiscovery){.session=security[0].session,.mtu=23,.ll_rx=255,.ll_tx=255};
+        response_end=0;
     }
     if (connected!=link.connected || (link.ready && !ready)) bt_stream_reset();
     trace.connected=connected;
@@ -739,6 +769,10 @@ static void bt_release(int warm)
     // Never call a link-layer callback during rollback: it can restart a link.
     if (radio.owned==RADIO_BASEBAND) {
         if (!warm) {
+            if (ble_connected() && !bll.central) {
+                editor_disconnected(0);
+                bt_discovery.origin=radio.run.fault ? 5 : 4;
+            }
             radio.run.conn_events=ble_hw_stat.events;
             if (radio.run.adv_starts && !radio.run.fault) bt_sample_guards();
         }
@@ -980,23 +1014,31 @@ static void ed_discover(unsigned len)
     fm1_ble_irqs_hold(0);
     unsigned size=att_discovery(reply,mtu,request,len);
     fm1_ble_irqs_hold(1);
-    if (!radio.run.fault && ed.generation==generation && att_work.len==len &&
-        ble_ll_send(L2CAP_CID_ATT,reply,size)) att_work.len=0;
+    if (!radio.run.fault && ed.generation==generation && att_work.len==len) {
+        att_work.len=0;
+        ed_response(reply,size);
+    }
 }
 
 static void ed_poll(void)
 {
     if (!att_work.len && !(att_work.credit && ed.subscribed && ed.sent<ed.reply_size)) return;
     fm1_ble_irqs_hold(1);
-    if (!radio.run.fault && att_work.len && att_work.auth_error) {
+    if (!radio.run.fault && att_work.len && att_work.retry) {
+        if (ble_ll_tx_room()>=att_work.len && ed_enqueue(att_work.pdu,att_work.len))
+            att_work.len=att_work.retry=0;
+    } else if (!radio.run.fault && att_work.len && att_work.auth_error) {
         if (ble_ll_tx_room()>=5 && ed_auth_error(att_work.pdu[0],ble_rd16(att_work.pdu+1)))
             att_work.len=0;
-    } else if (!radio.run.fault && att_work.len && ble_ll_tx_room()>=batt.mtu) {
+    } else if (!radio.run.fault && att_work.len) {
         unsigned op=att_work.pdu[0];
-        if (op==0x04 || op==0x06 || op==0x08 || op==0x10) ed_discover(att_work.len);
-        else {
-            att_dispatch(att_work.pdu,att_work.len);
+        if (ble_ll_tx_room()<5) bt_last_request()->flags|=BT_BUSY;
+        else if (op==0x04 || op==0x06 || op==0x08 || op==0x10) ed_discover(att_work.len);
+        else if (ble_ll_tx_room()<7) bt_last_request()->flags|=BT_BUSY;
+        else { // Status, CCCD, write or error response. All fit in seven bytes.
+            unsigned len=att_work.len;
             att_work.len=0;
+            att_dispatch(att_work.pdu,len);
         }
     }
     if (!radio.run.fault && att_work.credit) {

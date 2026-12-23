@@ -15,15 +15,47 @@ static struct {
 // requests fit in 23 bytes, editor writes in 3 + 6 + BT_EDITOR_REQUEST.
 static struct {
     volatile uint8_t len, credit;
-    uint8_t auth_error, pdu[9+BT_EDITOR_REQUEST];
+    uint8_t auth_error, retry, pdu[9+BT_EDITOR_REQUEST];
 } att_work;
+
+// Only one ATT request can be outstanding on the fixed bearer. Reuse its
+// storage for an immediate response blocked by TX, without repeating writes.
+static int ed_enqueue(const uint8_t *p,unsigned n)
+{
+    BtAttRecord *a=bt_last_request();
+    a->reply=p[0];
+    a->length=n;
+    a->error=p[0]==1 ? p[4] : 0;
+    bt_discovery.mtu=batt.mtu;
+    if (!ble_ll_send(L2CAP_CID_ATT,p,n)) {
+        a->flags|=BT_BUSY;
+        return 0;
+    }
+    response_end=bll.wr;
+    a->flags|=BT_QUEUED;
+    return 1;
+}
+
+static void ed_response(const uint8_t *p,unsigned n)
+{
+    if (ed_enqueue(p,n)) return;
+    if (n>sizeof att_work.pdu || bll.lproc==P_TERM) {
+        bt_last_request()->flags|=BT_LOST;
+        ++bt_discovery.lost;
+        return;
+    }
+    ble_cpy(att_work.pdu,p,n);
+    att_work.retry=1;
+    RING_PUBLISH();
+    att_work.len=n;
+}
 
 // WL82 fills TX buffers at the end of RX, not on ble_hw_tx_kick().
 // Only the fixed five-byte challenge bypasses foreground ATT processing.
 static int ed_auth_error(uint8_t op,uint16_t handle)
 {
     unsigned n=att_error_value(batt.buf,op,handle,ATT_ERR_AUTHEN);
-    if (!ble_ll_send(L2CAP_CID_ATT,batt.buf,n)) return 0;
+    if (!ed_enqueue(batt.buf,n)) return 0;
     auth_end=bll.wr;
     security[0].drained=0;
     ++security[0].admitted;
@@ -33,14 +65,20 @@ static int ed_auth_error(uint8_t op,uint16_t handle)
 static int ed_defer_att(const uint8_t *p,unsigned n)
 {
     unsigned op=p[0], handle=n>=3 ? ble_rd16(p+1) : 0;
-    int editor=handle==H_EDITOR_IO || handle==H_EDITOR_CCC;
-    if (n>sizeof att_work.pdu ||
-        (op!=0x04 && op!=0x06 && op!=0x08 && op!=0x10 &&
-         !(editor && (op==0x0a || op==0x0c || op==0x12)))) return 0;
-    if (att_work.len) {
-        att_error(op,handle,0x0e); // invalid second outstanding request
-        return 1;
+    if ((op&0x41) || op==0x1e) return 0; // commands, responses, confirmation
+    if (att_work.len || ((bt_last_request()->flags & (BT_QUEUED|BT_DRIVER))==BT_QUEUED && bll.rd!=response_end)) {
+        ++bt_discovery.rejected;
+        return 1; // keep the first transaction intact
     }
+    int range=op==4 || op==6 || op==8 || op==0x10;
+    int single=op==0x0a || op==0x0c || op==0x12 || op==0x16;
+    BtAttRecord *a=&bt_discovery.requests[bt_discovery.next++ & 7u];
+    *a=(BtAttRecord){.op=op,.size=n,.first=range || single ? handle : 0,
+                     .last=range && n>=5 ? ble_rd16(p+3) : 0};
+    bt_discovery.stage=5;
+    int editor=handle==H_EDITOR_IO || handle==H_EDITOR_CCC;
+    if (n>sizeof att_work.pdu || (!range && !(editor && (op==0x0a || op==0x0c || op==0x12)))) return 0;
+    if ((op==0x0a && n!=3) || (op==0x0c && n!=5)) return 0;
     att_work.auth_error=editor && (op==0x0a || op==0x0c || op==0x12) && att_need_enc(handle);
     if (editor && !security[0].first_op && (op==0x0a || op==0x0c || op==0x12)) {
         security[0].first_op=op;
@@ -64,7 +102,7 @@ static void ed_reset(void)
 #if BLE_CCM_CACHE_ROUNDS && !defined(BLE_AES_HW)
     ble_zero((uint8_t *)&ccm_schedule,sizeof ccm_schedule);
 #endif
-    att_work.len=att_work.credit=att_work.auth_error=0;
+    att_work.len=att_work.credit=att_work.auth_error=att_work.retry=0;
     ++ed.generation;
     ed.current=ed.completed=ed.received=ed.total=ed.reply_size=ed.sent=0;
     ed.pending=ed.running=ed.subscribed=ed.requested=ed.bonded=ed.decision=0;
