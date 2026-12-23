@@ -315,12 +315,12 @@
     },
     {
       "id": 1297306673,
-      "version": 1,
+      "version": 2,
       "name": "MASS DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "MASS-DISTORTION-v1.llfx",
-      "sha256": "c525bd7b2d1fe900a992a22fee430c306f9ace093a3c31763ec668776e247be4",
+      "file": "MASS-DISTORTION-v2.llfx",
+      "sha256": "510eb67b4948005f32cbf240fededec6ab4d31f2ae4d9b1ba6547e8eacd89cbc",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -351,12 +351,12 @@
     },
     {
       "id": 1247169841,
-      "version": 2,
+      "version": 3,
       "name": "JVM AMP",
       "category": "Amp",
       "panelButton": "AMP",
-      "file": "JVM-AMP-v2.llfx",
-      "sha256": "bdb6e37761890bd3392d7495dd9440ce61790ed4fc9cdda852184b18ce13fdb4",
+      "file": "JVM-AMP-v3.llfx",
+      "sha256": "2662955c5207a75aaef395db0cd73a9f229bc23e9dee32aa1f2750e3cf09176a",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
