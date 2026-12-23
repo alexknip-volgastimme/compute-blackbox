@@ -440,7 +440,7 @@ static void transport_control(Micro *s, const uint8_t *p, float level)
     unsigned next = s->running;
     // The host snapshot is read-only. Keep a pending selection across blocks
     // until the selector itself changes. Never fire a stored button level.
-    if (!s->initialized || p[PATTERN] != s->pattern_value) {
+    if (p[PATTERN] != s->pattern_value) {
         s->pattern_value = p[PATTERN];
         t->selected = p[PATTERN] - 1;
         if (t->selected >= 20) t->selected = 0;
