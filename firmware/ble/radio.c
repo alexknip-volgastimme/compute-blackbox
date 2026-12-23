@@ -109,7 +109,8 @@ static void editor_encrypted(void)
     security[0].restored=ed.subscribed;
     ed.decision=bonded && trusted_editor ? 1 : 0;
 }
-// Keep both infrequent snapshots after the audio code and constant tables.
+// Keep the TX helpers after the audio tables. Leave discovery_snapshot in
+// normal text for the DMA8 XIP cache layout on both profiles.
 // Sample the TX cursor only at disconnect or USB capture. P_TERM discards
 // queued frames. Drained means handed to the driver, not peer confirmation.
 static void __attribute__((section(".xip_cold"))) editor_tx_snapshot(void)
@@ -117,7 +118,7 @@ static void __attribute__((section(".xip_cold"))) editor_tx_snapshot(void)
     if (security[0].admitted && bll.lproc!=P_TERM && (int32_t)(bll.rd-auth_end)>=0)
         security[0].drained=1;
 }
-static void __attribute__((section(".xip_cold"))) discovery_snapshot(void)
+static void discovery_snapshot(void)
 {
     BtProcedure *p=&bt_discovery.proc[0];
     p->elapsed_10ms=ble_min((hwd.us-bll.t_start)/10000u,65535u);
