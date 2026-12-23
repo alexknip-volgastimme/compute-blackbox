@@ -199,45 +199,7 @@ static int master_eq_program(const MasterEqPrefs *prefs)
 }
 
 #if COMPUTE_BLE
-enum { BT_FLASH_FIRST=PANEL_PREFS_LO+4, BT_FLASH_END=MASTER_EQ_FLASH_FIRST };
-_Static_assert(sizeof(BtSettings)==40,"Bluetooth settings record");
-
-static uint32_t bt_settings_crc(const BtSettings *record)
-{
-    return fx_crc32((const uint8_t *)record,__builtin_offsetof(BtSettings,crc));
-}
-
-static int bt_settings_valid(const BtSettings *record)
-{
-    return record->tag==BT_SETTINGS_TAG && record->enabled<=1 && record->reconnect<=1 &&
-           (record->role==BT_PERIPHERAL || record->role==BT_CENTRAL) &&
-           record->device.valid<=1 && record->device.random<=1 &&
-           !record->device.name[sizeof record->device.name-1] &&
-           record->crc==bt_settings_crc(record);
-}
-
-static void bt_settings_load(void)
-{
-    bt.settings=bt_defaults;
-    bt.flash_next=BT_FLASH_FIRST;
-    if (!store_supported) return;
-    for (;bt.flash_next+sizeof(BtSettings)<=BT_FLASH_END;bt.flash_next+=sizeof(BtSettings)) {
-        BtSettings record;
-        if (ota_fread(bt.flash_next,&record,sizeof record)) return;
-        const uint8_t *raw=(const uint8_t *)&record;
-        unsigned written=0;
-        for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
-        if (!written) break;
-        if (bt_settings_valid(&record)) bt.settings=bt.saved=record;
-    }
-}
-
-static int bt_settings_program(unsigned offset,const BtSettings *settings)
-{
-    BtSettings check;
-    return fl_write(offset,(const uint8_t *)settings,sizeof *settings) ||
-           ota_fread(offset,&check,sizeof check) || memcmp(&check,settings,sizeof check);
-}
+#include "ble_journal.h"
 
 #endif
 
@@ -249,10 +211,15 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
 {
     uint32_t ticks;
     if (eq && midi_saved==2) return -1;
+#if COMPUTE_BLE
+    if (eq && bt.journal_error) return -1;
+#endif
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
     master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
 #if COMPUTE_BLE
     bt.flash_next=BT_FLASH_FIRST;
+    bt.bond_offset=bt.journal_error=0;
+    if (!eq) bt_bond=(BtBond){0};
 #endif
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
     // A reset may be followed by a preset import before the next boot.
@@ -265,11 +232,19 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
         bt.flash_next+=sizeof(*settings);
         if (bt_settings_program(BT_FLASH_FIRST,settings)) return -1;
     }
+    if (bt_bond.tag==BT_BOND_TAG && bt_bond_append(&bt_bond)) return -1;
 #endif
     return 0;
 }
 
 #if COMPUTE_BLE
+static int bt_journal_compact(void)
+{
+    uint32_t marker;
+    return prefs_read(&marker) || prefs_rewrite(marker,&master_eq_saved,
+        bt_settings_valid(&bt.saved) ? &bt.saved : NULL);
+}
+
 static int bt_settings_dirty(void)
 {
     bt.settings.tag=BT_SETTINGS_TAG;
@@ -281,6 +256,7 @@ static int bt_settings_dirty(void)
 static int bt_settings_write_paused(void)
 {
     int rc;
+    if (bt.journal_error) return -1;
     if (bt.flash_next+sizeof bt.settings<=BT_FLASH_END) {
         unsigned offset=bt.flash_next;
         bt.flash_next+=sizeof bt.settings;

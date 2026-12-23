@@ -126,7 +126,12 @@ enum { BT_EDITOR_REQUEST=80, BT_EDITOR_REPLY=140 };
 int bt_editor_access(void);
 int bt_editor_owns(uint32_t generation);
 uint32_t bt_editor_prompt(void);
-void bt_editor_decide(uint32_t generation,int allow);
+typedef struct {
+    uint8_t rand[8], ltk[16];
+    uint16_t ediv;
+} BtEditorKey;
+int bt_editor_decide(uint32_t generation,int allow,BtEditorKey *save);
+void bt_editor_restore(const BtEditorKey *key);
 int bt_editor_trusted(void);
 void bt_editor_revoke(void);
 void bt_editor_status(uint8_t *out);

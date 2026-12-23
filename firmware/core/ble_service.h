@@ -12,8 +12,16 @@ typedef struct {
     uint32_t crc;
 } BtSettings;
 
-enum { BT_SETTINGS_TAG=0x39544542u };
+// Another 40-byte journal entry. Older firmware skips unknown tags.
+typedef struct {
+    uint32_t tag;
+    BtEditorKey key;
+    uint8_t reserved[6];
+    uint32_t crc;
+} BtBond;
+enum { BT_SETTINGS_TAG=0x39544542u, BT_BOND_TAG=0x31444e42u };
 enum { BT_ROOT, BT_DEVICE_MENU, BT_HOST_MENU, BT_SCAN_MENU };
+static BtBond bt_bond;
 static const BtSettings bt_defaults={.role=BT_PERIPHERAL,.reconnect=1};
 
 static struct {
@@ -26,6 +34,8 @@ static struct {
     uint8_t allow;
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
+    unsigned bond_offset;
+    uint8_t journal_error;
 } bt __attribute__((section(".ble.core")));
 static int external_midi_ready(void)
 {
@@ -49,6 +59,8 @@ static void bt_settings_load(void);
 static int bt_settings_save(void);
 static int bt_settings_save_paused(void);
 static int bt_factory_reset(void);
+static int bt_bond_save(BtBond *next);
+static const char *llp_message;
 static int editor_prompt_turn(void)
 {
     if (!bt.prompt) return 0;
@@ -64,13 +76,17 @@ static int editor_prompt_buttons(unsigned keys,unsigned up)
         bt.prompt=prompt; bt.allow=1; panel_dirty=1;
     }
     if (!bt.prompt) return 0;
-    if (up & KEY_PUSH) {bt_editor_decide(bt.prompt,bt.allow);bt.prompt=0;panel_dirty=1;}
-    else if (up & KEY_HOME) {bt_editor_decide(bt.prompt,0);panel_dirty=1;}
+    if (up & (KEY_PUSH|KEY_HOME)) {
+        BtBond next={.tag=BT_BOND_TAG};
+        if (bt_editor_decide(bt.prompt,(up&KEY_PUSH) && bt.allow,&next.key) &&
+            bt_bond_save(&next)) llp_message="Pairing save failed";
+        bt.prompt=0;
+        panel_dirty=1;
+    }
     return 1;
 }
 static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
-static const char *llp_message;
 
 uint32_t bt_receipt_ms(void) { return usb_ms; }
 uint32_t bt_receipt_frame(void) { return clock_frame; }
@@ -144,6 +160,8 @@ static void bt_set(unsigned mode)
     int result=BT_OK;
     if (mode) result=responsive ? bt_radio_prepare(mode,ota_fread) : BT_AUDIO;
     int started=mode && !result;
+    if (started && mode==BT_PERIPHERAL && bt_bond.tag==BT_BOND_TAG)
+        bt_editor_restore(&bt_bond.key);
     BT_PHASE(BT_WAKE);
     if (responsive && !bt_cpu_handshake()) result=BT_AUDIO;
     BT_PHASE(BT_RESUME);
@@ -272,7 +290,7 @@ static void bt_service(void)
 }
 
 enum { BT_SWITCH, BT_MODE, BT_SETTINGS, BT_NAME, BT_STATUS, BT_SCAN, BT_CONNECT,
-       BT_CANCEL, BT_DISCONNECT, BT_AUTO, BT_FORGET, BT_RETRY, BT_EDITOR_ACCESS, BT_MENU_MAX=5 };
+       BT_CANCEL, BT_DISCONNECT, BT_AUTO, BT_FORGET, BT_RETRY, BT_EDITOR_ACCESS, BT_FORGET_PAIR, BT_MENU_MAX=5 };
 
 // One selector entry per supported role. Dual can be added when the radio supports it.
 static const struct { unsigned role; const char *label; } bt_roles[]={
@@ -305,6 +323,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
         if (bt.mode==BT_PERIPHERAL && bt_editor_trusted()) rows[n++]=BT_EDITOR_ACCESS;
         if (bt.mode==BT_PERIPHERAL && (bt_radio_state()==BT_CONNECTED || bt_radio_state()==BT_CONNECTING))
             rows[n++]=BT_DISCONNECT;
+        if (bt.bond_offset) rows[n++]=BT_FORGET_PAIR;
     } else {
         if (bt.mode==BT_CENTRAL) {
             switch (bt_radio_state()) {
@@ -327,7 +346,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
 static const char *bt_menu_label(unsigned item)
 {
     static const char *const labels[]={"Bluetooth","Mode","Settings >","Device name","Connection status",
-        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry","Forget editor"};
+        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry","Forget editor","Forget pairing"};
     return labels[item];
 }
 
@@ -482,6 +501,13 @@ static void bt_menu_apply(void)
     int save=0;
     switch (item) {
     case BT_EDITOR_ACCESS: bt_editor_revoke(); break;
+    case BT_FORGET_PAIR:
+        // Stop the live link and discard RAM keys before deleting the record.
+        if (bt.mode) bt_set(BT_OFF);
+        if (bt.mode || bt_bond_save(NULL)) {llp_message="Forget failed";break;}
+        bt.settings.enabled=0;
+        save=1;
+        break;
     case BT_SETTINGS:
         bt_menu_enter(bt.settings.role==BT_CENTRAL ? BT_HOST_MENU : BT_DEVICE_MENU);
         break;

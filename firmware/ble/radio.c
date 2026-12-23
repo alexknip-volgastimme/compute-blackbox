@@ -517,7 +517,7 @@ BLE_API void ble_app_state(void)
 
 BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
 {
-    // The host retains its active bond in RAM for this radio session.
+    // Only a physical Allow on this encrypted link can persist the new bond.
     ++security[0].new_bond;
     ed.bonded=1;
     trusted_editor=ed.decision==1;
@@ -1233,14 +1233,28 @@ uint32_t bt_editor_prompt(void)
     return ed.requested && !ed.decision && bt_editor_access() ? ed.generation : 0;
 }
 
-void bt_editor_decide(uint32_t generation,int allow)
+// After prepare, before activation. Never persist editor permission.
+void bt_editor_restore(const BtEditorKey *key)
 {
+    ble_host_set_key(key->rand,key->ediv,key->ltk);
+}
+
+int bt_editor_decide(uint32_t generation,int allow,BtEditorKey *save)
+{
+    int captured=0;
     fm1_ble_irqs_hold(1);
-    if (generation && generation==bt_editor_prompt()) {
+    if (generation && generation==bt_editor_prompt() && ble_ll_encrypted() && !radio.run.fault) {
         ed.decision=allow ? 1 : 2;
         if (ed.bonded) trusted_editor=allow;
+        if (allow && ed.bonded && bhs_key.valid) {
+            ble_cpy(save->rand,bhs_key.rand,8);
+            ble_cpy(save->ltk,bhs_key.ltk,16);
+            save->ediv=bhs_key.ediv;
+            captured=1;
+        }
     }
     if (!radio.run.fault) fm1_ble_irqs_hold(0);
+    return captured;
 }
 
 int bt_editor_trusted(void) { return trusted_editor || ed.decision==1; }

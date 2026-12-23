@@ -219,8 +219,44 @@ static int read_vm(uint32_t off,void *out,uint32_t n)
     return 0;
 }
 
+// Exercise the firmware journal against bytewise NOR programming.
+enum { PANEL_PREFS_LO=0, MASTER_EQ_FLASH_FIRST=4096-256, store_supported=1 };
+static uint8_t prefs[4096];
+static int read_error, write_error;
+static int llp_pause(void) { return store_pause_audio(); }
+static int fl_write(unsigned off,const uint8_t *data,unsigned n)
+{
+    assert(test_paused && off>=4 && off+n<=MASTER_EQ_FLASH_FIRST);
+    if (write_error) return -1;
+    while (n--) prefs[off++]&=*data++;
+    return 0;
+}
+static uint32_t fx_crc32(const uint8_t *p,unsigned n)
+{
+    uint32_t crc=~0u;
+    while (n--) {
+        crc^=*p++;
+        for (unsigned i=0;i<8;i++) crc=(crc>>1)^((0u-(crc&1))&0xedb88320u);
+    }
+    return ~crc;
+}
+#include "../firmware/usb/ble_journal.h"
+static int bt_journal_compact(void)
+{
+    assert(test_paused);
+    memset(prefs+4,255,MASTER_EQ_FLASH_FIRST-4);
+    bt.flash_next=BT_FLASH_FIRST;
+    return 0;
+}
+
 static int ota_fread(uint32_t off,void *out,uint32_t n)
 {
+    if (off<sizeof prefs) {
+        assert(off+n<=sizeof prefs);
+        if (read_error) return -1;
+        memcpy(out,prefs+off,n);
+        return 0;
+    }
     assert(test_paused && !test_worker);
     return read_vm(off,out,n);
 }
@@ -952,10 +988,17 @@ static void editor_transport_tests(void)
     ble_app_bond(rand,42,key);
     unsigned previous_mode=bt.mode, previous_page=page;
     bt.mode=BT_PERIPHERAL;
+    memset(prefs,255,sizeof prefs);
+    bt_settings_load();
+    assert(!bt_bond.tag);
     assert(editor_prompt_buttons(0,0) && bt.prompt && bt.allow);
     assert(editor_prompt_turn() && !bt.allow);
     assert(editor_prompt_turn() && bt.allow);
     assert(editor_prompt_buttons(0,KEY_PUSH) && !bt.prompt && page==previous_page);
+    assert(bt_bond.tag && bt.bond_offset==4 && !memcmp(bt_bond.key.ltk,key,16));
+    unsigned pauses=test_pauses;
+    BtBond next=bt_bond;
+    assert(!bt_bond_save(&next) && pauses==test_pauses);
     bt.mode=previous_mode;
     assert(bt_editor_access()==2);
     ccc[0]=0;
@@ -990,7 +1033,44 @@ static void editor_transport_tests(void)
     assert(!ble_host_ltk(rand,42,actual) && security[0].missing && !bt_editor_access());
     assert(!ed.decision && !ed.subscribed && !bt_editor_trusted());
     bt_radio_stop();
-    puts("PASS encrypted editor subscription, MTU 23, timeout, replay, MIDI isolation and link reset");
+    bt_settings_load();
+    bt_set(BT_PERIPHERAL);
+    connect_peer();
+    assert(ble_host_ltk(rand,42,actual) && !memcmp(actual,key,16));
+    assert(!bt_editor_trusted() && !ed.decision);
+    bll.enc_tx=1;
+    ble_host_encrypted();
+    assert(security[0].reused && !bt_editor_trusted() && !ed.decision);
+    bt_stop();
+    prefs[9]^=1;
+    bt_settings_load();
+    assert(!bt_bond.tag && bt.bond_offset);
+    assert(!bt_bond_save(&next) && bt.bond_offset==44);
+    for (unsigned i=4;i<44;i++) assert(!prefs[i]);
+    write_error=1;
+    assert(bt_bond_save(NULL) && bt.bond_offset && !bt_bond.tag);
+    write_error=0;
+    bt_settings_load();
+    assert(bt_bond.tag);
+    read_error=1;
+    bt_settings_load();
+    assert(bt.journal_error && !bt_bond.tag && bt_bond_save(&next));
+    read_error=0;
+    bt_settings_load();
+    bt.flash_next=BT_FLASH_END;
+    next.key.ediv++;
+    assert(!bt_bond_save(&next) && bt.bond_offset==4);
+    bt_settings_load();
+    assert(bt_bond.key.ediv==43);
+    bt_set(BT_PERIPHERAL);
+    bt_menu_enter(BT_DEVICE_MENU);
+    bt.cursor[bt.section]=BT_FORGET_PAIR;
+    bt_menu_apply();
+    assert(!bt.mode && !bt_bond.tag && !bhs_key.valid);
+    bt_settings_load();
+    assert(!bt.bond_offset && !bt_bond.tag);
+    for (unsigned i=4;i<44;i++) assert(!prefs[i]);
+    puts("PASS encrypted editor, MTU 23, replay, approved bond restart, corruption, replacement and deletion");
 }
 
 static int menu_has(unsigned action)
