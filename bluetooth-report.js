@@ -91,6 +91,18 @@ export function formatBluetoothReport(d, device,scope="full") {
         procedure[p.local]+" / "+procedure[p.remote]+" · queue head "+control(p.queued),
         "Driver / ACK (mod 256) "+p.handed+" / "+p.acked+" · via IRQ45 "+p.eventTx);
     }
+    const c=d.controller;
+    if (c?.session===t.session) {
+      const sample=s=>"TXTOG "+(s&1)+" · free "+(s>>1&1)+"/"+(s>>2&1)+" · recorded "+(s>>3&1)+"/"+(s>>4&1);
+      const end=["no release observed","first recorded buffer released","sample limit"];
+      lines.push("Controller · link #"+c.session+" · "+end[c.stopped],
+        "Events "+c.events+" · RX buffer / EVTCOUNT only "+c.rxSeen+" / "+c.evtOnly+
+        " · repeats / errors "+c.repeats+" / "+c.errors+" · last RX header / status "+byte(c.rxHeader)+" / "+byte(c.rxStatus),
+        "TX service calls "+c.calls+" · via IRQ45 "+c.irq45+" · both busy "+c.busy+
+        " · both busy with data pending "+c.blocked+" · TXTOG changes "+c.toggles);
+      if (c.calls) lines.push("Before TX service (buffer 0/1) · first "+sample(c.first),
+        "Last "+sample(c.last)+" · header lengths "+c.len0+"/"+c.len1);
+    }
     lines.push("Discovery · link #"+t.session+" · "+origin[t.origin]+(t.reason ? " "+byte(t.reason) : ""),
       "Last stage "+stage[t.stage]+" · LL control RX / TX "+control(t.llRx)+" / "+control(t.llTx)+
       " · interval "+t.interval*1.25+" ms · TX / RX octets "+t.txOctets+" / "+t.rxOctets,

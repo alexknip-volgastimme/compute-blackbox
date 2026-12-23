@@ -416,6 +416,16 @@ export async function bluetoothDiagnostic(link, scope="full") {
       ...Object.fromEntries(fields.map((key,j)=>[key,bytes[i+2+j]]))
     }));
   }
+  if ((report.samples & 16384) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,33),[]);
+    if (bytes.length!==28) throw new Error("Incomplete Bluetooth controller diagnostic");
+    const counts="events rxSeen evtOnly irq45 calls busy blocked toggles repeats errors".split(" ");
+    const fields="first last len0 len1 rxHeader rxStatus stopped session".split(" ");
+    report.controller={
+      ...Object.fromEntries(counts.map((key,i)=>[key,bytes[i*2] | bytes[i*2+1]<<8])),
+      ...Object.fromEntries(fields.map((key,i)=>[key,bytes[20+i]]))
+    };
+  }
   if ((report.samples & 2048) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,30),[]);
     const fields="from to stage status requested largest recovery retryStatus frames amp master target gain tuner rx tx pairs sampled input output resume".split(" ");
