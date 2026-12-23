@@ -157,6 +157,20 @@ INLINE void reflect(Room *r, float x, const Tap *taps, float delay)
     ++r->clock;
 }
 
+INLINE void cabinet_output(int32_t *pcm, float left, float right, float dry,
+                           unsigned mode, const int32_t *raw, unsigned frame)
+{
+    // The dry branch is the module input at unity at 100%. The split
+    // modes reserve the left channel for their original direct signal.
+    if (dry != 0.f) {
+        if (!mode) left += dry*pcm[0];
+        right += dry*pcm[1];
+    }
+    if (mode==2) pcm[0]=raw ? llfx_raw_input_sample(raw,frame,0) : 0;
+    else if (!mode) pcm[0]=pcm24(left);
+    pcm[1]=pcm24(right);
+}
+
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     State *s=state;
@@ -165,7 +179,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     unsigned index=6*cab+mic;
     if (mic==6) index=(cab==2 || cab==3) ? 48+cab-2 : 6*cab;
     float wet=p[2]*.01f, delay=p[3]*24.f;
-    float width=p[4]*.01f, volume=p[5]*.01f;
+    float width=p[4]*.01f, volume=p[5]*.01f, dry=p[7]*.01f;
     const int32_t *raw=mode==2 ? llfx_raw_input(p) : 0;
     if (!s->model) {
         select_model(s,bank,index,cab);
@@ -179,15 +193,22 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     float x[16];
     for (unsigned i=0; i<frames; ++i) x[i]=(float)llfx_mono(pcm+2*i);
     cabinet(s,x,frames);
-    // With no room or gain transition, both outputs use one conversion.
+    // With no room or gain transition, both channels share the wet signal.
     if (wet==0.f && s->wet==0.f && s->fade==fade && s->volume==volume && s->width==width) {
         s->predelay=delay;
         float level=volume*fade;
-        for (unsigned i=0; i<frames; ++i) {
-            int32_t y=pcm24(level*(x[i]*s->gain));
-            if (mode==2) pcm[2*i]=raw ? llfx_raw_input_sample(raw,i,0) : 0;
-            else if (!mode) pcm[2*i]=y;
-            pcm[2*i+1]=y;
+        if (dry==0.f) {
+            for (unsigned i=0; i<frames; ++i) {
+                int32_t y=pcm24(level*(x[i]*s->gain));
+                if (mode==2) pcm[2*i]=raw ? llfx_raw_input_sample(raw,i,0) : 0;
+                else if (!mode) pcm[2*i]=y;
+                pcm[2*i+1]=y;
+            }
+        } else {
+            for (unsigned i=0; i<frames; ++i) {
+                float y=level*(x[i]*s->gain);
+                cabinet_output(pcm+2*i,y,y,dry,mode,raw,i);
+            }
         }
         return;
     }
@@ -211,8 +232,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->predelay=delay;
         }
         float level=s->volume*s->fade;
-        if (mode==2) pcm[2*i]=raw ? llfx_raw_input_sample(raw,i,0) : 0;
-        else if (!mode) pcm[2*i]=pcm24(level*(mid+side));
-        pcm[2*i+1]=pcm24(level*(mode ? mid : mid-side));
+        cabinet_output(pcm+2*i,level*(mid+side),level*(mode ? mid : mid-side),
+                       dry,mode,raw,i);
     }
 }

@@ -2,7 +2,7 @@
   "version": 2,
   "primary": [
     "CAB", "MIC", "ROOM", "PRE-DELAY", "WIDTH", "VOLUME",
-    {"title": "MORE", "fields": ["MODE"]}
+    {"title": "MORE", "fields": ["MODE", "DRY MIX"]}
   ],
   "controls": {
     "MIC": {"limit": [["CAB", [0,1,4,5,6,7]], 5]}

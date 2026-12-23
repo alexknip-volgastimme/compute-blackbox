@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4341424e",
-  "version": 1,
+  "version": 2,
   "name": "CABINET",
   "category": "CAB",
   "abi_minor": 4,
@@ -19,6 +19,7 @@
     {"name":"WIDTH", "min":0, "max":100, "default":50, "step":1, "bits":8},
     {"name":"VOLUME", "min":0, "max":200, "default":100, "step":1, "bits":8},
     {"name":"MODE", "min":0, "max":2, "default":0, "step":1, "bits":8,
-     "choices":["CAB","LR MIX","RECORDING"]}
+     "choices":["CAB","LR MIX","RECORDING"]},
+    {"name":"DRY MIX", "min":0, "max":200, "default":0, "step":1, "bits":8}
   ]
 }

@@ -32,7 +32,14 @@ and invalidates old samples. There is no feedback or late tail.
 
 **VOLUME** controls cabinet output. **MORE / MODE** offers stereo CAB, LR MIX
 (left module input, mono cabinet) and RECORDING (left raw input, mono
-cabinet). The dry mic path has no additional buffering.
+cabinet).
+
+**ADVANCED / DRY MIX** (MORE on the pedal) adds 0–200% of the signal
+entering CABINET. At 100% the direct signal has unity gain, independent
+of VOLUME, ROOM and PRE-DELAY. CAB mixes the original left and right
+inputs into their respective outputs. LR MIX and RECORDING keep their
+dedicated left output and add the right input to the cabinet on the right.
+The default is 0%. CABINET adds no buffering to the direct signal.
 
 ## Rebuilding the coefficient bank
 

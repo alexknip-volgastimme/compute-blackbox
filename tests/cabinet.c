@@ -21,6 +21,58 @@ static void impulse(int32_t *buffer, uint8_t *params, unsigned block)
     }
 }
 
+static void check_dry_mix(void)
+{
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
+    int32_t raw[2*N], input[2*N];
+    const int32_t *source=raw;
+    memcpy(p+LLFX_RAW_INPUT_OFFSET,&source,sizeof source);
+    for (unsigned i=0; i<N; ++i) {
+        input[2*i]=(int32_t)(i%19)*4096-32768;
+        input[2*i+1]=16384-(int32_t)(i%23)*8192;
+        raw[2*i]=524288+(int32_t)i*256;
+    }
+
+    p[3]=3;
+    p[4]=100;
+    for (unsigned mode=0; mode<=2; ++mode) {
+        p[6]=mode;
+        for (unsigned room=0; room<=100; room+=100) {
+            p[2]=room;
+            p[5]=85;
+            p[7]=0;
+            State baseline={0};
+            memcpy(test,input,sizeof test);
+            for (unsigned i=0; i<N; i+=8)
+                llfx_process(&baseline,p,test+2*i,8);
+
+            for (unsigned mix=50; mix<=200; mix*=2) {
+                State state={0};
+                p[7]=mix;
+                memcpy(wide,input,sizeof wide);
+                for (unsigned i=0; i<N; i+=8)
+                    llfx_process(&state,p,wide+2*i,8);
+                for (unsigned i=0; i<2*N; ++i) {
+                    if (mode && !(i&1)) assert(wide[i]==test[i]);
+                    else assert(abs(wide[i]-test[i]-(int)(mix*.01f*input[i]))<=1);
+                }
+            }
+        }
+    }
+
+    // At 100% and zero cabinet volume, retain the two input channels.
+    p[2]=p[5]=p[6]=0;
+    p[7]=100;
+    State direct={0};
+    int32_t y[2]={LLFX_FS,-(LLFX_FS/2)};
+    llfx_process(&direct,p,y,1);
+    assert(y[0]==LLFX_FS && y[1]==-(LLFX_FS/2));
+    p[7]=200;
+    y[0]=LLFX_BUS_FS-16; y[1]=-(LLFX_BUS_FS-16);
+    llfx_process(&direct,p,y,1);
+    assert(y[0]==LLFX_BUS_FS-1 && y[1]==-LLFX_BUS_FS);
+}
+
 int main(void)
 {
     uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={0};
@@ -98,4 +150,5 @@ int main(void)
         float a=read_room(store_room(i));
         assert(a==-read_room(store_room(-i)) && fabsf(a-i)<=1+i*.0003f);
     }
+    check_dry_mix();
 }
