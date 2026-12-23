@@ -4,6 +4,20 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.12-ble · Peripheral TX buffer diagnostics
+
+[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.12-ble) · [Manifest](../web/firmware/0.7.12-ble/manifest.json). Both profiles inherit 0.7.9 and the two earlier BLE experiments on main. The recommended build stays at 0.7.9. Normal update is sufficient.
+
+Two readings on 0.7.11-ble Legacy show the same link. The MTU response reached the driver, which recorded no ACK. The length request (0x14) was still queued after 40.35 s. The stack starts its response timer on enqueue, so 0x22 here does not establish that Windows received the request. The register model reproduces this trace if the controller holds both buffers through 673 events. Releasing the buffer carrying the MTU response lets the driver advance. Physical buffer ownership remains unknown.
+
+Op 58 flag 0x4000 adds page 33 (28 bytes) for the latest peripheral link. The editor displays TXTOG, per-buffer free and software record bits, and the final header lengths (potentially stale on free buffers). The first and last samples use the same pre-service decisions as the driver. Capture stops on the first observed release of a recorded buffer, at 8,192 events or at 65,535 service calls. The event and call counts cover this window only. RX buffer events include repeats and errors. EVTCOUNT-only events had no RX buffer consumed. IRQ45 calls count attempts, while page 32 counts handoffs. No payload, controller writes, RF changes, connection retries or new timers.
+
+On hardware take one Chrome attempt without a competing client. Save the Chrome log and read Bluetooth Diagnostics over USB immediately after the result and 45 s later, before any reconnect. Check the same link number, the Controller block, LL queue and ATT history. Compare DMA fault counters with a pre-attempt snapshot. Phone, Chocolate Plus and real radio contention still need bench verification.
+
+Compared with 0.7.11-ble, static SRAM grows by 56 bytes per profile and XIP by 160/144 bytes (Legacy/Modern). The totals over 0.7.9 are 320 bytes SRAM and 1,468 bytes XIP each. Slot headroom is 16,004/7,852 bytes.
+
+COMPUMULATOR strict at 360 MHz, DMA8, two continuous DI renders per profile produced identical PCM to both baselines with zero gaps, late blocks or overwrites. Peak on the heavier chain was 71.42 µs on both (71.51 on 0.7.11-ble, 67.75/65.25 on 0.7.9). Six preset switches in FIXED and MINIMAL kept at least 44.52 µs slack, down from 47.03. Transition muting affects the exact PCM at switches. The standard DMA16 timing comparison passes against 0.7.9. Against 0.7.11-ble the zero-growth check flags 8.964 to 9.058 µs peak and 1.9625% to 1.9685% CPU0 IRQ. These tests exclude actual radio traffic.
+
 ## 0.7.11-ble · Peripheral TX during quiet events
 
 [Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.11-ble) · [Manifest](../web/firmware/0.7.11-ble/manifest.json). This build inherits the 0.7.10-ble changes on main. The default remains 0.7.9.

@@ -190,4 +190,19 @@ assert.match(ll,/via IRQ45 3/);
 assert.match(ll,/LL link #2 · 40500 ms · link loss \/ stack error 0x22 · ATT none/);
 assert.match(ll,/Control RX \/ TX 0x15 \/ 0x14 · pending local \/ remote feature \/ none · queue head 0x0e/);
 await assert.rejects(procedures(new Uint8Array(27)),/Incomplete Bluetooth procedure/);
+const controller=bytes=>bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,16384|4096,...extra.slice(1)]};
+  if (page===31) return {bytes:packet};
+  assert.equal(page,33);
+  return {bytes};
+}));
+const held=formatBluetoothReport(await controller([
+  161,2,1,0,160,2,160,2,161,2,160,2,155,2,0,0,0,0,0,0,
+  4,16,0,7,2,1,0,3
+]),device);
+assert.match(held,/Controller · link #3 · no release observed/);
+assert.match(held,/TX service calls 673 · via IRQ45 672 · both busy 672 · both busy with data pending 667/);
+assert.match(held,/first TXTOG 0 · free 0\/1 · recorded 0\/0/);
+assert.match(held,/Last TXTOG 0 · free 0\/0 · recorded 0\/1 · header lengths 0\/7/);
+await assert.rejects(controller(new Uint8Array(27)),/Incomplete Bluetooth controller/);
 console.log("PASS Bluetooth SysEx, discovery ring, raw comparator probes, legacy firmware and incomplete snapshots");
