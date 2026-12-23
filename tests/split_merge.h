@@ -167,7 +167,7 @@ static int split_model(const char *file)
         if (n==2) copy.slot[1].id=0x22334455;
         FxSetup migrated={0};
         unsigned missing=0;
-        assert(llp_valid(&copy) && !llp_stage(&copy,&migrated,&missing));
+        assert(llp_valid(&copy) && !llp_stage(&copy,&migrated,&missing,NULL));
         assert(missing==(1u<<n)-1 && migrated.parallel==(n==2));
         assert(route_balance(&migrated)==50);
     }

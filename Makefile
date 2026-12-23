@@ -249,6 +249,7 @@ m7-test: wet-test
 	build/host/wet --chain-screens build/modules/KENTAUR.llfx $(TEST_MISTRESS)
 	build/host/wet --replace-module build/modules/KENTAUR.llfx $(WET_FIXTURE)
 	build/host/wet --library-update build/modules/KENTAUR.llfx
+	build/host/wet --preset-reclaim build/modules/KENTAUR.llfx
 	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
 
 # Standalone 48 kHz pedal effects. Each manifest has a matching C entry.

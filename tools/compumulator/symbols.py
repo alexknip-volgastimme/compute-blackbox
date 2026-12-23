@@ -10,6 +10,7 @@ WATCH = """
 midi_voice_pending page setup_group bt.failure bt.mode bt.menu bt.section bt.settings.role llp_value
 auto_tap.mode auto_tap.attenuation tap_mode preset_bpm tuning tuner.note
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
+recall_diagnostic.stage recall_diagnostic.status recall_diagnostic.requested recall_diagnostic.largest recall_diagnostic.recovery recall_diagnostic.retry_status
 cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.status
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
 dma_admission.attempts dma_admission.frames dma_admission.estimate dma_admission.selected dma_admission.peak dma_admission.interval

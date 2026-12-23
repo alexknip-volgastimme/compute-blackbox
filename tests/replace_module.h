@@ -20,6 +20,79 @@ static void library_revision(unsigned n,unsigned version)
     ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
 }
 
+static int test_preset_reclaim(const char *drive)
+{
+    store_supported=require_drained=model_dsp_preemption=1;
+    memset(nor,0xff,sizeof nor);
+    assert(!llp_boot() && !store_mount() && !llp_new());
+    LlpPreset presets[5];
+    int mode=park_preset_audio();
+    assert(mode>=0);
+    for (unsigned i=0;i<4;++i) {
+        unsigned n=read_file(drive,fx_transfer,sizeof fx_transfer);
+        unsigned id=0x78900000+i;
+        if (i<2) {
+            unsigned text=fx_u16(fx_transfer+28), extra=45000;
+            unsigned end=fx_payload(fx_transfer)-fx_transfer+text;
+            memmove(fx_transfer+end+extra,fx_transfer+end,n-end);
+            memset(fx_transfer+end,0,extra);
+            n+=extra;
+            ota_wr32(fx_transfer+8,n);
+            fx_transfer[28]=text+extra;
+            fx_transfer[29]=(text+extra)>>8;
+        } else {
+            unsigned state=FX_STATE*3/5;
+            fx_transfer[26]=state;
+            fx_transfer[27]=state>>8;
+            fx_transfer[38]=state>>16;
+        }
+        ota_wr32(fx_transfer+12,id);
+        library_revision(n,1);
+        assert(!fx_validate(fx_transfer,n) && !store_change(id,fx_transfer,n,0));
+        llp_empty_defaults(&presets[i]);
+        presets[i].slot[0].id=id;
+        presets[i].enabled[0]=1;
+        assert(!llp_write(i,0,&presets[i]));
+    }
+    presets[4]=presets[0];
+    presets[4].slot[1].id=presets[1].slot[0].id;
+    assert(!llp_write(4,0,&presets[4]) && store_resume_audio(mode));
+
+    assert(!llp_load(0,0));
+    for (unsigned repeat=0;repeat<3;++repeat) {
+        assert(!llp_load(1,0) && llp_active==1 && recall_diagnostic.status==FX_CODE_RAM);
+        assert(!llp_load(0,0) && llp_active==0 && recall_diagnostic.recovery==2);
+    }
+    stop_audio();
+    assert(!llp_load(1,0) && llp_active==1 && running);
+    assert(!llp_load(0,0));
+    assert(!fx_toggle(0) && sound_changed());
+    FxInstance *original=fx_live.slot[0];
+    assert(llp_load(4,0)==FX_CODE_RAM && llp_active==0 && llp_selected==0);
+    assert(fx_live.slot[0]==original && !fx_live.enabled && sound_changed());
+    cut_at=mutations+1;
+    assert(llp_load(1,0)==FX_IO);
+    cut_at=0;
+    assert(recall_diagnostic.recovery==3 && llp_active==0 && llp_selected==0);
+    assert(fx_live.slot[0] && fx_live.slot[0]->crc==library.entries[0].file_crc);
+    assert(!fx_live.enabled && sound_changed() && running);
+    assert(!llp_load(2,0) && !llp_load(3,0) && llp_active==3);
+    assert(recall_diagnostic.status==FX_STATE_RAM && recall_diagnostic.recovery==2);
+
+    assert(!llp_load(0,0));
+    original=fx_live.slot[0];
+    mode=park_preset_audio();
+    assert(mode>=0 && !store_file(0,fx_transfer,0));
+    unsigned n=library.entries[0].size;
+    library_revision(n,2);
+    assert(!store_change(presets[0].slot[0].id,fx_transfer,n,0) && store_resume_audio(mode));
+    assert(llp_load(1,0)==FX_CODE_RAM && recall_diagnostic.recovery==3);
+    assert(fx_live.slot[0]==original && fx_u32(original->image+16)==1);
+    assert(llp_active==0 && llp_selected==0 && fx_live.enabled==1 && running);
+    puts("PASS preset recall: repeated code/state reclaim, oversized refusal, failed cursor write, deferred image rollback");
+    return 0;
+}
+
 static int test_library_update(const char *drive)
 {
     store_supported=require_drained=model_dsp_preemption=1;

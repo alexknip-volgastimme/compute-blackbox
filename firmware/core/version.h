@@ -2,5 +2,5 @@
 #pragma once
 #define COMPUTE_LLFX_ABI "1.4"
 #ifndef COMPUTE_VERSION
-#define COMPUTE_VERSION "0.7.8"
+#define COMPUTE_VERSION "0.7.9"
 #endif

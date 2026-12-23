@@ -23,6 +23,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         ExceptionPeer peer[2];
         ExceptionEntry entries[EX_SLOTS];
     } report __attribute__((section(".ble.report")));
+    static uint32_t recall_snapshot[21];
     static uint32_t token;
     _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
     unsigned page_id=fx_u16(p+5);
@@ -35,7 +36,10 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
             size=sizeof report.scale;
         } else
 #endif
-        if (page_id==29) {
+        if (page_id==30) {
+            data=recall_snapshot;
+            size=sizeof recall_snapshot;
+        } else if (page_id==29) {
             data=report.links;
             size=sizeof report.links;
             _Static_assert(sizeof report.links==32,"BLE link page");
@@ -112,6 +116,27 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         fm1_irq_off();
         memcpy(report.timing.audio,&audio_faults,sizeof audio_faults);
         report.dma=dma_history.data.boot ? dma_history.data : (DmaReport){0};
+        const AudioStats *stats_now=active_mode>=0 ? dma.stats : NULL;
+        unsigned banks=alnk_banks();
+        unsigned input=0,output=0,pcm_sampled=0;
+        if (stats_now && stats_now->transfers && dma.mode->words>=8) {
+            const volatile int32_t *rx=dma.base[RX]+(1-(banks&1))*dma.mode->words;
+            const volatile int32_t *tx=dma.base[TX]+(1-((banks>>1)&1))*dma.mode->words;
+            if (rx==dma.previous[RX] && tx==dma.previous[TX]) {
+                for (unsigned i=0;i<8;++i) {
+                    input|=(uint32_t)pcm24(rx[i]);
+                    output|=(uint32_t)pcm24(tx[i]);
+                }
+                pcm_sampled=alnk_banks()==banks;
+            }
+        }
+        const uint32_t recall[]={recall_diagnostic.from,recall_diagnostic.to,recall_diagnostic.stage,
+            recall_diagnostic.status,recall_diagnostic.requested,recall_diagnostic.largest,recall_diagnostic.recovery,
+            recall_diagnostic.retry_status,active_mode>=0 ? dma.mode->frames : 0,amp_state,master.position,
+            master.target,master.gain,tuning,stats_now ? stats_now->events[RX] : 0,stats_now ? stats_now->events[TX] : 0,
+            stats_now ? stats_now->transfers : 0,pcm_sampled,pcm_sampled && input,pcm_sampled && output,resume_mode};
+        _Static_assert(sizeof recall==sizeof recall_snapshot,"Recall diagnostic page");
+        memcpy(recall_snapshot,recall,sizeof recall);
         report.cpu=bt_cpu_read();
 #if COMPUTE_SCALE_TRACE
         report.scale=scale_trace_read();
@@ -169,7 +194,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|2048u|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.rf_status,d.rf_us,d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.rf<=sizeof reply,"BLE reply size");

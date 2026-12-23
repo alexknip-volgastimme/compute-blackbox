@@ -319,6 +319,7 @@ int main(int argc, char **argv)
 #if COMPUTE_M7
     if (argc==4 && !strcmp(argv[1],"--replace-module")) return test_replace_module(argv[2],argv[3]);
     if (argc==3 && !strcmp(argv[1],"--library-update")) return test_library_update(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--preset-reclaim")) return test_preset_reclaim(argv[2]);
     if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--retained-bypass")) return test_retained_bypass_state(argv[2]);
