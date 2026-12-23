@@ -50,7 +50,7 @@ static void ed_response(const uint8_t *p,unsigned n)
     att_work.len=n;
 }
 
-// WL82 fills TX buffers at the end of RX, not on ble_hw_tx_kick().
+// WL82 fills TX buffers after RX or at peripheral event end.
 // Only the fixed five-byte challenge bypasses foreground ATT processing.
 static int ed_auth_error(uint8_t op,uint16_t handle)
 {

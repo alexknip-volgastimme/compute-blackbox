@@ -44,6 +44,11 @@ typedef struct {
     uint8_t session, first_op, first_handle, deferred, auth, admitted, drained, pairing;
     uint8_t failed, encrypted, new_bond, reused, missing, subscribed, restored, reason;
 } BtLinkDiagnostic;
+// Op 58, page 32. Current and previous peripheral connection, metadata only.
+typedef struct {
+    uint16_t elapsed_10ms;
+    uint8_t session, origin, reason, rx, tx, local, remote, queued, handed, acked, event_tx, att;
+} BtProcedure;
 // Op 58, page 31. Only control metadata, never request/response payloads.
 typedef struct {
     uint16_t first, last;
@@ -54,6 +59,7 @@ typedef struct {
     uint16_t interval, cid, have, need;
     uint8_t rejected, lost, handed, acked, stage, reason;
     BtAttRecord requests[8];
+    BtProcedure proc[2];
 } BtDiscovery;
 extern BtDiscovery bt_discovery;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,

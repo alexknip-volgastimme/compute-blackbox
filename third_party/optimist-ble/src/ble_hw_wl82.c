@@ -15,7 +15,7 @@
  *   - the CONNECT_IND in the RX interrupt, handed to the link layer, which calls ble_hw_conn_start() in it: state 2
  *     to 7 before the interrupt returns (HW §7; the engine stops advertising by itself, model);
  *   - per event: RX delivery with the software SN check, the event counter, the instants (HW §8, §9); the TX
- *     service (acknowledgement and refill, HW §8.2) at the end of each connection RX interrupt; the supervision
+ *     service (acknowledgement and refill, HW §8.2) after RX and on peripheral event completion; the supervision
  *     timeout is the link layer's (HW §7 step 15).
  *
  * Interrupts: IRQ 45 (event) and IRQ 29 (RX) at BLE_HW_IRQ_PRIO, below the audio (IRQ 11, 3) and the TIMER5 tick
@@ -565,8 +565,7 @@ BLE_API void ble_hw_set_lengths(uint8_t max_tx, uint8_t max_rx)
     (void)max_rx;
 }
 
-/* from the link layer, always inside one of our interrupts: the next connection RX interrupt loads it (HW §8.2: the
- * service never runs from the event interrupt, and the RX interrupt's ends with it) */
+/* Queue producers never touch engine buffers. The BLE interrupts service TX. */
 BLE_API void ble_hw_tx_kick(void) {}
 
 /* ------------------------------------------------------------------------------------ event servicing --- */
@@ -577,8 +576,8 @@ BLE_API void ble_hw_tx_kick(void) {}
  * load. The engine sends from the buffer TXTOG bit0 names and moves TXTOG itself; it sets bit0 back to 1 when it is
  * done with the PDU. Software never writes TXTOG, never changes TXDHDR bit2 (the set-up value, the engine's), never
  * moves a PDU between the buffers and never frees a buffer the engine holds; the only acknowledgement is bit0 back to 1
- * on a buffer we loaded. The service runs at the end of every connection RX interrupt, after the RX buffers (never
- * from the event interrupt): a consistent snapshot of TXTOG bit0 and both bit0s, then the TXTOG buffer, then the other.
+ * on a buffer we loaded. Both BLE interrupts run at the same priority. After RX processing, take a consistent
+ * snapshot of TXTOG bit0 and both bit0s, then service the TXTOG buffer, then the other.
  * Earlier drivers (5008663 .. 51792b7) had the polarity backwards (1 = loaded), hence blell4-9's stalls (§8.2 point 6).
  * RAM only. */
 
@@ -893,6 +892,19 @@ static void hw_event_service(void)
         drv.win_wide = 0;
     }
     ble_ll_hw_event_end(counter, rx_ok);
+    /* Peripheral only. IRQ45 can consume RX itself, and the event just
+     * queued LL control after IRQ29. A quiet central may give us only
+     * EVTCOUNT updates while waiting for that packet. Keep the same
+     * buffer ownership and ACK checks as the normal RX path. */
+    if (rx_ok && (ble_ll_hw_tx_pending() || drv.tx_rec[0] || drv.tx_rec[1])) {
+#ifdef COMPUTE_EDITOR_GATT
+        uint32_t before = ble_hw_stat.tx;
+#endif
+        hw_tx_service();
+#ifdef COMPUTE_EDITOR_GATT
+        bt_discovery.proc[0].event_tx += ble_hw_stat.tx - before;
+#endif
+    }
 }
 
 #ifndef BLE_ISR_STAMP
@@ -944,7 +956,7 @@ void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h
     }
     hw_rx_service();
     if (conn)
-        hw_tx_service();                                   /* after both RX buffers; never from the event IRQ */
+        hw_tx_service();                                   /* after both RX buffers */
     hw_isr_end(t0);
 }
 

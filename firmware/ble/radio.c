@@ -96,6 +96,17 @@ static void editor_tx_snapshot(void)
 }
 static void discovery_snapshot(void)
 {
+    BtProcedure *p=&bt_discovery.proc[0];
+    p->elapsed_10ms=ble_min((hwd.us-bll.t_start)/10000u,65535u);
+    p->session=bt_discovery.session;
+    p->rx=bt_discovery.ll_rx;
+    p->tx=bt_discovery.ll_tx;
+    p->local=bll.lproc;
+    p->remote=bll.rproc;
+    p->queued=bll.ctrl_n ? bll.ctrl[bll.ctrl_rd][0] : 255;
+    p->handed=bll.handed;
+    p->acked=bll.acked;
+    p->att=bt_discovery.requests[0].size!=0;
     bt_discovery.interval=bll.interval;
     bt_discovery.tx_octets=bll.max_tx;
     bt_discovery.rx_octets=bll.max_rx;
@@ -111,8 +122,8 @@ static void editor_disconnected(uint8_t reason)
     editor_tx_snapshot();
     security[0].reason=reason;
     discovery_snapshot();
-    bt_discovery.reason=reason;
-    bt_discovery.origin=bll.term_rx ? 1 : bll.lproc==P_TERM ? 2 : 3;
+    bt_discovery.proc[0].reason=bt_discovery.reason=reason;
+    bt_discovery.proc[0].origin=bt_discovery.origin=bll.term_rx ? 1 : bll.lproc==P_TERM ? 2 : 3;
     BtAttRecord *record=bt_last_request();
     if (record->size && !(record->flags & (BT_DRIVER|BT_LOST))) {
         record->flags|=BT_LOST;
@@ -441,7 +452,9 @@ BLE_API void ble_app_state(void)
     if (connected && !link.connected && !ble_ll_central()) {
         security[1]=security[0];
         security[0]=(BtLinkDiagnostic){.session=security[1].session==255 ? 1 : security[1].session+1};
+        BtProcedure prior=bt_discovery.proc[0];
         bt_discovery=(BtDiscovery){.session=security[0].session,.mtu=23,.ll_rx=255,.ll_tx=255};
+        bt_discovery.proc[1]=prior;
         response_end=0;
     }
     if (connected!=link.connected || (link.ready && !ready)) bt_stream_reset();
@@ -771,7 +784,7 @@ static void bt_release(int warm)
         if (!warm) {
             if (ble_connected() && !bll.central) {
                 editor_disconnected(0);
-                bt_discovery.origin=radio.run.fault ? 5 : 4;
+                bt_discovery.proc[0].origin=bt_discovery.origin=radio.run.fault ? 5 : 4;
             }
             radio.run.conn_events=ble_hw_stat.events;
             if (radio.run.adv_starts && !radio.run.fault) bt_sample_guards();

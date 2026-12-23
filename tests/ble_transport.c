@@ -484,11 +484,64 @@ static uint8_t *exchange_att(const uint8_t *req,unsigned n)
     return response+4;
 }
 
+// Empty connection events can advance EVTCOUNT without a separate RX IRQ.
+// Complete discovery through the event IRQ alone after the length response.
+static void quiet_event(void)
+{
+    fk.ticks+=60000u*FM1_TICKS_PER_US;
+    CB->evtcount=fk.col3++;
+    ble_wl82_event_irq();
+}
+
+static void quiet_discovery(void)
+{
+    connect_peer();
+    bll.interval=drv.interval=48;
+    peer_packet(3,(uint8_t[]){LL_VERSION_IND,9,0,0,1,0},6);
+    CB->txbufcntl[CB->txtog&1]|=1;
+    for (unsigned i=1;i<6;i++) quiet_event();
+    assert(bt_discovery.ll_tx==LL_LENGTH_REQ && bll.handed==2 && bll.acked==1);
+    CB->txbufcntl[CB->txtog&1]|=1;
+    peer_packet(3,(uint8_t[]){LL_LENGTH_RSP,251,0,80,8,251,0,80,8},9);
+    assert(bll.lproc==P_FEAT && !bll.ctrl_n && bll.handed==3 && bll.acked==2);
+    assert(bt_discovery.ll_tx==LL_PERIPHERAL_FEATURE_REQ);
+    quiet_event();
+    assert(bll.handed==3 && bll.acked==2); // held by the engine
+    CB->txbufcntl[CB->txtog&1]|=1;
+    unsigned b=drv.rx_next;
+    memcpy(bb.rx[b].buf+HW_SWHDR,(uint8_t[]){LL_FEATURE_RSP,63,0,0,0,0,0,0,0},9);
+    CB->rxdhdr[b]=(9<<8)|(drv.rx_sn<<3)|3;
+    CB->rxstat[b]=1;
+    CB->rxbufcntl[b]|=1;
+    quiet_event();
+    assert(!bll.lproc && bll.acked==3);
+    ble_att_rx((uint8_t[]){0x10,1,0,255,255,0,0x28},7);
+    ed_poll();
+    assert(bt_last_request()->flags==BT_QUEUED);
+    quiet_event();
+    assert(bt_last_request()->flags==(BT_QUEUED|BT_DRIVER) && bll.handed==4);
+    CB->txbufcntl[CB->txtog&1]|=1;
+    for (unsigned i=0;i<670;i++) quiet_event();
+    assert(ble_connected() && bll.handed==4 && bll.acked==4);
+    peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
+    BtProcedure p=bt_discovery.proc[0];
+    assert(p.elapsed_10ms>=4000 && p.att && p.event_tx==3 && p.origin==1 && p.reason==0x13);
+    assert(!p.local && !p.remote && p.queued==255 && p.handed==4 && p.acked==4);
+    connect_peer();
+    assert(!memcmp(&bt_discovery.proc[1],&p,sizeof p));
+    peer_packet(3,(uint8_t[]){LL_VERSION_IND,9,0,0,1,0},6);
+    for (unsigned i=0;i<680 && ble_connected();i++) quiet_event();
+    p=bt_discovery.proc[0];
+    assert(!ble_connected() && p.reason==BLE_ERR_LL_RSP_TIMEOUT && p.local==P_LEN);
+    assert(p.tx==LL_LENGTH_REQ && p.queued==255 && !p.att && p.handed==2 && !p.acked);
+}
+
 static void discovery_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
     assert(!memcmp(bll.adv+8,(uint8_t[]){2,1,6,17,6},5) && !memcmp(bll.adv+13,BLE_UUID_MIDI_SVC,16));
     assert(!memcmp(bll.sr+8,"\x08\x09" "COMPUTE",9));
+    quiet_discovery();
     const uint8_t term[]={LL_TERMINATE_IND,0x13};
     connect_peer();
     peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0x1f,0,0,0,0,0,0,0},9);

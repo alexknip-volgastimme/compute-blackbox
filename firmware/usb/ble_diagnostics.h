@@ -36,10 +36,14 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
             size=sizeof report.scale;
         } else
 #endif
-        if (page_id==31) {
+        if (page_id==32) {
+            data=bt_discovery_copy.proc;
+            size=sizeof bt_discovery_copy.proc;
+            _Static_assert(sizeof bt_discovery_copy.proc==28,"LL procedure wire layout");
+        } else if (page_id==31) {
             data=&bt_discovery_copy;
-            size=sizeof bt_discovery_copy;
-            _Static_assert(sizeof bt_discovery_copy==102 && sizeof(BtAttRecord)==10,"BLE discovery wire layout");
+            size=__builtin_offsetof(BtDiscovery,proc);
+            _Static_assert(__builtin_offsetof(BtDiscovery,proc)==102 && sizeof(BtAttRecord)==10,"BLE discovery wire layout");
         } else if (page_id==30) {
             data=recall_snapshot;
             size=sizeof recall_snapshot;
@@ -198,7 +202,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|4096u|2048u|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|8192u|4096u|2048u|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.rf_status,d.rf_us,d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.rf<=sizeof reply,"BLE reply size");
