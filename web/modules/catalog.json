@@ -301,58 +301,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1161954567,
-      "version": 2,
-      "name": "5150",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/5150.llfx",
-      "sha256": "b429e1074c38d89ee93ca67866a23f71a1d1105550a84121578a193be411244c",
-      "origin": "LEGACY",
-      "packageBytes": 4860,
-      "stateBytes": 668,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954561,
-      "version": 2,
-      "name": "AC15 TB",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/ac15-tb.llfx",
-      "sha256": "2b5acf93be4b296b412c4bd3744e105bf75baee7adde0800d7e9ee65ad76e609",
-      "origin": "LEGACY",
-      "packageBytes": 4834,
-      "stateBytes": 620,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954563,
-      "version": 2,
-      "name": "JCM2000",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/jcm2000.llfx",
-      "sha256": "24b19bb9df25c6891665a6879d8b50ac2d82662583baeec3fc88d5b8cda8b5a0",
-      "origin": "LEGACY",
-      "packageBytes": 4866,
-      "stateBytes": 668,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954562,
-      "version": 2,
-      "name": "JCM900",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/jcm900.llfx",
-      "sha256": "638b8f398f1d34b747a21d9c63d2efb7564bc5e3caa107dfce3b4ac1fc6b680a",
-      "origin": "LEGACY",
-      "packageBytes": 4810,
-      "stateBytes": 620,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1247169841,
       "version": 2,
       "name": "JVM AMP",
@@ -368,19 +316,6 @@
       "minFirmware": "0.4.6"
     },
     {
-      "id": 1161954564,
-      "version": 2,
-      "name": "MARK IV",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/mark-iv.llfx",
-      "sha256": "9a3fd9ef48ad1537579c9fe09a193a5e75baf3f01b43210d04fedd31b6b1bf39",
-      "origin": "LEGACY",
-      "packageBytes": 4896,
-      "stateBytes": 668,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1312902468,
       "version": 5,
       "name": "NAM",
@@ -394,19 +329,6 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.5.0-alpha-nam4"
-    },
-    {
-      "id": 1161954566,
-      "version": 2,
-      "name": "PRO MOD",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/pro-mod.llfx",
-      "sha256": "f1cf24f522b3ddd727a06347af97a6750a20ab67867f336fe6f3b63501c904df",
-      "origin": "LEGACY",
-      "packageBytes": 4854,
-      "stateBytes": 668,
-      "splitStateBytes": 0
     },
     {
       "id": 1347179590,
@@ -452,32 +374,6 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6"
-    },
-    {
-      "id": 1161954565,
-      "version": 2,
-      "name": "SHIRLEY",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/shirley.llfx",
-      "sha256": "91d0f5fc05198dacd7de5e35b4ff27b8ee1ac7862df155dcb5659a5396a516c7",
-      "origin": "LEGACY",
-      "packageBytes": 4802,
-      "stateBytes": 620,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954560,
-      "version": 2,
-      "name": "TWIN",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "ettorebox/twin.llfx",
-      "sha256": "582bfa82da5675e1450069d245b3305fab0899365b719c8ab2a36ad926f4a24b",
-      "origin": "LEGACY",
-      "packageBytes": 5800,
-      "stateBytes": 524,
-      "splitStateBytes": 0
     },
     {
       "id": 1128350257,
@@ -1671,13 +1567,13 @@
     },
     {
       "id": 1179405635,
-      "version": 2,
+      "version": 3,
       "name": "FLÜRESCENT MICRO",
       "category": "Other",
       "panelButton": "FX",
       "file": "pedal-effects-v1/fluerescent-micro.llfx",
-      "sha256": "75fa83e6e7aba16142e0fb67cf76c61a47a8f493516dca0204d58f660bae290b",
-      "packageBytes": 13744,
+      "sha256": "673cf28f36e3d9b2df71717d3fc4b391e0aed01dafb2439a04ae2810589ac008",
+      "packageBytes": 13696,
       "stateBytes": 480,
       "splitStateBytes": 0,
       "variant": "Experimental",
