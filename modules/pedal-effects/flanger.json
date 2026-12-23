@@ -1,11 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x464c4e47",
-  "version": 5,
+  "version": 6,
   "name": "FLANGER",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 8320,
+  "no_jump_tables": true,
+  "state_bytes": 8328,
   "latency_frames": 0,
   "parameters": [
     {
@@ -384,7 +385,7 @@
     {
       "name": "WAVE",
       "min": 0,
-      "max": 3,
+      "max": 4,
       "default": 0,
       "step": 1,
       "bits": 8,
@@ -392,7 +393,8 @@
         "TRIANGLE",
         "SINE",
         "SAW",
-        "INV SAW"
+        "INV SAW",
+        "SMOOTH RAND"
       ]
     },
     {
@@ -477,6 +479,29 @@
     }
   ],
   "metadata": {
+    "legacy": [
+      {
+        "tag": "N",
+        "count": 14,
+        "schema": "0xe3b8998e",
+        "fields": {
+          "RATE": [0, 8],
+          "DEPTH": [8, 8],
+          "MANUAL": [16, 8],
+          "FEEDBACK": [24, 8],
+          "DAMP": [32, 8],
+          "MIX": [40, 8],
+          "POLARITY": [48, 8],
+          "WAVE": [56, 8],
+          "MODE": [64, 8],
+          "PHASE": [72, 8],
+          "DRIFT": [80, 8],
+          "LEVEL": [88, 8],
+          "SYNC": [96, 8],
+          "WIDTH": [104, 8]
+        }
+      }
+    ],
     "visible": {
       "WIDTH": [
         [

@@ -3,6 +3,7 @@
   "primary": [
     "RATE",
     "DEPTH",
+    "WAVE",
     "MIX",
     {
       "title": "MORE",

@@ -296,6 +296,7 @@ build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
 $(addprefix build/modules/pedal-effects/,ddly.llfx nietzsche-dly.llfx palindrom-dly.llfx): sdk/llfx/levels.h
+$(addprefix build/modules/pedal-effects/,chorus-ensemble.llfx flanger.llfx ddly.llfx): $(PEDAL_FX)/lfo-random.h
 
 POLYHARM_SRC := $(PEDAL_FX)/polyharm
 pedal-effects: build/modules/pedal-effects/polyharm.llfx

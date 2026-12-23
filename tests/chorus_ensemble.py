@@ -98,6 +98,13 @@ def verify(fn,State):
         assert render(fn,State(),p,x)==render(fn,State(),q,x)
     # Decoupled voices change the sound without independent LFOs.
     a=render(fn,State(),params(decouple=0,voices=6),x)
+    # Each WAVE has a distinct trajectory and streams across host block sizes.
+    shapes=[]
+    for wave in range(5):
+        p=params(wave=wave,rate=100,mode=1,voices=6,decouple=100,depth=100,mix=100)
+        shapes.append(render(fn,State(),p,x+x,8))
+        assert shapes[-1]==render(fn,State(),p,x+x,16)
+    assert all(shapes[i]!=shapes[j] for i in range(5) for j in range(i))
     b=render(fn,State(),params(decouple=100,voices=6),x)
     assert a!=b
     # Bass is preserved as original stereo low band even at 100% wet.

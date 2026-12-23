@@ -72,13 +72,13 @@ def verify(fn,State):
     assert y[0]==z[0]==FS//8 and abs(y[288]+z[288])<=2
     # All LFOs are different, with independent left/right timing.
     shapes=[]
-    for wave in range(4):
+    for wave in range(5):
         p=params(wave=wave,rate=100,stereo=1,phase=180,drift=10,feedback=185)
         a,b=State(),State()
         u=render(fn,a,p,x,8)
         assert u==render(fn,b,p,x,16) and bytes(a)==bytes(b)
         shapes.append(u)
-    assert all(shapes[i]!=shapes[j] for i in range(4) for j in range(i))
+    assert all(shapes[i]!=shapes[j] for i in range(5) for j in range(i))
     paired=[v for i in range(4096) for v in [int(.1*FS*math.sin(i*.1))]*2]
     y=render(fn,State(),params(stereo=1,phase=0,drift=0),paired)
     assert y[::2]==y[1::2]
@@ -89,7 +89,7 @@ def verify(fn,State):
     for i in range(0,len(x),32):
         p=params(rate=100,manual=1+(i//32)%100,depth=(i//32)%101,
                  feedback=(i//32)%201,damp=(i//32)%101,polarity=(i//64)&1,
-                 wave=(i//128)%4,stereo=(i//256)&1,drift=10,sync=8,width=(i//32)%101)
+                 wave=(i//128)%5,stereo=(i//256)&1,drift=10,sync=8,width=(i//32)%101)
         struct.pack_into("<f",p,28,5.25)
         assert render(fn,s,p,x[i:i+32],8)==render(fn,t,p,x[i:i+32],16)
     assert bytes(s)==bytes(t)
@@ -124,7 +124,7 @@ def verify(fn,State):
     assert call(fn,s,p,[0]*16)==[0]*16
     p[16]=0
     assert render(fn,s,p,[0]*4096)==[0]*4096
-    print("FLANGER: fractional delay, dry unity, four waves, mono width, true stereo, sync, damping, oscillation, live edits and reset OK",flush=True)
+    print("FLANGER: fractional delay, dry unity, five waves, mono width, true stereo, sync, damping, oscillation, live edits and reset OK",flush=True)
 
 def profile(fn,State):
     for stereo,width in ((0,0),(0,100),(1,100)):

@@ -1,12 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 8,
+  "version": 9,
   "name": "DIGITAL DELAY",
   "category": "DLY",
   "abi_minor": 4,
+  "no_jump_tables": true,
   "host_controls": true,
-  "state_bytes": 83116,
+  "state_bytes": 83120,
   "latency_frames": 0,
   "sync_tail_ms": 1300,
   "parameters": [
@@ -355,7 +356,7 @@
     {
       "name": "MOD WAVE",
       "min": 0,
-      "max": 3,
+      "max": 4,
       "default": 0,
       "step": 1,
       "bits": 8,
@@ -363,11 +364,34 @@
         "SINE",
         "SQUARE",
         "S&H",
-        "SOFT SAW"
+        "SOFT SAW",
+        "SMOOTH RAND"
       ]
     }
   ],
   "metadata": {
+    "legacy": [
+      {
+        "tag": "P",
+        "count": 13,
+        "schema": "0x8838e6ec",
+        "fields": {
+          "TIME": [0, 16],
+          "TIME DIV": [16, 8],
+          "FEEDBACK": [24, 8],
+          "WET": [32, 8],
+          "DRY": [40, 8],
+          "SPREAD": [48, 8],
+          "SYNC": [56, 8],
+          "HI CUT": [64, 16],
+          "LO CUT": [80, 16],
+          "MOD DEPTH": [96, 7],
+          "MOD RATE": [103, 9],
+          "MOD WAVE": [112, 8],
+          "TAILS": [120, 8]
+        }
+      }
+    ],
     "visible": {
       "TIME": [
         [

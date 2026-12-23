@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x4348454e",
-  "version": 7,
+  "version": 8,
   "name": "CHORUS ENSEMBLE",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 16740,
+  "state_bytes": 16748,
   "latency_frames": 0,
   "parameters": [
     {
@@ -326,6 +326,34 @@
       "step": 1,
       "bits": 8,
       "unit": "sync"
+    },
+    {
+      "name": "CHOIR",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "WAVE",
+      "min": 0,
+      "max": 4,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "SINE",
+        "TRIANGLE",
+        "SAW",
+        "INV SAW",
+        "SMOOTH RAND"
+      ]
     }
-  ]
+  ],
+  "metadata": {
+    "hidden": [
+      "CHOIR"
+    ]
+  }
 }

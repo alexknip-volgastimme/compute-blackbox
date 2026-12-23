@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
 #include "levels.h"
+#include "lfo-random.h"
 
 // Each 128-frame page stores either 128 PCM16 words or 64 filtered words.
 // A time-indexed directory keeps old taps readable across rate changes.
@@ -16,8 +17,9 @@ typedef struct {
     float wet_gain, wet_target, dry_gain, dry_target, fb, fb_target;
     float lp, hp, lc, hc;
     float phase, increment, depth, amp, held, mod, mod_step;
+    uint32_t cycle;
 } Ddly;
-_Static_assert(sizeof(Ddly)==83116, "DDLY state size");
+_Static_assert(sizeof(Ddly)==83120, "DDLY state size");
 INLINE unsigned u16(const uint8_t *p,unsigned n) { return p[n]|((unsigned)p[n+1]<<8); }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
 INLINE float smooth(float v,float target,float k)
@@ -56,6 +58,7 @@ INLINE float shape(Ddly *s)
         float t=(p-.85f)*(1.f/.15f);
         return 1.f-2.f*t*t*(3.f-2.f*t);
     }
+    if(s->wave==4) return 2.f*lfo_smooth_random(s->cycle,p)-1.f;
     float y=lfo_sin(p);
     return y+.225f*(y*__builtin_fabsf(y)-y);
 }
@@ -70,6 +73,7 @@ INLINE void mod_tick(Ddly *s)
     s->phase+=s->increment;
     if(s->phase>=1.f) {
         s->phase-=1.f;
+        ++s->cycle;
         if(s->wave==2) s->held=random_value(s);
     }
     float target=s->amp*shape(s);
@@ -194,7 +198,7 @@ INLINE void configure(Ddly *s,const uint8_t *p)
     s->depth=12.f*clamp(p[12]&127u,0.f,60.f);
     float rate=.05f*exp2_control(clamp(llfx_bits(p,103,9),0.f,160.f)*.0540241012f);
     s->increment=rate*(TICK/48000.f);
-    s->wave=p[14]&3u;
+    s->wave=p[14]<=4?p[14]:0;
     if(!s->ready) {
         s->ready=1;
         s->base=s->base_target; s->spread=s->spread_target;
@@ -206,6 +210,7 @@ INLINE void configure(Ddly *s,const uint8_t *p)
         s->amp=s->depth;
         s->random=0x5da83f29u;
         s->held=random_value(s);
+        s->cycle=0xc2b2ae35u;
     }
 }
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)

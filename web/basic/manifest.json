@@ -147,12 +147,12 @@
     },
     {
       "id": 1179405895,
-      "version": 5,
+      "version": 6,
       "name": "FLANGER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "flanger.llfx",
-      "sha256": "c8b3e536d89592a5c6bd07d351767ba17f1bc3d35f96162cab624d1621a54675",
+      "sha256": "d1b5856a0177e97f7f55db1b1fbc5fb005c23923c23473c119a892d7efd01a9e",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
@@ -195,24 +195,24 @@
     },
     {
       "id": 1128809806,
-      "version": 7,
+      "version": 8,
       "name": "CHORUS ENSEMBLE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-ensemble.llfx",
-      "sha256": "47d154a04e8c63edf9ae166615a0cd6440243edf929ea299c462e46232dde9b0",
+      "sha256": "64f7515a240f06ac4f44981a46908caec5d57f4effab0e2a3513477d76c007a5",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
     },
     {
       "id": 1145326642,
-      "version": 8,
+      "version": 9,
       "name": "DIGITAL DELAY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ddly.llfx",
-      "sha256": "639217954e7e4715c6f608f8c2026776ba5289c2406803dd1d0f53fc41438ee3",
+      "sha256": "7c2fe5f44a92bb60943164e61710183ea5ee5e5fa49edf5ac7105e53742e3862",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

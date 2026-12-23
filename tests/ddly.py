@@ -116,9 +116,12 @@ def verify(proc,State,full):
     call(proc,s,p,impulse(16))
     p[16]=1; assert call(proc,s,p,[0]*16)==[0]*16; p[16]=0
     for _ in range(16): assert call(proc,s,p,[0]*16)==[0]*16
-    for wave in range(4):
+    shapes=[]
+    for wave in range(5):
         p=params(time=20,wet=61,dry=0,feedback=80,spread=100,depth=60,rate=160,wave=wave)
-        assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
+        shapes.append(render(proc,State,p,x+x,8))
+        assert shapes[-1]==render(proc,State,p,x+x,16)
+    assert all(shapes[i]!=shapes[j] for i in range(5) for j in range(i))
     if full:
         # Long repeats use a filtered 24 kHz history with linear reconstruction.
         for ms in (801,802,1000,1200,2000):

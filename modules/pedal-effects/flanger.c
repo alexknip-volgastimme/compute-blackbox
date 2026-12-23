@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "lfo-random.h"
 
 // Streaming fractional delay at 48 kHz. MONO uses one shared wet history
 // with an optional second tap; STEREO uses independent input/feedback paths.
@@ -16,8 +17,9 @@ typedef struct {
     float feedback, damp, dry, wet, width;
     float fb_target, damp_target, dry_target, wet_target;
     unsigned key[3], channels, wave, tick;
+    uint32_t cycle, drift_cycles;
 } Flanger;
-_Static_assert(sizeof(Flanger)==8320, "manifest state size");
+_Static_assert(sizeof(Flanger)==8328, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 
@@ -31,7 +33,16 @@ INLINE float lfo(unsigned wave,float phase)
 
 INLINE float target(const Flanger *s,float phase)
 {
+    if(s->wave==4) return s->manual+s->depth*lfo_smooth_random(s->cycle,phase);
     return s->manual+s->depth*lfo(s->wave,phase);
+}
+
+INLINE float right_target(const Flanger *s)
+{
+    float phase=s->phase+s->offset;
+    if(s->wave==4)
+        return s->manual+s->depth*lfo_smooth_random(s->cycle+s->drift_cycles,phase+s->drift_phase);
+    return target(s,wrap1(wrap1(phase)+s->drift_phase));
 }
 
 INLINE void reset_feedback(Channel *c)
@@ -61,13 +72,18 @@ INLINE void configure(Flanger *s,const uint8_t *p)
     float mix=.01f*bounded(p[5],100);
     s->dry_target=gain*(1.f-mix);
     s->wet_target=gain*mix*(p[6]&1u?-1.f:1.f);
-    s->wave=p[7]&3u;
+    s->wave=p[7]<=4?p[7]:0;
     s->offset=bounded(p[9],180)*(1.f/360.f);
     s->drift=.01f*bounded(p[10],10);
-    if(!s->drift) s->drift_phase=0.f;
+    if(!s->drift) {
+        s->drift_phase=0.f;
+        s->drift_cycles=0;
+    }
     if(first) {
         s->feedback=s->fb_target; s->damp=s->damp_target;
         s->dry=s->dry_target; s->wet=s->wet_target;
+        s->cycle=0x85ebca6bu;
+        s->drift_cycles=0;
     }
     if(structural) {
         s->width=channels==1 ? .01f*bounded(p[13],100) : 0.f;
@@ -75,18 +91,25 @@ INLINE void configure(Flanger *s,const uint8_t *p)
         reset_feedback(&s->ch[0]); reset_feedback(&s->ch[1]);
         s->tick=0;
         s->ch[0].delay=target(s,s->phase);
-        s->ch[1].delay=target(s,wrap1(wrap1(s->phase+s->offset)+s->drift_phase));
+        s->ch[1].delay=right_target(s);
     }
 }
 
 INLINE void next_tick(Flanger *s,float inc,unsigned second)
 {
-    s->phase=wrap1(s->phase+inc);
+    s->phase+=inc;
+    if(s->phase>=1.f) {
+        s->phase-=1.f;
+        ++s->cycle;
+    }
     s->ch[0].step=(target(s,s->phase)-s->ch[0].delay)*(1.f/TICK);
     if(second) {
-        s->drift_phase=wrap1(s->drift_phase+inc*s->drift);
-        float phase=wrap1(wrap1(s->phase+s->offset)+s->drift_phase);
-        s->ch[1].step=(target(s,phase)-s->ch[1].delay)*(1.f/TICK);
+        s->drift_phase+=inc*s->drift;
+        if(s->drift_phase>=1.f) {
+            s->drift_phase-=1.f;
+            ++s->drift_cycles;
+        }
+        s->ch[1].step=(right_target(s)-s->ch[1].delay)*(1.f/TICK);
     }
     s->tick=TICK;
 }
@@ -194,7 +217,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // clearing shared history or advancing the primary LFO.
         if(s->width==0.f) {
             Channel *r=&s->ch[1];
-            r->delay=target(s,wrap1(wrap1(s->phase+s->offset)+s->drift_phase));
+            r->delay=right_target(s);
             r->step=0.f;
         }
         run(s,pcm,frames,inc,1,width_target);

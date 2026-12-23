@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "lfo-random.h"
 
 // Shared fractional-delay histories, one master LFO, at most six taps per input.
 // No lookahead, no block buffering, no CPU1 dependency. At 48 kHz: 3-39 ms including DECOUPLE.
@@ -18,8 +19,10 @@ typedef struct {
     float fb, lp, hp, cut, dry, wet;
     float fb_t, lp_t, hp_t, cut_t, dry_t, wet_t;
     float ensemble, ensemble_t;
+    unsigned wave;
+    uint32_t cycle;
 } Chorus;
-_Static_assert(sizeof(Chorus)==16740, "manifest state size");
+_Static_assert(sizeof(Chorus)==16748, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 INLINE float clamp(float x,float lo,float hi) { return x<lo?lo:x>hi?hi:x; }
@@ -30,16 +33,28 @@ INLINE float slew(float x,float y) {
 INLINE float pole(float hz) {
     return 1.f-exp2_control(-.000188846256f*hz);
 }
-INLINE float target(const Chorus *s,const Voice *v,float phase) {
-    return v->base+s->depth*lfo_sin(wrap1(phase));
+INLINE float target(const Chorus *s,const Voice *v,float phase,float offset) {
+    if(s->wave==4)
+        return v->base+s->depth*(2.f*lfo_smooth_random(s->cycle,phase+offset)-1.f);
+    phase=wrap1(wrap1(phase)+offset);
+    float shape;
+    switch(s->wave) {
+    case 1: shape=1.f-4.f*__builtin_fabsf(phase-.5f); break;
+    case 2: shape=2.f*phase-1.f; break;
+    case 3: shape=1.f-2.f*phase; break;
+    default: shape=lfo_sin(phase); break;
+    }
+    return v->base+s->depth*shape;
 }
 INLINE void configure(Chorus *s,const uint8_t *p) {
     unsigned a=llfx_clock_word(p,0),b=llfx_clock_word(p,4),c=llfx_clock_word(p,8);
-    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c) return;
+    unsigned wave=p[13]<=4?p[13]:0;
+    if(s->mode && s->key[0]==a && s->key[1]==b && s->key[2]==c && s->wave==wave) return;
     unsigned first=!s->mode, mode=1u+(p[9]&1u);
     unsigned structural=first || s->mode!=mode;
     s->key[0]=a;s->key[1]=b;s->key[2]=c;
     s->mode=mode;
+    s->wave=wave;
     s->n=bounded(p[2],VOICES);
     if(!s->n)s->n=1;
     // DECOUPLE jointly controls LFO phase spacing and 0-24 ms base
@@ -79,6 +94,7 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     if(first) {
         s->fb=s->fb_t;s->lp=s->lp_t;s->hp=s->hp_t;s->cut=s->cut_t;
         s->dry=s->dry_t;s->wet=s->wet_t;s->ensemble=s->ensemble_t;
+        s->cycle=0x9e3779b9u;
     }
     if(structural) {
         s->write=s->age=s->tick=0;
@@ -88,8 +104,8 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
         for(unsigned i=0;i<s->n;++i) {
             Voice *v=&s->voice[i];
             float offset=s->decouple*i*inv;
-            v->delay[0]=target(s,v,wrap1(s->phase+offset));
-            v->delay[1]=target(s,v,wrap1(s->phase+offset+.5f*inv));
+            v->delay[0]=target(s,v,s->phase+offset,0.f);
+            v->delay[1]=target(s,v,s->phase+offset+.5f*inv,0.f);
             v->step[0]=v->step[1]=v->wstep=v->sstep=0.f;
             v->weight=inv;
             v->side=s->n>1 && mode==1 ?
@@ -98,7 +114,11 @@ INLINE void configure(Chorus *s,const uint8_t *p) {
     }
 }
 INLINE void next_tick(Chorus *s,float inc) {
-    s->phase=wrap1(s->phase+inc);
+    s->phase+=inc;
+    if(s->phase>=1.f) {
+        s->phase-=1.f;
+        ++s->cycle;
+    }
     const float inv=1.f/(float)s->n;
     // Previous removals have completed their 16-frame fade. Only the active
     // taps, plus taps fading out this tick, enter either DSP loop.
@@ -112,19 +132,19 @@ INLINE void next_tick(Chorus *s,float inc) {
         float side=on && s->n>1 && s->mode==1?
             inv*s->width*(1.f-2.f*i/(float)(s->n-1)):0.f;
         float offset=s->decouple*(on?i:0)*inv;
-        float ph=wrap1(s->phase+offset);
-        float dl=target(s,v,ph);
+        float ph=s->phase+offset;
+        float dl=target(s,v,ph,0.f);
         if(i>=old) {
             // A re-enabled tap starts at its live delay, with zero gain.
             v->weight=v->side=0.f;
             v->delay[0]=dl;
-            v->delay[1]=target(s,v,wrap1(ph+.5f*inv));
+            v->delay[1]=target(s,v,ph,.5f*inv);
         }
         v->wstep=(weight-v->weight)*(1.f/TICK);
         v->sstep=(side-v->side)*(1.f/TICK);
         v->step[0]=clamp((dl-v->delay[0])*(1.f/TICK),-2.f,2.f);
         if(s->mode==2)
-            v->step[1]=clamp((target(s,v,wrap1(ph+.5f*inv))-v->delay[1])*(1.f/TICK),-2.f,2.f);
+            v->step[1]=clamp((target(s,v,ph,.5f*inv)-v->delay[1])*(1.f/TICK),-2.f,2.f);
     }
     s->tick=TICK;
 }

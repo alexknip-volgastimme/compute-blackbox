@@ -175,9 +175,11 @@ static int test_effect_menu(int count,char **files)
         }
         if (tree && fx_u32(fx_transfer+12)==0x4348454e) {
             menu_frame("chorus");
-            assert(view.setup==4 && !strcmp(glass[5][0].text,"MORE"));
+            assert(view.setup==5 && !strcmp(glass[4][0].text,"WAVE"));
             assert(glass[0][0].width==240);
-            panel_effect_turn(3,0);
+            panel_effect_turn(4,0);
+            menu_frame(NULL);
+            assert(!strcmp(glass[5][0].text,"MORE"));
             panel_push();
             menu_frame("more");
             panel_effect_turn(4,0); menu_frame(NULL);
