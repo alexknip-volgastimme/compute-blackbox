@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // JVM AMP v3, CPU0 only. Based on drive-profiler/jvm/package.py.
 #include "calibration.h"
-#include "jvm-input.h"
+#include "input-boost.h"
 _Static_assert(LLFX_SAMPLE_RATE==48000,"48 kHz required");
 typedef float Real;
 #define MODE 4
 #define OS 2
-#define STATE_BYTES 232
+#define STATE_BYTES 236
 #define P(n) FIT_##n
 #define FIT_F1 ((Real)168.48158495)
 #define FIT_D1 ((Real)0.69497525112)
@@ -275,13 +275,13 @@ INL Real power_run(Power *s,const PowerKnobs *k,Real input)
     return -speaker;
 }
 
-enum { GAIN,BASS,MIDDLE,TREBLE,PRESENCE,RESONANCE,MASTER,VOLUME,KNOBS };
+enum { GAIN,BASS,MIDDLE,TREBLE,PRESENCE,RESONANCE,MASTER,VOLUME,BOOST,KNOBS };
 typedef struct {
     Pre pre;
     Power power;
     Stack tone;
     Gain gain;
-    float input_gain;
+    float boost;
     PowerKnobs pa;
     uint8_t knob[KNOBS];
     unsigned ready;
@@ -302,7 +302,7 @@ INL Real taper(unsigned g)
 
 INL void controls(JVM *s,const uint8_t *p)
 {
-    unsigned dirty=s->ready ? 0 : 255;
+    unsigned dirty=s->ready ? 0 : (1u<<KNOBS)-1;
     for(unsigned i=0;i<KNOBS;i++){
         int target=p[i]>100 ? 100 : p[i];
         int old=s->knob[i];
@@ -314,13 +314,11 @@ INL void controls(JVM *s,const uint8_t *p)
         }
     }
     const uint8_t *v=s->knob;
-    if(dirty&(1u<<GAIN)){
-        gain_setup(&s->gain,taper(v[GAIN]));
-        s->input_gain=jvm_input_gain(v[GAIN]);
-    }
+    if(dirty&1) gain_setup(&s->gain,taper(v[GAIN]));
     if(dirty&14) stack_setup(&s->tone,v[BASS]*.01f,v[MIDDLE]*.01f,v[TREBLE]*.01f);
     if(dirty&112) power_setup(&s->pa,v[MASTER]*.01f,v[PRESENCE]*.01f,v[RESONANCE]*.01f);
     if(dirty&128) s->level=LLFX_BLACK_BOX_FS_VOLTS_PEAK*.015f*v[VOLUME];
+    if(dirty&(1u<<BOOST)) s->boost=input_boost(v[BOOST]);
     s->ready=1;
 }
 
@@ -333,7 +331,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         frames-=n;
         for(;n;n--,pcm+=2){
             Real tap;
-            Real volts=llfx_pcm_to_volts(llfx_mono(pcm))*s->input_gain;
+            Real volts=llfx_pcm_to_volts(llfx_mono(pcm))*s->boost;
             Real pre=pre_run(&s->pre,&s->gain,&s->tone,volts,&tap);
             Real y=power_run(&s->power,&s->pa,pre);
             pcm[0]=pcm[1]=llfx_volts_to_pcm(s->level*y);

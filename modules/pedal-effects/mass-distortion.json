@@ -13,6 +13,7 @@
     {"name":"VOLUME", "bits":8,"min":0,"max":100,"default":75,"step":1},
     {"name":"BASS",   "bits":8,"min":0,"max":100,"default":50,"step":1},
     {"name":"MIDDLE", "bits":8,"min":0,"max":100,"default":50,"step":1},
-    {"name":"TREBLE", "bits":8,"min":0,"max":100,"default":50,"step":1}
+    {"name":"TREBLE", "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"BOOST",  "bits":8,"min":0,"max":100,"default":0,"step":1}
   ]
 }

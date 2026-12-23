@@ -1,4 +1,4 @@
 {
   "version": 2,
-  "primary": ["VOLUME", "GAIN", "BASS", "MIDDLE", "TREBLE"]
+  "primary": ["VOLUME", "GAIN", "BOOST", "BASS", "MIDDLE", "TREBLE"]
 }
