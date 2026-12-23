@@ -1,8 +1,15 @@
 # COMPUTE changelog
 
+## 0.7.9
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.9)
+
+- Preset recall can reclaim the outgoing graph's memory in a muted transition when both chains do not fit together. An image that exists only in RAM after a deferred update stays reserved for rollback.
+- Bluetooth Diagnostics includes the latest preset recall fault and a snapshot of Master, DMA progress and sampled input and output PCM.
+
 ## 0.7.8
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.8)
+Withdrawn from public distribution. Replaced by 0.7.9.
 
 - Library updates can succeed when there is too little executable or state SRAM to replace every active instance. The current preset keeps playing the previous version. The next successful preset load uses the library update.
 - The Sound Editor lists deferred modules after Update All. If the same preset still needs more SRAM to reload, save any edits, switch to a lighter preset, then return to it.

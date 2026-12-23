@@ -58,6 +58,19 @@ export function formatBluetoothReport(d, device,scope="full") {
     }
   }
   const byte=n=>"0x"+n.toString(16).padStart(2,"0");
+  if (d.recall) {
+    const r=d.recall, slot=n=>n<0 ? "working preset" : String(n+1);
+    const recovery=["none","original resumed","retry succeeded","original reconstructed","RAW THRU","audio offline"];
+    if (r.stage) lines.push("Last preset recall fault · "+slot(r.from)+" → "+slot(r.to)+
+      " · "+["","park/read","stage","admission/cursor"][r.stage]+" · status "+r.status+
+      (r.requested ? " · request "+r.requested+" · largest "+r.largest+(r.status===12 ? " instances" : " B") : "")+
+      " · "+(recovery[r.recovery] ?? r.recovery)+(r.retryStatus ? " · retry status "+r.retryStatus : ""));
+    lines.push("Audio snapshot · DMA "+r.frames+" · amp "+["off","warming","ready"][r.amp]+
+      " · Master "+r.master+" / target "+r.target+" / gain "+r.gain+" · tuner mute "+r.tuner+
+      " · RX / TX / pairs "+[r.rx,r.tx,r.pairs].join(" / ")+
+      " · PCM pre-DSP / output "+(r.sampled ? r.input+" / "+r.output : "unavailable")+
+      (r.resume>=0 ? " · resume mode "+r.resume : ""));
+  }
   d.links?.forEach((s,i)=>{
     if (!s.session) return;
     lines.push((i ? "Previous" : "Latest")+" peripheral link #"+s.session+" · disconnect "+(s.reason ? byte(s.reason) : "not recorded"),

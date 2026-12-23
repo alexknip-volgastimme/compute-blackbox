@@ -37,7 +37,7 @@ for attempt in 1 2 3; do
     # These directories are exact mirrors. An omission from main is a removal.
     git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- modules basic
     # Retire the withdrawn firmware on Pages while preserving other Pages-only files.
-    for retired in firmware/0.5.0-dryduck firmware/0.6.0-parallel; do
+    for retired in firmware/0.5.0-dryduck firmware/0.6.0-parallel firmware/0.7.8; do
         test ! -e "$tmp/main/web/$retired"
         git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- "$retired"
     done

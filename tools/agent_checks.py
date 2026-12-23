@@ -401,6 +401,8 @@ def check_release(old, current, image):
         version = json.loads(local.read_bytes())["version"]
     staged = current / "web/firmware" / version
     for previous in (old / "web/firmware").glob("*/*"):
+        if previous.parent.name == "0.7.8" and not (current / "web/firmware/0.7.8").exists():
+            continue  # Withdrawn from distribution. The original stays in Git history.
         if previous.name != "manifest.json" and previous.suffix != ".fwsc":
             continue
         candidate = current / previous.relative_to(old)

@@ -56,7 +56,8 @@ const candidate="0.7.6-ble";
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.7.8");
+assert.equal(defaultBuild,"0.7.9");
+await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
@@ -526,6 +527,10 @@ for (const [query, expected] of new Map([
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
 }
+window.location.search="?version=0.7.8";
+await (await import(new URL(entry+"&scenario=withdrawn",root))).ready;
+assert.match(el("pkgver").textContent,/0\.7\.8 was replaced by 0\.7\.9/);
+assert(!el("retired-firmware").hidden && el("install").disabled && el("resume").disabled);
 // An explicit recovery link cannot start a fresh install.
 window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;

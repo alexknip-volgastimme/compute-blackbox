@@ -2,7 +2,7 @@
 // One ordinary OTA per profile on a synthetic 1 MiB NOR, using the real host loader.
 import {expandLibrary} from "../web/unified.js";
 import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
-import {spawn} from "node:child_process";
+import {execFileSync,spawn} from "node:child_process";
 import {once} from "node:events";
 import assert from "node:assert/strict";
 import {loadBuild,defaultVersion} from "../web/catalog.js";
@@ -51,7 +51,9 @@ globalThis.fetch=async p=>new Response(read("web/"+p));
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
 const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
+const withdrawn=path=>execFileSync("git",["show","45bb369d2051f8689d8cbf7c3d82074fe29f1ee1:web/firmware/0.7.8/"+path]);
 for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memory",defaultVersion],
+  ["0.7.8",defaultVersion],
   [defaultVersion,"0.7.6"],["0.7.6",defaultVersion],
   [defaultVersion,"0.7.6-ble"],["0.7.6-ble",defaultVersion],
   ["0.7.5",defaultVersion],[defaultVersion,"0.7.5"],
@@ -62,7 +64,11 @@ for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memor
 for (const modern of [false,true]) {
   const current=await loadBuild(target,modern);
   let previous;
-  if (prior) {
+  if (base==="0.7.8") {
+    const manifest=JSON.parse(withdrawn("manifest.json"));
+    const entry=manifest.packages.find(item=>item.profile===current.profile);
+    previous=await verifyPackage(new Uint8Array(withdrawn(entry.file)),entry);
+  } else if (prior) {
     const dir="web/firmware/"+base+"/";
     const earlier=JSON.parse(read(dir+"manifest-"+prior+".json"));
     const entry=earlier.packages.find(item=>item.profile===current.profile);
