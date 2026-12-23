@@ -196,10 +196,19 @@ const controller=bytes=>bluetoothDiagnostic(linkFor(page=>{
   assert.equal(page,33);
   return {bytes};
 }));
-const held=formatBluetoothReport(await controller([
+const heldBytes=[
   161,2,1,0,160,2,160,2,161,2,160,2,155,2,0,0,0,0,0,0,
   4,16,0,7,2,1,0,3
-]),device);
+];
+const held=formatBluetoothReport(await controller(heldBytes),device);
+assert.doesNotMatch(held,/Early LL_VERSION_IND/);
+for (const [flags,result] of [[32,"skipped, TX busy or changing"],[128,"queued only"],[160,"loaded in TX0"],[192,"loaded in TX1"]]) {
+  const data=heldBytes.slice();
+  data[20]=flags|7;
+  const report=formatBluetoothReport(await controller(data),device);
+  assert.ok(report.includes("Early LL_VERSION_IND · "+result));
+  assert.match(report,/first TXTOG 1 · free 1\/1 · recorded 0\/0/);
+}
 assert.match(held,/Controller · link #3 · no release observed/);
 assert.match(held,/TX service calls 673 · via IRQ45 672 · both busy 672 · both busy with data pending 667/);
 assert.match(held,/first TXTOG 0 · free 0\/1 · recorded 0\/0/);

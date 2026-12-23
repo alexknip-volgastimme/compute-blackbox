@@ -48,7 +48,7 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null,i
     since=performance.now();
     if (label) {log(label);stage(label);}
   }
-  log(new Date().toISOString()+" · Editor 0.7.12-ble · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
+  log(new Date().toISOString()+" · Editor 0.7.13-ble · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
   let pedal=previous;
   try {
     show(previous ? "Reconnecting to selected pedal" : "Selecting pedal");

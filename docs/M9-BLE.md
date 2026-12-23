@@ -4,6 +4,20 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.13-ble · First packet on 60 ms links
+
+[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.13-ble) · [Manifest](../web/firmware/0.7.13-ble/manifest.json). Both profiles inherit recommended 0.7.9 and all three previous BLE experiments on main. The 0.5.0-blefix access checks and 0.7.6-ble RF calibration remain in place. Use a normal update.
+
+**Pedal evidence.** With 0.7.12-ble Legacy, the Windows link received LL_VERSION_IND and held TXTOG at 1 for 300 events. The driver recorded six bytes in buffer 0, no packet of its own in buffer 1 and zero ACKs. At 17.94 s the length request was still in the queue. The successful phone link had the same initial TXTOG and free bits but advanced twice by the first recorded release. A separate phone attempt reported a missing key and peer termination. These traces cannot show what crossed the air.
+
+**Experiment.** On a peripheral connection starting at 48 × 1.25 ms, queue one LL_VERSION_IND during connection setup if both TX slots read free and stable. The initial interval selects the experiment on any OS. The goal is to have data available before the engine claims an empty slot. [Core 6.0 Vol 6 B §5.1.5](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-60/out/en/low-energy-controller/link-layer-specification.html) permits either side to initiate. The existing version flag prevents a second copy, including simultaneous exchange. Normal controller ownership, ACK rules and timeouts apply. Central mode, other startup intervals, the browser connection flow and bond storage are unchanged.
+
+**Bench check.** Start one Windows Chrome connection with no other client. Copy the browser connection log and USB Bluetooth Diagnostics immediately and after 45 seconds without reconnecting. On page 33 the first sample now includes setup when early TX runs. Bit 7 means queued, bits 5 and 6 show recorded slots after setup. Bit 5 alone with bit 7 clear means busy or unstable. The editor displays `Early LL_VERSION_IND` for these cases. No marker is expected for other starting intervals. A handoff to TX0 or TX1 does not establish reception. Check for buffer release, ACK progress, ATT discovery and editor readiness. Test phone reconnection and Chocolate Plus separately.
+
+**Checks.** Both register models covered simultaneous version exchange, both TX slots, MTU first, missing-key rejection, busy setup and no release. With 360 MHz DMA8 in strict COMPUMULATOR the two continuous DI renders matched 0.7.9 and 0.7.12-ble bit for bit. No late blocks, overwrites or gaps. The heavier peak changed from 71.42 to 71.51 µs. Six preset switches in FIXED and MINIMAL retained at least 45.19 µs slack. The standard DMA16 peak dropped from 9.058 to 8.964 µs. The zero-growth comparison flags CPU1 scheduled time from 1.917192% to 1.917233%. The same timing checks pass against 0.7.9. Physical BLE timing remains open.
+
+XIP grew 144 bytes in each profile with no static SRAM growth over 0.7.12-ble. The cumulative increases over 0.7.9 are 1,612 bytes XIP and 320 bytes SRAM. Remaining slot capacity is 15,860 bytes Legacy and 7,708 bytes Modern.
+
 ## 0.7.12-ble · Peripheral TX buffer diagnostics
 
 [Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.12-ble) · [Manifest](../web/firmware/0.7.12-ble/manifest.json). Both profiles inherit 0.7.9 and the two earlier BLE experiments on main. The recommended build stays at 0.7.9. Normal update is sufficient.

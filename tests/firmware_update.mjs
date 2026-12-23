@@ -54,6 +54,8 @@ const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
 const withdrawn=path=>execFileSync("git",["show","45bb369d2051f8689d8cbf7c3d82074fe29f1ee1:web/firmware/0.7.8/"+path]);
 for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memory",defaultVersion],
   [defaultVersion,"0.7.10-ble"],["0.7.10-ble",defaultVersion],
+  [defaultVersion,"0.7.13-ble"],["0.7.13-ble",defaultVersion],
+  ["0.7.12-ble","0.7.13-ble"],["0.7.13-ble","0.7.12-ble"],
   [defaultVersion,"0.7.12-ble"],["0.7.12-ble",defaultVersion],
   ["0.7.11-ble","0.7.12-ble"],["0.7.12-ble","0.7.11-ble"],
   [defaultVersion,"0.7.11-ble"],["0.7.11-ble",defaultVersion],

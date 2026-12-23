@@ -100,6 +100,9 @@ export function formatBluetoothReport(d, device,scope="full") {
         " · repeats / errors "+c.repeats+" / "+c.errors+" · last RX header / status "+byte(c.rxHeader)+" / "+byte(c.rxStatus),
         "TX service calls "+c.calls+" · via IRQ45 "+c.irq45+" · both busy "+c.busy+
         " · both busy with data pending "+c.blocked+" · TXTOG changes "+c.toggles);
+      if (c.first&128) lines.push("Early LL_VERSION_IND · "+
+        (c.first&96 ? "loaded in TX"+(c.first>>6&1) : "queued only"));
+      else if (c.first&32) lines.push("Early LL_VERSION_IND · skipped, TX busy or changing");
       if (c.calls) lines.push("Before TX service (buffer 0/1) · first "+sample(c.first),
         "Last "+sample(c.last)+" · header lengths "+c.len0+"/"+c.len1);
     }

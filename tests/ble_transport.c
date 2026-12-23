@@ -554,9 +554,11 @@ static void held_buffers(void)
         bll.interval=drv.interval=48;
         unsigned eng=CB->txtog&1, mtu=eng^1;
         CB->txbufcntl[eng]&=~1;
+        peripheral_start(); // Simulate an engine claim before the setup hook.
+        assert(!bll.ver_sent && !bll.ctrl_n && !bll.handed && !c->calls);
         fk.ticks+=30000u*FM1_TICKS_PER_US;
         peer_packet(2,(uint8_t[]){3,0,4,0,2,247,0},7);
-        assert(drv.tx_rec[mtu] && c->first==(eng|(2u<<mtu)));
+        assert(drv.tx_rec[mtu] && c->first==(0x20u|eng|(2u<<mtu)));
         for (unsigned i=1;i<7;i++) quiet_event();
         assert(c->blocked && !c->stopped && !bll.acked);
         if (release) {
@@ -609,6 +611,14 @@ static void early_version(void)
         assert(bt_discovery.mtu==247 && bt_last_request()->flags==(BT_QUEUED|BT_DRIVER));
         peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
     }
+    // A phone can start encryption before version exchange completes.
+    // An unknown key must still be rejected without granting access.
+    connect_interval(48);
+    peer_packet(3,(uint8_t[23]){LL_ENC_REQ,1},23);
+    assert(security[0].missing && !bt_editor_access() && !bll.enc_tx && !bll.tx_paused);
+    assert(bll.lproc==P_VER && bll.ctrl_n==1 && bll.ctrl[bll.ctrl_rd][0]==LL_REJECT_IND);
+    assert(bll.ctrl[bll.ctrl_rd][1]==BLE_ERR_PIN_KEY_MISSING);
+    peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
     // A peer starting with MTU can use the second slot even before
     // version exchange completes. A silent peer still times out.
     connect_interval(48);
