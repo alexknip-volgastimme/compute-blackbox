@@ -1,7 +1,9 @@
 """Use the production USB and MTU-23 Bluetooth clients with an event-capable pedal model."""
+from binascii import crc_hqx
 import json
 import shutil
 import struct
+from pathlib import Path
 from time import perf_counter
 
 from playwright.sync_api import expect, sync_playwright
@@ -664,6 +666,43 @@ def verify_memory(browser, bluetooth):
     page.close()
 
 
+def verify_preset_export(browser):
+    class PresetPedal(EventPedal):
+        def __init__(self, name):
+            super().__init__()
+            self.name = name.encode("ascii")
+            self.file = bytearray(struct.pack("<4sI444xI", b"LLP2", 456, 0))
+            for i, char in enumerate(self.name):
+                self.file[61+24*i] = char
+            struct.pack_into("<I", self.file, 452, crc_hqx(self.file[4:452], 0))
+
+        def request(self, body):
+            if len(body) >= 7:
+                op, slot = body[0], int.from_bytes(body[5:7], "little")
+                if op == 37 and slot == 256:
+                    return [*body[:7], 0, *struct.pack("<BB17s", 40, 0, self.name)]
+                if op == 33:
+                    generation, offset = struct.unpack("<IH", bytes(body[7:]))
+                    assert (slot, generation) == (0, 1)
+                    return [*body[:7], 0, *self.file[offset:offset+128]]
+            return super().request(body)
+
+    for name, filename in [("Studio Clean", "Studio Clean.llp"), ("Lead/A:B", "Lead_A_B.llp"),
+                           ("CON", "_CON.llp"), ("", "COMPUTE-00.llp")]:
+        pedal = PresetPedal(name)
+        page, errors = connect(browser, False, pedal)
+        page.get_by_text("Manage presets", exact=True).click()
+        page.locator("#live-name").fill("Unsaved name")
+        with page.expect_download() as downloaded:
+            page.locator("#live-export").click()
+        download = downloaded.value
+        assert download.suggested_filename == filename, download.suggested_filename
+        assert Path(download.path()).read_bytes() == pedal.file
+        assert not errors, errors
+        page.close()
+    print("PASS saved preset names in LLP downloads, safe filenames and unnamed fallback")
+
+
 def verify_gate(browser, bluetooth):
     pedal = EventPedal()
     pedal.gate = [1, 1, 2, 3]
@@ -792,6 +831,7 @@ def verify_report(browser):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        verify_preset_export(browser)
         verify_report(browser)
         verify_midi(browser, False, legacy=True)
         verify_midi(browser, True, legacy=True)
