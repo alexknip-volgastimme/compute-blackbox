@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {firmwareVersion} from "./firmware-version.js?v=1";
 // Mirrors m8_chain.h. A missing LLFX still owns its physical position.
 export const sections=["PRE","A","B","POST"];
 export const insert=18, before=32;
-export const supportsInsertion=device=>device?.demo || ["0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5","0.7.6-ble","0.7.6","0.7.7-memory"].includes(device?.firmwareInfo?.version);
-export const supported=device=>supportsInsertion(device) || ["0.6.0-parallel","0.6.1-parallel"].includes(device?.firmwareInfo?.version);
+// Split/Merge arrived in 0.6.0, insertion at a chosen position in 0.6.2.
+function routeSupport(device, minPatch) {
+  if (device?.demo) return true;
+  const version=firmwareVersion(device?.firmwareInfo?.version);
+  if (!version) return false;
+  const [major,minor,patch]=version;
+  return major>0 || minor>6 || (minor===6 && patch>=minPatch);
+}
+export const supportsInsertion=device=>routeSupport(device,2);
+export const supported=device=>routeSupport(device,0);
 export const edges=s=>[s.pre,s.mid,s.end,16];
 export const section=(s,i)=>edges(s).findIndex(end=>i<end);
 const contents=s=>s.ids ?? s.slots;
