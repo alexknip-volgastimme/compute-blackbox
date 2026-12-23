@@ -52,7 +52,7 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
 const memory="0.7.7-memory";
-const candidate="0.7.13-ble", controller="0.7.12-ble", events="0.7.11-ble", discovery="0.7.10-ble";
+const candidate="0.7.14-ble", early="0.7.13-ble", controller="0.7.12-ble", events="0.7.11-ble", discovery="0.7.10-ble";
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousPublic="0.5.2-dma3";
@@ -62,7 +62,7 @@ assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,candidate,controller,events,discovery,memory,previousPublic]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,candidate,early,controller,events,discovery,memory,previousPublic]);
 const memoryPair=await Promise.all([loadBuild(memory),loadBuild(memory,true)]);
 assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
@@ -170,8 +170,9 @@ assert.match(picker.options[2].text,/Experimental/);
 assert.match(picker.options[3].text,/Experimental/);
 assert.match(picker.options[4].text,/Experimental/);
 assert.match(picker.options[5].text,/Experimental/);
-assert.match(picker.options[6].text,/Previous/);
-assert.equal(picker.options.length,7);
+assert.match(picker.options[6].text,/Experimental/);
+assert.match(picker.options[7].text,/Previous/);
+assert.equal(picker.options.length,8);
 picker.value=previousPublic;
 const stale=picker.onchange();
 assert(el("install").disabled);
@@ -516,7 +517,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 // Each import URL initializes the installer once.
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, previousPublic], ["?version="+previousBuild, defaultBuild],
-  ["?version="+memory,memory], ["?version="+candidate,candidate], ["?version="+controller,controller], ["?version="+events,events], ["?version="+discovery,discovery], ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
+  ["?version="+memory,memory], ["?version="+candidate,candidate], ["?version="+early,early], ["?version="+controller,controller], ["?version="+events,events], ["?version="+discovery,discovery], ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],

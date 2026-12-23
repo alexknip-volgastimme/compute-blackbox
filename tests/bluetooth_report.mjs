@@ -190,6 +190,20 @@ assert.match(ll,/via IRQ45 3/);
 assert.match(ll,/LL link #2 · 40500 ms · link loss \/ stack error 0x22 · ATT none/);
 assert.match(ll,/Control RX \/ TX 0x15 \/ 0x14 · pending local \/ remote feature \/ none · queue head 0x0e/);
 await assert.rejects(procedures(new Uint8Array(27)),/Incomplete Bluetooth procedure/);
+const timing=bytes=>bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,32768|4096,...extra.slice(1)]};
+  if (page===31) return {bytes:packet};
+  assert.equal(page,34);
+  return {bytes};
+}));
+const windowBytes=[48,0,44,1,162,0,1,3];
+assert.match(formatBluetoothReport(await timing(windowBytes),device),
+  /Initial interval 60 ms · SCA 1 \(≤250 ppm\) · supervision timeout 3000 ms · first post-sync RX window 162 µs/);
+windowBytes[4]=0;
+assert.match(formatBluetoothReport(await timing(windowBytes),device),/RX window not set/);
+windowBytes[7]=2;
+assert.doesNotMatch(formatBluetoothReport(await timing(windowBytes),device),/RX window/);
+await assert.rejects(timing(new Uint8Array(7)),/Incomplete Bluetooth receive timing/);
 const controller=bytes=>bluetoothDiagnostic(linkFor(page=>{
   if (page===1) return {words:[...baseline,16384|4096,...extra.slice(1)]};
   if (page===31) return {bytes:packet};

@@ -426,6 +426,12 @@ export async function bluetoothDiagnostic(link, scope="full") {
       ...Object.fromEntries(fields.map((key,i)=>[key,bytes[20+i]]))
     };
   }
+  if ((report.samples & 32768) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,34),[]);
+    if (bytes.length!==8) throw new Error("Incomplete Bluetooth receive timing diagnostic");
+    const word=i=>bytes[i] | bytes[i+1]<<8;
+    report.rxWindow={interval:word(0),timeout:word(2),us:word(4),sca:bytes[6],session:bytes[7]};
+  }
   if ((report.samples & 2048) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,30),[]);
     const fields="from to stage status requested largest recovery retryStatus frames amp master target gain tuner rx tx pairs sampled input output resume".split(" ");

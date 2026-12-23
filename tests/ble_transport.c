@@ -651,6 +651,11 @@ static void receive_window(void)
             assert(bll.handed==2 && !bll.acked);
             quiet_event();
             assert(CB->wincntl[0]==us && !bll.acked && bt_discovery.controller.evt_only==1);
+            // Even another 60 ms window after a parameter update uses
+            // the normal setting. Keep the first setting in the report.
+            ble_hw_conn_update(&(struct ble_hw_conn_upd){.win_size=1,.interval=48,.instant=8});
+            for (unsigned n=2;n<=8;n++) quiet_event();
+            assert(CB->wincntl[0]==50 && !drv.win_wide);
         }
         peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
         assert(bt_discovery.window.us==us);

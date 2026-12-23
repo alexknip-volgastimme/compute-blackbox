@@ -4,6 +4,22 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.14-ble · Peripheral receive window after first synchronization
+
+[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.14-ble) · [Manifest](../web/firmware/0.7.14-ble/manifest.json). Legacy and Modern inherit 0.7.13-ble on main, including the early version exchange. The recommended pair remains 0.7.9. Use a normal update.
+
+**Pedal observation.** On Legacy 0.7.13-ble a 60 ms link delivered one LL_FEATURE_REQ. The driver handed off LL_VERSION_IND and LL_FEATURE_RSP. It saw no release before the version procedure timed out at 40.04 s (0x22). In 667 more events only EVTCOUNT indicated reception. The Windows Bluetooth switch was turned off after the browser error. The log cannot distinguish filtered repeats from loss of radio contact.
+
+**Experiment.** After the first reception on a peripheral link starting at 60 ms, set WINCNTL0/1 to 50 µs plus twice the existing clock widening, using the peer SCA and our zero listen latency. This follows the peripheral window calculation in the [WL82 reference](https://github.com/isod89/openpocket/tree/995c84b5df53aace5d83478e66e85b37d0fa4372/third_party/jieli-ble/btctrler) (link_layer.c.bc and RF_ble.c.bc). Keep WINCNTL2, WIDEN, the initial transmit window, later connection updates, other intervals, central mode, ACK rules and timeouts unchanged. A phone using the same initial interval also receives the experimental setting.
+
+**Diagnostics.** Op 58 flag 0x8000 adds frozen page 34. Three little-endian 16-bit fields carry initial interval (1.25 ms units), initial supervision timeout (10 ms units) and first post-sync window setting (µs, zero until set). SCA and session follow as individual bytes. The window is a software setting. Its effective duration on the pedal remains unmeasured.
+
+**Checks.** Both controller models exercised all eight SCA classes (106–222 µs at 60 ms), a 30 ms link and a later parameter update. Strict COMPUMULATOR at 360 MHz DMA8 verified USB replies and stale-token rejection. Two continuous DI runs per profile matched 0.7.13-ble and 0.7.9 PCM exactly. The heavier IRQ peak stayed at 71.51 µs versus 0.7.13-ble (67.75/65.25 µs on 0.7.9). Six preset switches in FIXED and MINIMAL kept at least 47.03 µs slack. No late blocks, overwrites or gaps. In the DMA16 comparison the zero-growth check flagged CPU1 scheduled time from 1.917233% to 1.917482% versus 0.7.13-ble. Peak remained 8.964 µs and the timing comparison with 0.7.9 passed.
+
+Each profile adds 48 bytes XIP and 16 bytes static SRAM over 0.7.13-ble, or 1,660 and 336 bytes over 0.7.9. Slot headroom is 15,812 bytes Legacy and 7,660 bytes Modern.
+
+**Hardware check.** Try one Windows Chrome connection with other clients disconnected. Keep Bluetooth enabled. Save the browser log and USB diagnostics immediately and again after 45 seconds before reconnecting. Compare the initial interval, SCA, first window, TX release, ACK and ATT. Check phone and Chocolate Plus separately. Actual RF performance remains open.
+
 ## 0.7.13-ble · First packet on 60 ms links
 
 [Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.13-ble) · [Manifest](../web/firmware/0.7.13-ble/manifest.json). Both profiles inherit recommended 0.7.9 and all three previous BLE experiments on main. The 0.5.0-blefix access checks and 0.7.6-ble RF calibration remain in place. Use a normal update.
