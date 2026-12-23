@@ -391,6 +391,21 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     report.timing=Object.fromEntries(fields.map((key,i)=>[key,v.getUint32(i*4,true)]));
   }
+  if ((report.samples & 4096) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,31),[]);
+    if (bytes.length!==102) throw new Error("Incomplete Bluetooth discovery diagnostic");
+    const word=i=>bytes[i] | bytes[i+1]<<8;
+    const [session,next,mtu,origin,llRx,llTx,txOctets,rxOctets]=bytes;
+    const [rejected,lost,handed,acked,stage,reason]=bytes.subarray(16);
+    const requests=[];
+    for (let k=0;k<8;k++) {
+      const i=22+10*((next+k)&7);
+      const [op,size,reply,length,error,flags]=bytes.subarray(i+4);
+      if (size) requests.push({first:word(i),last:word(i+2),op,size,reply,length,error,flags});
+    }
+    report.discovery={session,mtu,origin,llRx,llTx,txOctets,rxOctets,interval:word(8),cid:word(10),
+      have:word(12),need:word(14),rejected,lost,handed,acked,stage,reason,requests};
+  }
   if ((report.samples & 2048) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,30),[]);
     const fields="from to stage status requested largest recovery retryStatus frames amp master target gain tuner rx tx pairs sampled input output resume".split(" ");

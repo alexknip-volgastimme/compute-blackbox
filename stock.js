@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-39b90ad4185c";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-bdca2799cca9";
 import {lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=lib5-1";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=layout-6";
 import {verifyFactorySounds} from "./stock-sounds.js?v=native-5";
@@ -10,7 +10,7 @@ import {storageRequest} from "./llfx.js?v=identity-1";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=background-ota-1";
 import {LibraryError} from "./unified.js?v=lib5-1";
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
-import {validPrefs} from "./storage.js?v=dist-39b90ad4185c";
+import {validPrefs} from "./storage.js?v=dist-bdca2799cca9";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
