@@ -1,5 +1,5 @@
 {
-  "modules": ["../../../web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx"],
+  "modules": ["../../../archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx"],
   "dma": 16,
   "scenes": [1, 0, 1, 0],
   "mappings": [[20, 0, 0], [21, 0, 8]],

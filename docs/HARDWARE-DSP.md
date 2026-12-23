@@ -74,7 +74,7 @@ python3 tools/stage_firmware.py --hardware-dsp --check
 node tests/hardware_dsp_report.mjs
 node tests/installer.mjs
 python3 tests/hwdsp_compumulator.py build/m12-hwdsp-modern/*BlackBox.fwsc build/hwdsp-model-dma8 \
-  --module web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx
+  --module archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx
 python3 tests/hwdsp_compumulator.py build/m12-hwdsp-legacy/*BlackBox.fwsc build/hwdsp-model-dma16 \
   --isolated --dma 16
 ```

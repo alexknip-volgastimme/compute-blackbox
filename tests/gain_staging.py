@@ -288,9 +288,10 @@ def main():
     pulse = [0] * 20000
     pulse[1024:1056] = [FS // 2] * 32
     pcm.wav(out / "pulse.wav", pulse)
+    paths["legacy-delay"] = ROOT / "archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx"
     repeats, _ = capture(
         "delay-feedback",
-        ["DIGITAL DELAY"],
+        ["legacy-delay"],
         out / "pulse.wav",
         parameters={"0": {"TIME": 20, "FDBK": 60, "WET": 61, "DRY": 0}},
     )

@@ -207,12 +207,12 @@
     },
     {
       "id": 1145326642,
-      "version": 7,
-      "name": "DDLY",
+      "version": 8,
+      "name": "DIGITAL DELAY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ddly.llfx",
-      "sha256": "bbf65cd8300439735837513688fa0735660612bbc99165e8acb0b967a821d0e3",
+      "sha256": "639217954e7e4715c6f608f8c2026776ba5289c2406803dd1d0f53fc41438ee3",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

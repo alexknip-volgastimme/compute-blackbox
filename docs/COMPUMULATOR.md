@@ -13,7 +13,7 @@ Headless-стенд для COMPUTE на M-VAVE Black Box. Прошивка и LL
 ```sh
 tools/compumulator.sh run \
   --firmware web/firmware/m8-keys-01/*-BlackBox.fwsc \
-  --module web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx \
+  --module archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx \
   --dma 16 --mode strict --out build/first-run
 ```
 

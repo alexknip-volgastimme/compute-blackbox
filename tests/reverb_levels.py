@@ -68,5 +68,5 @@ def verify(name, package):
 
 
 if __name__ == '__main__':
-    verify('spring', 'spring-v3')
+    verify('spring', 'spring-v4')
     verify('reverb', 'reverb')

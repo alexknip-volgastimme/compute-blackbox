@@ -1,8 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 7,
-  "name": "DDLY",
+  "version": 8,
+  "name": "DIGITAL DELAY",
   "category": "DLY",
   "abi_minor": 4,
   "host_controls": true,

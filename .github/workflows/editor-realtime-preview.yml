@@ -47,5 +47,5 @@ jobs:
         run: |
           tools/compumulator.sh run --mode strict --dma 16 \
             --firmware "$BUILD_DIR"/*-BlackBox.fwsc \
-            --module web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx \
+            --module archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx \
             --out build/editor-sync-simulation

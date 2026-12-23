@@ -9,7 +9,7 @@ import struct
 import subprocess
 import wave
 
-from dma_admission_compumulator import MODULES, ROOT, RATE, command, status
+from dma_admission_compumulator import LEGACY_DELAY, MODULES, ROOT, RATE, command, status
 from midi_compumulator import service_frame
 
 
@@ -20,6 +20,8 @@ def exercise(firmware, work, mode, name, modules, enabled, operations):
     for i, (op, slot, module, expected) in enumerate(operations):
         frame = 3000 + 5000*i
         path = MODULES / (module + ".llfx") if module else None
+        if path and path.name == LEGACY_DELAY.name:
+            path = LEGACY_DELAY
         if path:
             library.add(str(path))
         events.append(command(frame, op, slot, path))

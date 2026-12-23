@@ -29,7 +29,7 @@ This source collection contains native 48 kHz effects, including circuit-inspire
 | [SCHWARZLOCH](schwarzloch/) | Stereo Plate, Hall and Blackhole with detuned input voices and modulated tank diffusers. Size, decay, damping, modulation depth and rate, pre-delay, dry and wet. |
 | Room, Hall, Cathedral, Ambient | Each has its own eight-line feedback network tuning, modulation and decay. Controls are decay, tone, dry and wet. |
 | Plate | Dattorro cross-coupled plate. Decay, tone, dry and wet. |
-| [SPRING](SPRING.md) | Two dispersive springs with MIX, DECAY, DWELL, TONE, WIDTH and footswitch KICK. |
+| [SPRING](SPRING.md) | Two dispersive springs with WET, DRY, DECAY, DWELL, TONE, WIDTH and footswitch KICK. |
 | Shimmer | Octave-up feedback. Decay, tone, shimmer, dry and wet. |
 | Gated | Gated tail. Hold, tone, dry and wet. |
 

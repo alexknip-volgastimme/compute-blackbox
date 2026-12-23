@@ -19,7 +19,7 @@ assert.deepEqual(rollback.map(e=>e.id),kit.map(e=>e.id));
 assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,8);
 assert.equal(kit.length,41);
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
-for (const name of ["DDLY","MUFF PRO","TOMMY OD","MASS DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
+for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","MASS DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
   "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","HALL","FLÜRESCENT MICRO","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
 for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN"]) assert(!kit.some(e=>e.name===name));
 const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});

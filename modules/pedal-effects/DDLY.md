@@ -1,6 +1,6 @@
-# DDLY
+# DIGITAL DELAY
 
-DDLY stores a mono PCM16 feedback line and preserves independent 48 kHz stereo dry. The main wet tap feeds back. SPREAD delays the right wet tap by up to 30 ms. The two taps share the same history.
+DIGITAL DELAY (formerly DDLY) stores a mono PCM16 feedback line and preserves independent 48 kHz stereo dry. The main wet tap feeds back. SPREAD delays the right wet tap by up to 30 ms. The two taps share the same history.
 
 ## Delay time and storage
 

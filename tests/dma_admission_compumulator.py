@@ -15,6 +15,7 @@ from midi_compumulator import service_frame
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ROOT / "web/modules/pedal-effects-v1"
 RATE = 48000
+LEGACY_DELAY = ROOT / "archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx"
 
 
 def fixture(work, name, test, ident):
@@ -144,7 +145,7 @@ def main():
             pool.submit(test,"reject-parallel",[comp,octave],[overload],"minimal",
                         [command(start,7,1,overload,parallel=True)],[(start,110000)],[6],(1,4),3,
                         injected_fault=True,parallel=[0,1,2,37]),
-            pool.submit(test,"wet-probe",[MODULES/"DIGITAL-DELAY-TEMPO.llfx"],[fit],
+            pool.submit(test,"wet-probe",[LEGACY_DELAY],[fit],
                         "minimal",[command(start,7,1,fit)],[(start,110000)],
                         [0],(1,7),3,trial_dma=64),
             pool.submit(test,"fixed",[comp],[fit],16,[command(start,7,1,fit)],

@@ -10,7 +10,7 @@ import struct
 import subprocess
 import wave
 
-from dma_admission_compumulator import MODULES, ROOT, RATE
+from dma_admission_compumulator import LEGACY_DELAY, MODULES, ROOT, RATE
 
 OFF, ON = 17344, 23680
 DURATION = RATE
@@ -91,8 +91,14 @@ def main():
                 values = [round(7000*math.sin(2*math.pi*i/233)) if i<end else 0 for i in range(DURATION)]
             stream.writeframes(struct.pack(f"<{DURATION}h", *values))
 
+    def module_path(name):
+        path = args.modules.resolve() / (name + ".llfx")
+        if path.name == LEGACY_DELAY.name and not path.exists():
+            return LEGACY_DELAY
+        return path
+
     def case(name, files, parameters, dma="minimal", on=1, **rest):
-        spec = dict(modules=[str(args.modules.resolve()/(f+".llfx")) for f in files], dma=dma, parameters=parameters,
+        spec = dict(modules=[str(module_path(f)) for f in files], dma=dma, parameters=parameters,
                     mappings=[[21,0,8]], scenes=[on, on&~1, on, on], events=[cc(OFF,False), cc(ON,True)])
         spec.update(rest)
         return name,spec

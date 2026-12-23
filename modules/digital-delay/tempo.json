@@ -3,6 +3,7 @@
   "id": "0x44444c59",
   "version": 7,
   "name": "DIGITAL DELAY",
+  "publish": false,
   "category": "DLY",
   "abi_minor": 4,
   "state_bytes": 97164,

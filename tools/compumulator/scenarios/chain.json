@@ -1,6 +1,6 @@
 {
   "modules": ["../../../web/modules/pedal-effects-v1/KENTAUR.llfx",
-              "../../../web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx"],
+              "../../../archive/llfx/digital-delay/DIGITAL-DELAY-TEMPO.llfx"],
   "dma":16,
   "parameters":{"1":{"TIME":120,"FDBK":60}},
   "mappings":[[21,1,8]],

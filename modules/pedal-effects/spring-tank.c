@@ -7,7 +7,7 @@ enum {
     A_PICKUP = 231, B_PICKUP = 316,
     A_SECTIONS = 16, B_SECTIONS = 13, A_LONG = 15, B_LONG = 12,
     KICK_VOICES = 4, KICK_LENGTH = 5400,
-    FIR_RING = 32,
+    FIR_RING = 48, PHASE_TAPS = FIR_RING / RATE_DIV,
     DECAY_MAX = 27
 };
 
@@ -21,7 +21,7 @@ typedef struct {
     float low, high, coil;
 } Tone;
 typedef struct {
-    float value, step;
+    float history[PHASE_TAPS], output[RATE_DIV];
 } Interpolator;
 typedef struct {
     unsigned age, next;
@@ -52,9 +52,7 @@ typedef struct {
     Mode shell, spring, wire;
 } Spring;
 
-_Static_assert(sizeof(Spring) == 6132, "SPRING state manifest");
-
-
+_Static_assert(sizeof(Spring) == 6372, "SPRING state manifest");
 
 static inline float magnitude(float x) { return x < 0.f ? -x : x; }
 static inline float limit(float x, float max)
@@ -68,21 +66,56 @@ static inline float soft_drive(float x)
     return x * (1.f - (4.f / 27.f) * x * x);
 }
 
-// Symmetric 24-tap Blackman low-pass at 4.3 kHz. The two end taps
-// are zero. Evaluate once per tank sample, with no audio-rate table loads.
-static float downsample(const float *x)
+// Mirrored 48-tap FIR. Fit the square root of the previous wet response
+// through 3.9 kHz for each pass, with a 100x stopband weight from 6 kHz.
+// Unroll both directions to keep coefficients in the LLFX code section.
+static const float kernel[FIR_RING / 2] = {
+    -0.0002475242f, -0.0007618609f, -0.0015578276f, -0.0024597612f,
+    -0.0031003150f, -0.0030028190f, -0.0017681525f,  0.0006831739f,
+     0.0039123972f,  0.0069237692f,  0.0083693452f,  0.0069980235f,
+     0.0022409181f, -0.0052668596f, -0.0134586036f, -0.0190752428f,
+    -0.0184030275f, -0.0083589023f,  0.0123851602f,  0.0426152809f,
+     0.0784413730f,  0.1139475719f,  0.1425100203f,  0.1584338629f,
+};
+
+static inline float downsample(const float *x)
 {
-    return -.0000775066f * (x[1]  + x[22])
-           -.0008123020f * (x[2]  + x[21])
-           -.0027840858f * (x[3]  + x[20])
-           -.0054772739f * (x[4]  + x[19])
-           -.0060313310f * (x[5]  + x[18])
-           +.0010108941f * (x[6]  + x[17])
-           +.0216190014f * (x[7]  + x[16])
-           +.0581023628f * (x[8]  + x[15])
-           +.1053305186f * (x[9]  + x[14])
-           +.1506056678f * (x[10] + x[13])
-           +.1785140545f * (x[11] + x[12]);
+    float y = 0.f;
+#ifdef __clang__
+#pragma unroll
+#endif
+    for (unsigned i = 0; i < FIR_RING / 2; ++i)
+        y += kernel[i] * (x[i] + x[FIR_RING - 1 - i]);
+    return y;
+}
+
+// Synthesize four 48 kHz frames per tank sample. Opposite phases
+// use the same coefficients with the sample history reversed.
+static void interpolate(Interpolator *s, float next)
+{
+#ifdef __clang__
+#pragma unroll
+#endif
+    for (unsigned i = PHASE_TAPS - 1; i; --i)
+        s->history[i] = s->history[i - 1];
+    s->history[0] = next * RATE_DIV;
+#ifdef __clang__
+#pragma unroll
+#endif
+    for (unsigned phase = 0; phase < RATE_DIV / 2; ++phase) {
+        float forward = 0.f, reverse = 0.f;
+#ifdef __clang__
+#pragma unroll
+#endif
+        for (unsigned i = 0; i < PHASE_TAPS; ++i) {
+            unsigned k = RATE_DIV * i + phase;
+            float g = kernel[k < FIR_RING / 2 ? k : FIR_RING - 1 - k];
+            forward += g * s->history[i];
+            reverse += g * s->history[PHASE_TAPS - 1 - i];
+        }
+        s->output[phase] = forward;
+        s->output[RATE_DIV - 1 - phase] = reverse;
+    }
 }
 
 // Each section realizes (a + z^-2) / (1 + a*z^-2). The two-sample
@@ -157,9 +190,9 @@ static void strike(Spring *s)
     }
     // Exponential approximation to a uniform -6 .. +6 dB strike.
     float u = random_unit(s);
-    float strength = .50f * (1.f + u * (1.39f + u * (.80f + .80f * u)));
+    float strength = .27f * (1.f + u * (1.39f + u * (.80f + .80f * u)));
     *voice = (ImpactVoice){0, 76 + (random_bits(s) & 255u), strength,
-                           .21f + .58f * random_unit(s), .32f + .66f * random_unit(s),
+                           .21f + .58f * random_unit(s), .23f + .52f * random_unit(s),
                            strength, 0.f};
     s->impact_active |= 1u << (voice - s->impact);
     s->impact_samples = KICK_LENGTH;
@@ -198,9 +231,10 @@ static void kick_step(Spring *s, float *a, float *b, float *local)
         *b += (1.f - v->balance) * (knock - .85f * scrape);
         if (v->age == KICK_LENGTH) s->impact_active &= ~(1u << (v - s->impact));
     }
-    float shell = ring(&s->shell, .993f, .093f, hit);
-    float spring = ring(&s->spring, .956f, .272f, hit + .13f * rattle);
-    float wire = ring(&s->wire, .633f, .752f, hit - .25f * rattle);
+    // Case, spring and wire modes at 112, 335 and 985 Hz (12 kHz tank).
+    float shell = ring(&s->shell, .99568546f, .05845707f, hit);
+    float spring = ring(&s->spring, .97874791f, .17346047f, hit + .13f * rattle);
+    float wire = ring(&s->wire, .85426698f, .48430561f, hit - .25f * rattle);
     *a = limit(*a + .19f * shell + .16f * spring + .21f * wire, 2.f);
     *b = limit(*b + .17f * s->shell.y - .19f * s->spring.y + .17f * wire, 2.f);
     *local = .28f * shell + .16f * spring + .14f * wire + .23f * rattle;
@@ -246,11 +280,6 @@ static float round_trip_gain(float seconds, float rt60)
     // Compensate passive filter insertion loss in the working band.
     // Keep the short end unchanged and bound the longest-loop gain.
     return g + .065f * (rt60 - .3f) / (rt60 + .5f);
-}
-
-static inline void interpolate(Interpolator *s, float next)
-{
-    s->step = (next - s->value) * (1.f / RATE_DIV);
 }
 
 static inline float electric_driver(Spring *s, float input)
@@ -354,7 +383,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
     int stereo = width > 0.f || s->width > .00001f;
     if (!stereo && s->width != 0.f) {
         s->width = 0.f;
-        s->side = (Interpolator){0};
+        for (unsigned i = 0; i < PHASE_TAPS; ++i) s->side.history[i] = 0.f;
+        for (unsigned i = 0; i < RATE_DIV; ++i) s->side.output[i] = 0.f;
         s->tone_side = (Tone){0};
     }
 
@@ -368,11 +398,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
         unsigned at = s->fir_index;
         float input = electric_driver(s, llfx_mono(audio) * (1.f / LLFX_FS));
         s->fir[at] = s->fir[at + FIR_RING] = input;
-        s->fir_index = (at - 1) & (FIR_RING - 1);
+        s->fir_index = at ? at - 1 : FIR_RING - 1;
         if (!s->phase)
             tank_step(s, downsample(s->fir + at), width, stereo);
-        s->phase = (s->phase + 1) & (RATE_DIV - 1);
-        s->mid.value += s->mid.step;
+        unsigned phase = s->phase;
+        s->phase = (phase + 1) & (RATE_DIV - 1);
 
         if (s->wet != wet_target) {
             s->wet += .005f * (wet_target - s->wet);
@@ -382,15 +412,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
             s->dry += .005f * (dry_target - s->dry);
             if (magnitude(dry_target - s->dry) < .00002f) s->dry = dry_target;
         }
-        if (s->wet == 0.f && s->dry == 1.f) {
-            if (stereo) s->side.value += s->side.step;
+        if (s->wet == 0.f && s->dry == 1.f)
             continue;
-        }
         float dry = s->dry, wet = LLFX_FS * s->wet;
-        float mid = wet * s->mid.value;
+        float mid = wet * s->mid.output[phase];
         if (stereo) {
-            s->side.value += s->side.step;
-            float side = wet * s->side.value;
+            float side = wet * s->side.output[phase];
             audio[0] = llfx_audio_sample(dry * audio[0] + mid + side);
             audio[1] = llfx_audio_sample(dry * audio[1] + mid - side);
         } else {
