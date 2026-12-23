@@ -273,7 +273,7 @@ static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsi
 #if COMPUTE_BLE
     if (p[0]==58 && decoded==14 && fx_u32(p+1)) {
         unsigned page=fx_u16(p+5);
-        if (page<=13+2*EX_SLOTS+BT_SCALE_PAGE || (page>=27 && page<=32))
+        if (page<=13+2*EX_SLOTS+BT_SCALE_PAGE || (page>=27 && page<=33))
             return bt_diagnostic_exchange(p);
     }
 #endif

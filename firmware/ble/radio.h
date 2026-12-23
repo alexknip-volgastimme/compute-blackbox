@@ -49,6 +49,12 @@ typedef struct {
     uint16_t elapsed_10ms;
     uint8_t session, origin, reason, rx, tx, local, remote, queued, handed, acked, event_tx, att;
 } BtProcedure;
+// Op 58, page 33. Latest peripheral link up to first observed TX release.
+// Sample bits: 0 TXTOG, 1..2 free buffers, 3..4 driver records (before service).
+typedef struct {
+    uint16_t events, rx_seen, evt_only, irq45, calls, busy, blocked, toggles, repeats, errors;
+    uint8_t first, last, len0, len1, rx_header, rx_status, stopped, session;
+} BtController;
 // Op 58, page 31. Only control metadata, never request/response payloads.
 typedef struct {
     uint16_t first, last;
@@ -60,6 +66,7 @@ typedef struct {
     uint8_t rejected, lost, handed, acked, stage, reason;
     BtAttRecord requests[8];
     BtProcedure proc[2];
+    BtController controller;
 } BtDiscovery;
 extern BtDiscovery bt_discovery;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,

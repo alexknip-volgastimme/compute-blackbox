@@ -536,12 +536,50 @@ static void quiet_discovery(void)
     assert(p.tx==LL_LENGTH_REQ && p.queued==255 && !p.att && p.handed==2 && !p.acked);
 }
 
+// Model the 0.7.11 report with the engine holding one buffer before
+// Exchange MTU. EVTCOUNT advances even without further RX interrupts.
+static void held_buffers(void)
+{
+    for (unsigned release=0;release<2;release++) {
+        connect_peer();
+        BtController *c=&bt_discovery.controller;
+        assert(!c->events && !c->calls && c->session==bt_discovery.session);
+        bll.interval=drv.interval=48;
+        unsigned eng=CB->txtog&1, mtu=eng^1;
+        CB->txbufcntl[eng]&=~1;
+        fk.ticks+=30000u*FM1_TICKS_PER_US;
+        peer_packet(2,(uint8_t[]){3,0,4,0,2,247,0},7);
+        assert(drv.tx_rec[mtu] && c->first==(eng|(2u<<mtu)));
+        for (unsigned i=1;i<7;i++) quiet_event();
+        assert(c->blocked && !c->stopped && !bll.acked);
+        if (release) {
+            CB->txbufcntl[mtu]|=1;
+            quiet_event();
+            assert(bll.acked==1 && bll.handed==2 && !bll.ctrl_n && c->stopped==1);
+            assert(c->last==(eng|(10u<<mtu)));
+            unsigned calls=c->calls;
+            quiet_event();
+            assert(c->calls==calls);
+            peer_packet(3,(uint8_t[]){LL_TERMINATE_IND,0x13},2);
+        } else {
+            for (unsigned i=7;i<700 && ble_connected();i++) quiet_event();
+            BtProcedure p=bt_discovery.proc[0];
+            assert(p.reason==0x22 && p.elapsed_10ms==4035 && p.queued==LL_LENGTH_REQ);
+            assert(p.handed==1 && !p.acked && !p.event_tx);
+            assert(c->events==673 && c->rx_seen==1 && c->evt_only==672);
+            assert(c->irq45==672 && c->busy==672 && c->calls==673 && c->blocked==667);
+            assert(c->last==(eng|(8u<<mtu)) && (mtu ? c->len1 : c->len0)==7);
+        }
+    }
+}
+
 static void discovery_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
     assert(!memcmp(bll.adv+8,(uint8_t[]){2,1,6,17,6},5) && !memcmp(bll.adv+13,BLE_UUID_MIDI_SVC,16));
     assert(!memcmp(bll.sr+8,"\x08\x09" "COMPUTE",9));
     quiet_discovery();
+    held_buffers();
     const uint8_t term[]={LL_TERMINATE_IND,0x13};
     connect_peer();
     peer_packet(3,(uint8_t[]){LL_FEATURE_REQ,0x1f,0,0,0,0,0,0,0},9);

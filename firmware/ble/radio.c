@@ -65,10 +65,32 @@ static void editor_disconnected(uint8_t reason);
 #define COMPUTE_KEY_MISSING() (++security[0].missing)
 #define COMPUTE_ENCRYPTED() editor_encrypted()
 #define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
+static void controller_tx(unsigned s);
 #define COMPUTE_EDITOR_GATT 1
 #define BLE_CCM_CACHE_ROUNDS 1
 #include "ble_stack.c"
 #include "editor_transport.h"
+
+// Read only the driver's existing decision and header lengths. No extra
+// controller polling. Freeze on release even if the 8-bit ACK counter wraps.
+static void __attribute__((section(".xip_cold"),noinline)) controller_tx(unsigned s)
+{
+    BtController *c=&bt_discovery.controller;
+    unsigned recorded=drv.tx_rec[0] | (drv.tx_rec[1]<<1);
+    unsigned sample=s | (recorded<<3);
+    if (!c->calls) c->first=sample;
+    else if ((c->last^sample)&1u) ++c->toggles;
+    c->last=sample;
+    c->len0=CB->txdhdr[0]>>8;
+    c->len1=CB->txdhdr[1]>>8;
+    if (!(s&6u)) {
+        ++c->busy;
+        if (ble_ll_hw_tx_pending()) ++c->blocked;
+    }
+    if (++c->calls==65535) c->stopped=2;
+    if ((s>>1)&recorded) c->stopped=1;
+}
+
 static uint8_t trusted_editor; // Names and BLE addresses do not identify a trusted editor.
 static void editor_key_used(int bonded)
 {
@@ -456,6 +478,7 @@ BLE_API void ble_app_state(void)
         BtProcedure prior=bt_discovery.proc[0];
         bt_discovery=(BtDiscovery){.session=security[0].session,.mtu=23,.ll_rx=255,.ll_tx=255};
         bt_discovery.proc[1]=prior;
+        bt_discovery.controller.session=security[0].session;
         response_end=0;
     }
     if (connected!=link.connected || (link.ready && !ready)) bt_stream_reset();

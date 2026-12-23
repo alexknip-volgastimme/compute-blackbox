@@ -638,6 +638,10 @@ static void hw_tx_service(void)
     s1 = hw_tx_read();
     s2 = hw_tx_read();
     s = ((s1 ^ s2) & 1u) ? s2 : s1;                        /* TXTOG moved between the reads: the second */
+#ifdef COMPUTE_EDITOR_GATT
+    if (!drv.master && !bt_discovery.controller.stopped)
+        controller_tx(s);
+#endif
     t = s & 1u;
     for (k = 0; k < 2u; k++) {
         uint32_t b = t ^ k;
@@ -791,6 +795,15 @@ static void hw_rx_service(void)
         st = CB->rxstat[b];
         drv.rx_next ^= 1u;
         drv.rx_seen = drv.rx_any = 1;
+#ifdef COMPUTE_EDITOR_GATT
+        BtController *c = &bt_discovery.controller;
+        if (!drv.master && !c->stopped) {
+            c->rx_header = dh & 31u;
+            c->rx_status = st & 15u;
+            if (c->rx_status != 1u) ++c->errors;
+            else if ((dh >> 3 & 1u) != drv.rx_sn) ++c->repeats;
+        }
+#endif
         if ((st & 0xFu) != 1u) {
             ble_hw_stat.rx_error++;                        /* HW §8 step 4: errored, length 0 */
         } else if ((dh >> 3 & 1u) != drv.rx_sn) {
@@ -870,6 +883,15 @@ static void hw_event_service(void)
     ble_hw_stat.events++;
     /* a reception in this event: an RX interrupt, or EVTCOUNT (also moved by a repeat the engine dropped) */
     rx_ok = (uint8_t)(drv.rx_seen || (drv.rx_any && CB->evtcount == counter));
+#ifdef COMPUTE_EDITOR_GATT
+    BtController *c = &bt_discovery.controller;
+    if (!drv.master && !c->stopped) {
+        ++c->events;
+        if (drv.rx_seen) ++c->rx_seen;
+        else if (rx_ok) ++c->evt_only;
+        if (c->events == 8192) c->stopped = 2;
+    }
+#endif
     drv.rx_seen = 0;
     hw_instants(counter);
 #if BLE_CENTRAL
@@ -899,6 +921,7 @@ static void hw_event_service(void)
     if (rx_ok && (ble_ll_hw_tx_pending() || drv.tx_rec[0] || drv.tx_rec[1])) {
 #ifdef COMPUTE_EDITOR_GATT
         uint32_t before = ble_hw_stat.tx;
+        if (drv.state == HW_CONN && !c->stopped) ++c->irq45;
 #endif
         hw_tx_service();
 #ifdef COMPUTE_EDITOR_GATT
