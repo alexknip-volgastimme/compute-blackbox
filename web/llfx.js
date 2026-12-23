@@ -406,6 +406,15 @@ export async function bluetoothDiagnostic(link, scope="full") {
     report.discovery={session,mtu,origin,llRx,llTx,txOctets,rxOctets,interval:word(8),cid:word(10),
       have:word(12),need:word(14),rejected,lost,handed,acked,stage,reason,requests};
   }
+  if ((report.samples & 8192) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,32),[]);
+    if (bytes.length!==28) throw new Error("Incomplete Bluetooth procedure diagnostic");
+    const fields="session origin reason rx tx local remote queued handed acked eventTx att".split(" ");
+    report.procedures=[0,14].map(i=>({
+      elapsed10:bytes[i] | bytes[i+1]<<8,
+      ...Object.fromEntries(fields.map((key,j)=>[key,bytes[i+2+j]]))
+    }));
+  }
   if ((report.samples & 2048) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,30),[]);
     const fields="from to stage status requested largest recovery retryStatus frames amp master target gain tuner rx tx pairs sampled input output resume".split(" ");

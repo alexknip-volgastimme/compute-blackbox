@@ -4,6 +4,18 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
+## 0.7.11-ble · Peripheral TX during quiet events
+
+[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.11-ble) · [Manifest](../web/firmware/0.7.11-ble/manifest.json). This build inherits the 0.7.10-ble changes on main. The default remains 0.7.9.
+
+On Legacy, after several Windows attempts, one link ended with 0x16 and the last with a local procedure timeout (0x22). Length exchange had reached 251 octets each way, RX/TX 0x15/0x14, two PDUs handed off and acknowledged, no ATT. The 40 s timeout cannot by itself explain Chrome failing after 2.304 s. There is no one-to-one mapping between that browser log and the two links.
+
+The register model reproduced the last signature with a version exchange, a length response and continuing 60 ms events without further separate RX interrupts. IRQ29 used to be the only TX service. A peripheral feature request (0x0e) queued at event end could wait there until timeout. This order remains a hypothesis on the pedal. IRQ45 can consume RX itself. It now also services outstanding peripheral TX after a received event, reusing the normal hardware buffer and ACK checks. Central mode returns before that path. No new timers or retries.
+
+Op 58 flag 0x2000 enables page 32 with two 14-byte records. The **LL link** lines show elapsed time in 10 ms units (saturates at 655.35 s within the 32-bit microsecond clock period), disconnect origin, last control RX/TX, pending procedures, control queue head, total handoffs, ACKs and handoffs via IRQ45. Counts wrap at 256. Page 31 retains its 102-byte layout. For one attempt, read Bluetooth Diagnostics over USB immediately after the Chrome result and again after 45 seconds without reconnecting. Compare the same link numbers with the Chrome Bluetooth log. Check phone reconnection, Chocolate Plus and BLE IRQ time on hardware.
+
+Against 0.7.10-ble the two profiles add 56 bytes static SRAM each and 256/272 bytes XIP (Legacy/Modern). Remaining app slot space is 16,164/7,996 bytes. Strict 360 MHz DMA8 continuous renders on both loaded chains matched PCM with no late or overwritten blocks or gaps. The heavier peak changed from 72.34/72.22 to 71.51 µs. Six preset switches in FIXED and MINIMAL kept at least 47 µs slack. The standard DMA16 peak remained 8.96 µs. The zero-growth CPU0 IRQ check flags 1.9624650% to 1.9624696% (four additional simulator ticks summed across 750 interrupts). The standard timing checks pass against recommended 0.7.9. These measurements exclude real radio traffic.
+
 ## 0.7.10-ble · Windows discovery experiment
 
 [Install the experimental pair](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.10-ble) · [Manifest](../web/firmware/0.7.10-ble/manifest.json). Both targets inherit recommended 0.7.9 (`6b4b1cc8fa64`) through main. The earlier BLE fixes and 0.7.6-ble calibration are already present. No RF, access policy, browser connection or timeout changes.
