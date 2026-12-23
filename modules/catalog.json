@@ -288,21 +288,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1414679878,
-      "version": 3,
-      "name": "TRIANGLE MUFF",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/triangle-muff.llfx",
-      "sha256": "c0090379a863c0392701e74f6ea8c2717a11f694ce9385a059a791db70edde6a",
-      "origin": "COMPUTE",
-      "packageBytes": 1976,
-      "stateBytes": 104,
-      "splitStateBytes": 0,
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1161954304,
       "version": 1,
       "name": "TS9",
