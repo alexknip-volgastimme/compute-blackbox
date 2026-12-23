@@ -3,6 +3,7 @@
 // Circuit values and calibration: a8f387a9fe9854a24582b9b358801a65059295e6.
 // Modified for COMPUTE on 2026-12-22: scalar float32 filters and local 2× ADAA.
 // LLFX v2 (2026-12-22): pair both 96 kHz phases within each stage.
+// LLFX v3: add the independent, latency-matched stereo DI from Tommy OD.
 #include "calibration.h"
 #include "tone.h"
 
@@ -26,29 +27,30 @@ static inline float one_pole(float *z, float x, float g)
 }
 
 typedef struct {
-    float dry_g, wet_g, dry_step, wet_step, level;
-    float dry_cap, wet_cap, feedback;
-} Blend;
+    float shunt_g, wet_g, wet_step, level;
+    float shunt_cap, wet_cap, feedback;
+} Level;
 
-static void set_blend(Blend *s, float blend, float level)
+// Keep the full-wet V1 Early loading with the analog DI input grounded.
+static void set_level(Level *s, float level)
 {
-    const float dry_g = CAP_G(2.2e-6f), wet_g = CAP_G(47e-9f);
-    float dry = series(dry_g, pot_resistance(blend));
-    float wet = series(wet_g, pot_resistance(1.f - blend));
+    const float shunt_g = CAP_G(2.2e-6f), wet_g = CAP_G(47e-9f);
+    float shunt = series(shunt_g, 100000.f);
+    float wet = series(wet_g, .5f);
     float load = pot_resistance(level) + pot_resistance(1.f - level) + 1000.f;
-    float sum = 1.f / (dry + wet + 1.f / load);
-    s->dry_g = dry * sum;
+    float sum = 1.f / (shunt + wet + 1.f / load);
+    s->shunt_g = shunt * sum;
     s->wet_g = wet * sum;
-    s->dry_step = 2.f * dry / dry_g;
     s->wet_step = 2.f * wet / wet_g;
     s->level = -2.2f * (pot_resistance(level) + 1000.f) / load;
 }
 
-static inline float blend_tick(Blend *s, float dry, float wet)
+static inline float level_tick(Level *s, float wet)
 {
-    float a = dry - s->dry_cap, b = wet - s->wet_cap;
-    float wiper = s->dry_g * a + s->wet_g * b;
-    s->dry_cap += s->dry_step * (a - wiper);
+    const float shunt_step = 2.f / (1.f + CAP_G(2.2e-6f) * 100000.f);
+    float a = -s->shunt_cap, b = wet - s->wet_cap;
+    float wiper = s->shunt_g * a + s->wet_g * b;
+    s->shunt_cap += shunt_step * (a - wiper);
     s->wet_cap += s->wet_step * (b - wiper);
     return s->level * one_pole(&s->feedback, wiper, 0.955599046f);
 }
@@ -84,16 +86,17 @@ static inline float even(float x)
 
 typedef struct {
     Tone tone;
-    Blend blend;
+    Level level;
     Biquad notch[2], recovery[3], top;
     float input, presence_hp, presence_lp, drive_lp, previous, recovery_pole;
     float output[3], hf[4], presence_pole, presence_gain, drive_gain;
-    unsigned tone_key, drive_key, blend_key;
-    float up[7], down[7], delay[3], dry[7];
+    unsigned tone_key, drive_key, level_key;
+    float up[7], down[7], delay[3];
+    int32_t dry[14];
     unsigned dry_index;
 } Behswerk;
 
-_Static_assert(sizeof(Behswerk) == 344, "manifest state size");
+_Static_assert(sizeof(Behswerk) == 368, "manifest state size");
 
 static inline float lowpass(Biquad *s, float x, float b0, float a1, float a2)
 {
@@ -177,14 +180,8 @@ static inline float wet_tick(Behswerk *s, float x)
 
 static inline float process(Behswerk *s, float x, float output_gain)
 {
-    float dry = .990099010f * (x - one_pole(&s->input, x, .0002193887f));
-    float wet = wet_tick(s, dry);
-    unsigned i = s->dry_index;
-    float aligned = s->dry[i];
-    s->dry[i] = dry;
-    s->dry_index = i == 6 ? 0 : i + 1;
-    dry = aligned;
-    x = tone_tick(&s->tone, blend_tick(&s->blend, dry, wet));
+    float input = .990099010f * (x - one_pole(&s->input, x, .0002193887f));
+    x = tone_tick(&s->tone, level_tick(&s->level, wet_tick(s, input)));
     // E8 poles solved separately to retain precision close to DC.
     x -= one_pole(&s->output[0], x, .00086331684f);
     x -= one_pole(&s->output[1], x, .00000470883226f);
@@ -207,10 +204,10 @@ static void set_controls(Behswerk *s, const uint8_t *p)
         set_tone(&s->tone, .01f * p[2], .01f * p[3]);
         s->tone_key = tone;
     }
-    unsigned blend = 1u + p[5] + (p[1] << 8);
-    if (blend != s->blend_key) {
-        set_blend(&s->blend, .01f * p[5], .01f * p[1]);
-        s->blend_key = blend;
+    unsigned level = 1u + p[1];
+    if (level != s->level_key) {
+        set_level(&s->level, .01f * p[1]);
+        s->level_key = level;
     }
 }
 
@@ -218,13 +215,18 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Behswerk *s = state;
     set_controls(s, p);
-    // E8 insertion loss and NoAmp V1 Early makeup. COMPUTE's VOLUME zero
-    // mutes the output while the analog model continues tracking the input.
+    // E8 insertion loss and NoAmp V1 Early makeup. VOLUME zero mutes the wet path.
     float output_gain = p[1] ? 0.265589837f : 0.f;
+    float dry_gain = .01f * p[5];
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float x = llfx_pcm_to_volts(llfx_mono(pcm));
-        int32_t y = llfx_volts_to_pcm(process(s, x, output_gain));
-        pcm[0] = y;
-        pcm[1] = y;
+        int32_t wet = llfx_volts_to_pcm(process(s, x, output_gain));
+        unsigned j = s->dry_index;
+        int32_t left = s->dry[j], right = s->dry[j + 1];
+        s->dry[j] = pcm[0];
+        s->dry[j + 1] = pcm[1];
+        s->dry_index = j == 12 ? 0 : j + 2;
+        pcm[0] = llfx_audio_sample(wet + dry_gain * left);
+        pcm[1] = llfx_audio_sample(wet + dry_gain * right);
     }
 }

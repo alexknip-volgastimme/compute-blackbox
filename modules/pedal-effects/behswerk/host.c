@@ -6,8 +6,8 @@
 
 int main(int argc, char **argv)
 {
-    if (argc != 7) return 2;
-    uint8_t knobs[6];
+    if (argc != 6) return 2;
+    uint8_t knobs[5];
     for (unsigned i = 0; i < sizeof knobs; ++i)
         knobs[i] = atoi(argv[i + 1]);
 

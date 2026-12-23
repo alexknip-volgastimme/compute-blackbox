@@ -3,6 +3,7 @@
 """Compare BEHSWERK against the pinned NoAmp V1 Early DSP at 48 kHz."""
 import argparse
 from itertools import product
+import os
 from pathlib import Path
 import subprocess
 
@@ -11,8 +12,9 @@ import numpy as np
 
 def render(exe, volts, controls, factor=None):
     args = [exe, *([] if factor is None else [factor]), *controls]
+    env = None if factor is None else dict(os.environ, NALR_NODRY="1")
     result = subprocess.run(list(map(str, args)), input=volts.tobytes(),
-                            capture_output=True, check=True)
+                            capture_output=True, check=True, env=env)
     data = np.frombuffer(result.stdout, dtype=np.float64)
     assert data.shape == volts.shape and np.isfinite(data).all()
     return data
@@ -28,9 +30,9 @@ def response(host, reference):
     impulse[0] = 1e-4
     frequency = np.fft.rfftfreq(count, 1 / 48000)
     band = (frequency >= 30) & (frequency <= 12000)
-    corners = [(d, v, b, t, p, m) for v in (1, 100)
-               for d, b, t, p, m in product((0, 100), repeat=5)]
-    corners.extend((d, 50, b, t, p, 50)
+    corners = [(d, v, b, t, p) for v in (1, 100)
+               for d, b, t, p in product((0, 100), repeat=4)]
+    corners.extend((d, 50, b, t, p)
                    for d, b, t, p in product((0, 50, 100), repeat=4))
     worst = 0
     for knobs in corners:
@@ -53,7 +55,7 @@ def harmonics(volts, fundamental):
 
 
 def nonlinear(host, reference):
-    knobs = (90, 50, 50, 50, 85, 100)
+    knobs = (90, 50, 50, 50, 85)
     time = np.arange(48000) / 48000
     worst = np.zeros(2)
     for hz, amplitude in product((32, 110, 220, 960, 3254, 5754, 7918),

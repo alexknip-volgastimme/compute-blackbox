@@ -2,6 +2,6 @@
   "version": 2,
   "primary": [
     "DRIVE", "VOLUME", "BASS", "TREBLE", "PRESENCE",
-    {"title": "MORE", "fields": ["BLEND"]}
+    {"title": "MORE", "fields": ["DRY MIX"]}
   ]
 }

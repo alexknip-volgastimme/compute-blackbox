@@ -1,12 +1,12 @@
 {
   "id": "0x42454853",
-  "version": 2,
-  "name": "BEHSWERK",
+  "version": 3,
+  "name": "BASS DRIVER",
   "category": "AMP",
   "abi_minor": 4,
   "audio_headroom": true,
   "optimize": "speed",
-  "state_bytes": 344,
+  "state_bytes": 368,
   "latency_frames": 7,
   "parameters": [
     {"name": "DRIVE",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
@@ -14,6 +14,16 @@
     {"name": "BASS",     "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
     {"name": "TREBLE",   "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
     {"name": "PRESENCE", "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
-    {"name": "BLEND",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1}
-  ]
+    {"name": "DRY MIX",  "bits": 8, "min": 0, "max": 200, "default": 0,  "step": 1}
+  ],
+  "metadata": {
+    "stable": {
+      "DRIVE": [0, 8],
+      "VOLUME": [8, 8],
+      "BASS": [16, 8],
+      "TREBLE": [24, 8],
+      "PRESENCE": [32, 8],
+      "DRY MIX": [48, 8]
+    }
+  }
 }

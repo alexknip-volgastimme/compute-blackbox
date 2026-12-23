@@ -1,10 +1,10 @@
-# BEHSWERK
+# BASS DRIVER
 
-Mono 48 kHz bass amp/DI for COMPUTE. The AMP panel's primary menu contains DRIVE, VOLUME, BASS, TREBLE and PRESENCE. Scroll to MORE for BLEND. The pedal displays four menu rows at a time.
+48 kHz bass amp/DI for COMPUTE with a mono amp path and stereo DI. The AMP panel's primary menu contains DRIVE, VOLUME, BASS, TREBLE and PRESENCE. Scroll to MORE for DRY MIX.
 
-The DI sends the input buffer directly to the loaded BLEND potentiometer. The wet leg runs through the V1 Early twin-T and PRESENCE stage, the DRIVE gain and asymmetric rail clip, and the recovery filters. Both legs share the LEVEL circuit, coupled Baxandall BASS/TREBLE network and output coupling caps. VOLUME zero mutes the LLFX output. BLEND preserves the V1 Early pot loading and frequency-dependent crossfeed at its endpoints.
+BASS DRIVER v3 uses the same additive DRY MIX as Tommy OD. It starts at 0, adds the original stereo input at unity at 100 and applies +6.02 dB to the DI at 200. The DI enters after the amp and follows its seven-frame delay. For dry only, set VOLUME to 0 and DRY MIX to 100. The previous versions were published as BEHSWERK. Revisit presets that used the old BLEND control.
 
-The model follows [NoAmp Low Rider DI V1 Early at a8f387a](https://github.com/tehguitarist/NoAmp-Low-Rider-DI/tree/a8f387a9fe9854a24582b9b358801a65059295e6). The fixed linear stages use scalar sections obtained by the bilinear transform of the original circuit. The blend and Baxandall retain the trapezoidal capacitor states and move resistor-dependent terms to the control rate. Exact first-order antiderivative antialiasing and a 15-tap half-band pair cover the local 2× drive and recovery region. The bridged-T runs at base rate. The DI delay matches the FIR pair's seven frames. The small-signal even-harmonic corrections use a bounded float32 approximation to the source shapers.
+The amp path follows [NoAmp Low Rider DI V1 Early at a8f387a](https://github.com/tehguitarist/NoAmp-Low-Rider-DI/tree/a8f387a9fe9854a24582b9b358801a65059295e6). The V1 Early twin-T, PRESENCE, asymmetric rail clip, recovery filters and coupled Baxandall feed the output coupling caps. The LEVEL circuit retains full-wet pot loading with its analog DI tap grounded. The fixed linear stages use bilinear scalar sections. LEVEL and Baxandall retain the trapezoidal capacitor states and move resistor-dependent terms to the control rate. Exact first-order antiderivative antialiasing and a 15-tap half-band pair cover the local 2× drive and recovery region. The bridged-T runs at base rate. The small-signal even-harmonic corrections use a bounded float32 approximation to the source shapers.
 
 Input volts use the Black Box jack calibration of 1.62 V peak per full-scale PCM. A fixed output trim uses NoAmp's V1 Early output scaling referred to the Compute jack. Comparisons drive both models with identical volts at the circuit input and remove that fixed output trim.
 
@@ -17,7 +17,7 @@ make build/modules/pedal-effects/behswerk.llfx
 node tests/agent_llfx.mjs
 ```
 
-To compare with the original DSP, check out the pinned NoAmp commit with its submodules. Set `NOAMP` to that checkout. The comparison needs a C++20 compiler, zlib development files and Python with NumPy. The two helpers stream temporary measurement samples through pipes.
+To compare the amp path with the original DSP, check out the pinned NoAmp commit with its submodules. Set `NOAMP` to that checkout. The comparison fixes NoAmp at full wet and enables its `NALR_NODRY` diagnostic. It needs a C++20 compiler, zlib development files and Python with NumPy. The two helpers stream temporary measurement samples through pipes.
 
 ```sh
 mkdir -p build/host
@@ -36,7 +36,9 @@ python3 modules/pedal-effects/behswerk/verify.py build/host/behswerk build/host/
 
 ## Measurements
 
-Against the pinned 2× V1 Early, the largest response difference was 0.233 dB at 30 Hz–12 kHz over 145 control settings, considering bins no more than 40 dB below each setting's maximum. In 28 nonlinear cases the maximum fundamental and THD differences were 0.106 dB and 0.230 dB. The low-B probe at 30.87 Hz and 1.62 V peak matched the reference peak within 1%.
+With the earlier analog blend in v1, the largest response difference against the pinned 2× V1 Early was 0.233 dB at 30 Hz–12 kHz over 145 control settings, considering bins no more than 40 dB below each setting's maximum. In 28 nonlinear cases the maximum fundamental and THD differences were 0.106 dB and 0.230 dB. The low-B probe at 30.87 Hz and 1.62 V peak matched the reference peak within 1%.
+
+The v3 amp path differed by at most 0.144 dB at 30 Hz–12 kHz across 113 control settings. The nonlinear and low-B comparisons met the same bounds as v1.
 
 Strict COMPUMULATOR on COMPUTE 0.7.7-memory, with firmware from `61522ed4`, 360 MHz and fixed DMA8. Default rows use separate instances and the same built-in input. IRQ duty includes the rest of the audio IRQ. SRAM below is persistent DSP state per instance.
 
@@ -50,9 +52,10 @@ Strict COMPUMULATOR on COMPUTE 0.7.7-memory, with firmware from `61522ed4`, 360 
 | BEHSWERK v1, Legacy with strong low B and MIDI changes | 14.93% | 39.90 µs | 126.07 µs | 3,340 B | 344 B |
 | BEHSWERK v2, Legacy | 14.06% | 30.89 µs | 135.77 µs | 3,556 B | 344 B |
 | BEHSWERK v2, Legacy with strong low B and MIDI changes | 14.00% | 37.12 µs | 129.55 µs | 3,556 B | 344 B |
+| BASS DRIVER v3, Legacy | 14.35% | 28.83 µs | 136.78 µs | 3,680 B | 368 B |
 
 LLFX v2 processes both 96 kHz samples at each stage before advancing to the next stage. The shared resident image grows by 216 B. Sampled Legacy IRQ stack peaks dropped from 988 to 968 B. CPU1 scheduled time on the default input changed from 1.931% to 1.942%. The module runs entirely on CPU0.
 
 Legacy v1 and v2 produced bit-identical default PCM with the same 23 frames to first detected output, including seven frames of LLFX latency. In a separate 36,000-frame host comparison with controls changed on fixed block boundaries, PCM and filter states matched byte for byte. The 36,000-frame live MIDI runs had no missed deadlines, overwrites or stalls. Their PCM first differed after the second BLEND command. A parameter trace showed the firmware applied that command at different blocks. Physical-board measurements are pending.
 
-BEHSWERK is distributed under [AGPLv3](../../../web/modules/pedal-effects-v1/BEHSWERK-LICENSE.txt). See the [source notices](../../../NOTICE.md#behswerk) for NoAmp, Tommy OD and the SDK.
+BASS DRIVER is distributed under [AGPLv3](../../../web/modules/pedal-effects-v1/BEHSWERK-LICENSE.txt). See the [source notices](../../../NOTICE.md#bass-driver) for NoAmp, Tommy OD and the SDK.
