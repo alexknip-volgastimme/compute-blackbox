@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-43865e4d9017";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-823e4479754e";
 import * as midi from "./stock-midi.js?v=background-ota-1";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=universal-9";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-7b19988ff4a0";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-77c5ddc0a2a1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-7b19988ff4a0";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-77c5ddc0a2a1";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -66,7 +66,7 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
-  picker.disabled = writing || probing || legacyLink;
+  picker.disabled = writing || probing || legacyLink || retiredLink;
   $("keep-data").hidden = !build || legacyLink || device?.firmwareInfo?.layout!=="LIB5" ||
     build.layout!=="LIB5" || device.firmwareInfo.version===build.version;
   $("basic-modules").disabled = writing || !build;
@@ -92,6 +92,12 @@ function render() {
 async function loadManifest() {
   const token = ++selection;
   build = null;
+  $("retired-firmware").hidden=!retiredLink;
+  if (retiredLink) {
+    $("pkgver").textContent = "COMPUTE 0.7.8 was replaced by 0.7.9";
+    render();
+    return;
+  }
   $("pkgver").textContent = "Checking package…";
   $("msg").textContent = "";
   render();
@@ -404,6 +410,7 @@ $("resume").onclick = () => install(true);
 $("resume-with-backup").onclick = () => install(true,true);
 const query=new URLSearchParams(window.location.search);
 const linkedVersion=query.get("version");
+const retiredLink=linkedVersion==="0.7.8";
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 const picker=$("firmware-version");

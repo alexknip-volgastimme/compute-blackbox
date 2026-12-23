@@ -391,6 +391,15 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     report.timing=Object.fromEntries(fields.map((key,i)=>[key,v.getUint32(i*4,true)]));
   }
+  if ((report.samples & 2048) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,30),[]);
+    const fields="from to stage status requested largest recovery retryStatus frames amp master target gain tuner rx tx pairs sampled input output resume".split(" ");
+    if (bytes.length!==4*fields.length) throw new Error("Incomplete preset recall diagnostics");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const signed=["from","to","target","gain","resume"];
+    report.recall=Object.fromEntries(fields.map((key,i)=>[key,
+      signed.includes(key) ? view.getInt32(i*4,true) : view.getUint32(i*4,true)]));
+  }
   if (report.samples & 4) {
     const run=await exchange(link,header(58,2),[]);
     const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",
