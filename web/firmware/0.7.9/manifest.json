@@ -1,15 +1,15 @@
 {
-  "version": "0.7.8",
-  "label": "COMPUTE 0.7.8",
+  "version": "0.7.9",
+  "label": "COMPUTE 0.7.9",
   "product": "COMPUTE",
-  "build": "4707ff2d64da",
+  "build": "9ed6fb20210c",
   "llfxAbi": "1.4",
   "packages": [
     {
       "model": "BlackBox",
-      "file": "COMPUTE-0.7.8-Legacy-BlackBox.fwsc",
+      "file": "COMPUTE-0.7.9-Legacy-BlackBox.fwsc",
       "size": 303941,
-      "sha256": "2825f7c1420d81329053a70c1f028b999a867aeef5666e8d3c8c0b0091dd39ea",
+      "sha256": "27ff10635e7a035f4bb14db15f0b64c3e73338b127cdc2ae76bd8e37f2e02f2a",
       "firmware": "COMPUTE",
       "layout": "LIB5",
       "loader": "UFS5",
@@ -18,9 +18,9 @@
     },
     {
       "model": "BlackBox",
-      "file": "COMPUTE-0.7.8-Modern-BlackBox.fwsc",
+      "file": "COMPUTE-0.7.9-Modern-BlackBox.fwsc",
       "size": 303940,
-      "sha256": "156a991303b4ef874063656fa849c4b1dbe857a810d1fa0f94db8c9106db5e95",
+      "sha256": "3d3378f07ae64ad334dbc1ccc26c436aa75f1ff357e5d5fa5e6f638792140653",
       "firmware": "COMPUTE",
       "layout": "LIB5",
       "loader": "UFS6",

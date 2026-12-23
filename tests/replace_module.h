@@ -89,7 +89,33 @@ static int test_preset_reclaim(const char *drive)
     assert(llp_load(1,0)==FX_CODE_RAM && recall_diagnostic.recovery==3);
     assert(fx_live.slot[0]==original && fx_u32(original->image+16)==1);
     assert(llp_active==0 && llp_selected==0 && fx_live.enabled==1 && running);
-    puts("PASS preset recall: repeated code/state reclaim, oversized refusal, failed cursor write, deferred image rollback");
+
+    // Both graphs need all sixteen slots. A detached ringing instance pins
+    // the remaining bank even though code and state have spare capacity.
+    assert(!llp_new());
+    mode=park_preset_audio();
+    assert(mode>=0);
+    for (unsigned side=0;side<2;++side) {
+        unsigned size=read_file(drive,fx_transfer,sizeof fx_transfer);
+        unsigned id=0x78900010+side;
+        ota_wr32(fx_transfer+12,id);
+        library_revision(size,1);
+        assert(!store_change(id,fx_transfer,size,0));
+        llp_empty_defaults(&presets[side]);
+        for (unsigned i=0;i<FX_SLOTS;++i) presets[side].slot[i].id=id;
+        presets[side].enabled[0]=1;
+        assert(!llp_write(side,0,&presets[side]));
+    }
+    assert(store_resume_audio(mode) && !llp_load(0,0));
+    mode=park_preset_audio();
+    FxSetup tail={.enabled=0};
+    assert(mode>=0 && !store_file(0,fx_transfer,0));
+    assert(!fx_stage(&tail,fx_transfer,library.entries[0].size,0,0));
+    sync_tails.ringing=1u<<(tail.slot[0]-fx_instances);
+    assert(!llp_recall(1,&presets[1],mode,1,0) && llp_active==1);
+    assert(recall_diagnostic.status==FX_INSTANCES && recall_diagnostic.recovery==2);
+    assert(!sync_tails.ringing && running);
+    puts("PASS preset recall: code/state/instance reclaim, oversized refusal, cursor failure, deferred image and offline recovery");
     return 0;
 }
 
