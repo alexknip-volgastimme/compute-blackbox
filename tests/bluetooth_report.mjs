@@ -86,6 +86,14 @@ const timingText=formatBluetoothReport({...full,timing:timed.timing},device);
 assert.match(timingText,/wall 1459.1 µs = BLE 417.4 µs \+ ALNK 1000.0 µs \+ TIMER5 41.7 µs/);
 assert.match(timingText,/Maximum BLE own time · 500.0 µs/);
 assert.match(timingText,/Last fault · late RX · DMA8 · start\/resume · during BLE IRQ 45/);
+const recall=await bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,2048,...extra.slice(1)]};
+  assert.equal(page,30);
+  return {words:[-1,2,2,11,8510,1792,3,8,8,2,70,100,98,0,3200,3201,3188,1,1,0,-1]};
+}));
+const recallText=formatBluetoothReport(recall,device);
+assert.match(recallText,/working preset → 3 · stage · status 11 · request 8510 · largest 1792 B · original reconstructed · retry status 8/);
+assert.match(recallText,/RX \/ TX \/ pairs 3200 \/ 3201 \/ 3188 · PCM pre-DSP \/ output 1 \/ 0/);
 
 const fullText=formatBluetoothReport(full,device);
 for (const part of ["CPU1 online","Retained crash snapshot","0x0002FC40","0x94BDE712","before ACK","both comparator bits asserted",
