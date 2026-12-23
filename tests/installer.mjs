@@ -51,24 +51,20 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const memory="0.7.7-memory";
-const candidate="0.7.15-ble", timing="0.7.14-ble", early="0.7.13-ble", controller="0.7.12-ble", events="0.7.11-ble", discovery="0.7.10-ble";
+const archivedTrials=["0.7.14-ble","0.7.13-ble","0.7.12-ble","0.7.11-ble","0.7.10-ble","0.7.7-memory"];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
-const previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.7.9");
+const previousRelease="0.7.9", previousPublic="0.5.2-dma3";
+assert.equal(defaultBuild,"0.7.15-ble");
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,candidate,timing,early,controller,events,discovery,memory,previousPublic]);
-const memoryPair=await Promise.all([loadBuild(memory),loadBuild(memory,true)]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,previousRelease,previousPublic]);
+const memoryPair=await Promise.all([loadBuild("0.7.7-memory"),loadBuild("0.7.7-memory",true)]);
 assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
-const experimentalPair=await Promise.all([loadBuild(candidate),loadBuild(candidate,true)]);
-assert.deepEqual(experimentalPair.map(build=>build.profile),["Legacy","Modern"]);
-assert.equal(experimentalPair[0].build,experimentalPair[1].build);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
 assert.equal(current.product,"BlackBox_974");
@@ -164,16 +160,9 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
 assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
-assert.match(picker.options[0].text,/Recommended/);
-assert.match(picker.options[1].text,/Experimental/);
-assert.match(picker.options[2].text,/Experimental/);
-assert.match(picker.options[3].text,/Experimental/);
-assert.match(picker.options[4].text,/Experimental/);
-assert.match(picker.options[5].text,/Experimental/);
-assert.match(picker.options[6].text,/Experimental/);
-assert.match(picker.options[7].text,/Experimental/);
-assert.match(picker.options[8].text,/Previous/);
-assert.equal(picker.options.length,9);
+assert.deepEqual(picker.options.map(option=>option.text),[
+  "0.7.15-ble · Recommended", "0.7.9 · Previous", "0.5.2-dma3 · Previous"
+]);
 picker.value=previousPublic;
 const stale=picker.onchange();
 assert(el("install").disabled);
@@ -492,15 +481,15 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
-for (const isModern of [true,false]) {
-  const pkg=await loadBuild(previousPublic,isModern);
+for (const previous of [previousRelease,previousPublic]) for (const isModern of [true,false]) {
+  const pkg=await loadBuild(previous,isModern);
   assert.equal(pkg.layout,"LIB5");
   assert.equal(pkg.product,isModern ? modern.product : current.product);
-  picker.value=previousPublic;
+  picker.value=previous;
   await picker.onchange();
   identified={...rebooted,id:{text:pkg.product,model:"BlackBox",version:isModern ? 975 : 974}};
   await el("connect").onclick();
-  assert.equal(picker.value,previousPublic);
+  assert.equal(picker.value,previous);
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(pkg.sha256));
   assert.equal(el("install").disabled,false);
   assert.equal(el("clean-install").checked,false);
@@ -518,7 +507,9 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 // Each import URL initializes the installer once.
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, previousPublic], ["?version="+previousBuild, defaultBuild],
-  ["?version="+memory,memory], ["?version="+candidate,candidate], ["?version="+timing,timing], ["?version="+early,early], ["?version="+controller,controller], ["?version="+events,events], ["?version="+discovery,discovery], ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
+  ["?version="+previousRelease,previousRelease],
+  ...archivedTrials.map(version=>["?version="+version, defaultBuild]),
+  ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
   ["?version=0.5.1-sram",defaultBuild],
   ["?version=m12-dma-live-04", defaultBuild],

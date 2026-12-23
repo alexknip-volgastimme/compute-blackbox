@@ -6,7 +6,7 @@ The current development baseline is **m9-budget-01**, including the m9-voice-02 
 
 ## 0.7.15-ble · Windows reconnect and one saved editor pairing
 
-[Experimental installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.15-ble) · [Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Manifest](../web/firmware/0.7.15-ble/manifest.json). Legacy and Modern inherit 0.7.14-ble on main. The input commit of recommended 0.7.9 (6b4b1cc8fa64) is an ancestor. No firmware changes were dropped. RF settings, LL timing, Flash layout, LLFX ABI and preset format remain unchanged.
+[Recommended installer](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.15-ble) · [Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Manifest](../web/firmware/0.7.15-ble/manifest.json). Legacy and Modern inherit 0.7.14-ble on main. The input commit of the previous recommended version 0.7.9 (6b4b1cc8fa64) is an ancestor. No firmware changes were dropped. RF settings, LL timing, Flash layout, LLFX ABI and preset format remain unchanged.
 
 **Pedal observation.** Windows editing worked after system pairing on Legacy 0.7.14-ble. The first warm reconnect failed during discovery on three trials and the second succeeded each time. After a power cycle links 3 and 4 reported a missing key, no encryption and no ATT. Windows retained the bond across a restart while the pedal held it only in RAM. The warm disconnect cause remains open.
 

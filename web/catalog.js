@@ -6,16 +6,9 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.7.9", "56eea249a3ae614b2526507a15e9cd4ba57c3dc58bd84bf89a8e183579b54d0b"),
+  release("0.7.15-ble", "3f4c79e4e0df467fe919fad16e33e829463e596c00df7ad4dd143c4773599c82"),
 ];
 const experiments = [
-  release("0.7.15-ble", "3f4c79e4e0df467fe919fad16e33e829463e596c00df7ad4dd143c4773599c82"),
-  release("0.7.14-ble", "e50c401d866e9e051beb957d77217676c16e42a03de0a8573b336f1db247db8c"),
-  release("0.7.13-ble", "d2f30f619c42bbd67da3e83c72216373b4ba89b7b494fdaeb23fc280c4669e3b"),
-  release("0.7.12-ble", "a88a417d45d7dceab1cf1312a597766b2a6bf6176dbe363bb212bd243ac48b14"),
-  release("0.7.11-ble", "bd939c94632a67d855e8dbceae5ab3fa2852fa4f736495c009d384fbc9390f67"),
-  release("0.7.10-ble", "bd62a47ce1ddf413858828bb3325e44798866eb79bad035673396eba70a9141a"),
-  release("0.7.7-memory", "e092b94330298f59998c2b89edb76ffc2c0386bfcd418ad85d81e44fd6071dcc"),
   release("0.7.6-ble", "722de8a694c0897cf48b608519b8c8b09e3d9cb99ef33825deba92fb5cff19b6"),
   release("0.6.2-ui", "e3a438d7de0a5fea53b93fd8d58078fea0647b95b46cf61366ad6e8c637fd02e"),
   release("0.6.1-parallel", "a127585369948d07f6d01a94d086e44a4e503ce80b45f9b7fef6d906d2b4e183"),
@@ -27,14 +20,7 @@ const experiments = [
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [...builds, experiments.find(entry => entry.version === "0.7.15-ble"),
-          experiments.find(entry => entry.version === "0.7.14-ble"),
-          experiments.find(entry => entry.version === "0.7.13-ble"),
-          experiments.find(entry => entry.version === "0.7.12-ble"),
-          experiments.find(entry => entry.version === "0.7.11-ble"),
-          experiments.find(entry => entry.version === "0.7.10-ble"),
-          experiments.find(entry => entry.version === "0.7.7-memory"),
-          {version:"0.5.2-dma3",previous:true}];
+  return [...builds, {version:"0.7.9",previous:true}, {version:"0.5.2-dma3",previous:true}];
 }
 
 async function getBytes(url) {
