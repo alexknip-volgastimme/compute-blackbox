@@ -17,4 +17,4 @@ The [active catalog](../catalog.json) lists the available LLFX with their catego
 
 To verify the files in this directory locally, run `sha256sum -c SHA256SUMS`. Preserve the applicable module licenses, including [KENTAUR's license](KENTAUR-LICENSE.txt).
 
-[BEHSWERK](behswerk.llfx) adapts NoAmp Low Rider DI by Leigh Pierce and contributors and is covered by the [GNU Affero General Public License v3](BEHSWERK-LICENSE.txt). Its [corresponding source and build instructions](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules/pedal-effects/behswerk) are available in the COMPUTE repository.
+[BASS DRIVER](behswerk.llfx) adapts NoAmp Low Rider DI by Leigh Pierce and contributors and is covered by the [GNU Affero General Public License v3](BEHSWERK-LICENSE.txt). Its [corresponding source and build instructions](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules/pedal-effects/behswerk) are available in the COMPUTE repository.
