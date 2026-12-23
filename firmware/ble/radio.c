@@ -1234,12 +1234,15 @@ uint32_t bt_editor_prompt(void)
 }
 
 // After prepare, before activation. Never persist editor permission.
-void bt_editor_restore(const BtEditorKey *key)
+void __attribute__((section(".xip_cold"))) bt_editor_restore(const BtEditorKey *key)
 {
     ble_host_set_key(key->rand,key->ediv,key->ltk);
+    // Allow is only offered on a subscribed connection. Windows can
+    // retain that registration. Apply it only in editor_encrypted().
+    bonded_editor_ccc=1;
 }
 
-int bt_editor_decide(uint32_t generation,int allow,BtEditorKey *save)
+int __attribute__((section(".xip_cold"))) bt_editor_decide(uint32_t generation,int allow,BtEditorKey *save)
 {
     int captured=0;
     fm1_ble_irqs_hold(1);

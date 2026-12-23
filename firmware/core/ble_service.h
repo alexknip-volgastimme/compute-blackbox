@@ -22,6 +22,8 @@ typedef struct {
 enum { BT_SETTINGS_TAG=0x39544542u, BT_BOND_TAG=0x31444e42u };
 enum { BT_ROOT, BT_DEVICE_MENU, BT_HOST_MENU, BT_SCAN_MENU };
 static BtBond bt_bond;
+static unsigned bt_bond_offset;
+static uint8_t bt_journal_error;
 static const BtSettings bt_defaults={.role=BT_PERIPHERAL,.reconnect=1};
 
 static struct {
@@ -34,8 +36,6 @@ static struct {
     uint8_t allow;
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
-    unsigned bond_offset;
-    uint8_t journal_error;
 } bt __attribute__((section(".ble.core")));
 static int external_midi_ready(void)
 {
@@ -323,7 +323,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
         if (bt.mode==BT_PERIPHERAL && bt_editor_trusted()) rows[n++]=BT_EDITOR_ACCESS;
         if (bt.mode==BT_PERIPHERAL && (bt_radio_state()==BT_CONNECTED || bt_radio_state()==BT_CONNECTING))
             rows[n++]=BT_DISCONNECT;
-        if (bt.bond_offset) rows[n++]=BT_FORGET_PAIR;
+        if (bt_bond_offset) rows[n++]=BT_FORGET_PAIR;
     } else {
         if (bt.mode==BT_CENTRAL) {
             switch (bt_radio_state()) {

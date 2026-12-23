@@ -16,7 +16,6 @@ static int bt_settings_valid(const BtSettings *record)
            record->crc==bt_settings_crc(record);
 }
 
-
 _Static_assert(sizeof(BtBond)==sizeof(BtSettings),"Bluetooth bond stride");
 
 static uint32_t bt_bond_crc(const BtBond *record)
@@ -24,28 +23,30 @@ static uint32_t bt_bond_crc(const BtBond *record)
     return fx_crc32((const uint8_t *)record,__builtin_offsetof(BtBond,crc));
 }
 
-static void bt_settings_load(void)
+static __attribute__((section(".xip_cold"),noinline)) void bt_settings_load(void)
 {
     bt.settings=bt_defaults;
     bt.saved=(BtSettings){0};
     bt.flash_next=BT_FLASH_FIRST;
     bt_bond=(BtBond){0};
-    bt.bond_offset=bt.journal_error=0;
+    bt_bond_offset=bt_journal_error=0;
     if (!store_supported) return;
-    for (;bt.flash_next+sizeof(BtSettings)<=BT_FLASH_END;bt.flash_next+=sizeof(BtSettings)) {
+    // A previous failed program can leave a hole before the last entry.
+    for (unsigned off=BT_FLASH_FIRST;off+sizeof(BtSettings)<=BT_FLASH_END;off+=sizeof(BtSettings)) {
         union {BtSettings settings; BtBond bond;} record;
-        if (ota_fread(bt.flash_next,&record,sizeof record)) {
-            bt.journal_error=1;
+        if (ota_fread(off,&record,sizeof record)) {
+            bt_journal_error=1;
             bt_bond=(BtBond){0};
             return;
         }
         const uint8_t *raw=(const uint8_t *)&record;
         unsigned written=0;
         for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
-        if (!written) break;
+        if (!written) continue;
+        bt.flash_next=off+sizeof record;
         if (bt_settings_valid(&record.settings)) bt.settings=bt.saved=record.settings;
         if (record.bond.tag==BT_BOND_TAG) {
-            bt.bond_offset=bt.flash_next;
+            bt_bond_offset=off;
             bt_bond=record.bond.crc==bt_bond_crc(&record.bond) ? record.bond : (BtBond){0};
         }
     }
@@ -60,11 +61,11 @@ static int bt_settings_program(unsigned offset,const void *record)
 
 // The caller owns a paused audio epoch. A failed verification must not
 // authorize this record or let another key be appended past an uncertain slot.
-static int bt_bond_append(const BtBond *record)
+static __attribute__((section(".xip_cold"),noinline)) int bt_bond_append(const BtBond *record)
 {
-    bt.bond_offset=bt.flash_next;
+    bt_bond_offset=bt.flash_next;
     bt.flash_next+=sizeof *record;
-    if (bt_settings_program(bt.bond_offset,record)) {
+    if (bt_settings_program(bt_bond_offset,record)) {
         bt_bond=(BtBond){0};
         return -1;
     }
@@ -74,9 +75,9 @@ static int bt_bond_append(const BtBond *record)
 
 static int bt_journal_compact(void);
 
-static int bt_bond_save(BtBond *next)
+static __attribute__((section(".xip_cold"),noinline)) int bt_bond_save(BtBond *next)
 {
-    if (bt.journal_error || !store_supported) return -1;
+    if (bt_journal_error || !store_supported) return -1;
     if (next) {
         next->crc=bt_bond_crc(next);
         if (!memcmp(next,&bt_bond,sizeof *next)) return 0;
@@ -84,12 +85,12 @@ static int bt_bond_save(BtBond *next)
     int mode=llp_pause();
     if (mode==-2) return -1;
     int rc=0;
-    if (bt.bond_offset) {
+    if (bt_bond_offset) {
         // NOR permits clearing bits. Verify that the entire old key is
         // gone before installing another, including on interrupted writes.
         bt_bond=(BtBond){0};
-        rc=bt_settings_program(bt.bond_offset,&bt_bond);
-        if (!rc) bt.bond_offset=0;
+        rc=bt_settings_program(bt_bond_offset,&bt_bond);
+        if (!rc) bt_bond_offset=0;
     }
     if (!rc && next) {
         if (bt.flash_next+sizeof *next>BT_FLASH_END) rc=bt_journal_compact();

@@ -200,10 +200,9 @@ static int master_eq_program(const MasterEqPrefs *prefs)
 
 #if COMPUTE_BLE
 #include "ble_journal.h"
-
 #endif
 
-static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
+static __attribute__((section(".xip_cold"))) int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
 #if COMPUTE_BLE
                          ,const BtSettings *settings
 #endif
@@ -212,14 +211,17 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
     uint32_t ticks;
     if (eq && midi_saved==2) return -1;
 #if COMPUTE_BLE
-    if (eq && bt.journal_error) return -1;
+    if (eq && bt_journal_error) return -1;
 #endif
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
     master_eq_flash_next=MASTER_EQ_FLASH_FIRST;
 #if COMPUTE_BLE
     bt.flash_next=BT_FLASH_FIRST;
-    bt.bond_offset=bt.journal_error=0;
-    if (!eq) bt_bond=(BtBond){0};
+    bt_bond_offset=bt_journal_error=0;
+    // If rebuilding another setting fails after erase, never restore
+    // an orphaned key from RAM on the next radio restart.
+    BtBond prior=bt_bond;
+    bt_bond=(BtBond){0};
 #endif
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
     // A reset may be followed by a preset import before the next boot.
@@ -232,7 +234,7 @@ static int prefs_rewrite(uint32_t marker,const MasterEqPrefs *eq
         bt.flash_next+=sizeof(*settings);
         if (bt_settings_program(BT_FLASH_FIRST,settings)) return -1;
     }
-    if (bt_bond.tag==BT_BOND_TAG && bt_bond_append(&bt_bond)) return -1;
+    if (eq && prior.tag==BT_BOND_TAG && bt_bond_append(&prior)) return -1;
 #endif
     return 0;
 }
@@ -253,10 +255,10 @@ static int bt_settings_dirty(void)
 }
 
 // Caller owns a drained audio epoch with CPU1 idle.
-static int bt_settings_write_paused(void)
+static __attribute__((section(".xip_cold"))) int bt_settings_write_paused(void)
 {
     int rc;
-    if (bt.journal_error) return -1;
+    if (bt_journal_error) return -1;
     if (bt.flash_next+sizeof bt.settings<=BT_FLASH_END) {
         unsigned offset=bt.flash_next;
         bt.flash_next+=sizeof bt.settings;

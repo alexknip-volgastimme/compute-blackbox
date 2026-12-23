@@ -1231,6 +1231,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
 #if COMPUTE_BLE
         if (prompt) {
             line(1,"Allow editor?",NAME,YEL,BLK);
+            line(2,"Saves one Bluetooth pairing",SMALL,WHT,BLK);
             cell(3,0,120,"Allow",MEDIUM,bt.allow?BLK:WHT,bt.allow?YEL:BLK,FLAT);
             cell(3,1,120,"Deny",MEDIUM,bt.allow?WHT:BLK,bt.allow?BLK:YEL,FLAT);
             line(5,"Turn and press PARA",SMALL,UI_DIM,BLK);
