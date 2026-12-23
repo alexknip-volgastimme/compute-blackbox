@@ -1,4 +1,5 @@
-import {validateRoute,supported} from "./split-merge.js?v=memory-077";
+import {firmwareVersion} from "./firmware-version.js?v=1";
+import {validateRoute,supported} from "./split-merge.js?v=route-range-1";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=midi-list-072";
@@ -616,9 +617,9 @@ export async function editorEventStats(link) {
 
 export function midiPage(version) {
   // Firmware suffixes identify builds of the same MIDI protocol revision.
-  const parts=/^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+  const parts=firmwareVersion(version);
   if (!parts) return 0;
-  const [major,minor,patch]=parts.slice(1).map(Number);
+  const [major,minor,patch]=parts;
   if (major>0 || minor>7) return 11;
   if (minor<7) return 0;
   if (patch>=4) return 11; // Recall Scene and extended Live FSW

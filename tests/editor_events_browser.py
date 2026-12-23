@@ -175,7 +175,7 @@ class MidiPedal(RoutePedal):
         if len(body) >= 7:
             op, index = body[0], int.from_bytes(body[5:7], "little")
             if op == 9 and index == 1:
-                version = {0:"0.7.2",2:"0.7.3",3:"0.7.4"}[len(self.panel)]
+                version = getattr(self, "firmware", None) or {0:"0.7.2",2:"0.7.3",3:"0.7.4"}[len(self.panel)]
                 return [*body[:7],0,*f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
             if op == 35 and index == (8+len(self.panel) if self.panel else 9):
                 return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63),*self.panel]
@@ -295,7 +295,9 @@ def verify_foot_learn(browser, bluetooth):
 
 
 def verify_routes(browser, bluetooth):
-    pedal=RoutePedal()
+    pedal=MidiPedal()
+    pedal.panel=[0,0,0]
+    pedal.firmware="0.7.11-ble" if bluetooth else "0.7.9"
     for attempt in range(2):
         page, errors=connect(browser,bluetooth,pedal)
         if bluetooth:
