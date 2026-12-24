@@ -1,4 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#if DMA_EVIDENCE
+typedef struct {
+    DmaEvent event;
+    __typeof__(dma_check) check;
+    uint32_t key, peak, misses, wait_ticks;
+    uint16_t slots, services, mhz;
+    uint8_t frames, requested, pending, backoff, override, minimum, limit, eq;
+    uint8_t qualified, failed, budget, faults, cpu, stable;
+} DmaSnapshot;
+_Static_assert(sizeof(DmaSnapshot)==136,"DMA snapshot layout");
+
+static __attribute__((noinline,minsize,section(".xip_cold"))) void dma_snapshot(DmaSnapshot *s)
+{
+    // The event and recovery decisions have a single foreground publisher.
+    s->event=dma_event;
+    s->check=dma_check;
+    s->requested=dma_recovery.requested;
+    s->backoff=dma_recovery.backoff;
+    s->override=latency_override | ((fixed_mode+1)<<4);
+    s->minimum=dma_recovery.llfx_minimum;
+    s->limit=dsp_limit;
+    s->eq=master_eq_prefs.selected;
+    s->cpu=cpu0_percent;
+    s->frames=dma_frames(active_mode);
+    s->slots=fx_live.enabled;
+    s->services=adaptive_services;
+    s->mhz=clock_domain;
+    fm1_irq_off();
+    s->pending=dma_recovery.pending | (topology_check_pending<<1) |
+        ((budget_changed || !observing)<<2) | (!!strikes<<3) | (adaptive_pending<<4);
+    uint32_t wait=TOPOLOGY_SETTLE_TICKS<<(topology_check_pending ? 0 : s->backoff);
+    uint32_t elapsed=fm1_ticks()-(topology_check_pending ? topology_edited_at : dma_recovery.since);
+    s->wait_ticks=(s->pending&3) && elapsed<wait ? wait-elapsed : 0;
+    s->peak=dma_recovery.peak;
+    s->misses=runtime_deadline_misses;
+    s->stable=dma_recovery.stable;
+    s->key=observing ? observing->key.parameters : 0;
+    s->qualified=observing ? observing->qualified : 0;
+    s->failed=observing ? observing->probe_failed : 0;
+    s->budget=observing ? observing->budget : 0;
+    s->faults=observing ? observing->faults : 0;
+    fm1_irq_on();
+}
+#endif
 // Keep the frozen report and its stack frame out of unrelated USB commands.
 static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange(const uint8_t *p)
 {
@@ -12,6 +56,9 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
 #endif
         struct { BtIrqTiming irq; uint32_t audio[AF_COUNT+5]; } timing;
         DmaReport dma;
+#if DMA_EVIDENCE
+        DmaSnapshot adaptive;
+#endif
         BtRunDiagnostic run;
         BtLinkDiagnostic links[2];
         BtTrace live, prior;
@@ -20,105 +67,84 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         BtCpu cpu, previous_cpu;
         uint32_t state[2+EX_SLOTS]; // overflow and frozen slot order
         uint32_t legacy[33];
-        ExceptionPeer peer[2];
-        ExceptionEntry entries[EX_SLOTS];
+        // Each NOINIT slot is append-only until reboot. Freeze its committed
+        // prefix length, not another six register frames and two peer dumps.
+        uint8_t stage[EX_SLOTS], peer[2];
     } report __attribute__((section(".ble.report")));
-    static uint32_t recall_snapshot[21];
+    static uint32_t recall_snapshot[21] __attribute__((section(".ble.report")));
     static uint32_t token;
     _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
     unsigned page_id=fx_u16(p+5);
-    if (page_id>=9) {
-        const void *data=report.state;
-        unsigned size=sizeof report.state;
+    if (page_id>=2) {
+        reply[7]=FX_ORDER;
+        if (fx_u32(p+1)==token) {
+            const void *data;
+            unsigned size;
+#define PAGE(id,field) case id: data=&(field); size=sizeof(field); break
+            _Static_assert(EX_SLOTS==6 && sizeof(BtRunDiagnostic)==128 && sizeof(BtDiscovery)==166,
+                           "USB diagnostic page layout");
+            _Static_assert(__builtin_offsetof(BtDiscovery,proc)==102 && sizeof(BtAttRecord)==10,
+                           "BLE discovery wire layout");
+            switch (page_id) {
+            PAGE(2,report.run);
+            PAGE(3,report.live);
+            PAGE(4,report.cpu);
+            PAGE(5,report.crash);
+            PAGE(6,report.prior);
+            PAGE(7,report.previous_cpu);
+            PAGE(8,report.boot);
+            PAGE(9,report.state);
+            case 22: case 23: {
+                unsigned c=page_id-22;
+                size=sizeof(ExceptionPeer);
+                data=report.peer[c] ? (const void *)&exception_log.peer[c] : NULL;
+                break;
+            }
+            PAGE(24,report.legacy);
+            case 25: data=BUILD_ID; size=sizeof BUILD_ID-1; break;
 #if COMPUTE_SCALE_TRACE
-        if (page_id==26) {
-            data=&report.scale;
-            size=sizeof report.scale;
-        } else
+            PAGE(26,report.scale);
 #endif
-        if (page_id==34) {
-            data=&bt_discovery_copy.window;
-            size=sizeof bt_discovery_copy.window;
-            _Static_assert(sizeof bt_discovery_copy.window==8,"BLE receive window wire layout");
-        } else if (page_id==33) {
-            data=&bt_discovery_copy.controller;
-            size=sizeof bt_discovery_copy.controller;
-            _Static_assert(sizeof(BtController)==28,"BLE controller wire layout");
-        } else if (page_id==32) {
-            data=bt_discovery_copy.proc;
-            size=sizeof bt_discovery_copy.proc;
-            _Static_assert(sizeof bt_discovery_copy.proc==28,"LL procedure wire layout");
-        } else if (page_id==31) {
-            data=&bt_discovery_copy;
-            size=__builtin_offsetof(BtDiscovery,proc);
-            _Static_assert(__builtin_offsetof(BtDiscovery,proc)==102 && sizeof(BtAttRecord)==10,"BLE discovery wire layout");
-        } else if (page_id==30) {
-            data=recall_snapshot;
-            size=sizeof recall_snapshot;
-        } else if (page_id==29) {
-            data=report.links;
-            size=sizeof report.links;
-            _Static_assert(sizeof report.links==32,"BLE link page");
-        } else if (page_id==28) {
-            data=&report.timing;
-            size=sizeof report.timing;
-            _Static_assert(sizeof report.timing<=sizeof reply-8,"timing page");
-        } else if (page_id==27) {
-            data=&report.dma;
-            size=sizeof report.dma;
-        } else if (page_id==13+2*EX_SLOTS) {
-            data=BUILD_ID;
-            size=sizeof BUILD_ID-1;
-            _Static_assert(sizeof BUILD_ID<=sizeof reply-7,"Build ID reply");
-        } else if (page_id==12+2*EX_SLOTS) {
-            data=report.legacy;
-            size=sizeof report.legacy;
-        } else if (page_id>=10+2*EX_SLOTS) {
-            data=&report.peer[page_id-(10+2*EX_SLOTS)];
-            size=sizeof(ExceptionPeer);
-        } else if (page_id>9) {
-            unsigned part=(page_id-10)%2, slot=(page_id-10)/2;
-            if (slot>=EX_SLOTS) return 0;
-            const uint8_t *entry=(const uint8_t *)&report.entries[slot];
-            size=part ? sizeof(ExceptionEntry)-128 : 128;
-            data=entry+128*part;
-        }
-        reply[7]=FX_ORDER;
-        if (fx_u32(p+1)==token) {
-            memcpy(reply+n,data,size);
+            PAGE(27,report.dma);
+            PAGE(28,report.timing);
+            PAGE(29,report.links);
+            PAGE(30,recall_snapshot);
+            case 31: data=&bt_discovery_copy; size=__builtin_offsetof(BtDiscovery,proc); break;
+            PAGE(32,bt_discovery_copy.proc);
+            PAGE(33,bt_discovery_copy.controller);
+            PAGE(34,bt_discovery_copy.window);
+#if DMA_EVIDENCE
+            PAGE(35,report.adaptive);
+#endif
+            default: {
+                // Publication order is order, stage 1, frame, stage 2, bus,
+                // stage 3. Never expose bytes beyond the frozen stage.
+                unsigned slot=(page_id-10)/2, off=(page_id&1)*128;
+                if (slot>=EX_SLOTS) return 0;
+                unsigned stage=report.stage[slot];
+                unsigned end=stage==3 ? sizeof(ExceptionEntry) :
+                    stage==2 ? __builtin_offsetof(ExceptionEntry,bus) :
+                    stage==1 ? __builtin_offsetof(ExceptionEntry,frame) : 0;
+                const volatile ExceptionEntry *e=&exception_log.core[slot/EX_PER_CORE][slot%EX_PER_CORE];
+                size=off ? sizeof *e-128 : 128;
+                memset(reply+n,0,size);
+                unsigned skip=off ? 0 : 8;
+                if (end>off+skip)
+                    memcpy(reply+n+skip,(const uint8_t *)e+off+skip,
+                           (end-off<size ? end-off : size)-skip);
+                if (!off) {
+                    ota_wr32(reply+n,report.state[2+slot]);
+                    ota_wr32(reply+n+4,stage);
+                }
+                data=reply+n;
+                break;
+            }
+            }
+#undef PAGE
+            if (size>sizeof reply-8) return 0;
+            if (!data) memset(reply+n,0,size);
+            else if (data!=reply+n) memcpy(reply+n,data,size);
             n+=size;
-            reply[7]=FX_OK;
-        }
-        ota_send_msg(FX_REPLY,reply,n);
-        return 1;
-    }
-    if (page_id>=3) {
-        const void *pages[]={&report.live,&report.cpu,&report.crash,&report.prior,&report.previous_cpu,&report.boot};
-        const uint8_t sizes[]={sizeof(BtTrace),sizeof(BtCpu),sizeof(BtCrash),sizeof(BtTrace),sizeof(BtCpu),sizeof(BtRollback)};
-        _Static_assert(sizeof(BtCpu)<=sizeof reply-8 && sizeof(BtCrash)<=sizeof reply-8 &&
-                       sizeof(BtTrace)<=sizeof reply-8 && sizeof(BtRollback)<=sizeof reply-8,"BLE crash pages");
-        reply[7]=FX_ORDER;
-        if (fx_u32(p+1)==token) {
-            unsigned size=sizes[page_id-3];
-            memcpy(reply+n,pages[page_id-3],size); // pi32v2 little-endian uint32_t fields
-            n+=size;
-            reply[7]=FX_OK;
-        }
-        ota_send_msg(FX_REPLY,reply,n);
-        return 1;
-    }
-    if (fx_u16(p+5)==2) {
-        reply[7]=FX_ORDER;
-        if (fx_u32(p+1)==token) {
-            uint32_t run[]={report.run.zero_end,report.run.adv_starts,report.run.adv_events,
-                report.run.event_irq,report.run.rx_irq,report.run.conn_events,report.run.guard_samples,
-                report.run.head,report.run.middle,report.run.tail,report.run.fault,report.run.calibration,
-                report.run.probes,report.run.coarse_bank,report.run.rows,report.run.divider,report.run.bank,
-                report.run.lut_words,report.run.elapsed_us,report.run.lut_source};
-            _Static_assert(8+sizeof run+sizeof report.run.thresholds<=sizeof reply,"BLE runtime reply size");
-            for (unsigned i=0;i<sizeof run/sizeof *run;++i,n+=4) ota_wr32(reply+n,run[i]);
-            memcpy(reply+n,report.run.thresholds,sizeof report.run.thresholds);
-            n+=sizeof report.run.thresholds;
             reply[7]=FX_OK;
         }
         ota_send_msg(FX_REPLY,reply,n);
@@ -128,6 +154,9 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
     if (fx_u16(p+5)==1) {
         bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot,report.links,&bt_discovery_copy);
         bt_irq_timing_read(&report.timing.irq);
+#if DMA_EVIDENCE
+        dma_snapshot(&report.adaptive);
+#endif
         _Static_assert(sizeof audio_faults==sizeof report.timing.audio,"DMA cause counters");
         fm1_irq_off();
         memcpy(report.timing.audio,&audio_faults,sizeof audio_faults);
@@ -182,41 +211,35 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
             }
         }
         for (unsigned c=0;c<2;++c) {
-            report.peer[c]=(ExceptionPeer){0};
-            if (exception_log.peer[c].order) {
-                __asm__ volatile("csync" ::: "memory");
-                report.peer[c]=exception_log.peer[c];
-            }
+            report.peer[c]=!!exception_log.peer[c].order;
             report.state[c]=exception_log.overflow[c];
             for (unsigned i=0;i<EX_PER_CORE;++i) {
                 unsigned slot=c*EX_PER_CORE+i;
                 const volatile ExceptionEntry *e=&exception_log.core[c][i];
-                unsigned stage=e->stage;
+                report.stage[slot]=e->stage;
                 __asm__ volatile("csync" ::: "memory");
                 report.state[2+slot]=e->order;
-                ExceptionEntry *out=&report.entries[slot];
-                memset(out,0,sizeof *out);
-                unsigned size=stage==3 ? sizeof *out : stage==2 ? __builtin_offsetof(ExceptionEntry,bus) :
-                              stage==1 ? __builtin_offsetof(ExceptionEntry,frame) : 0;
-                if (size) memcpy(out,(const void *)e,size);
-                out->stage=stage;
-                out->order=report.state[2+slot];
             }
         }
+        __asm__ volatile("csync" ::: "memory");
         token=fx_u32(p+1);
     } else bt_radio_diagnostic(&d);
-    uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
-                      d.vm_mask,d.expected,d.observed,d.vco_steps,d.rf_filter,d.rf_lo,d.rf_rx};
+    _Static_assert(sizeof d==128 && __builtin_offsetof(BtDiagnostic,rf)==100,"BLE startup layout");
     reply[7]=FX_OK;
-    for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
-    if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|32768u|16384u|8192u|4096u|2048u|512u|256u|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
-                          d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
-                          d.rf_status,d.rf_us,d.t34_final};
-        _Static_assert(8+sizeof words+sizeof extra+sizeof d.rf<=sizeof reply,"BLE reply size");
-        for (unsigned i=0;i<sizeof extra/sizeof *extra;++i,n+=4) ota_wr32(reply+n,extra[i]);
-        for (unsigned i=0;i<7;++i,n+=4) ota_wr32(reply+n,d.rf[i]);
+    ota_wr32(reply+n,bt.mode);
+    ota_wr32(reply+n+4,bt.failure);
+    n+=8;
+    if (page_id) {
+        d.samples|=(65536u*DMA_EVIDENCE)|32768u|16384u|8192u|4096u|2048u|512u|256u|128u|60u|(64u*BT_SCALE_PAGE);
+        // Keep the 0.8.1 wire order without allocating two arrays on the stack.
+        unsigned t=d.t34_final;
+        d.t34_final=d.rf_status;
+        d.rf_status=d.rf_us;
+        d.rf_us=t;
     }
+    unsigned len=page_id ? sizeof d : 12*4;
+    memcpy(reply+n,&d,len);
+    n+=len;
     ota_send_msg(FX_REPLY,reply,n);
     return 1;
 }

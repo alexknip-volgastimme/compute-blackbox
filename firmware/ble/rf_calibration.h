@@ -32,9 +32,11 @@ static struct BtCalibration {
 
 static int bt_scan_sample(uint32_t r)
 {
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     trace.bank=FM1_WL_VCO_BAND>>19&127;
     trace.divider=FM1_WL_VCO_FINE>>5&255;
     trace.comparator=r;
+#endif
     unsigned flags=r>>17&3;
     ++radio.run.probes;
     if (flags==3) trace.reject=4;
@@ -53,9 +55,11 @@ static void bt_calibrate(void)
     struct fm1_rf_cal *c=&cal->bsp;
     cal->start=fm1_ticks();
     int rc=fm1_rf_cal_scan(c);
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     radio.run.elapsed_us=fm1_rfc_us_since(cal->start);
     radio.run.coarse_bank=c->top;
     for (unsigned i=0;i<48;i++) radio.run.thresholds[i]=c->limit[i];
+#endif
     if (!trace.reject) {
         if (!c->mid_found) trace.reject=5;
         else if (rc) trace.reject=6;
@@ -92,12 +96,14 @@ static void bt_trim(const uint8_t *factory)
     if (radio.run.calibration==BT_CAL_VALID) {
         cal->start=fm1_ticks();
         int rc=fm1_rf_cal_trim(c,cal->measured);
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
         radio.diag.rf_us=c->us_total;
         radio.diag.rf[0]=c->us_filter;
         radio.diag.rf[1]=c->us_txlo;
         radio.diag.rf[2]=c->us_txiq;
         radio.diag.rf[3]=c->us_rxdc;
         radio.diag.rf[4]=c->dem_reads;
+#endif
         if (c->bbp_timeouts || fm1_ble_rf_stat.bad_op) status=RF_IO;
         else if (bt_trim_expired()) status=RF_LIMIT;
         else if (rc) status=1-rc;
@@ -109,11 +115,15 @@ static void bt_trim(const uint8_t *factory)
             status=RF_DYNAMIC;
         }
     }
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     const uint8_t *x=cal->selected;
+#endif
     radio.diag.rf_status=status;
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     radio.diag.rf_filter=fm1_rfc_u32(x+40);
     radio.diag.rf_lo=x[24]|x[25]<<8;
     radio.diag.rf_rx=fm1_rfc_u32(x+60);
+#endif
 }
 
 // First VM187 mark follows the group 8 PLL latch. Keep all VM106/107/108
@@ -148,6 +158,7 @@ static void bt_rf_complete(void)
     uint32_t i=fm1_rfc_u32(cal->selected), q=fm1_rfc_u32(cal->selected+8);
     if (i>=8 && i<=1023 && q>=8 && q<=1023) fm1_rf_cal_bt_trims(cal->selected,&dc,&iq);
     else radio.diag.rf_status|=0x100;
+    // These two words are *inputs* to the register program, even in release.
     radio.diag.rf[5]=dc;
     radio.diag.rf[6]=iq;
 }

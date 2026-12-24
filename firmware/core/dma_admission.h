@@ -3,7 +3,7 @@
 // edit runs. RNG, delay lines and envelopes resume from real audio history.
 static int split_probe_ir(unsigned slot,unsigned *generation);
 
-static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsigned limit,unsigned reserve,
+static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,unsigned limit,unsigned reserve,
                                                             int test_nam,int bind_ir)
 {
     enum { TIMEOUT_US=500000 };
@@ -74,6 +74,16 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
 #ifdef FX_PROFILE_FEED
     FX_PROFILE_FEED();
 #endif
+#if DMA_EVIDENCE
+    if (dma_admission.result==PROBE_RESOURCES) return EV_WORKER_MISS;
+    if (dma_admission.result==PROBE_START && test_nam && nam_lane.jobs==jobs &&
+        invalid_banks(&stats[mode])==invalid) return EV_NO_JOB;
+    if (dma_admission.result==PROBE_OVER_BUDGET) {
+        if (nam_lane.misses!=nam_misses) return EV_NAM_MISS;
+        if (!dma_admission.interval) return EV_NO_WINDOW;
+    }
+#endif
+    return dma_admission.result;
 }
 
 static unsigned __attribute__((noinline,minsize))
@@ -88,6 +98,9 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     }
     history->retry=0;
     dma_admission.attempts++;
+#if DMA_EVIDENCE
+    decision->event.trial=PROBE_RESOURCES;
+#endif
     memset(dma_admission.per_mode,0,sizeof dma_admission.per_mode);
     dma_admission.compatible=decision->probe_modes;
     dma_admission.frames=dma_admission.selected=0;
@@ -250,6 +263,9 @@ restore:
         while (j && j<=last && !(decision->probe_modes&(1u<<latency_modes[j])))
             j=ascending ? j+1 : j-1;
         if (j && j<=last) {
+#if DMA_EVIDENCE
+            DmaCandidate *ev=decision->event.row+j-1;
+#endif
             mode=latency_modes[j];
             j=ascending ? j+1 : j-1;
             fm1_irq_off();
@@ -271,7 +287,18 @@ restore:
             // Only short unpinned MINIMAL trials use the short-block
             // allowance. FIXED keeps its existing separate warning limit.
             int short_trial=test_nam && (limit<100 || trial_size(mode));
-            measure_route(mode,short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT,reserve,test_nam,cab!=NULL);
+            unsigned budget=short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
+            unsigned detail=measure_route(mode,budget,reserve,test_nam,cab!=NULL);
+#if DMA_EVIDENCE
+            ev->reason=detail;
+            ev->flags|=EV_TESTED|(dma_admission.interval ? EV_VALID : 0);
+            ev->limit=budget;
+            ev->peak=dma_admission.peak>65535 ? 65535 : dma_admission.peak;
+            ev->window=dma_admission.interval;
+            ev->faults=dma_admission.faults>255 ? 255 : dma_admission.faults;
+#else
+            (void)detail;
+#endif
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;
@@ -296,8 +323,9 @@ restore:
         probing=0;
     }
     if (passed && (!test_wet || worker_online())) {
-        for (unsigned j=1;j<sizeof latency_modes/sizeof *latency_modes;++j) {
-            mode=latency_modes[j];
+        unsigned selected_index=1;
+        for (;selected_index<sizeof latency_modes/sizeof *latency_modes;++selected_index) {
+            mode=latency_modes[selected_index];
             if (passed&(1u<<mode)) break;
         }
         passed &= ~(1u<<mode);
@@ -348,10 +376,19 @@ restore:
             history->faults |= 1u<<mode;
             if (ascending) probing=1;
         }
+#if DMA_EVIDENCE
+        DmaCandidate *bank=decision->event.row+selected_index-1;
+        bank->flags|=EV_BANK;
+        bank->reason=dma_admission.result;
+        bank->faults=dma_admission.faults>255 ? 255 : dma_admission.faults;
+#endif
         goto restore;
     }
 
 resume:
+#if DMA_EVIDENCE
+    decision->event.trial=dma_admission.result;
+#endif
     history->retry=fm1_ticks();
     history->retry_ram=dma_admission.result==PROBE_NO_SCRATCH;
     guitar_route=previous_route;

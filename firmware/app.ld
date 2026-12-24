@@ -52,6 +52,9 @@ SECTIONS {
         /* Group panel polling and foreground service outside the ALNK and USB cache lines. */
         *m12-unified/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
         *m12-modern/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
+        /* Keep the UI helpers and foreground run loop together to reduce ALNK conflicts. */
+        *m12-unified/*.o(.text.run .text.ui_*)
+        *m12-modern/*.o(.text.run .text.ui_*)
         *(.text*) *(.rodata*) *(.xip_cold)
         . = ALIGN(4);
         _etext = .;
@@ -89,7 +92,7 @@ SECTIONS {
     .noinit (NOLOAD) : {
         *(.noinit*) *(.ble.core) . = ALIGN(4);
         _cpu1_diag_start = .; *(.cpu1_diag) . = ALIGN(4); _cpu1_diag_end = .;
-        *(.crash.history) *(.scale.history) *(.dma.history)
+        *(.crash.history) *(.scale.history) KEEP(*(.scale.reserved)) *(.dma.history)
     } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
     _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;

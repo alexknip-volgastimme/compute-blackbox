@@ -462,9 +462,11 @@ static void bt_capture(void)
 {
     if (fm1_ble_bc.now>>24!=0xb1) return;
     radio.diag.step=fm1_ble_bc.now>>16&255;
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     radio.diag.group=fm1_ble_bc.now&255;
     radio.diag.op=fm1_ble_bc.op;
     radio.diag.address=fm1_ble_bc.addr;
+#endif
 }
 
 void bt_radio_latch(unsigned error)
@@ -770,6 +772,7 @@ int bt_radio_activate(void)
     fm1_ble_step(BT_STEP_VERIFY);
     uint32_t expected[]={radio.diag.pll_target,radio.diag.base_target,radio.diag.end_target};
     uint32_t observed[]={FM1_BT_PLL_TBL,FM1_BT_BB_BASE,FM1_BT_BB_END};
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
     radio.diag.pll_final=observed[0];
     radio.diag.base_final=observed[1];
     radio.diag.end_final=observed[2];
@@ -777,6 +780,7 @@ int bt_radio_activate(void)
     radio.diag.guard_head=dma_head;
     radio.diag.guard_tail=dma_tail;
     radio.diag.samples|=2u;
+#endif
     for (unsigned i=0;i<3;++i) {
         if (i==2 && radio.diag.end_written && radio.diag.end_written!=expected[i]) {
             observed[i]=radio.diag.end_written;
@@ -877,15 +881,21 @@ static void bt_freeze(unsigned reason)
     bt_capture();
     history.crash=(BtCrash){
         .reason=reason,.owned=radio.owned,.stage=radio.diag.step,.group=radio.diag.group,
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
         .op=radio.diag.op,.address=radio.diag.address,.samples=radio.diag.samples,
+#endif
         .starts=radio.run.adv_starts,.adv=radio.run.adv_events,.event_irq=radio.run.event_irq,
         .rx_irq=radio.run.rx_irq,.events=radio.run.conn_events,.guards=radio.run.guard_samples,
         .head=radio.run.head,.middle=radio.run.middle,.tail=radio.run.tail,.fault=radio.run.fault,
         .lut=radio.run.lut_source,.rows=radio.run.rows,.probes=radio.run.probes,.zero_end=radio.run.zero_end,
-        .expected=radio.diag.expected,.observed=radio.diag.observed,.pll=radio.diag.pll_final,
+        .expected=radio.diag.expected,.observed=radio.diag.observed,
+#if !COMPUTE_UNIFIED || COMPUTE_SCALE_TRACE
+        .pll=radio.diag.pll_final,
         .base=radio.diag.base_final,.end=radio.diag.end_final,.written=radio.diag.end_written,
         .pll_target=radio.diag.pll_target,.base_target=radio.diag.base_target,.end_target=radio.diag.end_target,
-        .t34=radio.diag.t34_final,.vm_base=radio.diag.vm_base,.vm_mask=radio.diag.vm_mask};
+        .t34=radio.diag.t34_final,
+#endif
+        .vm_base=radio.diag.vm_base,.vm_mask=radio.diag.vm_mask};
     trace.substep=fm1_ble_bc.gop;
     trace.last_stop=fm1_ble_bc.stop;
     history.trace=trace;

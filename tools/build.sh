@@ -32,6 +32,13 @@ if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 expanded=0
 modern=0
 hardware_dsp=0
+debug_diag=0
+if [ "${1:-}" = m12-debug-modern ] || [ "${1:-}" = m12-debug-legacy ]; then
+    test "$#" -eq 1
+    debug_diag=1
+    release=$release.debug
+    if [ "$1" = m12-debug-modern ]; then set -- m12-modern; else set -- m12-unified; fi
+fi
 if [ "${1:-}" = m12-hwdsp-modern ] || [ "${1:-}" = m12-hwdsp-legacy ]; then
     test "$#" -eq 1
     hardware_dsp=1
@@ -119,6 +126,11 @@ if [ "$modern" = 1 ]; then
 fi
 if [ "$hardware_dsp" = 1 ]; then
     if [ "$modern" = 1 ]; then b=build/m12-hwdsp-modern; else b=build/m12-hwdsp-legacy; fi
+fi
+if [ "$debug_diag" = 1 ]; then
+    if [ "$modern" = 1 ]; then b=build/m12-debug-modern; else b=build/m12-debug-legacy; fi
+elif [ "$expanded" = 1 ]; then
+    scale_trace=0
 fi
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk

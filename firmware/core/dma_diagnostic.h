@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "../ble/radio.h"
+#if !COMPUTE_SCALE_TRACE
+// Preserve the 0.8.1 NOINIT DMA cookie address across upgrade and rollback.
+static uint32_t scale_reserved[15] __attribute__((used,section(".scale.reserved")));
+#endif
 // CPU0 ALNK owns the window. Each SDK callback replaces it before pairing.
 static volatile unsigned dma_window;
 enum { DMA_ARENA=1, DMA_CALLBACK, DMA_PAIR, DMA_ENTRY, DMA_CURSOR, DMA_WET };

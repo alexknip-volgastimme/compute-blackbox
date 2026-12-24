@@ -2,8 +2,8 @@
 #include "../ble/radio.h"
 
 BtDiscovery bt_discovery; // Main BSS, survives radio resets until next peripheral connection.
-// Keep the frozen USB copy in common BSS too, preserving the layout of DSP state.
-BtDiscovery bt_discovery_copy;
+// The snapshot is filled before the transaction token is published.
+BtDiscovery bt_discovery_copy __attribute__((section(".ble.report")));
 
 typedef struct {
     uint32_t tag;
@@ -37,6 +37,9 @@ static struct {
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
+#if DMA_EVIDENCE
+static unsigned dma_radio_mode(void) { return bt.mode; }
+#endif
 static int external_midi_ready(void)
 {
     // Radio stack RAM is initialized only when a role starts.
