@@ -111,6 +111,7 @@ def select(paths, mode):
     probes = {"tests/" + n.replace("-", "_") + ".py": n for n in HOST_PROBES}
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
     probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
+    probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
     rows = (
         inventory()
         if mode in ("full", "release")
@@ -248,11 +249,11 @@ def module_checks(manifests, rows, check):
             check(PY, f"tests/{key}.py", pkg)
         if key in HOST_PROBES:
             check(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
-        if key in ("sc-02maschine", "epiano"):
+        if key in ("sc-02maschine", "epiano", "env-shaper"):
             exe = ROOT / "build/host" / key
-            flags = (
-                ["-ffp-contract=off", "-DLLFX_HEADROOM=1"] if key == "epiano" else []
-            )
+            flags = ["-DLLFX_HEADROOM=1"] if key in ("epiano", "env-shaper") else []
+            if key == "epiano":
+                flags.append("-ffp-contract=off")
             if check(
                 "cc",
                 "-std=c11",
@@ -263,7 +264,7 @@ def module_checks(manifests, rows, check):
                 *flags,
                 "-DLLFX_SAMPLE_RATE=48000",
                 "-Isdk/llfx",
-                f"tests/{key}.c",
+                "tests/env_shaper.c" if key == "env-shaper" else f"tests/{key}.c",
                 "-lm",
                 "-o",
                 exe,
