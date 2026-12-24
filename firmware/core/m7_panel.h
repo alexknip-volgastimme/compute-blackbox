@@ -1297,7 +1297,8 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
 {
     // A second panel key supersedes the first. Chords have already been
     // claimed by the special handlers before arriving here.
-    static unsigned epoch,target,pressed_effect;
+    static unsigned epoch;
+    static uint8_t target,pressed_effect,toggled;
     static FxInstance *pressed;
     unsigned effect=(page==FX_VIEW || page==FX_EDIT) ? fx_selected : FX_SLOTS;
     unsigned slot=shortcut_slot(key);
@@ -1309,6 +1310,7 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
         shortcut_owner=key;
         target=slot;
         pressed_effect=effect;
+        toggled=0;
         epoch=preset_epoch;
         pressed=inst;
         return;
@@ -1328,6 +1330,8 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
         }
         return;
     }
+    int current=effect<FX_SLOTS && slot==effect && inst;
+    if (current && duration>=REPLACE_HOLD_TICKS) replace=1;
     if (key==2 && !released) {
         if (replace) {
             mod_replace_slot=slot;
@@ -1335,12 +1339,19 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
         }
         return;
     }
+    if (current) {
+        // Keep ownership after bypass so the same hold can reach Replace FX.
+        if (!toggled) {
+            toggled=1;
+            shortcut_hold(key,slot);
+        }
+        if (!released && !replace) return;
+    }
     shortcut_owner=BUTTON_NONE;
     if (replace) {
         if (page==TUNER) panel_home();
         quick_replace_open(slot,key,page==CHAIN_VIEW || fx_from_chain);
-    } else if (effect<FX_SLOTS && slot==effect) shortcut_hold(key,slot);
-    else panel_shortcut(key);
+    } else if (!current) panel_shortcut(key);
 }
 
 static int micro_panel_current(void)

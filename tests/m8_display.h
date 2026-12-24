@@ -175,27 +175,38 @@ static void test_home_with_effects(void)
     panel_effect_open(0);
     keys_at(KEY_FX,13500); keys_at(KEY_FX,14199); assert(fx_live.enabled==11);
     keys_at(KEY_FX,14200); assert(fx_live.enabled==10);
-    keys_at(KEY_FX,14899); assert(page==FX_VIEW);
+    keys_at(KEY_FX,14899); assert(page==FX_VIEW && fx_live.enabled==10);
     keys_at(KEY_FX,14900);
-    assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==10);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==0 && picking_category);
     keys_at(KEY_FX,15400); keys_at(0,15420);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && fx_live.enabled==10);
+    chain_panel_back();
     assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==10);
     keys_at(KEY_FX,15500); keys_at(KEY_FX,16200); keys_at(0,16220);
-    assert(fx_live.enabled==11);
+    assert(page==FX_VIEW && fx_live.enabled==11);
     panel_home();
     keys_at(KEY_MOD,16400); keys_at(KEY_MOD,17800); assert(mod_replace_preview);
     assert(panel_shift(KEY_MOD,1));
     keys_at(0,17840); assert(page==CHAIN_VIEW && !mod_replace_preview);
     shortcut_tap(2); shortcut_tap(2);
     assert(page==FX_VIEW && fx_selected==2);
-    keys_at(KEY_MOD,18000); keys_at(KEY_MOD,19900);
+    keys_at(KEY_MOD,18000); keys_at(KEY_MOD,19399);
     assert(fx_live.enabled==11 && !mod_replace_preview);
+    keys_at(KEY_MOD,19400);
+    assert(fx_live.enabled==11 && mod_replace_preview && mod_replace_slot==2);
     keys_at(0,19920);
-    assert(page==FX_VIEW && fx_selected==2 && fx_live.enabled==15);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==2 && fx_live.enabled==15);
+    chain_panel_back();
+    assert(page==FX_VIEW && fx_selected==2 && !mod_replace_preview);
     assert(!fx_toggle(2));
     keys_at(KEY_FX,20000);
     assert(!llp_apply(0));
     keys_at(0,20900); assert(fx_live.enabled==11); // cancelled, even on same-address recall
+    panel_effect_open(0);
+    keys_at(KEY_FX,21000); keys_at(KEY_FX,21700); assert(fx_live.enabled==10);
+    assert(!llp_apply(0));
+    keys_at(KEY_FX,22400); keys_at(0,22420);
+    assert(page!=DIRECT_VIEW && fx_live.enabled==11); // recall also cancels the second stage
     // Redirect DLY to a bypassed slot while slot 4 remains on.
     page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);
@@ -231,6 +242,12 @@ static void test_home_with_effects(void)
     assert(!fx_install(fx_transfer,bytes,4,0));
     panel_effect_open(4);
     unsigned mask=fx_live.enabled;
+    // A long press must target this instance, even on a sparse scan.
+    keys_at(KEY_FX,12400); keys_at(0,13800);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4);
+    assert(fx_live.enabled==(mask^16));
+    chain_panel_back();
+    assert(!fx_toggle(4));
     keys_at(KEY_AMP,14000); keys_at(0,14040);
     assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==mask);
     // Assign an empty position through Settings, save, then add directly.
