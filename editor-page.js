@@ -5,7 +5,7 @@ import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapa
 import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=events-0715";
 import {startCopilot} from "./copilot.js?v=blefix-1";
-import { startEditor } from "./editor.js?v=route-range-1";
+import { startEditor } from "./editor.js?v=controls-1";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
@@ -367,6 +367,7 @@ for (const name of Object.keys(views)) $("tab-"+name).onclick=()=>{
     $(id).hidden=tab!==name;
     $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
   }
+  if (name==="settings") editor?.refreshSettings();
   if (name==="memory") editor?.refreshMemory();
   else editor?.closeMemory();
 };

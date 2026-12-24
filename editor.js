@@ -2,6 +2,7 @@ import {sections as routeSections,insert,before,destination,insertion,room,split
 const settingsPage=device=>device?.demo ? 11 : midiPage(device?.firmwareInfo?.version);
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
+import {controlCache} from "./control-cache.js?v=1";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 import {fetchDevPreset} from "./dev-preset.js?v=midi-list-072";
@@ -108,8 +109,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
-  let midi=null, midiKey="";
-  const midiSchemas=new Map();
+  let midi=null, midiKey="", midiRevision=null;
+  const ccs=Array.from({length:128},(_,n)=>["CC "+n,n]);
   function learnButton(kind,slot,field) {
     const button=h("button",{type:"button",className:"midi-learn",disabled:!!selectedDevice.demo,
       title:selectedDevice.demo ? "Connect a pedal to learn" : "Move a controller connected to the pedal"});
@@ -131,23 +132,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     };
   });
   $("midi-defaults").onclick=()=>send(edit.globalCc,midiDefaults);
-  function paintMidi(s) {
-    const key=JSON.stringify([midi,s.ids,s.missing,s.library,s.active]);
-    if (key===midiKey) return;
-    midiKey=key;
+  function pick(name,items,value,change) {
+    const select=h("select",{ariaLabel:name});
+    options(select,items,value);
+    select.onchange=()=>{const v=Number(select.value);select.value=value;change(v);};
+    return select;
+  }
+  function paintGlobalMidi() {
     if (midi.liveFsw!==undefined) {
       $("default-page").value=midi.defaultLive;
       $("live-fsw").value=midi.liveFsw;
       if (midi.recallScene!==undefined) $("recall-scene").value=midi.recallScene;
     }
-    for (const button of $("block").querySelectorAll(".midi-learn")) button.refresh();
-    const pick=(name,items,value,change)=>{
-      const select=h("select",{ariaLabel:name});
-      options(select,items,value);
-      select.onchange=()=>{const v=Number(select.value);select.value=value;change(v);};
-      return select;
-    };
-    const ccs=Array.from({length:128},(_,n)=>["CC "+n,n]);
     const globals=["RX Channel","Scene Select","Scene Prev","Scene Next","Preset Prev","Preset Next","Tap Tempo","Tuner"];
     const channels=Array.from({length:16},(_,n)=>[String(n+1),n]).concat([["OMNI",16]]);
     const globalRows=globals.map((name,i)=>{
@@ -157,6 +153,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return h("div",{className:"midi-line"},h("label",{},name,input),...(i ? [learnButton(2,0,i)] : []));
     });
     $("midi-commands").replaceChildren(...globalRows);
+  }
+  function paintMidiTargets(s,slotsByIndex) {
+    const key=JSON.stringify([midi,s.ids,s.missing,s.library,s.active,
+      ...Array.from(slotsByIndex.values(),slot=>[slot.crc,slot.params.map(p=>[p.max,p.hidden,p.readOnly])])]);
+    if (key===midiKey) return;
+    midiKey=key;
     const slots=s.ids.flatMap((id,n)=>!id || (s.missing & (1<<n)) ? [] :
       [[(n+1)+" · "+(installed.find(e=>e.id===id)?.name || "LLFX"),n]]);
     const rows=[];
@@ -165,7 +167,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     midi.maps.forEach((map,row)=>{
       if (!map) return;
       const change=patch=>write(row,{...map,...patch});
-      const params=midiSchemas.get(map.slot)?.params || [];
+      const params=slotsByIndex.get(map.slot)?.params || [];
       const targets=[["Bypass",255],...params.flatMap((p,k)=>p.readOnly || p.hidden || p.name==="FOOT CC" || p.name==="FOOT SOURCE" ? [] : [[p.name,k]])];
       const slotList=slots.some(([,n])=>n===map.slot) ? slots : [["Missing FX",map.slot],...slots];
       if (!targets.some(([,k])=>k===map.field)) targets.push([params[map.field]?.name || "Unavailable",map.field]);
@@ -206,7 +208,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("midi-rows").replaceChildren(...rows);
   }
   let namModels=null, namModelsRevision=null, namModelsDevice=null;
-  const definitions=new Map(), samples=new Map(), intents=new Map();
+  const definitions=controlCache(), samples=new Map(), intents=new Map();
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
   let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
@@ -385,7 +387,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     for (const option of $("live-fsw").options)
       if (option.index>=2) option.disabled=option.hidden=page<11;
     $("panel-global").disabled=!ready;
-    $("midi-global").disabled=$("midi-preset").disabled=!ready;
+    $("midi-global").disabled=!ready;
+    $("midi-preset").disabled=!ready || midiRevision!==state?.rev;
     const showMidi=page!==0;
     $("midi-global").hidden=$("midi-preset").hidden=!showMidi;
     $("legacy-scene-cc").hidden=showMidi;
@@ -437,7 +440,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     memory.controls(libraryWritable && !locked && !working);
     if ($("add-dialog").open) addControls();
   }
-  let focusSlot=0, dragSlot=null, junction=null;
+  let focusSlot=0, selectionEpoch=0, dragSlot=null, junction=null;
   function withLink(device,action,skipBusy=false) {
     const run=device.demo ? action=>action() : usePedal;
     return run(async()=>{
@@ -454,7 +457,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
-    midi=null; midiSchemas.clear(); midiKey="";
+    midi=null; midiKey=""; midiRevision=null;
+    $("midi-rows").replaceChildren(); $("midi-commands").replaceChildren();
     rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
     document.body.classList.remove("inspecting");
     lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
@@ -472,7 +476,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (current!==selectedDevice) {
       if (current && (!current.incremental || cacheOwner!==current.inputId)) {
         libraryRevision=bankRevision=irRevision=null;
-        names=[]; installed=[]; impulses=[]; bankColors=null; definitions.clear();
+        names=[]; installed=[]; impulses=[]; bankColors=null;
       }
       if (current) cacheOwner=current.inputId;
       selectedDevice=current;
@@ -489,6 +493,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     controls();
   }
   function send(op,bytes,rev=state.rev) {
+    if (op===edit.map && midiRevision!==state?.rev) return;
+    if (op===edit.param && (rev!==state?.rev || bytes[0]!==focusSlot || junction ||
+        !rows.some(row=>row.i===focusSlot && !row.loading && !row.missing))) return;
     // Route faders share the bounded intent queue. Topology changes still
     // use a transaction. Read state page 8 to confirm the new revision.
     if (op===edit.route || (selectedDevice?.incremental && [edit.param,edit.enable,edit.scene].includes(op))) {
@@ -644,12 +651,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const restoreFocus=chain.contains(document.activeElement);
     function select(i) {
       junction=null;
+      if (focusSlot!==i) ++selectionEpoch;
       focusSlot=i;
       if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
       if (selectedDevice?.incremental) {
         const row=slots.find(item=>item.i===i);
-        if (row && !row.missing && samples.get(i)?.revision!==s.rev) row.loading=true;
-        detailDue=true; window.setTimeout(poll,0);
+        if (row && !row.missing && row.revision!==s.rev) row.loading=true;
+        detailDue=true; requestDetails();
       }
       paintChain(s,slots);
       chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
@@ -1455,21 +1463,50 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (widget) widget.append(h("small",{className:"delay-readout",textContent:text}));
     }
   }
+  // Static controls are package-wide. Samples belong to one physical slot
+  // and one live revision, including when several MIDI rows target that slot.
+  async function readControls(link,device,s,i,current) {
+    const id=s.ids[i], old=samples.get(i);
+    const previous=old?.id===id && old.library===s.library && old.active===s.active && old.scene===s.scene ? old : null;
+    let sample=previous;
+    if (sample?.revision!==s.rev) {
+      const context=device.editorEvents ? [...le32(id),s.active,s.scene] : [];
+      const live=await editorValues(link,i,s.rev,previous,context);
+      if (!current()) return;
+      const schema=await definitions.resolve(device,id,live,()=>editorSlot(link,i,s.rev,true,true,true));
+      if (!current()) return;
+      sample={id,library:s.library,active:s.active,scene:s.scene,revision:s.rev,
+        crc:live.crc,signature:live.signature,values:live.values,schema};
+      samples.set(i,sample);
+    }
+    // Quick ACKs may mutate the displayed controls. Keep the confirmed values separate.
+    const params=sample.schema.params.map((p,k)=>({...p,...sample.values[k],
+      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
+    return {...sample,params};
+  }
+
+  async function loadMidiTargets(link,device,s) {
+    if (!midi || midiRevision===s.rev || ($("settings").hidden && midi.maps.some(Boolean))) return;
+    const current=()=>device===selectedDevice && state===s && !$("settings").hidden;
+    const targets=new Map();
+    for (const map of midi.maps) {
+      if (!map || !s.ids[map.slot] || (s.missing & (1<<map.slot)) || targets.has(map.slot)) continue;
+      const slot=device.incremental ? await readControls(link,device,s,map.slot,current) :
+        rows.find(row=>row.i===map.slot);
+      if (!current()) return;
+      targets.set(map.slot,slot);
+    }
+    paintMidiTargets(s,targets);
+    midiRevision=s.rev;
+    $("midi-preset").disabled=locked || working;
+  }
   async function loadDetail(link,device,s) {
     const i=focusSlot, row=rows.find(r=>r.i===i);
     if (junction || !row || row.missing) {detailDue=false;return;}
-    const old=samples.get(i);
-    const context=device.editorEvents ? [...le32(s.ids[i]),s.active,s.scene] : [];
-    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null,context);
-    if (junction || selectedDevice!==device || i!==focusSlot || s!==state) return;
-    sample.revision=s.rev;
-    let schema=definitions.get(sample.crc);
-    if (!schema) {
-      schema=await editorSlot(link,i,s.rev,true,true,true);
-      if (junction || device!==selectedDevice || i!==focusSlot || s!==state) return;
-      if (definitions.size>=64) definitions.delete(definitions.keys().next().value);
-      definitions.set(sample.crc,schema);
-    }
+    const current=()=>!junction && selectedDevice===device && i===focusSlot && s===state;
+    const sample=await readControls(link,device,s,i,current);
+    if (!current()) return;
+    const {schema,params}=sample;
     let modelsChanged=false;
     if (schema.features&4 && (device!==namModelsDevice || namModelsRevision!==s.library)) {
       const capabilities=await executionCapabilities(link,true);
@@ -1478,16 +1515,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       namModels=models; namModelsDevice=device; namModelsRevision=s.library;
       modelsChanged=true;
     }
-    if (schema.params.length!==sample.values.length) throw Error("Module definition changed");
-    samples.set(i,Object.assign(sample,{id:s.ids[i]}));
-    const params=schema.params.map((p,k)=>({...p,...sample.values[k],
-      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
     const tree=schema.layout?.version===2;
     const shape=p=>JSON.stringify({...p,value:undefined,...(tree ? {hidden:undefined} : {})});
     const previous=row.params;
-    const updateInPlace=!modelsChanged && old && old.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
+    const updateInPlace=!modelsChanged && row.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
       previous.every((p,k)=>shape(p)===shape(params[k]));
-    Object.assign(row,schema,{loading:false,params});
+    const sameModule=row.crc===sample.crc;
+    Object.assign(row,schema,{loading:false,params,crc:sample.crc,revision:s.rev});
     detailDue=false;
     if (updateInPlace) {
       row.refreshLayout?.(params);
@@ -1502,7 +1536,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const index=active?.closest("[data-control-index]")?.dataset.controlIndex;
     const y=active?.getBoundingClientRect().top;
     paintChain(s,rows); markPending();
-    if (index!==undefined && old?.crc===sample.crc) {
+    if (index!==undefined && sameModule) {
       const selector=active.tagName==="INPUT" ? "input[type="+active.type+"]" : active.tagName;
       const control=$("block").querySelector('[data-control-index="'+index+'"]:not([hidden]) '+selector);
       if (control) {
@@ -1516,7 +1550,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   async function sync(link,device,fast=false) {
     let snapshot=await readState(link,device,state);
     for (let retry=0;;++retry) {
-      try { return await applySnapshot(link,device,snapshot,fast); }
+      try {
+        await applySnapshot(link,device,snapshot,fast);
+        if (device===selectedDevice && state?.rev===snapshot.rev)
+          await loadMidiTargets(link,device,state);
+        return;
+      }
       catch (error) {
         if (error.pedalStatus!==5 || retry>=2 || selectedDevice!==device) throw error;
         const current=await readState(link,device,null);
@@ -1553,16 +1592,19 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (settingsPage(device)) {
       const next=await midiState(link,s.rev,settingsPage(device));
       if (device!==selectedDevice) return;
-      if (s.library!==state?.library || s.active!==state?.active || s.ids.some((id,i)=>id!==state?.ids[i]))
-        midiSchemas.clear();
-      for (const map of next.maps) {
-        if (!map || !s.ids[map.slot] || (s.missing & (1<<map.slot)) || midiSchemas.has(map.slot)) continue;
-        const schema=await editorSlot(link,map.slot,s.rev,true,true,true);
-        if (device!==selectedDevice) return;
-        midiSchemas.set(map.slot,schema);
-      }
+      const changed=JSON.stringify(next)!==JSON.stringify(midi);
       midi=next;
-      paintMidi(s);
+      if (changed) {
+        paintGlobalMidi();
+        for (const button of $("block").querySelectorAll(".midi-learn")) button.refresh();
+      }
+      if (changed || s.library!==state?.library || s.active!==state?.active ||
+          s.ids.some((id,i)=>id!==state?.ids[i]) || s.missing!==state?.missing) {
+        $("midi-rows").replaceChildren();
+        midiKey="";
+        midiRevision=null;
+        $("midi-preset").disabled=true;
+      }
     }
     // Physical switches and parameter changes normally leave the bank and chain intact.
     if (device.incremental && state && Object.keys(s).every(key=>{
@@ -1636,16 +1678,24 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     })).catch(e=>{report(e.message,true);}).finally(()=>{working=false;controls();});
     return pending;
   }
+  function requestDetails() {
+    // A tap during a slow transfer must survive the busy guard in poll().
+    const requested=selectionEpoch;
+    pending.then(()=>{
+      if (requested===selectionEpoch && (detailDue || (!$("settings").hidden && midiRevision!==state?.rev)))
+        window.setTimeout(poll,0);
+    });
+  }
   function poll(fromEvent=false) {
     if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) {
       if (fromEvent && selectedDevice) scheduleEvents(eventInterval(selectedDevice));
       return;
     }
     pollBusy=true;
-    const device=selectedDevice, stream=eventStream;
+    const device=selectedDevice, stream=eventStream, startSelection=selectionEpoch;
     let retryDelay=eventInterval(device);
     pending=withLink(device,async link=>{
-      const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice;
+      const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice || startSelection!==selectionEpoch;
       const background=device.incremental && link.exchange ? {exchange:async (...args)=>{
         if (foregroundWaiting()) throw interrupted;
         const result=await link.exchange(...args);
@@ -2099,6 +2149,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh() {
+    definitions.refresh();
     refreshing=true;
     controls();
     try {
@@ -2204,7 +2255,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     await sendImpulse(link,bytes,bundled ? slot : undefined);
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
-  refreshCatalog();
+  const initialCatalog=refreshCatalog();
+  function refreshSettings() {
+    if (midi && midiRevision!==state?.rev) {
+      $("midi-preset").disabled=true;
+      requestDetails();
+    }
+  }
   document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
   window.setInterval(poll,1000);
   controls();
@@ -2212,5 +2269,5 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     update(device,true,true);
     await sync(link,device);
   }
-  return {update,initialize,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
+  return {update,initialize,initialCatalog,refreshSettings,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
 }
