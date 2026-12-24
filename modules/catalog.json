@@ -361,6 +361,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1347826995,
+      "version": 1,
+      "name": "PV53 AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/PV53-AMP.llfx",
+      "sha256": "5caca5d5dc1e2ade8faa8cbdf56af41cebd2d423c0697dba71513bda63998a3c",
+      "packageBytes": 5024,
+      "stateBytes": 508,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1312902468,
       "version": 5,
       "name": "NAM",
