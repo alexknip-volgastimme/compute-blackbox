@@ -159,6 +159,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1347830834,
+      "version": 1,
+      "name": "PV52 DISTORTION",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/PV52-DISTORTION.llfx",
+      "sha256": "48895592c55a395846925b242025313d87173960fb9ac08b66539a68217e64fa",
+      "origin": "COMPUTE",
+      "packageBytes": 5238,
+      "stateBytes": 484,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1380732209,
       "version": 2,
       "name": "RED LLAMA",
@@ -325,6 +340,21 @@
       "sha256": "26cb35882a8c9e0367763894fbee8163b7a6f608e2015f775cddabeb87b196db",
       "packageBytes": 5162,
       "stateBytes": 240,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1347826994,
+      "version": 4,
+      "name": "PV52 AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/PV52-AMP.llfx",
+      "sha256": "a556a24ce7caea8b7c45625f9636eba25e103085e5cfb642e85dbdd6b913c655",
+      "packageBytes": 4804,
+      "stateBytes": 256,
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,

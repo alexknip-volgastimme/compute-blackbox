@@ -1,0 +1,63 @@
+{
+  "id": "0x50564432",
+  "version": 1,
+  "name": "PV52 DISTORTION",
+  "category": "DRV",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 484,
+  "latency_frames": 3,
+  "parameters": [
+    {
+      "name": "GAIN",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 80,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 75,
+      "step": 1
+    },
+    {
+      "name": "BASS",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MIDDLE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "TREBLE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BOOST",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    }
+  ],
+  "optimize": "speed",
+  "no_jump_tables": true
+}
