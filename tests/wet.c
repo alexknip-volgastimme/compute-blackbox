@@ -450,6 +450,32 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending);
+        dry->ticks16=20*FM1_TICKS_PER_US;
+        // A structural edit inherits the current period until its one
+        // deferred check. A transient blocker is not a decision on DMA8.
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        assert(!chain_remove(1) && topology_check_pending);
+        mode_is(16);
+        run_periods(48);
+        topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+        adaptive_observe(0,0,1);
+        assert(strikes==1);
+        adaptive_service();
+        mode_is(16);
+        assert(topology_check_pending);
+        run_periods(48);
+        assert(!strikes);
+        topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+        tuning=1;
+        adaptive_service();
+        assert(topology_check_pending);
+        tuning=0;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        assert(!topology_check_pending && dma_admission.attempts==attempts);
+        mode_is(8);
         puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
         return 0;
     }

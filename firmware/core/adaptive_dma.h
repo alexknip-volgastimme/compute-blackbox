@@ -763,7 +763,10 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
     } else if (strikes && ++clean_blocks >= 32) {
         strikes = clean_blocks = 0;
         adaptive_pending &= DMA_FAULT_PENDING;
-        if (dma_recovery.pending) dma_recovery.since=fm1_ticks();
+        if (dma_recovery.pending) {
+            dma_recovery.since=fm1_ticks();
+            dma_recovery.peak=0;
+        }
     }
 }
 
@@ -778,7 +781,7 @@ static void adaptive_status(const DmaDecision *d)
 
 #if COMPUTE_M7
 static unsigned probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
-                            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident);
+                            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending);
 
 static int dma_can_probe(const DmaDecision *d,unsigned services)
 {
@@ -880,9 +883,22 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     if (d.mode<0 && transition<=DMA_TOPOLOGY && dma_can_probe(&d,services)) {
         // probe_route rechecks USB under exclusion before staging. Its
         // history allocation, backup and measurements need IRQs enabled.
+        // The current period prevents speculative downshifts during edits.
+        // Once a synchronous edit already requires a muted trial, that
+        // temporary floor must not exclude the only size that might fit.
+        // Keep SAFE, explicit floors, history vetoes and resource checks.
+        int ascending=0;
+        if (transition==DMA_TOPOLOGY && fixed<0 && floor>8 && !nam && !cab &&
+            !candidates && !wet.owner && !wet_requested(next) && !sync_tail_plan(next)) {
+            DmaDecision trial=plan_graph_for(next,services,fixed,limit,additional_floor,transition);
+            if (dma_can_probe(&trial,services) && (trial.probe_modes & ~d.probe_modes)) {
+                d=trial;
+                ascending=1;
+            }
+        }
         dma_recovery.requested=0;
         record=timing_for(&d.key);
-        unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident);
+        unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
         if (rc) return rc;
         probed=1; // probe_route returns with IRQs excluded on success
     }
@@ -902,7 +918,11 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         if (services!=requested_services()) goto services_changed;
         if (transition==DMA_RECHECK || transition==DMA_RECOVER) {
             int smaller=d.mode>=0 && modes[d.mode].frames<modes[active_mode].frames;
-            if (adaptive_pending || strikes || !smaller) goto unchanged;
+            // An IRQ can invalidate the decision while the planner runs.
+            // Consume a one-shot check only after this last validation.
+            if (adaptive_pending || strikes || budget_changed || tuning || adaptive_busy) goto unchanged;
+            if (transition==DMA_RECHECK) topology_check_pending=0;
+            if (!smaller) goto unchanged;
         }
 #if COMPUTE_WET
         if (admitted && (m3_load() & io)==io) {
@@ -1040,6 +1060,12 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     // interrupt that happened during foreground planning.
     if (restart || record!=observing || fixed!=fixed_mode)
         strikes = clean_blocks = adaptive_pending = 0;
+    if (dma_recovery.pending && (restart || record!=observing)) {
+        // A peak in raw ticks belongs to one graph and one DMA period.
+        dma_recovery.peak=0;
+        dma_recovery.since=fm1_ticks();
+        if (record!=observing) dma_recovery.backoff=0;
+    }
     observing = record;
     if (d.reason==peak_warning) record->clean[d.mode]=0;
 #if COMPUTE_WET
@@ -1106,7 +1132,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // A live edit admitted only at a larger size also needs a path
         // back down once the workload settles. Reuse normal hysteresis.
         int promoted=fixed<0 && previous>=0 && !(services&(LOAD_IN|LOAD_OUT)) &&
-            (probed || transition==DMA_HOLD || transition==DMA_TOGGLE) &&
+            (probed || transition==DMA_HOLD || transition==DMA_TOGGLE || transition==DMA_TOPOLOGY) &&
             modes[d.mode].frames>modes[previous].frames;
         if (startup_pressure || pressure || promoted) {
             if (previous<0 || dma_recovery.retry_from!=modes[d.mode].frames)
@@ -1357,6 +1383,10 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
                 dma_meter.peak=dma_meter.gap=0;
             }
 #endif
+            if (dma_recovery.pending && observing!=sample) {
+                dma_recovery.since=fm1_ticks();
+                dma_recovery.peak=dma_recovery.backoff=0;
+            }
             observing=sample;
             budget_changed=0;
         }
@@ -1405,10 +1435,14 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         if (dma_recovery.backoff<5) ++dma_recovery.backoff;
     }
     if (topology_check_pending && fm1_ticks()-topology_edited_at>=TOPOLOGY_SETTLE_TICKS) {
-        topology_check_pending=0;
-        if (!adaptive_pending && services==adaptive_services && fixed_mode<0 && active_mode>=0 &&
-            !(COMPUTE_M7 && tuning) && !(services&(LOAD_IN|LOAD_OUT)))
-            commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK);
+        if (fixed_mode>=0) topology_check_pending=0;
+        else if (active_mode>=0 && !adaptive_pending && !strikes && !adaptive_busy &&
+                 !budget_changed && !tuning && services==adaptive_services && !(services&(LOAD_IN|LOAD_OUT))) {
+            // A rolled-back cold start has already cost an interruption.
+            // Don't let an older recovery request immediately repeat it.
+            if (commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK) &&
+                !topology_check_pending) dma_recovery.pending=0;
+        } else topology_edited_at=fm1_ticks();
     }
     if (!adaptive_pending && services == adaptive_services) {
         retry_services=0;

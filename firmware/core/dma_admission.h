@@ -78,7 +78,7 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode,unsign
 
 static unsigned __attribute__((noinline,minsize))
 probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
-            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident)
+            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending)
 {
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
@@ -204,7 +204,8 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
 
     unsigned passed=0;
     unsigned last=sizeof latency_modes/sizeof *latency_modes-1;
-    unsigned j=test_nam ? 1 : last;
+    ascending |= test_nam;
+    unsigned j=ascending ? 1 : last;
     int probing=1;
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
@@ -244,13 +245,13 @@ restore:
         memset(inst->state+n,0,size-n);
     }
     if (probing) {
-        // NAM has an exclusive worker. Try the smallest compatible size
-        // first and stop as soon as the full route passes.
+        // NAM and edits extending a trial below the live period can
+        // stop at the first full pass. Still validate the real banks.
         while (j && j<=last && !(decision->probe_modes&(1u<<latency_modes[j])))
-            j=test_nam ? j+1 : j-1;
+            j=ascending ? j+1 : j-1;
         if (j && j<=last) {
             mode=latency_modes[j];
-            j=test_nam ? j+1 : j-1;
+            j=ascending ? j+1 : j-1;
             fm1_irq_off();
             sync_prepare(next);
             guitar_route=*route;
@@ -279,7 +280,7 @@ restore:
             if (dma_admission.result==PROBE_ACCEPTED) {
                 history->probe_failed &= ~bit;
                 passed|=bit;
-                if (test_nam) probing=0;
+                if (ascending) probing=0;
                 history->demand[mode]=dma_admission.peak+reserve;
                 history->window[mode]=dma_admission.interval;
                 history->faults &= ~bit;
@@ -345,7 +346,7 @@ restore:
             dma_admission.result=dma_admission.per_mode[mode]=PROBE_START;
         } else {
             history->faults |= 1u<<mode;
-            if (test_nam) probing=1;
+            if (ascending) probing=1;
         }
         goto restore;
     }
