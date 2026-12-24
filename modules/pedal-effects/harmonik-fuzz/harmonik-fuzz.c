@@ -7,15 +7,16 @@
 typedef struct {
     float bass, fat_k, edge, lead_k, drive;
     float high_k, tone, tone_k, level, dry;
+    float bias, bulk_k, rect, feed;
 } Control;
 typedef struct {
     Control current, target;
     float input, coupling, fat, lead, base, bulk, charge, body, feedback, inter, junction, load, dc, high, tone;
     float in[7], mid[7], delay[3];
     int32_t dry[14];
-    unsigned index, key, dry_key, remaining;
+    unsigned index, key, mix_key, remaining;
 } Fuzz;
-_Static_assert(sizeof(Fuzz)==280,"manifest state size");
+_Static_assert(sizeof(Fuzz)==312,"manifest state size");
 
 INLINE float low(float x,float *s,float k)
 {
@@ -51,7 +52,8 @@ INLINE float front(Fuzz *s,float x)
 // at fixed capacitor states, then advance the three charge states once.
 INLINE float pair(Fuzz *s,float x)
 {
-    float shift=C26*low(__builtin_fabsf(x),&s->bulk,C27);
+    const Control *c=&s->current;
+    float shift=c->bias*low(__builtin_fabsf(x),&s->bulk,c->bulk_k);
     float drive=C9*(x+shift-C8*s->charge)-C30*s->feedback;
     float offset=C14+C15*C12*s->body;
     // Predict Q2 from the open-loop current and the stored body charge.
@@ -63,14 +65,14 @@ INLINE float pair(Fuzz *s,float x)
     // With these coefficients |body| < 1.77 and the argument stays
     // inside +/-1.72. Only the diode stage needs the clamp.
     float t=curve(C15*b+offset)-curve(C14);
-    low(b+C10*__builtin_fabsf(b)+C31*t,&s->charge,C11);
+    low(b+c->rect*__builtin_fabsf(b)+C31*t,&s->charge,C11);
     low(b-C32*t,&s->body,C13);
     low(t+C33*__builtin_fabsf(t),&s->feedback,C34);
     float u=t-C16*low(t,&s->inter,C17);
     // The asymmetric clipper retains charge between the two edges.
     // Keep the operating point silent even with float rounding.
     float memory=s->junction;
-    float h=C18*u+C35*b-C37*memory;
+    float h=C18*u+c->feed*b-C37*memory;
     float q=knee(h+C19*__builtin_fabsf(h)+C36)-knee(C36);
     low(q+C38*__builtin_fabsf(q),&s->junction,C39);
     return q+C20*u+C28*b+C40*__builtin_fabsf(b)
@@ -94,7 +96,8 @@ INLINE float output_stage(Fuzz *s,float u)
 INLINE void configure(Fuzz *s,const uint8_t *p)
 {
     unsigned key=1u+p[0]+(p[1]<<7)+(p[2]<<14)+(p[3]<<21);
-    if (s->key==key && s->dry_key==p[4]) return;
+    unsigned mix_key=p[4]+(p[5]<<8);
+    if (s->key==key && s->mix_key==mix_key) return;
     float h=p[0], f=p[1], t=p[2], v=p[3]*.01f;
     // Ease into the steep treble boost while preserving measured knots.
     if(h>90.f) {
@@ -109,15 +112,26 @@ INLINE void configure(Fuzz *s,const uint8_t *p)
     c->edge=C4(h); c->lead_k=C5(h);
     c->drive=exp2_control(C6(h))*FAT_SCALE(f);
     c->high_k=C22(t); c->tone_k=C25(t);
-    // Global RMS trim calibrated on stable training rows.
+    // Centre is the measured v4 circuit. Widen by relaxing both
+    // rectifiers and feeding more Q1 current to the diode network.
+    // Narrow by charging the input bias faster and driving Q1 harder.
+    float left=p[5]<50 ? (50-p[5])*.02f : 0.f;
+    float right=p[5]>50 ? (p[5]-50)*.02f : 0.f;
+    c->bias=C26*(1.f-left)+.87f*right*(1.45f-.45f*right);
+    c->bulk_k=C27+.018f*right*(2.f-right);
+    c->rect=C10+.94f*left;
+    c->feed=C35+1.50f*left+.45f*right;
+    c->drive*=1.f+2.55f*right*right;
+    // Keep the original trim at centre. Only the wet gain follows PULSE.
     float volume=LEVEL_TRIM*v*(.83f+.17f*v);
+    volume*=1.f-.13f*left+.22f*right*right*right;
     // Ramp both output gains directly so a tone sweep cannot boost the lows.
     c->level=C23(t)*volume;
     c->tone=C24(t)*volume;
     c->dry=.01f*p[4];
     s->remaining=s->key?256:1;
     s->key=key;
-    s->dry_key=p[4];
+    s->mix_key=mix_key;
 }
 
 INLINE void advance(Fuzz *s)
@@ -125,6 +139,7 @@ INLINE void advance(Fuzz *s)
     float f=1.f/s->remaining;
 #define MOVE(field) s->current.field+=f*(s->target.field-s->current.field)
     MOVE(bass); MOVE(fat_k); MOVE(edge); MOVE(lead_k); MOVE(drive);
+    MOVE(bias); MOVE(bulk_k); MOVE(rect); MOVE(feed);
     MOVE(high_k); MOVE(tone); MOVE(tone_k); MOVE(level); MOVE(dry);
 #undef MOVE
     --s->remaining;

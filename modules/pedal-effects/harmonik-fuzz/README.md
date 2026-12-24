@@ -1,4 +1,4 @@
-# HARMONIK FUZZ v4
+# HARMONIK FUZZ v5
 
 A mono drive based on Alex Knip’s four-knob pedal. The two input controls shape the spectrum and level driving an asymmetric nonlinear stage with charge memory. The output tone network precedes the wet volume control. The model omits the intermittent self-oscillation found at high FAT on the original.
 
@@ -9,10 +9,17 @@ A mono drive based on Alex Knip’s four-knob pedal. The two input controls shap
 | TONE | 50 | 0–100 | Treble balance and output level. |
 | VOLUME | 90 | 0–100 | Wet level. |
 | DRY MIX | 0 | 0–200 | Adds each original channel after VOLUME. 100 is unity and 200 is +6.02 dB. |
+| PULSE | 50 | 0–100 | Turn left for a wider, near-square wave and right for a narrower negative pulse. 50 preserves v4. |
 
-The controls use smooth digital tapers and a 256-frame ramp. To approximate the pedal at 50/50/50/100, dial **66/35/51/100/0**. To hear only the delayed dry signal, set VOLUME to 0 and DRY MIX to 100. Both paths have seven frames of algorithmic latency.
+The controls use smooth digital tapers and a 256-frame ramp. To approximate the pedal at 50/50/50/100, dial **66/35/51/100/0/50**. To hear only the delayed dry signal, set VOLUME to 0 and DRY MIX to 100. Both paths have seven frames of algorithmic latency.
 
-## Feedback and transient response
+## PULSE
+
+PULSE is a digital extension. At 50 the wet path uses the original v4 coefficients. To the left, the first stage rectifies less and contributes more directly to the clipper. To the right, the input bias follows the signal faster and the pair is driven harder. Wet gain compensation leaves DRY MIX unchanged.
+
+At 100 Hz and 147 mV peak with the reference settings above, the measured negative pulse occupies 49.3%, 39.1%, 31.4%, 22.8% and 11.7% of a cycle at PULSE 0, 25, 50, 75 and 100. The knob sets circuit behaviour. Actual width follows the note, level and charge history. Under heavy overload the pulse can widen briefly above 50 before narrowing again. The narrow end can produce more aliasing on bright signals. See the [waveforms and checks](https://github.com/alexknip-volgastimme/drive-profiler/blob/main/harmonik/V5.md).
+
+## Feedback and transient response at PULSE 50
 
 The two stages still interact at 96 kHz. A quadratic estimate of the instantaneous Q2 return uses the open-loop Q1 current and the stored body charge. One corrected pass through both nonlinearities replaces the three passes in v3. Charge advances once per phase. The shifted clipper and the load retain their own memory. The changing balance between half-cycles comes from this interaction. The effect has no envelope filter or gate.
 
@@ -28,6 +35,6 @@ The [profiling report](https://github.com/alexknip-volgastimme/drive-profiler/bl
 
 ## Cost and compatibility
 
-COMPUMULATOR strict on Legacy 0.8.1 at 360 MHz and DMA8 measured CPU0 IRQ duty of 3.38% with an empty chain, 17.87% with v3 and 16.02% with v4 on the SDK chord. The effect costs 12.64 percentage points above the empty chain, a reduction of 12.7%. CPU1 has no effect worker. The package is 6068 bytes and the state occupies 280 bytes. The SDK uses a 1.62 V peak reference. The default SDK chord measures −1.23 dB at the module boundary.
+COMPUMULATOR strict on Legacy 0.8.1 at 360 MHz and DMA8 measured CPU0 IRQ duty of 16.02% with v4 and 16.03% with v5 on the default SDK chord. CPU1 has no effect worker. The package is 6414 bytes and the state occupies 312 bytes. The SDK uses a 1.62 V peak reference. The default SDK chord measures −1.23 dB at the module boundary.
 
-Version 4 retains ID `0x484B4631`, ABI, parameter coordinates, ranges, defaults and latency. Loading existing HARMONIK FUZZ presets applies the revised DSP. Keep [PERCOLATOR v2](../../../archive/llfx/percolator/) installed for presets using that older effect.
+Version 5 retains ID `0x484B4631`, ABI, existing parameter coordinates, ranges, defaults and latency. It appends PULSE at byte 5. Earlier HARMONIK FUZZ presets load with PULSE 50. Keep [PERCOLATOR v2](../../../archive/llfx/percolator/) installed for presets using that older effect.

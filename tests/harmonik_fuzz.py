@@ -23,7 +23,7 @@ assert (
     == "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87"
 )
 assert struct.unpack_from("<II", original, 12) == (0x50455243, 2)
-assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 4)
+assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 5)
 source = Path("modules/pedal-effects/harmonik-fuzz")
 spec = json.loads((source / "module.json").read_text())
 assert spec["latency_frames"] == 7
@@ -36,6 +36,7 @@ assert [
     ("TONE", 8, 0, 100, 50, 1),
     ("VOLUME", 8, 0, 100, 90, 1),
     ("DRY MIX", 8, 0, 200, 0, 1),
+    ("PULSE", 8, 0, 100, 50, 1),
 ]
 
 # The v4 Q2 transfer has no clamp. Starting at zero, each body update is
@@ -58,7 +59,7 @@ with tempfile.TemporaryDirectory() as work:
 
     def play(knobs, src, size=8):
         s = State()
-        p = Params(*knobs)
+        p = Params(*knobs, 50) if len(knobs) == 5 else Params(*knobs)
         out = []
         for i in range(0, len(src), size * 2):
             out.extend(call(proc, s, p, src[i : i + size * 2]))
@@ -80,7 +81,7 @@ with tempfile.TemporaryDirectory() as work:
 
     # Physical midpoint H/F/T, full wet volume. Follow the measured
     # staircase to retain the charge history at each new level.
-    def pulse(hz):
+    def pulse(hz, width_control=50):
         period = 48000 // hz
         x = []
         for dbfs in (-66, -54, -48, -42, -36, -30, -20, -9.606):
@@ -94,7 +95,7 @@ with tempfile.TemporaryDirectory() as work:
         prev = state = 0.0
         r = math.tan(math.pi * 4.8 / 48000)
         y = []
-        for value in play([66, 35, 51, 100, 0], x)[14::2]:
+        for value in play([66, 35, 51, 100, 0, width_control], x)[14::2]:
             hp = (value - state) / (1 + r)
             state += 2 * r * hp
             y.append(0.54 * hp + 0.46 * prev)
@@ -121,6 +122,19 @@ with tempfile.TemporaryDirectory() as work:
     assert 7.3 < bass[0] < 9.8 and 28 < bass[1] < 33
     assert 3.6 < treble[0] < 5.2 and 32 < treble[1] < 38
     assert hard[0] > bass[0] + 1 and 21 < hard[1] < 26.5
+
+    # Six cycles of the measured 147 mV reference. Only the centre
+    # position represents the physical pedal.
+    widths = [pulse(100, p)[1][1] for p in (0, 25)] + [bass[1]]
+    widths += [pulse(100, p)[1][1] for p in (75, 100)]
+    assert 47 < widths[0] < 53 and 8 < widths[-1] < 13, widths
+    assert all(a > b + 4 for a, b in zip(widths, widths[1:])), widths
+    for p in (0, 100):
+        assert play([60, 50, 50, 0, 100, p], src) == delayed
+        assert not any(play([100, 100, 100, 100, 0, p], [0] * 1024))
+        for h in (0, 50, 100):
+            z = play([h, 100, 100, 100, 0, p], src + [0] * 384000)
+            assert max(map(abs, z[-512:])) < 150
 
     # UCX-like pilot at 14.75 mV peak around two opposite 1.54 V bursts.
     # Measure each 8 ms window by a coherent projection onto its five cycles.
@@ -182,15 +196,28 @@ with tempfile.TemporaryDirectory() as work:
         state = State()
         result = []
         for i in range(0, len(source), 16):
-            p = Params(60, 50, start if i < 16384 else end, 100, 0)
+            p = Params(60, 50, start if i < 16384 else end, 100, 0, 50)
             result.extend(call(proc, state, p, source[i : i + 16]))
         return max(map(abs, result[16384:16928]))
 
     assert ramp(0, 100) < 1.25 * max(ramp(0, 0), ramp(100, 100))
+    # A PULSE-only change must invalidate the cache and ramp. Compare
+    # against a fixed centre at the very first 8-frame block and later.
+    a, b = State(), State()
+    for i in range(0, 4096, 16):
+        for state in (a, b):
+            call(proc, state, Params(66, 35, 51, 100, 0, 50), src[i:i+16])
+    def change(state, pulse_value):
+        p = Params(66, 35, 51, 100, 0, pulse_value)
+        return [v for i in range(4096, 8192, 16)
+                for v in call(proc, state, p, src[i:i+16])]
+    delta = [abs(v-w) for v, w in zip(change(a, 100), change(b, 50))]
+    assert max(delta[:16]) < 10000 and max(delta[512:]) > 100000
+
     # Repeated target interruptions must be independent of block partition.
     a, b = State(), State()
     for i in range(1200):
-        p = Params(*(rng.randrange(101) for _ in range(4)), rng.randrange(201))
+        p = Params(*(rng.randrange(101) for _ in range(4)), rng.randrange(201), rng.randrange(101))
         x = [rng.randrange(-67108864, 67108864) for j in range(32)]
         assert call(proc, a, p, x) == call(proc, b, p, x[:16]) + call(
             proc, b, p, x[16:]
