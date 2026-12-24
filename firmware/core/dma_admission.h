@@ -88,6 +88,15 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     }
     history->retry=0;
     dma_admission.attempts++;
+    trial_log.trial_key=decision->key.parameters;
+    trial_log.trial_mask=decision->key.enabled;
+    trial_log.trial_services=services;
+    trial_log.trial_mhz=decision->key.mhz;
+    trial_log.previous=previous<0 ? 0 : modes[previous].frames;
+    trial_log.minimum=decision->minimum;
+    trial_log.declared=decision->declared;
+    memset(trial_log.rows,0,sizeof trial_log.rows);
+    for (unsigned i=0;i<5;++i) trial_log.rows[i].estimate=decision->estimates[i];
     memset(dma_admission.per_mode,0,sizeof dma_admission.per_mode);
     dma_admission.compatible=decision->probe_modes;
     dma_admission.frames=dma_admission.selected=0;
@@ -250,6 +259,7 @@ restore:
         while (j && j<=last && !(decision->probe_modes&(1u<<latency_modes[j])))
             j=ascending ? j+1 : j-1;
         if (j && j<=last) {
+            TrialRow *row=trial_log.rows+j-1;
             mode=latency_modes[j];
             j=ascending ? j+1 : j-1;
             fm1_irq_off();
@@ -271,7 +281,14 @@ restore:
             // Only short unpinned MINIMAL trials use the short-block
             // allowance. FIXED keeps its existing separate warning limit.
             int short_trial=test_nam && (limit<100 || trial_size(mode));
-            measure_route(mode,short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT,reserve,test_nam,cab!=NULL);
+            row->limit=short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
+            row->reserve=reserve;
+            valid_pairs=0;
+            measure_route(mode,row->limit,reserve,test_nam,cab!=NULL);
+            row->pairs=valid_pairs;
+            row->peak=dma_admission.peak;
+            row->interval=dma_admission.interval;
+            row->faults=dma_admission.faults;
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;

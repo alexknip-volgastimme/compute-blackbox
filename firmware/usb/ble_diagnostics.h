@@ -23,6 +23,8 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         ExceptionPeer peer[2];
         ExceptionEntry entries[EX_SLOTS];
     } report __attribute__((section(".ble.report")));
+    static TrialLog snapshot;
+    _Static_assert(sizeof snapshot==136 && sizeof snapshot<=sizeof reply-8,"trial snapshot size");
     static uint32_t recall_snapshot[21];
     static uint32_t token;
     _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
@@ -36,7 +38,10 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
             size=sizeof report.scale;
         } else
 #endif
-        if (page_id==34) {
+        if (page_id==35) {
+            data=&snapshot;
+            size=sizeof snapshot;
+        } else if (page_id==34) {
             data=&bt_discovery_copy.window;
             size=sizeof bt_discovery_copy.window;
             _Static_assert(sizeof bt_discovery_copy.window==8,"BLE receive window wire layout");
@@ -203,6 +208,29 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
                 out->order=report.state[2+slot];
             }
         }
+        snapshot=trial_log;
+        snapshot.tag=0x31414d44;
+        snapshot.attempts=dma_admission.attempts;
+        snapshot.compatible=dma_admission.compatible;
+        snapshot.selected=dma_admission.selected;
+        snapshot.now=active_mode<0 ? 0 : dma.mode->frames;
+        snapshot.override=latency_override;
+        snapshot.services=adaptive_services;
+        snapshot.mhz=clock_domain;
+        snapshot.pending=dma_recovery.pending;
+        snapshot.recheck=topology_check_pending;
+        snapshot.backoff=dma_recovery.backoff;
+        snapshot.peak=dma_recovery.peak;
+        snapshot.misses=runtime_deadline_misses;
+        if (observing) {
+            snapshot.live_key=observing->key.parameters;
+            snapshot.live_mask=observing->key.enabled;
+            snapshot.qualified=observing->qualified;
+            snapshot.budget=observing->budget;
+            snapshot.faults=observing->faults;
+            snapshot.failed=observing->probe_failed;
+        }
+        for (unsigned j=1;j<=5;++j) snapshot.rows[j-1].result=dma_admission.per_mode[latency_modes[j]];
         token=fx_u32(p+1);
     } else bt_radio_diagnostic(&d);
     uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,

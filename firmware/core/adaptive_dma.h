@@ -187,6 +187,8 @@ static __attribute__((noinline,minsize)) GraphTiming *timing_for(const GraphKey 
 }
 
 typedef struct {
+    uint32_t estimates[5];
+    uint8_t minimum, declared;
     GraphKey key;
     int mode;
     unsigned probe_modes, estimate;
@@ -287,6 +289,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     unsigned declared=dma_minimum(graph,services).frames;
     const char *minimum_error="LLFX minimum DMA";
     if (declared>minimum_frames) minimum_frames=declared;
+    d.minimum=minimum_frames;
+    d.declared=declared;
     if (fixed>=0 && modes[fixed].frames<declared)
         return (DmaDecision){.mode=-1,.hard_refusal=1,.reason=minimum_error};
     if (declared>8 && services&(LOAD_IN|LOAD_OUT) && fixed<0) {
@@ -564,6 +568,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             ((record && record->clean[i] == SHORT_PROVEN_BLOCKS) ||
              demand <= window * SHORT_TRIAL_PERCENT / 100))
             trial_mode = i;
+        d.estimates[j-1]=demand;
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
@@ -666,6 +671,24 @@ static struct {
     unsigned attempts, frames, peak, interval, faults, blocks, result, estimate, selected;
     uint8_t compatible, per_mode[MODE_COUNT];
 } dma_admission;
+
+// Lab image only. One read-only USB MIDI page, frozen with op 58/1.
+// No output in ALNK. The trial remains available across later rechecks.
+typedef struct {
+    uint32_t estimate;
+    uint16_t peak, interval, pairs, reserve;
+    uint8_t result, limit;
+    uint16_t faults;
+} TrialRow;
+typedef struct {
+    uint32_t tag, attempts, trial_key, live_key, misses, peak, checked_peak;
+    uint16_t trial_mask, live_mask, services, mhz, trial_services, trial_mhz;
+    uint8_t transition, previous, minimum, declared, compatible, selected, now, override;
+    uint8_t pending, backoff, recheck, load, qualified, budget, faults, failed;
+    TrialRow rows[5];
+} TrialLog;
+static TrialLog trial_log;
+static volatile unsigned valid_pairs;
 #endif
 
 // Keep strike escalation outside the normal paired IRQ path.
@@ -706,8 +729,10 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
     unsigned service=dma_meter.previous_service, window=dma_meter.block_window;
 #if COMPUTE_M7
     if (admission_frame) {
-        if (paired && admission_frame>PROBE_WARM_FRAMES+2*dma.mode->frames)
+        if (paired && admission_frame>PROBE_WARM_FRAMES+2*dma.mode->frames) {
+            if (service && window) ++valid_pairs;
             worst_pair(&dma_admission.peak,&dma_admission.interval,service,window);
+        }
         return;
     }
 #endif
@@ -901,6 +926,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // probe_route rechecks USB under exclusion before staging.
         dma_recovery.requested=0;
         record=timing_for(&d.key);
+        trial_log.transition=transition;
         unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
         if (rc) return rc;
         probed=1; // probe_route returns with IRQs excluded on success
@@ -1413,6 +1439,10 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
             dma_recovery.peak=0;
             fm1_irq_on();
             unsigned load=100*peak/modes[active_mode].period_ticks;
+#if COMPUTE_M7
+            trial_log.checked_peak=peak;
+            trial_log.load=load>254 ? 254 : load;
+#endif
             if (observing->key.parameters!=dma_recovery.fingerprint ||
                 dma_recovery.retry_from!=modes[active_mode].frames) dma_recovery.retry_from=0;
             if (!load || load>MINIMAL_DSP_LIMIT-5) blocked="Low headroom";
