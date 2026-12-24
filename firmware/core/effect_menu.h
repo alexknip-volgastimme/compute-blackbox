@@ -52,7 +52,7 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
     // A module update may turn the currently open menu into an inline group.
     if (fx_inline(v,fx_menu)) fx_menu=0;
     // Reserve the tail of the same buffer in display order. Each field
-    // contributes at most one entry, even with 255 setup controls.
+    // or reference contributes at most one entry (255 placements total).
     unsigned start=sizeof(v->items)/sizeof(v->items[0]);
     if (tree) for (unsigned k=0;k<total;++k)
         if (fields[2*k]>=UI_BEHAVIOR) --start;
@@ -60,10 +60,20 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
         uint32_t seen=0;
         unsigned n=0, options=0;
         if (fx_menu) v->items[n++]=FX_BACK;
-        for (unsigned j=0;j<total;++j) {
-            unsigned k=fx_field_order(inst,j);
+        const uint8_t *r=tree ? v->groups+UI_SECTION*ui_groups(u) : NULL;
+        unsigned remaining=tree ? u[1] : 0;
+        for (unsigned j=0;;) {
+            unsigned k,g;
+            if (remaining && r[1]==UI_REF && r[3]==j) {
+                k=r[0]; g=r[2];
+                r+=UI_RULE;
+                --remaining;
+            } else {
+                if (j==total) break;
+                k=fx_field_order(inst,j++);
+                g=tree ? fields[2*k] : 0;
+            }
             if (!seq_panel_visible(inst,k)) continue;
-            unsigned g=tree ? fields[2*k] : 0;
             if (g>=UI_BEHAVIOR) {
                 v->items[start+options++]=k;
                 continue;

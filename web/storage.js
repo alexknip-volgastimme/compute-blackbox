@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
 import {midiPage,midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=route-range-1";
-import {downloadModule,checkModule} from "./module-library.js?v=midi-list-072";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=ui-081";
+import {downloadModule,checkModule} from "./module-library.js?v=ui-081";
 import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";

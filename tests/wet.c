@@ -323,6 +323,31 @@ int main(int argc, char **argv)
     if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--retained-bypass")) return test_retained_bypass_state(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--ui-storage")) {
+        static uint8_t file[4096];
+        unsigned size=read_file(argv[2],file,sizeof file);
+        memset(nor,0xff,sizeof nor);
+        store_supported=require_drained=1;
+        assert(!llp_boot() && !store_mount());
+        assert(!store_edit(fx_u32(file+12),file,size,0) && !fx_install(file,size,0,0));
+        uint8_t q[15]={ED_EDIT,1,0,0,0,ED_PARAM,0x80}, response[132];
+        unsigned count;
+        ota_wr32(q+7,editor_revision());
+        q[13]=36;
+        assert(!editor_exchange(q,15,response,&count) && count==9 && fx_u16(response+7)==36);
+        assert(!llp_save(0,1));
+        llp_learn_slot=llp_learn_control=0;
+        assert(!llp_bind(26));
+        llp_midi(0x7f00b00b | (26<<16));
+        assert(fx_get(fx_live.slot[0],0)==100);
+        assert(!llp_save(0,0));
+        fx_put(fx_live.slot[0]->image,fx_live.slot[0]->value,0,0);
+        assert(!llp_apply(0) && fx_get(fx_live.slot[0],0)==100);
+        llp_midi(0x0000b00b | (26<<16));
+        assert(!fx_get(fx_live.slot[0],0));
+        puts("PASS shared edit endpoint, MIDI Learn, preset and mapping recall");
+        return 0;
+    }
     if (argc==3 && !strcmp(argv[1],"--metadata")) return test_metadata_update(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--aux-audio")) return test_aux_resources(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--raw-input")) return test_raw_input(argv[2]);

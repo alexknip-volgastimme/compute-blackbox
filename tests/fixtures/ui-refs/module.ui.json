@@ -1,0 +1,7 @@
+{
+  "version":3,
+  "primary":["DEPTH","GATE","WAVE",{"title":"MORE","fields":[
+    {"ref":"DEPTH"},{"ref":"WAVE"},{"ref":"GATE"}
+  ]}],
+  "controls":{"DEPTH":{"visible":["GATE",1],"limit":[["WAVE",2],40]},"WAVE":{"alternate":"GATE","editable":["GATE",1]}}
+}

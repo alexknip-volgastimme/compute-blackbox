@@ -658,6 +658,10 @@ spl2-test: m7-test
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
 	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
 	build/host/spl2 --effect-menu $$(find web/modules -name '*.llfx')
+	python3 sdk/llfx/build.py tests/fixtures/ui-refs/module.json tests/fixtures/minimum-dma/pass.c build/host/ui-refs.llfx
+	build/host/spl2 --effect-menu build/host/ui-refs.llfx
+	build/host/spl2 --ui-storage build/host/ui-refs.llfx
+	node tests/ui_refs.mjs
 	build/host/spl2 --menu-update web/modules/pedal-effects-v1/KENTAUR.llfx
 	node tests/spl2.mjs
 	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/static.json tests/fixtures/minimum-dma/pass.c build/host/dma-static.llfx

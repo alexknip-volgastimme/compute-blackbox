@@ -49,6 +49,9 @@ SECTIONS {
         *m12-unified-*/mode.o(.text*)
         *m12-unified-*/scale_probe.o(.text*)
         *m12-unified-*/asrc.o(.text*)
+        /* Group panel polling and foreground service outside the ALNK and USB cache lines. */
+        *m12-unified/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
+        *m12-modern/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
         *(.text*) *(.rodata*) *(.xip_cold)
         . = ALIGN(4);
         _etext = .;

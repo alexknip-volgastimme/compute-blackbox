@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
-import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresPanelUI, panelButton,
+import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresReferences, requiresPanelUI, panelButton,
         realFft2048Declared, splitFft256Declared, asyncDuckDeclared, libraryName} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
@@ -30,8 +30,10 @@ for (const row of modules) {
   assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
   // Authorship/provenance is independent of the installed UI capability.
   assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
-  assert.equal(requiresMenuUI(bytes), row.uiVersion===2, row.file);
-  if (bytes[6]===4 && bytes[32]>=2 && bytes.toString("ascii",68+24*(bytes[32]-2),79+24*(bytes[32]-2))==="FOOT SOURCE")
+  assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
+  assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
+  if (requiresReferences(bytes)) assert.equal(row.minFirmware,"0.8.1",row.file);
+  else if (bytes[6]===4 && bytes[32]>=2 && bytes.toString("ascii",68+24*(bytes[32]-2),79+24*(bytes[32]-2))==="FOOT SOURCE")
     assert.equal(row.minFirmware,"0.7.0-midi",row.file);
   else if (bytes[33]===7)
     assert.equal(row.minFirmware,"0.5.0-alpha-nam4",row.file);

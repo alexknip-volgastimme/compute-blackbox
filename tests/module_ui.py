@@ -64,3 +64,14 @@ for bad in [dict(tree,primary=tree["primary"][:-1]+steps),
 try: module_metadata(dict(spec,metadata={"sequence_controls":True,"visible":{steps[0]:[["Motion",1]]}}),tree)
 except ValueError: pass
 else: raise AssertionError("inconsistent step visibility")
+
+probe=Path(__file__).parent/"fixtures/ui-refs"
+spec=json.loads((probe/"module.json").read_text())
+layout=json.loads((probe/"module.ui.json").read_text())
+for bad in [dict(layout,version=2),dict(layout,primary=layout["primary"]+[{"ref":"DEPTH"}]),
+            dict(layout,primary=layout["primary"]+[{"ref":"missing"}]),
+            dict(layout,primary=layout["primary"]+[{"title":"X","visible":["GATE",1],"fields":[{"ref":"WAVE"}]}]),
+            dict(layout,primary=["DEPTH","GATE",{"title":"X","fields":[{"ref":"WAVE"}]}],setup={"fields":["WAVE"]})]:
+    try: module_metadata(spec,bad)
+    except ValueError: pass
+    else: raise AssertionError("invalid UI 3 reference accepted")

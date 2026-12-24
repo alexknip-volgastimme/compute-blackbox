@@ -595,7 +595,10 @@ static __attribute__((noinline,minsize)) const char *fx_panel_choice(
     const FxInstance *inst, unsigned field, unsigned value, char *out)
 {
     const char *label=fx_choice(inst->image,field,value);
-    if (!label || !inst->sync_field) return label;
+    if (!label) return NULL;
+    const uint8_t *alt=fx_ui_rule(inst,field,UI_ALT);
+    if (alt) return fx_label_part(label,fx_get(inst,alt[2]-1),out);
+    if (!inst->sync_field) return label;
     unsigned n=0;
     while ((label[n]>='0' && label[n]<='9') || label[n]=='.') ++n;
     if (!n) return label;

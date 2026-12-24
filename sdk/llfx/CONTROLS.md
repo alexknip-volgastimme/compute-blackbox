@@ -62,6 +62,42 @@ unique parameter names before applying LCD abbreviations. The installed LLFX
 contains everything needed by the panel and editor. With no UI file the host
 uses the descriptors and existing LMD1 visibility, order and promotion rules.
 
+### UI 3 in COMPUTE 0.8.1
+
+Use one canonical field per control. Insert a reference by full name in a
+different menu, even before the original. The [probe](../../tests/fixtures/ui-refs/module.ui.json)
+also demonstrates conditional visibility, limits and alternate choice labels.
+
+```json
+{"version":3,"primary":["DEPTH","RATE",
+  {"title":"MOD","fields":[{"ref":"DEPTH"},"SHAPE"]}]}
+```
+
+References inherit visibility (including the original group's conditions),
+editability, limits, step, units, choices and MIDI Learn. A reference cannot
+add a visibility predicate through its ancestors. Each menu, counting inline
+sections as root, can contain a field once. Exclude hidden, SETUP, service
+and sequence bindings. The panel tracks menu and field separately. The editor
+shows the canonical widget once. Use UI 2 unless using a UI 3 feature.
+
+For a coarse and fine scale on the same control, use e.g.
+`"controls":{"RATE":{"alternate":"MODE"}}` and choices such as
+`["OFF|OFF","1|SLOW","2|SLOW","3|FAST"]`. MODE must be a binary selector.
+Each pair fits one 11-character label. The first text applies at zero.
+The second applies at one. Adjacent identical text is a single slider stop.
+The stored index does not change when switching scales. A module interprets
+the same index according to its selector. Keep the two banks in the cached
+definition and resolve them using live values.
+
+The LMD1 UI 2 trailer and ABI 1.4 remain intact. Leading 8-byte rules
+`[field,3,group,rank,0,0,0,0]` insert the zero-based field before a
+zero-based canonical rank (count means append), in nondecreasing order.
+At most 255 placements including descriptors and 255 total rules fit.
+A rule `[field,4,selector+1,0,1,0,0,0]` binds alternate labels.
+Either extension implies UI 3. Earlier firmware rejects unknown rule types.
+Require op 9 page 3 revision 1 bit 0 before transfer as well as UI 2 support
+on page 2. Neither rule adds DSP parameters or snapshot data.
+
 ### UI 2 in COMPUTE 0.4.6
 
 Use the same sidecar for the pedal and Sound Editor. The following example

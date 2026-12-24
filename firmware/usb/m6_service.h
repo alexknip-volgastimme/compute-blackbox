@@ -59,6 +59,13 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #endif
 #if COMPUTE_ADAPTIVE
 #if FX_SPL2
+    // Keep the two-byte execution page intact for existing clients.
+    if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==3) {
+        reply[7]=FX_OK;
+        reply[n++]=1; // extension revision
+        reply[n++]=1; // UI 3 field references
+        return n;
+    }
     // Independent execution and presentation extensions, revision 1.
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
         reply[7]=FX_OK;

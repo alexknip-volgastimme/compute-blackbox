@@ -361,7 +361,15 @@ static void panel_effect_open(unsigned slot)
 #if COMPUTE_M7
     fx_menu=0;
     fx_top[0]=0;
-    if (fx_live.slot[slot]) fx_field=fx_field_order(fx_live.slot[slot],0);
+    if (fx_live.slot[slot]) {
+        FxInstance *inst=fx_live.slot[slot];
+        const uint8_t *u=fx_ui(inst->image);
+        if (u && (u[0]&UI_TREE)) {
+            FxMenu view;
+            fx_field=FX_BACK+33; // The first visible row may be a forward reference.
+            fx_menu_build(&view,inst);
+        } else fx_field=fx_field_order(inst,0);
+    }
 #endif
     if (page != TUNER) page = FX_VIEW;
     panel_dirty = 1;
@@ -471,6 +479,22 @@ static void panel_effect_turn(int step, int modifiers)
     }
 #endif
 #if COMPUTE_M7
+    // A coarser page can give adjacent wire positions the same label.
+    const uint8_t *alt=fx_ui_rule(inst,fx_field,UI_ALT);
+    if (alt && step && !promoted) {
+        int mode=fx_get(inst,alt[2]-1);
+        char a[12],b[12];
+        const char *from=fx_label_part(fx_choice(inst->image,fx_field,current),mode,a);
+        int stride=step<0 ? -(int)c.step : (int)c.step;
+        while (value!=current) {
+            const char *to=fx_label_part(fx_choice(inst->image,fx_field,value),mode,b);
+            unsigned i=0;
+            while (from[i] && from[i]==to[i]) ++i;
+            if (from[i]!=to[i]) break;
+            value+=stride;
+            if (value<(int)c.min || value>(int)c.max) return;
+        }
+    }
     if (fx_edit_control(inst,fx_field,value,0)) panel_notice(adaptive_reason);
 #else
     fm1_irq_off();

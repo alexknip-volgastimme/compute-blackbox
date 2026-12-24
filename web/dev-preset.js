@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compile experimental preset JSON against exact published LLFX descriptors.
 import {validateRoute} from "./split-merge.js?v=midi-list-072";
-import {moduleCatalog,downloadModule,checkModule} from "./module-library.js?v=fft-3";
+import {moduleCatalog,downloadModule,checkModule} from "./module-library.js?v=ui-081";
 export const devPresetURL="https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/dev-preset/dev-preset.json";
 const fail=message=>{throw Error("Dev preset: "+message);};
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;

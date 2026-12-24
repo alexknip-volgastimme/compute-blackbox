@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LMD1 foreground presentation trailer, following all migration rows.
-enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8 };
+enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8, UI_REF=3, UI_ALT=4 };
 static __attribute__((noinline)) const uint8_t *fx_ui(const uint8_t *p)
 {
     const uint8_t *m=fx_metadata(p);
@@ -20,6 +20,12 @@ static int ui_range(const uint8_t *d,unsigned top)
 }
 static unsigned ui_header(const uint8_t *u) { return u[0]&128 ? 9+u[7] : UI_HEADER; }
 static unsigned ui_groups(const uint8_t *u) { return u[0]&63; }
+
+// Inline sections share the root cursor. A field may occur only once per menu.
+static unsigned ui_menu(const uint8_t *groups,unsigned g)
+{
+    return g && (groups[UI_SECTION*(g-1)]&32) ? 0 : g;
+}
 
 static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
 {
@@ -78,11 +84,35 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
         }
     }
     if (size!=required) return FX_FORMAT;
-    unsigned foot=0;
+    unsigned foot=0, refs=0;
+    const uint8_t *placements=d;
     for (unsigned i=0;i<u[1];++i,d+=UI_RULE) {
-        if (d[0]>=count || d[1]>2 || d[2]>count || d[3]>1 || (d[1]==1 && !d[2])) return FX_FORMAT;
+        if (d[1]==UI_REF) {
+            if (!tree || i!=refs++ || count+refs>255 || d[0]>=count || d[2]>ui_groups(u) ||
+                d[3]>count || (i && d[3]<d[3-UI_RULE]) || fx_u32(d+4)) return FX_FORMAT;
+            unsigned g=u[end+2*d[0]], unit=fx_param(p,d[0])[19];
+            unsigned menu=ui_menu(groups,d[2]);
+            if (g>=UI_BEHAVIOR || ui_menu(groups,g)==menu || unit==7 || unit==8 || fx_metadata_control(p,d[0])[8]) return FX_FORMAT;
+            for (unsigned j=2;j<end;++j)
+                if (!(ext && (j==7 || j==8)) && u[j]==d[0]+1) return FX_FORMAT;
+            for (const uint8_t *r=placements;r<d;r+=UI_RULE)
+                if (r[0]==d[0] && ui_menu(groups,r[2])==menu) return FX_FORMAT;
+            continue;
+        }
+        if (d[1]==2) for (unsigned j=0;j<refs;++j)
+            if (placements[j*UI_RULE]==d[0]) return FX_FORMAT;
+        if (d[0]>=count || (d[1]>2 && d[1]!=UI_ALT) || d[2]>count || d[3]>1 || (d[1]==1 && !d[2])) return FX_FORMAT;
         const uint8_t *c=fx_param(p,d[0]);
         unsigned max=fx_u16(d+6);
+        if (d[1]==UI_ALT) {
+            if (u[end+2*d[0]+1]==3 || fx_u16(fx_metadata_control(p,d[0])+6)) return FX_FORMAT;
+            for (unsigned j=2;j<end;++j)
+                if (!(ext && (j==7 || j==8)) && u[j]==d[0]+1) return FX_FORMAT;
+            for (const uint8_t *r=placements;r<d;r+=UI_RULE)
+                if (r[1]==UI_ALT && r[0]==d[0]) return FX_FORMAT;
+        }
+        if (d[1]==UI_ALT && (!tree || !d[2] || d[2]==d[0]+1 || d[3] || fx_u32(d+4)!=1 ||
+            !ui_range(fx_param(p,d[2]-1),1) || c[19] || !fx_u16(c+22))) return FX_FORMAT;
         if (d[1]==2 && (foot++ || p[33]!=2 || p[35] || !ui_range(c,2))) return FX_FORMAT;
         if (d[2]) {
             const uint8_t *src=fx_param(p,d[2]-1);
@@ -106,6 +136,17 @@ static __attribute__((noinline)) const uint8_t *fx_ui_rule(const FxInstance *ins
     for (unsigned i=0;i<u[1];++i,d+=UI_RULE)
         if (d[0]==field && d[1]==kind) return d;
     return NULL;
+}
+
+// Choice records stay immutable in the definition cache. Split only at display time.
+static __attribute__((noinline,minsize)) const char *fx_label_part(const char *label,int alternate,char *out)
+{
+    unsigned n=0;
+    while (label[n] && label[n]!='|') ++n;
+    if (alternate && label[n]) return label+n+1;
+    memcpy(out,label,n);
+    out[n]=0;
+    return out;
 }
 
 // The original sequence profiles use implicit fields. New modules bind

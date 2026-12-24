@@ -24,9 +24,11 @@ function compatible(schema,count,device) {
   if (!device.moduleUI || layout.fields?.length!==count ||
       (layout.sequence && !device.sequenceUI)) return false;
   if (layout.version===1) return true;
-  if (layout.version!==2) return false;
+  if (layout.version!==2 && layout.version!==3) return false;
   // Older builds exposed moduleUI before tree menus and inline groups.
   const version=firmwareVersion(device.firmwareInfo?.version);
+  if (layout.version===3)
+    return device.demo || !!version && (version[0]>0 || version[1]>8 || version[1]===8 && version[2]>=1);
   if (!version || version[0] || version[1]>4) return true;
   const panel=layout.fields.some(f=>f.group===62) || layout.sections.some(g=>g.inline);
   return version[1]===4 && version[2]>=(panel ? 6 : 5);

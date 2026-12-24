@@ -2,8 +2,8 @@ import {firmwareVersion} from "./firmware-version.js?v=1";
 import {validateRoute,supported} from "./split-merge.js?v=route-range-1";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=midi-list-072";
-import {decodeModuleUI} from "./module-ui.js?v=ui-046";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,requiresReferences,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-081";
+import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=native-5";
 
@@ -239,6 +239,15 @@ async function requireExecution(link,files) {
   const namEq=files.some(file=>file[33]===7);
   if (!spl2 && !minimumDma && !menuUI && !fft && !splitFft && !duck && !namEq) return;
   const capabilities=await executionCapabilities(link);
+  if (files.some(requiresReferences)) {
+    let page;
+    try { page=await storageRequest(link,9,3,[],1); }
+    catch (error) {
+      if (![1,2,3,5,19].includes(error.pedalStatus)) throw error;
+    }
+    if (page?.length!==2 || page[0]!==1 || !(page[1]&1))
+      throw Error("Update COMPUTE to 0.8.1 or later for LLFX UI 3.");
+  }
   if (namEq && !capabilities.namModels) throw Error("Update COMPUTE for NAM Post EQ.");
   if (fft && !capabilities.realFft2048) throw Error("Module requires firmware with hardware real FFT2048 support.");
   if (splitFft && !capabilities.splitFft256) throw Error("Module requires firmware with SPL1 real FFT256 support.");

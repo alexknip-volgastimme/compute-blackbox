@@ -32,24 +32,29 @@ def snapshot_size(spec):
 
 
 def presentation(spec, ui, names, meta):
-    """Expand UI 2 once. Reuse LMD1 ranks and predicates on both hosts."""
+    """Expand UI 2/3 once. Reuse LMD1 ranks and predicates on both hosts."""
     if ui is None or ui.get("version", 1) == 1:
         return meta, ui
-    if ui["version"] != 2 or "primary" not in ui:
-        raise ValueError("expected UI version 2 and primary")
+    if ui["version"] not in (2, 3) or "primary" not in ui:
+        raise ValueError("expected UI version 2 or 3 and primary")
     visible = dict(meta.get("visible", {}))
     for field, options in ui.get("controls", {}).items():
         if "visible" in options:
             if field in visible:
                 raise ValueError(f"duplicate visibility declaration for {field}")
             visible[field] = [options["visible"]]
-    sections, order, views = [], [], []
+    sections, order, views, placements = [], [], [], []
     def visit(items, parent, conditions):
         if not isinstance(items, list):
             raise ValueError("menu fields must be a list")
         for item in items:
             if isinstance(item, str):
                 fields = [item]
+            elif ui["version"] == 3 and isinstance(item, dict) and set(item) == {"ref"}:
+                if conditions or not isinstance(item["ref"], str):
+                    raise ValueError("a reference inherits only its field's visibility")
+                placements.append((item["ref"], parent, len(order)))
+                continue
             elif item == {"view": "sequence"} and "sequence" in ui:
                 fields = ui["sequence"]["steps"]
                 views.append(fields)
@@ -92,7 +97,13 @@ def presentation(spec, ui, names, meta):
     order.extend(hidden)
     if sorted(order) != sorted(names):
         raise ValueError("UI must cover each active field exactly once: " + str(set(names)^set(order)))
-    return dict(meta, order=order, visible=visible), dict(ui, sections=sections, setup=settings, primary_setup=setup.get("fields", []))
+    if ui["version"] == 3 and (len(names)+len(placements)>255 or
+            not (placements or any("alternate" in c for c in ui.get("controls", {}).values()))):
+        raise ValueError("UI 3 needs references or alternate choices and at most 255 total placements")
+    if "placements" in ui:
+        raise ValueError("reserved UI key")
+    return dict(meta, order=order, visible=visible), dict(ui, sections=sections, setup=settings,
+        primary_setup=setup.get("fields", []), placements=placements)
 
 
 def ui_metadata(spec, ui, names, condition):
@@ -100,8 +111,8 @@ def ui_metadata(spec, ui, names, condition):
     def keys(obj, allowed):
         if not isinstance(obj, dict) or set(obj) - set(allowed):
             raise ValueError(f"unknown UI keys in {obj!r}")
-    tree = ui.get("version") == 2
-    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup", "primary_setup") if tree else ()))
+    tree = ui.get("version") in (2, 3)
+    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup", "primary_setup", "placements") if tree else ()))
     controls = ui.get("controls", {})
     if set(controls) - set(names):
         raise ValueError("unknown UI control")
@@ -173,16 +184,40 @@ def ui_metadata(spec, ui, names, condition):
             binding = bytes(roles+[length,len(refs),int(playhead)]+refs)
     elif spec.get("metadata", {}).get("sequence_controls"):
         raise ValueError("supply bindings for the sequence service")
+    # Leading type-3 rows insert the original field before a canonical rank.
+    def menu(group):
+        return 0 if group and groups[group-1][0]&32 else group
+    seen = set()
+    for name, group, rank in ui.get("placements", []):
+        index = names.index(name)
+        original = membership.get(name, 0)
+        if (original >= 62 or menu(original) == menu(group) or (name,menu(group)) in seen or
+                name in spec.get("metadata", {}).get("hidden", []) or
+                (seq and index+1 in used) or "service" in controls.get(name, {}) or
+                spec["parameters"][index].get("unit") in ("tails","sync","retrig","pedal_hold")):
+            raise ValueError(f"invalid repeated control: {name}")
+        seen.add((name,menu(group)))
+        rules += bytes([index, 3, group, rank, 0, 0, 0, 0])
     fields = bytearray()
     for i, name in enumerate(names):
         ctl = controls.get(name, {})
-        keys(ctl, ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
+        keys(ctl, (("alternate",) if ui.get("version")==3 else ()) + ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
         widget = ("auto","slider","select","semitones").index(ctl.get("widget","auto"))
         p = spec["parameters"][i]
         if widget == 3 and (p["min"],p["max"],p["step"]) != (0,48,1):
             raise ValueError("signed pitch requires the sequence port's 0..48 encoding")
         if widget == 2 and not p.get("choices"):
             raise ValueError("select requires choices")
+        if "alternate" in ctl:
+            source = names.index(ctl["alternate"])
+            choices = p.get("choices", [])
+            switch = spec["parameters"][source]
+            if (not choices or p.get("unit") or p.get("sync_choices") or source==i or
+                    widget==3 or (seq and i+1 in used) or name in spec.get("metadata",{}).get("promote",{}) or
+                    (switch["min"],switch["max"],switch["step"])!=(0,1,1) or
+                    any(len(c.split("|"))!=2 or not all(c.split("|")) for c in choices)):
+                raise ValueError("alternate needs paired choices and a binary selector")
+            rules += bytes([i, 4, source+1, 0, 1, 0, 0, 0])
         if "service" in ctl:
             if (ctl["service"] != "freeze_foot" or not spec.get("host_controls") or
                     spec.get("factory_patterns") or spec.get("nam_layer_split") or spec.get("split") or
@@ -743,7 +778,7 @@ def build(module, source, output, defines, version):
     ui_path = module.with_suffix(".ui.json")
     ui = json.loads(ui_path.read_text()) if ui_path.exists() else None
     if foot:
-        if not ui or ui.get("version") != 2 or not (host or patterns):
+        if not ui or ui.get("version") not in (2, 3) or not (host or patterns):
             raise ValueError("foot_midi requires host controls and a UI 2 SETUP")
         ui.setdefault("setup", {}).setdefault("fields", []).extend(p["name"] for p in foot)
     metadata = module_metadata(spec, ui)

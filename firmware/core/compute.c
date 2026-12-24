@@ -250,7 +250,7 @@ static __attribute__((minsize)) void run(void)
     splash=logo_enabled;
     if (splash) {
         wordmark_strip(0,LOGO_W,YEL);
-        lcd_text(8,215,COMPUTE_VERSION "  " BUILD_ID,WHT,BLK,1);
+        lcd_text(8,215,COMPUTE_VERSION "  BUILD " BUILD_ID,WHT,BLK,1);
     }
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work

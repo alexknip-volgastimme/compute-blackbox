@@ -115,6 +115,36 @@ static int test_effect_menu(int count,char **files)
                 assert(fx_top[0]==(k-1<view.count-FX_ROWS ? k-1 : view.count-FX_ROWS));
             }
         }
+        if (tree && fx_u32(fx_transfer+12)==0x55495233) {
+            assert(total==3 && view.setup==4);
+            panel_effect_turn(3,0); panel_push();
+            assert(fx_menu==1 && fx_field==FX_BACK);
+            panel_effect_turn(1,0); panel_push();
+            assert(page==FX_EDIT && fx_field==0);
+            panel_turn(1); panel_push(); menu_frame(NULL);
+            assert(page==FX_VIEW && fx_field==0 && fx_menu==1 && fx_get(inst,0)==22);
+            panel_effect_turn(1,0); panel_push(); panel_turn(1); panel_push();
+            assert(fx_field==2 && fx_get(inst,2)==2 && fx_view_control(inst,0).max==40);
+            panel_effect_turn(-2,0); panel_push();
+            assert(!fx_menu && fx_field==FX_BACK+1);
+            panel_effect_turn(-3,0);
+            assert(!fx_field && fx_display_value(inst,0)==22);
+            fx_put(inst->image,inst->value,1,0);
+            fx_menu_build(&view,inst);
+            assert(view.setup==3 && !fx_writable(inst,2));
+            fx_menu=1;
+            fx_menu_build(&view,inst);
+            assert(view.count==3 && view.items[1]==2 && view.items[2]==1);
+            uint8_t *r=(uint8_t *)u+UI_HEADER+6+UI_SECTION;
+            for (unsigned k=0;k<12;k++) {
+                unsigned saved=r[k];
+                r[k]=255;
+                ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+                assert(fx_validate(fx_transfer,n)==FX_FORMAT);
+                r[k]=saved;
+            }
+            ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+        }
         if (tree && fx_u32(fx_transfer+12)==0x55564231) {
             for (unsigned sync=0;sync<=1;++sync) {
                 fx_put(inst->image,inst->value,10,sync);
