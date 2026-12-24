@@ -61,7 +61,7 @@ assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild]);
+assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.8.2-dma"]);
 const memoryPair=await Promise.all([loadBuild("0.7.7-memory"),loadBuild("0.7.7-memory",true)]);
 assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
@@ -157,7 +157,10 @@ await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"]);
 assert.equal(elements.has("select-latest"), false);
-assert(!elements.has("firmware-version") && !elements.has("version-options"));
+assert(!elements.has("version-options"));
+assert.deepEqual(el("firmware-version").options.map(option=>option.text),
+  [defaultBuild+" · Recommended","0.8.2-dma · Experimental"]);
+assert.equal(el("firmware-version").value,defaultBuild);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
@@ -486,6 +489,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, defaultBuild], ["?version="+previousBuild, defaultBuild],
   ["?version="+previousRelease,defaultBuild],
+  ["?version=0.8.2-dma","0.8.2-dma"],
   ...archivedTrials.map(version=>["?version="+version, defaultBuild]),
   ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],
@@ -501,6 +505,17 @@ for (const [query, expected] of new Map([
   url.searchParams.set("scenario", expected + query);
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
+  assert.equal(el("firmware-version").value,expected);
+  if (expected==="0.8.2-dma") {
+    assert.equal(el("basic-modules").checked,false);
+    assert.equal((await loadBuild(expected,true)).product,"BlackBox_975");
+    window.location.href="https://example.test/"+query;
+    globalThis.history={replaceState(_,__,url){assert.equal(url.searchParams.get("version"),defaultBuild);}};
+    el("firmware-version").value=defaultBuild;
+    await el("firmware-version").onchange();
+    assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+    assert.equal(el("basic-modules").checked,false);
+  }
 }
 for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
   window.location.search=query;
@@ -538,4 +553,4 @@ await el("connect").onclick();
 assert.match(el("state").textContent,/0\.8\.0-alpha/);
 assert.equal(el("connect").textContent,"Connect");
 assert.equal(el("pedal-version").textContent,"");
-console.log("PASS single current firmware, archive integrity, protected updates and editor version floor");
+console.log("PASS recommended and experimental firmware, archive integrity, protected updates and editor version floor");

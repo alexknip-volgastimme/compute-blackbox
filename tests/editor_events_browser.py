@@ -812,10 +812,17 @@ def verify_report(browser):
         def request(self, body):
             if body[0] != 58:
                 return super().request(body)
+            if body[5:7] == [35, 0]:
+                data = bytearray(136)
+                data[122] = 8
+                data[127] = 8
+                return [*body[:7], 0, *data]
             assert body[5:7] == [1, 0]
             self.reads += 1
             fields = [0]*34
             fields[4] = 100+self.reads
+            if self.reads >= 7:
+                fields[14] = 65536
             data = b"" if self.reads == 3 else struct.pack("<34I", *fields)
             return [*body[:7], 0, *data]
 
@@ -868,6 +875,17 @@ def verify_report(browser):
     expect(message).to_contain_text("Report copied")
     expect(report).to_contain_text("operation 106")
     assert page.evaluate("window.copies") == copies+[report.text_content()]
+    page.locator("#diag-scope").select_option("dma")
+    page.locator("#read-bt").click()
+    expect(report).to_contain_text("DMA Diagnostics")
+    expect(report).to_contain_text("Editor snapshot")
+    expect(report).to_contain_text("No saved rise")
+    expect(report.get_by_role("region", name="DMA candidates")).to_contain_text("running")
+    button.click()
+    expect(message).to_contain_text("Report copied")
+    copied = page.evaluate("window.copies.at(-1)")
+    assert copied == report.text_content() and "Current · DMA8" in copied and "Factory VM" in copied
+    assert "Last RF operation" not in copied and "Installed LLFX versions" in copied
     assert not errors, errors
     page.close()
     print("PASS fresh diagnostics, double click, failed read, clipboard fallback and late reply on reconnect")

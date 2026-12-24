@@ -1,0 +1,13 @@
+profile,case,frames,final_DMA,peak_us,slack_us,late,overwritten,masked,gap_frames,USB_in,USB_out,underruns,out_lost,PCM_sha256,strict_diagnostics
+Modern,duplex,288000,32,441.6233,225.041,0,0,0,0,6000,6000,0,0,6261f0870cdb06ab9faf3aa82797a0943af3b1e7f378d5c302da4e9b4fa50c42,
+Modern,apply-latency,288000,32,445.4309,44.4153,0,0,0,150,0,0,0,0,d3a68338ecd145c6002ecb2025bc3ac23c48af4dc529e8277312ababd2f373f4,DMA stopped during audio | unexpected hardware MUTE
+Modern,fixed-revision,24000,32,400.0983,266.5635,0,0,0,0,0,0,0,0,402c068a536d17a27eb0c9c7e419786a3d12429fb94deeeea9fc7f0e472a9a17,
+Modern,minimal-revision,24000,8,333.9764,56.267,0,0,0,16,0,0,0,0,59d156ee8b8c6efeb4761354e6682c56575fb0929e361ea1ceee35560b9b6073,DMA stopped during audio | unexpected hardware MUTE
+Legacy,duplex,288000,32,441.6233,225.0431,0,0,0,0,6000,6000,0,0,e909f487f67d24c3786d08f05eb37cf2e7ed9af006a351cc19e96e6d98955290,
+Legacy,apply-latency,288000,32,446.6809,44.4247,0,0,0,150,0,0,0,0,d3a68338ecd145c6002ecb2025bc3ac23c48af4dc529e8277312ababd2f373f4,DMA stopped during audio | unexpected hardware MUTE
+Legacy,fixed-revision,24000,32,400.0983,266.5628,0,0,0,0,0,0,0,0,402c068a536d17a27eb0c9c7e419786a3d12429fb94deeeea9fc7f0e472a9a17,
+Legacy,minimal-revision,24000,8,333.9764,56.275,0,0,0,16,0,0,0,0,59d156ee8b8c6efeb4761354e6682c56575fb0929e361ea1ceee35560b9b6073,DMA stopped during audio | unexpected hardware MUTE
+Modern,qm2-cold,67200,8,118.0149,48.6438,0,0,0,0,0,0,0,0,2c02fe7fe94c44230664abee12015644d7b6653769c97073025fa712956fadf5,
+Modern,qm2-fast,288000,8,127.4222,20.0392,0,0,42,0,0,0,0,0,c35a814adb3fd56f1f2f916a47c8abb79eded6b23771c151879052bf85cc6a3d,masked DMA completions
+Legacy,qm2-cold,67200,8,118.0472,48.6187,0,0,0,0,0,0,0,0,2c02fe7fe94c44230664abee12015644d7b6653769c97073025fa712956fadf5,
+Legacy,qm2-fast,288000,8,127.4222,21.533,0,0,42,0,0,0,0,0,c35a814adb3fd56f1f2f916a47c8abb79eded6b23771c151879052bf85cc6a3d,masked DMA completions

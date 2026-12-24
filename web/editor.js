@@ -5,7 +5,7 @@ import {sections as routeSections,insert,before,destination,insertion,room,split
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=editor-081";
+import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -2268,5 +2268,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     update(device,true,true);
     await sync(link,device);
   }
-  return {update,initialize,initialCatalog,refreshLibrary:controls,refreshSettings,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
+  function diagnosticContext(device) {
+    if (!state || device!==selectedDevice) return;
+    return {...state,modules:state.ids.map(id=>installed.find(entry=>entry.id===id))};
+  }
+  return {update,initialize,initialCatalog,diagnosticContext,refreshLibrary:controls,refreshSettings,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
 }

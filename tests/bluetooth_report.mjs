@@ -227,3 +227,42 @@ assert.match(held,/first TXTOG 0 · free 0\/1 · recorded 0\/0/);
 assert.match(held,/Last TXTOG 0 · free 0\/0 · recorded 0\/1 · header lengths 0\/7/);
 await assert.rejects(controller(new Uint8Array(27)),/Incomplete Bluetooth controller/);
 console.log("PASS Bluetooth SysEx, discovery ring, raw comparator probes, unsupported pages and incomplete snapshots");
+
+// Page 35 is opt-in. Recovering a different graph must not rewrite a saved rise.
+const evidence=new Uint8Array(136);
+const view=new DataView(evidence.buffer);
+view.setUint32(0,7,true);
+view.setUint32(4,0x76543210,true);
+view.setUint16(12,360,true);
+evidence.set([4,8,16,128,128,8,9,9,0,1,1,184,6,5],14);
+for (const [i,reason] of [12,8,9,6,7].entries()) {
+  const offset=28+i*12;
+  view.setUint32(offset,3500,true);
+  view.setUint16(offset+4,i>1 ? 33000 : 0,true);
+  view.setUint16(offset+6,i>1 ? 4000<<i : 0,true);
+  evidence.set([reason,i>1 ? 12 : i ? 4 : 0,90,0],offset+8);
+}
+view.setUint32(88,0x1234,true);
+view.setUint16(96,2,true);
+evidence.set([4,128],98);
+view.setUint32(100,0xabcdef10,true);
+evidence.set([8,8,0,0,0,8,80,0,64,0,0,0,14,8],122);
+const adaptive=length=>linkFor(page=>{
+  if (page===1) return {words:[...baseline,65536|1024,...extra.slice(1)]};
+  assert.equal(page,35);
+  return {bytes:evidence.slice(0,length)};
+});
+await assert.rejects(bluetoothDiagnostic(adaptive(135)),/Incomplete Adaptive DMA/);
+const report082=await bluetoothDiagnostic(adaptive(136));
+const text082=formatBluetoothReport(report082,device);
+for (const term of ["Current · DMA8","0xabcdef10","Saved DMA rise #7","0x76543210","pressure + DMA fault",
+  "no measured peak","temporary floor","no valid window","NAM miss","measured over budget","passed","trial rejected (see rows)"])
+  assert(text082.includes(term),term);
+assert(!text082.includes("Last RF operation") && !text082.includes("trial measured over budget"));
+assert.match(formatBluetoothReport({},device,"dma"),/unavailable/);
+view.setUint32(92,400,true);
+assert.match(formatBluetoothReport(await bluetoothDiagnostic(adaptive(136)),device,"dma"),/rounded to 0%/);
+evidence[98]=5;
+view.setUint32(92,58000,true);
+assert.match(formatBluetoothReport(await bluetoothDiagnostic(adaptive(136)),device,"dma"),/high load.*90%/);
+console.log("PASS DMA event separation, capability, length, trial reasons and recovery decisions");

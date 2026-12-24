@@ -1,0 +1,127 @@
+build,profile,case,frame,enabled,DMA,attempts,active_slot_CRC32
+A,Legacy,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+A,Legacy,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+A,Legacy,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+B,Legacy,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+B,Legacy,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Legacy,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Legacy,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+A,Modern,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+A,Modern,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+B,Modern,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+B,Modern,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Modern,fast,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Modern,fast,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+A,Legacy,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Legacy,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+A,Legacy,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Legacy,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+B,Legacy,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Legacy,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+B,Legacy,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Legacy,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Legacy,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Legacy,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+A,Modern,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+A,Modern,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+A,Modern,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+A,Modern,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+B,Modern,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+B,Modern,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+B,Modern,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+B,Modern,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,reverse,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,reverse,18000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Modern,reverse,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,reverse,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,reverse,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,reverse,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,reverse,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Modern,reverse,105000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,reverse,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast-read,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast-read,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast-read,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast-read,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast-read,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Legacy,fast-read,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Legacy,fast-read,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Legacy,fast-read,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Legacy,fast-read,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast-read,128,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast-read,18000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast-read,32500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast-read,47000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast-read,61500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 40256670
+C,Modern,fast-read,76000,0x7,8,0,7b4f50b2 b2e99dd4 762bbdda
+C,Modern,fast-read,90500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8
+C,Modern,fast-read,105000,0x1f,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8 40256670
+C,Modern,fast-read,119500,0xf,8,0,7b4f50b2 b2e99dd4 762bbdda 96d2bbe8

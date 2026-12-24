@@ -1,5 +1,13 @@
 # COMPUTE changelog
 
+## 0.8.2-dma · experimental
+
+[Opt in on Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.2-dma) · [Recommended 0.8.1](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1)
+
+- In MINIMAL, a synchronous edit that cannot start directly can remeasure smaller eligible buffers. A deferred check survives temporary contention. A continuing overload no longer triggers an immediate repeat of a known unsafe downshift.
+- The USB editor shows DMA Diagnostics and includes the saved rise and latest recovery check in Copy Diagnostics. These records last until power loss or restart.
+- Detailed scale and RF startup traces move to engineering builds. The USB report retains all three exception records per core. [Model evidence and hardware checks](docs/evidence/082-dma/README.md)
+
 ## 0.8.1
 
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1)

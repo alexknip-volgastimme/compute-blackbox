@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-3822f1b4ef26";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-eb5115a74032";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-49d5cb47bb5e";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-a6406bbd8ed0";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-49d5cb47bb5e";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-a6406bbd8ed0";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -68,6 +68,7 @@ function render() {
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
   $("keep-data").hidden = !build || legacyLink || device?.firmwareInfo?.layout!=="LIB5" ||
     build.layout!=="LIB5" || device.firmwareInfo.version===build.version;
+  $("firmware-version").disabled=legacyLink || writing || probing;
   if (legacyLink) $("basic-modules").checked=false;
   $("basic-modules").disabled = legacyLink || writing || !build;
   for (const action of ["backup","restore","clear"])
@@ -96,7 +97,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
-    const verified = await loadBuild(legacyLink ? linkedVersion : defaultVersion, !legacyLink && modernHint(device?.id));
+    const verified = await loadBuild(legacyLink ? linkedVersion : selectedVersion, !legacyLink && modernHint(device?.id));
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = legacyLink ? "Resume interrupted update" : verified.label;
@@ -120,7 +121,11 @@ async function connect(manual) {
       const selected=await midi.identifyStock($,updater,manual);
       if (["BlackBox_974","BlackBox_975"].includes(selected?.id.text)) {
         const link=await midi.selectedLink(selected);
-        try { selected.firmwareInfo=await readFirmwareInfo(link); }
+        try {
+          selected.firmwareInfo=await readFirmwareInfo(link);
+          if (selected.firmwareInfo?.version==="0.8.2-dma" && selectedVersion===defaultVersion)
+            $("basic-modules").checked=false;
+        }
         finally { link.close(); }
       }
       return selected;
@@ -430,6 +435,24 @@ const linkedVersion=query.get("version");
 // Only a matching interrupted loader may resume a pinned archive image.
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
+const choices=installerChoices();
+const picker=$("firmware-version");
+$("version-control").hidden=legacyLink || choices.length<2;
+picker.replaceChildren(...choices.map(({version})=>new Option(
+  version+" · "+(version===defaultVersion ? "Recommended" : "Experimental"),version)));
+let selectedVersion=choices.find(row=>row.version===linkedVersion)?.version ?? defaultVersion;
+picker.value=selectedVersion;
+if (selectedVersion!==defaultVersion) $("basic-modules").checked=false;
+picker.onchange=()=>{
+  if (writing || probing || legacyLink || !choices.some(row=>row.version===picker.value)) return;
+  selectedVersion=picker.value;
+  $("basic-modules").checked=false;
+  cleanRequested=false;
+  const url=new URL(window.location.href);
+  url.searchParams.set("version",selectedVersion);
+  history.replaceState(null,"",url);
+  return loadManifest();
+};
 $("advanced").hidden=query.get("recovery")!=="advanced";
 if (!$("advanced").hidden) $("advanced-options").open=true;
 $("clean-install").onchange=()=>{

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
+import {dmaLines} from "./dma-report.js?v=dma-082";
 const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mismatch", "RF clock gate",
   "BBP timeout", "RF SPI timeout", "RF opcode", "DMA memory or guards", "PLL pointer", "BB BASE",
   "BB END", "BB enable", "Reset during BLE session or transition", "Audio transition", "Radio stalled", "Calibration timer"];
@@ -18,23 +19,26 @@ function cpuLines(c) {
     "Audio phase "+(phase[c.phase] ?? c.phase)+" · DMA frames "+c.frames+" · before transition "+c.original];
 }
 
-function traceLines(t) {
+function traceLines(t,compact) {
   return ["Link "+(["off","advertising","connected","scanning","initiating"][t.state] ?? t.state)+" · connected "+t.connected+" · MIDI ready "+t.ready,
     "In-flight IRQ "+(t.irq&255)+(t.irq&256 ? " before ACK" : t.irq ? " after ACK" : "")+" · IRQ45 while connected "+t.connIrq+" · longest IRQ "+t.maxTicks+" TIMER4 ticks (24 MHz)",
     "Last sampled pending flags "+hex(t.pending)+" / group 2 "+hex(t.groupPending)+" · stop "+hex(t.stop)+" · group substep "+t.substep,
     "Last valid guard sample #"+t.goodGuards+(t.goodGuards ? " · 0x94BDE712 / 0x94BDE712 / 0x6B4218ED" : ""),
-    "VCO bank "+t.bank+" · divider "+t.divider+" · last raw comparator "+hex(t.comparator)+" · rejection "+(rejection[t.reject] ?? t.reject)];
+    ...compact ? [] : ["VCO bank "+t.bank+" · divider "+t.divider+" · last raw comparator "+hex(t.comparator)+" · rejection "+(rejection[t.reject] ?? t.reject)]];
 }
 
 const resetLines=c=>"Reset source P33 "+hex(c.p33)+(c.p33&4 ? " (watchdog)" : "")+" · SoC "+hex(c.soc)+" · boot WDT control "+hex(c.watchdog);
-export function formatBluetoothReport(d, device,scope="full") {
+export function formatBluetoothReport(d, device,scope="full",table) {
+  const compact=(d.samples&65536) && !(d.samples&64);
+  const dma=scope==="dma" || (scope==="full" && d.adaptive) ? dmaLines(d.adaptive,d.chain,table) : [];
+  if (scope==="dma") return [firmwareDetails(device),...d.buildId ? ["Build ID "+d.buildId] : [],...dma].join("\n");
   const mode=["OFF","Device","Host"][d.mode] ?? "Unknown";
   const lines=[
-    "COMPUTE Bluetooth diagnostic", firmwareDetails(device)+"\nPort: "+device.name,
+    dma.length ? "COMPUTE Diagnostics" : "COMPUTE Bluetooth diagnostic", firmwareDetails(device)+"\nPort: "+device.name,
     "Mode "+d.mode+" ("+mode+")",
     "Error E"+String(d.error).padStart(2,"0")+" · "+(errors[d.error] ?? "Unknown"),
-    "Stage "+d.stage+" · RF group "+d.rfGroup+" · operation "+d.operation,
-    "Last RF operation address/code "+hex(d.address),
+    ...compact ? ["Stage "+d.stage] : ["Stage "+d.stage+" · RF group "+d.rfGroup+" · operation "+d.operation,
+    "Last RF operation address/code "+hex(d.address)],
     "Factory VM "+hex(d.vmBase)+" · trim mask "+hex(d.trimMask),
     "Failure expected "+hex(d.expected)+" · observed "+hex(d.observed),
     ...d.rf ? [] : ["Fixed-divider VCO steps "+d.vcoSteps+" · found "+d.vcoFound+" · last band "+d.vcoBand,
@@ -44,8 +48,8 @@ export function formatBluetoothReport(d, device,scope="full") {
     const r=d.rf, reason=["not run","dynamic","VCO scan","RC filter","TX LO","TX IQ / DC","RX DC",
       "weak, flat or saturated signal","time limit","hardware I/O"][r.status] ?? "unknown";
     const source=r.status===9 ? "aborted" : r.status>1 ? "factory VM187 fallback · "+reason : reason;
-    lines.push("RF calibration · "+source+" · trim "+r.us+" µs · "+r.reads+" estimates");
-    if (r.status && r.status!==9) {
+    lines.push("RF calibration · "+source+(compact ? "" : " · trim "+r.us+" µs · "+r.reads+" estimates"));
+    if (!compact && r.status && r.status!==9) {
       const signed=(x,bits)=>x<<(32-bits)>>(32-bits);
       const rx=x=>(x&512 ? 1 : -1)*(x&511);
       lines.push("RC filter / TX LO / TX IQ + DC / RX DC · "+[r.filterUs,r.loUs,r.iqUs,r.rxUs].join(" / ")+" µs",
@@ -145,7 +149,7 @@ export function formatBluetoothReport(d, device,scope="full") {
       "BB BASE [0x0002FC84] "+hex(d.baseTarget)+" / "+hex(d.baseFinal),
       "BB END [0x0002FCBC] "+hex(d.endTarget)+" / "+hex(d.endFinal),
       "DMA guard head "+hex(d.guardHead)+" · tail "+hex(d.guardTail));
-  } else lines.push("Pre-start register and guard samples unavailable.");
+  } else if (!compact) lines.push("Pre-start register and guard samples unavailable.");
   if (d.zeroEnd!==undefined) {
     if (d.zeroEnd) lines.push("Warning · experimental start allowed with zero BB END readback.");
     let adv="no start issued";
@@ -159,17 +163,18 @@ export function formatBluetoothReport(d, device,scope="full") {
     if (d.guardSamples) lines.push("Last DMA guard sample · head "+hex(d.liveHead)+" · middle "+hex(d.liveMiddle)+" · tail "+hex(d.liveTail));
     else lines.push("Runtime DMA guard sample unavailable.");
     const cal=["not run","valid","flat coarse response","invalid bank table or comparator","probe/time budget exhausted","timer stopped"];
-    lines.push("Hardware VCO calibration · "+(cal[d.calibration] ?? "unknown")+" · "+d.calProbes+" probes · "+d.calUs+" µs",
-      "Coarse top bank "+d.coarseBank+" · completed banks "+d.calRows);
-    if (d.calRows) lines.push("Divider thresholds "+d.thresholds.join(" "));
+    lines.push("Hardware VCO calibration · "+(cal[d.calibration] ?? "unknown")+" · "+d.calProbes+" probes"+
+      (compact ? "" : " · "+d.calUs+" µs · coarse top bank "+d.coarseBank)+" · completed banks "+d.calRows);
+    if (!compact && d.calRows) lines.push("Divider thresholds "+d.thresholds.join(" "));
     if (d.calibration===1) lines.push("Operating divider "+d.divider+" · measured bank "+d.calBank);
     lines.push("RF LUT · "+(["not completed","captured","calibrated"][d.lutSource] ?? "unknown")+" · calibrated bank fields "+d.lutWords+"/128");
     if (d.lutSource===1 && d.calibration!==1) lines.push("Warning · using captured channel banks.");
   }
+  if (dma.length) lines.splice(2,0,...dma,"");
   if (!d.cpu) return (scope==="cpu" ? ["CPU1 Diagnostics unavailable with this firmware."] : lines).join("\n");
-  lines.splice(2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
+  lines.splice(dma.length ? 3+dma.length : 2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
   if (d.buildId) lines.splice(2,0,"Build ID "+d.buildId);
-  lines.push(...traceLines(d.trace));
+  lines.push(...traceLines(d.trace,compact));
   if (d.timing) {
     const t=d.timing, us=ticks=>(ticks/24).toFixed(1)+" µs";
     const keys=["lateRx","lateTx","repeatRx","repeatTx","unpaired","expired","address","active","slice","reclaimed","service","irq"];
@@ -214,14 +219,14 @@ export function formatBluetoothReport(d, device,scope="full") {
   if (!c.valid) lines.push("","No retained BLE crash snapshot.");
   else {
     lines.push("","Retained crash snapshot · "+(errors[c.reason] ?? c.reason),
-      "Stage "+c.stage+" · RF group "+c.group+" · operation "+c.op+" · address "+hex(c.address)+" · ownership "+c.owned,
+      compact ? "Stage "+c.stage+" · ownership "+c.owned : "Stage "+c.stage+" · RF group "+c.group+" · operation "+c.op+" · address "+hex(c.address)+" · ownership "+c.owned,
       "Advertising starts / events "+c.starts+" / "+c.adv+" · IRQ45 / IRQ29 "+c.eventIrq+" / "+c.rxIrq+" · connection events "+c.events,
       "Last pre-fault guard sample #"+c.guards+" · "+[c.head,c.middle,c.tail].map(hex).join(" / "),
       "BB samples "+hex(c.samples)+" · zero END warning "+c.zeroEnd+" · fault "+c.fault+" · LUT "+(["incomplete","captured","calibrated"][c.lut] ?? c.lut)+" · rows / probes "+c.rows+" / "+c.probes,
       "Factory VM "+hex(c.vmBase)+" · trims "+hex(c.vmMask)+" · failure expected / observed "+hex(c.expected)+" / "+hex(c.observed));
     if (c.samples&1) lines.push("BB END after write "+hex(c.written));
     if (c.samples&2) lines.push("Pre-link target / readback · PLL "+hex(c.pllTarget)+" / "+hex(c.pll)+" · BASE "+hex(c.baseTarget)+" / "+hex(c.base)+" · END "+hex(c.endTarget)+" / "+hex(c.end)+" · T34 "+hex(c.t34));
-    lines.push(...traceLines(d.priorTrace),...cpuLines(d.priorCpu));
+    lines.push(...traceLines(d.priorTrace,compact),...cpuLines(d.priorCpu));
     if (d.rollback.valid) {
       const b=d.rollback;
       if (b.valid===1) lines.push("","Warm boot before rollback",resetLines(d.priorCpu),"Ownership "+b.ownership+" · DMA words "+[b.bootHead,b.bootMiddle,b.bootTail].map(hex).join(" / "));

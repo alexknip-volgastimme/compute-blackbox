@@ -364,6 +364,11 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const id=await exchange(link,header(58,25),[]);
     report.buildId=new TextDecoder().decode(id);
   }
+  if ((report.samples & 65536) && (scope==="full" || scope==="dma")) {
+    const page=await exchange(link,header(58,35),[]);
+    if (page.length!==136) throw new Error("Incomplete Adaptive DMA diagnostic");
+    report.adaptive=page;
+  }
   if ((report.samples & 64) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,26),[]);
     if (bytes.length!==32) throw new Error("Incomplete scale return diagnostic");
