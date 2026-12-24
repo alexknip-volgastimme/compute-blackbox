@@ -1535,6 +1535,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1162761811,
+      "version": 1,
+      "name": "ENV SHAPER",
+      "category": "SFX",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/env-shaper.llfx",
+      "sha256": "7014ee874d4c2f2b86271f98228a2d8e4253273b14f551b02caf6d191f0f0688",
+      "packageBytes": 5032,
+      "stateBytes": 140,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1161954049,
       "version": 2,
       "name": "AUTO WAH",

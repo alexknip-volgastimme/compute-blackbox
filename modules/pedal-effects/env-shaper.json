@@ -1,0 +1,119 @@
+{
+  "id": "0x454E5653",
+  "version": 1,
+  "name": "ENV SHAPER",
+  "category": "SFX",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "host_controls": true,
+  "raw_input": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "latency_frames": 0,
+  "state_bytes": 140,
+  "no_jump_tables": true,
+  "metadata": {
+    "stable": {
+      "ATTACK": [0, 8],
+      "DECAY": [8, 8],
+      "SENS": [16, 8],
+      "ENV": [24, 8],
+      "MODE": [32, 8],
+      "CUTOFF": [40, 8],
+      "RES": [48, 8]
+    }
+  },
+  "parameters": [
+    {
+      "name": "ATTACK",
+      "min": 0,
+      "max": 48,
+      "default": 24,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "0 ms", "1 ms", "2 ms", "3 ms", "4 ms", "5 ms", "6 ms", "7 ms",
+        "8 ms", "9 ms", "10 ms", "12 ms", "13 ms", "16 ms", "18 ms", "21 ms",
+        "24 ms", "28 ms", "33 ms", "38 ms", "44 ms", "51 ms", "59 ms", "69 ms",
+        "80 ms", "91 ms", "105 ms", "120 ms", "137 ms", "156 ms", "179 ms", "205 ms",
+        "234 ms", "267 ms", "306 ms", "350 ms", "400 ms", "457 ms", "523 ms", "598 ms",
+        "684 ms", "782 ms", "894 ms", "1023 ms", "1170 ms", "1337 ms", "1529 ms", "1749 ms",
+        "2000 ms"
+      ]
+    },
+    {
+      "name": "DECAY",
+      "min": 0,
+      "max": 48,
+      "default": 27,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "5 ms", "6 ms", "7 ms", "8 ms", "9 ms", "11 ms", "12 ms", "14 ms",
+        "17 ms", "20 ms", "23 ms", "27 ms", "31 ms", "36 ms", "42 ms", "49 ms",
+        "57 ms", "66 ms", "77 ms", "89 ms", "104 ms", "121 ms", "141 ms", "164 ms",
+        "190 ms", "222 ms", "258 ms", "300 ms", "343 ms", "392 ms", "448 ms", "513 ms",
+        "586 ms", "670 ms", "766 ms", "876 ms", "1002 ms", "1145 ms", "1310 ms", "1497 ms",
+        "1712 ms", "1957 ms", "2238 ms", "2559 ms", "2926 ms", "3345 ms", "3825 ms", "4373 ms",
+        "5000 ms"
+      ]
+    },
+    {
+      "name": "SENS",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "ENV",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "FOLLOW", "AD"
+      ]
+    },
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "VOLUME", "FILTER"
+      ]
+    },
+    {
+      "name": "CUTOFF",
+      "min": 0,
+      "max": 64,
+      "default": 49,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "40 Hz", "44 Hz", "49 Hz", "53 Hz", "59 Hz", "65 Hz", "71 Hz", "79 Hz",
+        "86 Hz", "95 Hz", "105 Hz", "115 Hz", "127 Hz", "140 Hz", "154 Hz", "170 Hz",
+        "187 Hz", "206 Hz", "227 Hz", "250 Hz", "275 Hz", "303 Hz", "333 Hz", "367 Hz",
+        "404 Hz", "445 Hz", "490 Hz", "540 Hz", "594 Hz", "655 Hz", "721 Hz", "794 Hz",
+        "874 Hz", "963 Hz", "1060 Hz", "1167 Hz", "1285 Hz", "1415 Hz", "1559 Hz", "1716 Hz",
+        "1890 Hz", "2081 Hz", "2292 Hz", "2524 Hz", "2779 Hz", "3060 Hz", "3370 Hz", "3711 Hz",
+        "4087 Hz", "4500 Hz", "4971 Hz", "5490 Hz", "6064 Hz", "6698 Hz", "7399 Hz", "8172 Hz",
+        "9027 Hz", "9970 Hz", "11013 Hz", "12164 Hz", "13436 Hz", "14841 Hz", "16393 Hz", "18107 Hz",
+        "20000 Hz"
+      ]
+    },
+    {
+      "name": "RES",
+      "min": 0,
+      "max": 100,
+      "default": 35,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}

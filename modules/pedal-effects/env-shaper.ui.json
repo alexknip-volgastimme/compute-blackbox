@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "primary": ["ATTACK", "DECAY", "SENS", "ENV", "MODE", "CUTOFF", "RES"],
+  "controls": {
+    "ATTACK": {"widget": "slider"},
+    "DECAY": {"widget": "slider"},
+    "SENS": {"widget": "slider"},
+    "ENV": {"widget": "select"},
+    "MODE": {"widget": "select"},
+    "CUTOFF": {"widget": "slider", "visible": ["MODE", 1]},
+    "RES": {"widget": "slider", "visible": ["MODE", 1]}
+  }
+}
