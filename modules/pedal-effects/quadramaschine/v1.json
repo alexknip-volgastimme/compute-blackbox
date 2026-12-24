@@ -9,7 +9,7 @@
   "optimize": "speed",
   "latency_frames": 0,
   "id": "0x514D4731",
-  "version": 1,
+  "version": 2,
   "state_bytes": 48036,
   "parameters": [
     {

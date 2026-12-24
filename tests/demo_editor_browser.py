@@ -88,6 +88,30 @@ def run():
         page.locator(".add-result").filter(has_text="QUADRAMASCHINE").first.click()
         page.locator("#add-apply").click()
         expect(page.locator('#block [aria-label="DRIVE"]')).to_have_count(1)
+        voices = page.locator("#block .voice-columns fieldset")
+        expect(voices).to_have_count(4)
+        for k, voice in enumerate("ABCD"):
+            expect(voices.nth(k).locator(".prm > span")).to_have_text(
+                ["VOICE " + voice, voice + " VOL", voice + " PAN"])
+        expect(page.locator("#block fieldset").filter(has_text="DISTORTION").locator(".prm > span")).to_have_text(
+            ["DRIVE", "SHAPE", "FOLD"])
+        # Keep each readout nearer its slider than the next control label.
+        page.evaluate("document.fonts.ready")
+        for width, columns in [(2048, 4), (920, 2), (1280, 4)]:
+            page.set_viewport_size({"width":width, "height":900})
+            assert voices.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == columns
+            assert page.locator("#block .params").evaluate("""root=>{
+              const rect=e=>e.getBoundingClientRect();
+              const sliders=[...root.querySelectorAll('.prm:not([hidden])')];
+              return root.scrollWidth<=root.clientWidth && sliders.every(el=>{
+                const range=rect(el.querySelector('input[type=range]')), value=rect(el.lastElementChild);
+                return value.left>=range.right && sliders.every(other=>{
+                  const label=rect(other.firstElementChild);
+                  return Math.abs(label.top-value.top)>12 || label.left<range.left ||
+                    label.left-value.right>value.left-range.right;
+                });
+              });
+            }""")
         for mode, interval in [("0","+7ST"), ("1","+4D"), ("0","+7ST")]:
             page.locator('#block [aria-label="MODE"]').select_option(mode)
             expect(page.locator('#block [aria-label="GLIDE"]:visible')).to_have_count(int(mode))

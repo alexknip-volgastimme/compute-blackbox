@@ -1,4 +1,4 @@
-# QUADRAMASCHINE v1
+# QUADRAMASCHINE v2
 
 Four pitch voices share the mono input at this point in the chain. DRY passes
 the stereo input directly. WET controls the sum of the four panned voices.
@@ -11,15 +11,19 @@ sources and manual. To play a v14 preset, install that package separately
 as a local file in Sound Editor. No preset or MIDI mappings are migrated.
 Keep a backup before removing either package.
 
+In v2, each voice has its own column in Sound Editor and its own menu on
+the pedal. Update QUADRAMASCHINE in Library to see the new layout.
+The DSP, saved parameter positions and MIDI assignments are unchanged from v1.
+
+![QUADRAMASCHINE in Demo Editor with four voice columns](../../../docs/evidence/quadramaschine-v2.png)
+
 ## Playing
 
 | Menu | Controls |
 | --- | --- |
 | Main | WET OFF or −60 to +12 dB, DRY OFF or −60 to 0 dB, DRIVE 0–100%. Both levels start at 0 dB. |
-| INTERVALS | A, B, C and D. OFF retains level and pan. A starts at +7 ST, the others at OFF. |
-| LEVELS | −56 to +6 dB independently. All start at −3 dB. |
-| PAN | Equal power from L100 to R100 in steps of 10. All start at CENTER. |
 | HARMONY | MODE starts at CHROMATIC. DIATONIC exposes KEY, SCALE and GLIDE. DETUNE works in both modes. |
+| VOICE A–D | Each voice has its own interval, VOL (−56 to +6 dB) and PAN (L100 to R100 in steps of 10). OFF retains level and pan. A starts at +7 ST and the others at OFF. All start at −3 dB and CENTER. |
 | DISTORTION | DRIVE, SHAPE and FOLD start at 0%. The main DRIVE and this DRIVE share one value and MIDI assignment. Sound Editor shows it once. |
 
 CHROMATIC shifts by −24 through +24 semitones (ST) without pitch detection.
@@ -59,7 +63,7 @@ shifts read the shared input history. Upward shifts use a normalized
 share processing until they diverge. Clean unison skips the pitch engine.
 All processing runs on CPU0 with DMA8 support. There are 22 controls in
 124 bits of a 16-byte snapshot. Private state is 48,036 bytes, down from
-160,884. The package is 18,628 bytes, down from 24,654.
+160,884. The package is 18,644 bytes. The extra menu group adds 16 bytes compared with v1.
 
 In a delay-free dual-engine build, 24 matched MONO/POLY pairs covered
 one, two and four voices, up, down and mixed shifts, both modes, guitar

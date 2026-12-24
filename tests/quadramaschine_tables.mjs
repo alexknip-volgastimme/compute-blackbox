@@ -13,11 +13,15 @@ const uiSize=bytes.readUInt16LE(end-4);
 const ui=decodeModuleUI(bytes.subarray(end-2-uiSize,end-4),count);
 assert.equal(ui.version,3);
 assert.equal(count,22);
-assert.deepEqual(ui.sections.map(s=>s.title),["INTERVALS","LEVELS","PAN","HARMONY","DISTORTION"]);
-assert.deepEqual(ui.placements,[{field:2,group:5,rank:20}]);
-assert.equal(bytes[meta+10+14*2+2],2);
+assert.deepEqual(ui.sections.map(s=>s.title),["HARMONY","VOICE A","VOICE B","VOICE C","VOICE D","DISTORTION"]);
+assert.deepEqual(ui.placements,[{field:2,group:0,rank:2}]);
+assert.equal(bytes[meta+10+14*2+2],19);
+assert.deepEqual(ui.fields.slice(2,5).map(f=>f.group),[6,6,6]);
 assert.equal(manifest.parameters[2].name,"DRIVE");
 for (const k of [10,13,16,19]) {
+  const group=2+(k-10)/3;
+  assert.equal(ui.sections[group-1].kind,1);
+  assert.deepEqual(ui.fields.slice(k,k+3).map(f=>f.group),[group,group,group]);
   assert.equal(ui.fields[k].alternate,5);
   const labels=manifest.parameters[k].choices;
   assert.equal(labels.length,50);

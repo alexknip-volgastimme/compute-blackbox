@@ -1057,7 +1057,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const display=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
         bindSlider(input,k,()=>Number(input.value)+24,display);
         const confirmValue=n=>{input.value=n-24;display();};
-        return h("label",{className:"prm",confirmValue},label,input,value);
+        return h("label",{className:"prm",confirmValue},h("span",{},label),input,value);
       }
       if (p.alternateLabels) {
         const labels=[],positions=[],indices=[];
@@ -1268,6 +1268,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (layout.sections[j].kind!==1) { columns=null; ordered.push(group); }
       else {
         if (!columns) {columns=h("div",{className:"voice-columns"});ordered.push(columns);}
+        // The first control can also name its column. Keep the legend for
+        // accessibility and show it normally if that control is hidden.
+        const first=group.children[1];
+        if (first.querySelector(":scope > span:first-child")?.textContent===layout.sections[j].title)
+          group.classList.add("named-column");
         columns.append(group);
       }
     }

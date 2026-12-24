@@ -3,35 +3,34 @@
   "primary": [
     "WET",
     "DRY",
-    "DRIVE",
-    {
-      "title": "INTERVALS",
-      "kind": "column",
-      "fields": ["VOICE A", "VOICE B", "VOICE C", "VOICE D"]
-    },
-    {
-      "title": "LEVELS",
-      "kind": "column",
-      "fields": ["A VOL", "B VOL", "C VOL", "D VOL"]
-    },
-    {
-      "title": "PAN",
-      "kind": "column",
-      "fields": ["A PAN", "B PAN", "C PAN", "D PAN"]
-    },
+    {"ref": "DRIVE"},
     {
       "title": "HARMONY",
       "fields": ["MODE", "KEY", "SCALE", "DETUNE", "GLIDE"]
     },
     {
+      "title": "VOICE A",
+      "kind": "column",
+      "fields": ["VOICE A", "A VOL", "A PAN"]
+    },
+    {
+      "title": "VOICE B",
+      "kind": "column",
+      "fields": ["VOICE B", "B VOL", "B PAN"]
+    },
+    {
+      "title": "VOICE C",
+      "kind": "column",
+      "fields": ["VOICE C", "C VOL", "C PAN"]
+    },
+    {
+      "title": "VOICE D",
+      "kind": "column",
+      "fields": ["VOICE D", "D VOL", "D PAN"]
+    },
+    {
       "title": "DISTORTION",
-      "fields": [
-        {
-          "ref": "DRIVE"
-        },
-        "SHAPE",
-        "FOLD"
-      ]
+      "fields": ["DRIVE", "SHAPE", "FOLD"]
     }
   ],
   "controls": {

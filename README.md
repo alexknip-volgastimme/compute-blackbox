@@ -165,7 +165,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
 | [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / [STUTTER](modules/pedal-effects/stutter/) | Glitch, freeze and stutter for live rhythmic audio processing. |
 | [REPEAT](modules/pedal-effects/repeat.md) | Foot-controlled stereo repetition, grid variation, pitch, decay and automatic or momentary triggering. |
-| [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four pitch-delay voices with individual intervals, feedback, timing and pan. |
+| [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four pitch voices with individual interval, level and pan controls, shared harmony settings and per-voice distortion. |
 | [PALINDROM DLY](modules/pedal-effects/PALINDROM-DLY.md) | Stereo reverse delay with RAW INPUT phrase retriggering and repeats that alternate direction. |
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on CPU0. Use MINIMAL with NAM and CAB IR Short. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
