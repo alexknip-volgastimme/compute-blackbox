@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import struct
 import sys
 import tempfile
@@ -22,8 +23,9 @@ assert (
     == "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87"
 )
 assert struct.unpack_from("<II", original, 12) == (0x50455243, 2)
-assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 3)
-spec = json.loads(Path("modules/pedal-effects/harmonik-fuzz/module.json").read_text())
+assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 4)
+source = Path("modules/pedal-effects/harmonik-fuzz")
+spec = json.loads((source / "module.json").read_text())
 assert spec["latency_frames"] == 7
 assert [
     (q["name"], q["bits"], q["min"], q["max"], q["default"], q["step"])
@@ -35,6 +37,22 @@ assert [
     ("VOLUME", 8, 0, 100, 90, 1),
     ("DRY MIX", 8, 0, 200, 0, 1),
 ]
+
+# The v4 Q2 transfer has no clamp. Starting at zero, each body update is
+# a convex combination with b - C32*t, where |b| <= 1 and |curve| <= 1
+# as long as the next argument stays in [-3, 3].
+c = {
+    int(i): float(v)
+    for i, v in re.findall(r"#define C(\d+) ([-+\d.e]+)f", (source / "fit.h").read_text())
+}
+assert 0 < 2 * c[13] <= 1
+bias = c[14]
+zero = bias * (27 + bias**2) / (27 + 9 * bias**2)
+body_limit = 1 + abs(c[32]) * (1 + abs(zero))
+arg_limit = abs(bias) + abs(c[15]) * (1 + abs(c[12]) * body_limit)
+assert body_limit < 1.77 and arg_limit < 1.72
+assert abs(c[29] * c[15]) < 0.320001
+
 with tempfile.TemporaryDirectory() as work:
     proc, State = module(package, Path(work) / "model", True)
 

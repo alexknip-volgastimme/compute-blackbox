@@ -24,11 +24,15 @@ INLINE float low(float x,float *s,float k)
     return y;
 }
 
-INLINE float knee(float x)
+INLINE float curve(float x)
 {
-    x=x>3.f ? 3.f : (x< -3.f ? -3.f : x);
     float q=x*x;
     return x*(27.f+q)/(27.f+9.f*q);
+}
+
+INLINE float knee(float x)
+{
+    return curve(x>3.f ? 3.f : (x< -3.f ? -3.f : x));
 }
 
 // Both controls affect the drive and spectral balance before saturation.
@@ -50,14 +54,15 @@ INLINE float pair(Fuzz *s,float x)
     float shift=C26*low(__builtin_fabsf(x),&s->bulk,C27);
     float drive=C9*(x+shift-C8*s->charge)-C30*s->feedback;
     float offset=C14+C15*C12*s->body;
-    float b,t=0.f;
-    // Predictor and two fixed-point corrections. |C29*C15| bounds
-    // the return slope since both transfer slopes are at most one.
-    for(unsigned j=0;j<3;j++){
-        float v=drive-C29*t;
-        b=v/(1.f+__builtin_fabsf(v));
-        t=knee(C15*b+offset)-knee(C14);
-    }
+    // Predict Q2 from the open-loop current and the stored body charge.
+    // The quadratic accounts for the two slopes around the bias point.
+    float first=drive/(1.f+__builtin_fabsf(drive));
+    float y=first+C12*s->body;
+    float v=drive-(C29*C15)*(C59+C60*y)*y;
+    float b=v/(1.f+__builtin_fabsf(v));
+    // With these coefficients |body| < 1.77 and the argument stays
+    // inside +/-1.72. Only the diode stage needs the clamp.
+    float t=curve(C15*b+offset)-curve(C14);
     low(b+C10*__builtin_fabsf(b)+C31*t,&s->charge,C11);
     low(b-C32*t,&s->body,C13);
     low(t+C33*__builtin_fabsf(t),&s->feedback,C34);
