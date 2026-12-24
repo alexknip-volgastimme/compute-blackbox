@@ -10,12 +10,12 @@ typedef struct {
 } Control;
 typedef struct {
     Control current, target;
-    float input, coupling, fat, lead, base, bulk, charge, body, feedback, inter, dc, high, tone;
+    float input, coupling, fat, lead, base, bulk, charge, body, feedback, inter, junction, load, dc, high, tone;
     float in[7], mid[7], delay[3];
     int32_t dry[14];
     unsigned index, key, dry_key, remaining;
 } Fuzz;
-_Static_assert(sizeof(Fuzz)==272,"manifest state size");
+_Static_assert(sizeof(Fuzz)==280,"manifest state size");
 
 INLINE float low(float x,float *s,float k)
 {
@@ -62,12 +62,25 @@ INLINE float pair(Fuzz *s,float x)
     low(b-C32*t,&s->body,C13);
     low(t+C33*__builtin_fabsf(t),&s->feedback,C34);
     float u=t-C16*low(t,&s->inter,C17);
-    float h=C18*u;
-    return knee(h+C19*__builtin_fabsf(h))+C20*u+C28*b;
+    // The asymmetric clipper retains charge between the two edges.
+    // Keep the operating point silent even with float rounding.
+    float memory=s->junction;
+    float h=C18*u+C35*b-C37*memory;
+    float q=knee(h+C19*__builtin_fabsf(h)+C36)-knee(C36);
+    low(q+C38*__builtin_fabsf(q),&s->junction,C39);
+    return q+C20*u+C28*b+C40*__builtin_fabsf(b)
+            +C41*__builtin_fabsf(u)+C42*memory;
 }
 
 INLINE float output_stage(Fuzz *s,float u)
 {
+    // Slow loading changes the relative gains on the two half-cycles.
+    float l=low(u,&s->load,C43);
+    // Q1 and Q2 charge shift the loading curve as the attack subsides.
+    float q=s->charge, b=s->body, a=__builtin_fabsf(u);
+    u=u*(C44+u*(C46+C57*u)+C47*l+C52*q+C55*b+C58*a)
+        +l*(C45+C48*l)+a*(C49+C53*q+C56*b)
+        +C50*__builtin_fabsf(l)+C51*q+C54*b;
     u-=low(u,&s->dc,C21);
     u=low(u,&s->high,s->current.high_k);
     return s->current.level*u+s->current.tone*low(u,&s->tone,s->current.tone_k);
@@ -134,10 +147,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         __asm__ volatile("" : "+r"(a), "+r"(b));
         a=front(s,a);
         b=front(s,b);
-        a=pair(s,a);
-        b=pair(s,b);
-        a=output_stage(s,a);
-        b=output_stage(s,b);
+        // Each phase needs the charge values from its own pair update.
+        a=output_stage(s,pair(s,a));
+        b=output_stage(s,pair(s,b));
         float y=.5f*(s->delay[2]+halfway(s->mid,b));
         s->delay[2]=s->delay[1]; s->delay[1]=s->delay[0]; s->delay[0]=a;
         int32_t wet=llfx_volts_to_pcm(y);

@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x484B4631",
-  "version": 2,
+  "version": 3,
   "name": "HARMONIK FUZZ",
   "category": "DRV",
   "abi_minor": 4,
-  "state_bytes": 272,
+  "state_bytes": 280,
   "latency_frames": 7,
   "parameters": [
     {

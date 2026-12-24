@@ -22,7 +22,7 @@ assert (
     == "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87"
 )
 assert struct.unpack_from("<II", original, 12) == (0x50455243, 2)
-assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 2)
+assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 3)
 spec = json.loads(Path("modules/pedal-effects/harmonik-fuzz/module.json").read_text())
 assert spec["latency_frames"] == 7
 assert [
@@ -59,6 +59,50 @@ with tempfile.TemporaryDirectory() as work:
     for h in (0, 10, 50, 90, 100):
         z = play([h, 100, 100, 100, 0], src + [0] * 192000)
         assert max(map(abs, z[-512:])) < 150
+
+    # Physical midpoint H/F/T, full wet volume. Follow the measured
+    # staircase to retain the charge history at each new level.
+    def pulse(hz):
+        period = 48000 // hz
+        x = []
+        for dbfs in (-66, -54, -48, -42, -36, -30, -20, -9.606):
+            peak = 4.6631 * 10 ** (dbfs / 20)
+            for n in range(4800):
+                fade = min(1.0, n / 95.98, (4799 - n) / 95.98)
+                v = peak * math.sin(2 * math.pi * n / period)
+                v *= 0.5 - 0.5 * math.cos(math.pi * fade)
+                x.extend([round(v * 8388608 / 1.62)] * 2)
+        # Fixed UCX high-pass and fractional delay from the loopback.
+        prev = state = 0.0
+        r = math.tan(math.pi * 4.8 / 48000)
+        y = []
+        for value in play([66, 35, 51, 100, 0], x)[14::2]:
+            hp = (value - state) / (1 + r)
+            state += 2 * r * hp
+            y.append(0.54 * hp + 0.46 * prev)
+            prev = hp
+
+        def measure(step):
+            at = step * 4800
+            part = y[at + 1440 : at + 4320]
+            wave = [sum(part[j::period]) for j in range(period)]
+            dc = sum(wave) / period
+            lo, hi = min(wave), max(wave)
+            ratio = 20 * math.log10((dc - lo) / (hi - dc))
+            width = 100 * sum(v < (hi + lo) / 2 for v in wave) / period
+            print("Pulse Hz, step, peak ratio dB, width %", hz, step, ratio, width)
+            return ratio, width
+
+        return measure(1), measure(5), measure(7)
+
+    quiet, bass, hard = pulse(100)
+    _, treble, _ = pulse(1000)
+    # Pedal at 147 mV peak gives 8.70 dB / 30% and 4.33 dB / 34.5%.
+    # The 1.54 V low note narrows further, to 24.7% at the same settings.
+    assert abs(quiet[0]) < 1 and 48 < quiet[1] < 54
+    assert 7.3 < bass[0] < 9.8 and 28 < bass[1] < 33
+    assert 3.6 < treble[0] < 5.2 and 32 < treble[1] < 38
+    assert hard[0] > bass[0] + 1 and 21 < hard[1] < 26.5
 
     # UCX-like pilot at 14.75 mV peak around two opposite 1.54 V bursts.
     # Measure each 8 ms window by a coherent projection onto its five cycles.
