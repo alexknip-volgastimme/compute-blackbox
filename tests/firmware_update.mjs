@@ -55,6 +55,7 @@ const withdrawn=path=>execFileSync("git",["show","45bb369d2051f8689d8cbf7c3d8207
 for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memory",defaultVersion],
   [defaultVersion,"0.7.10-ble"],["0.7.10-ble",defaultVersion],
   ["0.7.9",defaultVersion],[defaultVersion,"0.7.9"],
+  [defaultVersion,"0.7.15-ble"],["0.7.15-ble",defaultVersion],
   [defaultVersion,"0.7.14-ble"],["0.7.14-ble",defaultVersion],
   ["0.7.13-ble","0.7.14-ble"],["0.7.14-ble","0.7.13-ble"],
   [defaultVersion,"0.7.13-ble"],["0.7.13-ble",defaultVersion],

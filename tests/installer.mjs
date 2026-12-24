@@ -51,11 +51,11 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-const archivedTrials=["0.7.14-ble","0.7.13-ble","0.7.12-ble","0.7.11-ble","0.7.10-ble","0.7.7-memory"];
+const archivedTrials=["0.7.15-ble","0.7.14-ble","0.7.13-ble","0.7.12-ble","0.7.11-ble","0.7.10-ble","0.7.7-memory"];
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.7.9", previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.7.15-ble");
+assert.equal(defaultBuild,"0.8.0-alpha");
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
@@ -161,7 +161,7 @@ assert.equal(elements.has("select-latest"), false);
 assert.equal(picker.value,defaultBuild);
 assert.equal(el("version-options").hidden,false);
 assert.deepEqual(picker.options.map(option=>option.text),[
-  "0.7.15-ble · Recommended", "0.7.9 · Previous", "0.5.2-dma3 · Previous"
+  "0.8.0-alpha · Recommended", "0.7.9 · Previous", "0.5.2-dma3 · Previous"
 ]);
 picker.value=previousPublic;
 const stale=picker.onchange();
