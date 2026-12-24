@@ -722,7 +722,9 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
 #endif
     unsigned bit = 1u << active_mode;
     if (!window || window > dma.mode->period_ticks) window = dma.mode->period_ticks;
-    if (paired && dma_recovery.pending && service>dma_recovery.peak) dma_recovery.peak=service;
+    // Recovery compares with the nominal period. Charge the completed
+    // callback now, not a previous service from before a key change.
+    if (paired && dma_recovery.pending && ticks>dma_recovery.peak) dma_recovery.peak=ticks;
     if (paired && attributable) {
 #if COMPUTE_WET
         unsigned io = observing->key.services & (LOAD_IN|LOAD_OUT);
@@ -880,22 +882,23 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     int previous=active_mode;
     int probed=0;
 #if COMPUTE_M7
-    if (d.mode<0 && transition<=DMA_TOPOLOGY && dma_can_probe(&d,services)) {
-        // probe_route rechecks USB under exclusion before staging. Its
-        // history allocation, backup and measurements need IRQs enabled.
-        // The current period prevents speculative downshifts during edits.
-        // Once a synchronous edit already requires a muted trial, that
-        // temporary floor must not exclude the only size that might fit.
-        // Keep SAFE, explicit floors, history vetoes and resource checks.
-        int ascending=0;
-        if (transition==DMA_TOPOLOGY && fixed<0 && floor>8 && !nam && !cab &&
-            !candidates && !wet.owner && !wet_requested(next) && !sync_tail_plan(next)) {
-            DmaDecision trial=plan_graph_for(next,services,fixed,limit,additional_floor,transition);
-            if (dma_can_probe(&trial,services) && (trial.probe_modes & ~d.probe_modes)) {
-                d=trial;
-                ascending=1;
-            }
+    // The current period prevents speculative downshifts during edits.
+    // A failed synchronous edit can still qualify a smaller period while
+    // muted, even when every size above the temporary floor has a veto.
+    // Re-plan with all actual restrictions and never take a direct start.
+    int ascending=0;
+    if (d.mode<0 && !d.hard_refusal && transition==DMA_TOPOLOGY && fixed<0 && floor>8 &&
+        !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) && !tuning && !nam && !cab &&
+        !candidates && !wet.owner && !wet_requested(next) && !sync_tail_plan(next)) {
+        DmaDecision trial=plan_graph_for(next,services,fixed,limit,additional_floor,transition);
+        if (trial.probe_modes & ~d.probe_modes) {
+            d=trial;
+            d.mode=-1;
+            ascending=1;
         }
+    }
+    if (d.mode<0 && transition<=DMA_TOPOLOGY && dma_can_probe(&d,services)) {
+        // probe_route rechecks USB under exclusion before staging.
         dma_recovery.requested=0;
         record=timing_for(&d.key);
         unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
@@ -915,15 +918,18 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         if (admitted) record=timing_for(&d.key);
 #endif
         fm1_irq_off();
-        if (services!=requested_services()) goto services_changed;
         if (transition==DMA_RECHECK || transition==DMA_RECOVER) {
             int smaller=d.mode>=0 && modes[d.mode].frames<modes[active_mode].frames;
             // An IRQ can invalidate the decision while the planner runs.
             // Consume a one-shot check only after this last validation.
-            if (adaptive_pending || strikes || budget_changed || tuning || adaptive_busy) goto unchanged;
-            if (transition==DMA_RECHECK) topology_check_pending=0;
-            if (!smaller) goto unchanged;
-        }
+            if (adaptive_pending || strikes || budget_changed || tuning || adaptive_busy ||
+                services!=adaptive_services || services!=requested_services() ||
+                (services&(LOAD_IN|LOAD_OUT))) goto unchanged;
+            if (!smaller) {
+                if (transition==DMA_RECHECK) topology_check_pending=0;
+                goto unchanged;
+            }
+        } else if (services!=requested_services()) goto services_changed;
 #if COMPUTE_WET
         if (admitted && (m3_load() & io)==io) {
             d.mode=active_mode;
@@ -944,12 +950,14 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         DmaMinimum transient={8,NULL};
         dma_min_worker(&transient);
         if (modes[d.mode].frames<transient.frames) {
+            if (transition==DMA_RECHECK || transition==DMA_RECOVER) goto unchanged;
             fm1_irq_on();
             adaptive_notice("LLFX minimum DMA");
             return FX_MODE;
         }
     }
 #endif
+    if (transition==DMA_RECHECK) topology_check_pending=0;
     dma_recovery.requested=modes[d.mode].frames;
     const char *failure = "DMA switch failed";
     int restart = probed || previous != d.mode;
@@ -1442,7 +1450,7 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
             // Don't let an older recovery request immediately repeat it.
             if (commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK) &&
                 !topology_check_pending) dma_recovery.pending=0;
-        } else topology_edited_at=fm1_ticks();
+        }
     }
     if (!adaptive_pending && services == adaptive_services) {
         retry_services=0;
