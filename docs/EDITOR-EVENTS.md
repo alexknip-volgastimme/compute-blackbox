@@ -2,13 +2,19 @@
 
 The pedal publishes a revision notification when the live state changes. The editor uses it to read the current state and the selected slot. Browser edits still use the existing revision-checked incremental commands. The protocol works over the existing USB SysEx and Bluetooth Editor GATT transports.
 
+## Editor support
+
+Sound Editor and Copilot require COMPUTE 0.8.0-alpha or later. USB and Bluetooth verify both read-only capability and identity pages before opening a session. The hardware profile must match BlackBox_974 (Legacy) or BlackBox_975 (Modern). The installer independently recognizes older pedals for backup and migration. Only the current release appears in the installer.
+
+A real session uses the 16-slot route, MIDI settings page 11, sparse preset directory, contextual control samples and editor events. The periodic state check remains active to recover from dropped events. Demo runs in memory without a hardware handshake. The module catalog loads for Add FX on startup. Library rows are built when the tab opens.
+
 ## Wire format
 
 All multibyte fields are little-endian. Existing transaction headers, acknowledgements and errors apply.
 
 | Message | Payload |
 | --- | --- |
-| Capabilities, op 9 | Bit 0 of payload byte 6 advertises v1. A response without this byte uses polling. |
+| Capabilities, op 9 | Bit 0 of payload byte 6 advertises v1. Live sessions require this bit. |
 | Subscribe, op 59 index 0 | Version `1:u8`, subscription token `u32`. Acknowledge with no payload. A nonzero token starts or renews a six-second lease. Zero releases the lease. A new token starts a new sequence. |
 | Counters, op 59 index 1 | Empty request. Reply contains three `u32` counters since boot for that transport: emitted, superseded while queued, deferred by transport backpressure. |
 | Notification | Version `1:u8`, token `u32`, sequence `u16`, revision `u32`. Sequence starts at 1 and wraps through 0. Revision is an opaque state fingerprint. |
@@ -21,7 +27,7 @@ The incremental USB and Bluetooth paths use the module ID from the selected slot
 
 The web publisher runs `node tools/llfx-distribution.mjs --refresh`. It validates each catalog image, uses the shared LLFX decoder and the Demo wire adapter to run the production mode 4 reader, and writes [controls.json](../web/modules/controls.json). The browser starts a conditional HTTP fetch alongside the catalog. Pedal synchronization never waits for it. A cold read can fall back to the pedal if the file is still in flight. Increment the key format in [control-cache.js](../web/control-cache.js) when changing the projection.
 
-The editor checks session memory, local storage and the published index in order. The key contains the format, ID and CRC32. A separate checksum covers the key and projected fields. The browser checks parameter count and UI capabilities. A miss uses revision-checked modes 4/5 and ED_CHOICES, including for private and archived modules. Successful static reads can persist for up to 64 modules and 24,576 characters per entry. Demo uses session memory only. Non-incremental peers keep their existing direct reads.
+The editor checks session memory, local storage and the published index in order. The key contains the format, ID and CRC32. A separate checksum covers the key and projected fields. The browser checks parameter count and UI capabilities. A miss uses revision-checked modes 4/5 and ED_CHOICES, including for private and archived modules. Successful static reads can persist for up to 64 modules and 24,576 characters per entry. Demo uses session memory only.
 
 Mode 3 supplies current values, maximums, visibility and writability for up to 24 controls per page. Only the current session retains live samples, scoped by slot, ID, preset, scene, library and state revision. MIDI Settings resolves mapped slots when visible and shares confirmed reads with Sound. The pedal still supplies assignments, IR directory, NAM models, scenes and telemetry.
 
@@ -42,21 +48,15 @@ With the register model from `make spl2-test`, run `MENU_MODEL=build/host/spl2 n
 
 No new firmware command or ABI is required. Cold connection still reads FX_LIST and IR_LIST in groups of four, plus preset names and colors. A full 118-effect directory takes 30 serial FX_LIST requests. Before changing the protocol, measure those reads separately from pairing and authorization on a physical pedal. A future revision could advertise a compact directory keyed by library revision with ID and installed CRC32. That would let MIDI Settings identify unopened packages before reading live constraints. Retain mode 3 for dynamic fields and validate the slot and revision on writes.
 
-## Global panel controls in 0.7.4
+## Global panel controls
 
-Op 35 index 11 takes the same revision and returns 86 bytes. Bytes 0–82 match index 9. Byte 83 is Default Page, 84 is LIVE FSW (0 Scenes, 1 Presets, 2 Presets if Ext, 3 Scenes if Ext), 85 is Recall Scene (0 Always A, 1 Last Used). Op 38 index 33 accepts fields 0, 1 and 2 in that order. The existing editor revision covers all three settings. Request index 10 for 0.7.3 and index 9 for earlier supported MIDI versions. Index 10 reports zero for conditional modes.
+Op 35 index 11 takes the same revision and returns 86 bytes. Bytes 0–82 match index 9. Byte 83 is Default Page, 84 is LIVE FSW (0 Scenes, 1 Presets, 2 Presets if Ext, 3 Scenes if Ext), 85 is Recall Scene (0 Always A, 1 Last Used). Op 38 index 33 accepts fields 0, 1 and 2 in that order. The existing editor revision covers all three settings.
 
 The MID1 record retains its 24-byte size and CRC. Offsets 12 and 16 store LIVE FSW and Recall Scene as little-endian 32-bit words. Old padding decodes as zero. LIB5 backups carry optional `liveFsw` and `recallScene`. Restore checks compatibility before clearing storage and applies the options before recalling a preset.
 
-## Global panel controls in 0.7.3
-
-With firmware identity 0.7.3, op 35 index 10 accepts the current revision (u32 LE) and returns the unchanged 83-byte index 9 MIDI response followed by Default Page (0 Chain, 1 Live) and LIVE FSW (0 Scenes, 1 Presets). Older clients can still request index 9. Op 38 index 33 uses the standard revision prefix followed by field (0 Default Page, 1 LIVE FSW) and value, both u8. Each edit persists immediately and changes the revision. The editor hides the new controls on older firmware.
-
-Default Page retains its panel word. LIVE FSW uses the zero-filled word at offset 12 in the existing 24-byte MID1 journal record, covered by the same CRC. Only value 1 enables preset navigation. Reset writes a factory record before a preset can be imported. The eight command bytes and the LLP format are unchanged.
-
 ## Split/Merge
 
-For firmware identities 0.6.0-parallel, 0.6.1-parallel and 0.6.2-ui, request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100). Clients with unknown or older firmware use the existing state page and disable route editing.
+Request op 35 index 8 over USB or BLE. Conditional reads and revision checks are unchanged. The 132-byte state extends index 5. Byte 18 bit 7 confirms support, bit 0 indicates parallel. Shift bytes 19, 23 and 24 right three for the exclusive ends of PRE, A and B. Their low three bits retain latency, attack and release. Bytes 36–51 contain the name and byte 52 contains Balance (0–100).
 
 | Edit | Payload after revision |
 | --- | --- |
@@ -66,7 +66,7 @@ For firmware identities 0.6.0-parallel, 0.6.1-parallel and 0.6.2-ui, request op 
 | 17, move | `[source, destination]` |
 | 5, add | Existing library key followed by destination |
 
-Physical destinations 0–15 retain slot semantics. In parallel, 18–21 append to PRE, A, B or POST. 16 and 17 represent the junctions on the panel and cannot hold effects. On 0.6.2-ui only, destination 32 + i inserts **before** physical slot i (0–15). This is an edit operand. Never persist it in LLP. Use the existing revision check on the whole operation. Missing modules count toward the limit of 14 effects inside a parallel preset, including PRE and POST. Existing longer routes retain their stored instances. Request a fresh state after an edit or reconnect.
+Physical destinations 0–15 retain slot semantics. In parallel, 18–21 append to PRE, A, B or POST. 16 and 17 represent the junctions on the panel and cannot hold effects. Destination 32 + i inserts **before** physical slot i (0–15). This is an edit operand. Never persist it in LLP. Use the existing revision check on the whole operation. Missing modules count toward the limit of 14 effects inside a parallel preset, including PRE and POST. Existing longer routes retain their stored instances. Request a fresh state after an edit or reconnect.
 
 For a live Balance gesture send edit 6 with unchanged boundaries. Reuse the current revision, replace intermediate queued values with the newest value, then read state page 8 before sending the next update. A different session, preset, scene, slot list, bank generation or unexpected route cancels the gesture. Edit 6 uses the normal transport on USB and BLE. The fast ACK format remains restricted to parameters, scene and enable.
 
@@ -87,15 +87,11 @@ After a chain operation returns status 6, send an empty `ED_STATE` request (op 3
 
 ## USERSPACE usage directory
 
-Memory uses FX_LIST (op 5) with the existing transaction header, a cursor in the index field and one payload byte set to 1. The first cursor is zero. Ordinary FX_LIST and IR_LIST requests carry no payload and return 33-byte records. The extended read works over USB and Bluetooth and gets metadata from the mounted directory while audio continues.
+Memory requests FX_LIST (op 5) with payload byte 2 and a zero-based cursor for the packed LIB5 directory. Each page carries the library revision, total and free sectors, the next cursor and up to three entries. Byte 14 of each entry identifies the shared tail sector. The editor checks allocation totals, accounts for the reserved sector and rejects mixed revisions. A failed refresh offers a retry. The ordinary FX_LIST and IR_LIST requests for the library still return four entries per page.
 
-The reply begins with the library revision (u32), total and free allocation units (u8 each) and the next cursor (u8, zero at the end). Up to three records follow. Each record contains the entry ID (u32, zero-based slot for IR), version (u32), generation (u32), kind (u8, 0 for effect including NAM, 1 for IR, 2 for Micro Presets), status (u8, 0 for valid, 1 for damaged, 2 for incompatible), allocated units (u8), file length (u16) and the existing 20-byte directory name. Each unit holds 3,840 payload bytes. Total counts the currently usable free units and all occupied units, including legacy imports before the first new directory commit.
+## Validation
 
-The editor reads a snapshot on opening Memory and when the existing editor synchronization sees a library revision change. It discards mixed-revision pages. Firmware without the extended list still supplies the free count via ED_STATE.
-
-## Preview validation
-
-Build the experimental Black Box package with `sh tools/build.sh m9-editor-events` using the pinned JieLi compiler. The GitHub Actions workflow builds the same M9 BLE profile and packages it after the layout check.
+Run `python tests/firmware_identity.py` for current and rejected USB and Bluetooth sessions, and for updates from earlier firmware.
 
 Run `python tests/editor_events_browser.py` with Playwright and Chromium. It exercises the real browser USB and Bluetooth clients through mocked peers, including motion between reads, a lost notification, an old event and a different token, scene and preset changes, bypass, continued editing, stale writes and reconnect. It prints event frequency, UI delay and notification/reply bytes. The browser suite and firmware build do not establish radio performance, DMA deadlines, CPU1 stability or audible latency on a physical Black Box.
 

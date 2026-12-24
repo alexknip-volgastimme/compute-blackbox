@@ -13,9 +13,7 @@ class SequencePedal(EventPedal):
 
     def request(self, body):
         op = body[0]
-        if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 95, 3])
-        elif op == 36:
+        if op == 36:
             part = body[12]
             if part == 5:
                 data = struct.pack("<BBH", 0, 0, len(self.ui)) + self.ui

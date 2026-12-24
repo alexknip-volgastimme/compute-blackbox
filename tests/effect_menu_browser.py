@@ -17,8 +17,6 @@ class MenuPedal(EventPedal):
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def request(self, body):
-        if body[0] == 9:
-            return [*body[:7], 0, 16, 255, 1, 255, 255, 95, 3]
         if body[0] not in (36, 39, 38):
             return super().request(body)
         self.process.stdin.write(bytes([len(body), *body]))

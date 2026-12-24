@@ -1,17 +1,15 @@
-import {readFirmwareInfo,installedLabel,firmwareDetails} from "./firmware-info.js?v=first-connect-1";
+import {identifyEditor} from "./editor-firmware.js?v=1";
+import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
-import { orderedModules } from "./module-library.js?v=ui-081";
-import { dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=ui-081";
-import {formatHardwareDsp} from "./hardware-dsp-report.js?v=hwdsp-1";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=events-0715";
-import {startCopilot} from "./copilot.js?v=blefix-1";
-import { startEditor } from "./editor.js?v=ui-081";
+import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=editor-081";
+import {startCopilot} from "./copilot.js?v=editor-081";
+import { startEditor } from "./editor.js?v=editor-081";
 
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-let device, catalog, copilot, stage=false, probing=false, writing=false;
+import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
+let device, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=events-0715";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=editor-081";
 const historyLines=[];
 function recordConnection(line) {
   historyLines.push(line);
@@ -60,7 +58,6 @@ async function selectedLink(selected) {
   }
 }
 let editor;
-const hasStore=id=>["BlackBox_971","BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
 function stageText(selected,label) {
   if (selected && (device!==selected || selected.transport!=="Bluetooth")) return;
   $("state").textContent=label+(selected ? " · Bluetooth · "+selected.name : "");
@@ -81,7 +78,11 @@ function render(){
   $("usb-note").textContent=device?.wirelessLibrary
     ? "USB required for preset files, diagnostics and firmware."
     : "USB required for module and resource transfers, preset files, diagnostics and firmware.";
-  $("dump-nor").disabled=writing || probing || !device?.norDump || device.transport==="Bluetooth";
+  $("nor-tools").hidden=!device?.norDump || device.transport==="Bluetooth";
+  $("dump-nor").disabled=writing || probing || $("nor-tools").hidden;
+  const hasDsp=device?.firmwareInfo.version.includes(".hwdsp.") && device.transport==="USB";
+  $("diag-hwdsp").hidden=$("diag-hwdsp").disabled=!hasDsp;
+  if (!hasDsp && $("diag-scope").value==="hwdsp") $("diag-scope").value="full";
   $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
   $("copy-bt").disabled=$("read-bt").disabled;
   $("diag-scope").disabled=readingReport;
@@ -93,41 +94,13 @@ function render(){
     $("bt-message").textContent=readingReport ? "Disconnected. Read the report again." : "";
   }
   $("devinfo").hidden=!id;
-  $("pedal-version").textContent=id ? installedLabel(device) : "";
+  $("pedal-version").textContent=id ? "COMPUTE "+device.firmwareInfo.version : "";
   $("firmware-details").textContent=id ? firmwareDetails(device) : "";
   if (id) {
-    $("d-model").textContent=hasStore(id) || id.text==="BlackBox_970" ? "COMPUTE" : "Unknown";
+    $("d-model").textContent="COMPUTE";
     $("d-port").textContent=device.name;
-    $("d-fw").textContent=device.firmwareInfo?.version ?? "Unknown";
+    $("d-fw").textContent=device.firmwareInfo.version;
   }
-  $("legacy-manager").hidden=!device || !!device.editor;
-  const persistent=hasStore(id), slots=device?.slots || 2;
-  const selector=$("effect-slot");
-  if (selector.options.length!==slots) {
-    const keep=Number(selector.value)||1;
-    selector.replaceChildren(...Array.from({length:slots},(_,i)=>new Option(String(i+1),String(i+1))));
-    selector.value=String(Math.min(keep,slots));
-  }
-  if (Number(selector.value)>2) $("effect-route").value="serial";
-  $("persist-effect").disabled=writing || probing || !persistent || !$("effect-file").files?.length;
-  $("installed-effects").hidden=!persistent;
-  $("effect-list").disabled=writing || probing || !catalog?.length;
-  $("activate-effect").hidden=!["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
-  $("activate-effect").disabled=writing || probing || !catalog?.length;
-  $("remove-effect").disabled=writing || probing || !persistent || !catalog?.length;
-  for (const control of ["effect-slot","effect-route","effect-file"]) $(control).disabled=writing;
-  $("effect-route").disabled=writing || Number(selector.value)>2;
-}
-function showCatalog(entries) {
-  catalog = entries && orderedModules(entries);
-  const list = $("effect-list");
-  list.replaceChildren();
-  for (const item of catalog || []) {
-    const label = item.damaged ? "Damaged effect " + item.id : item.name;
-    const parts=[item.category==="Other" ? "" : item.category, label, "v"+item.version];
-    list.add(new Option(parts.filter(Boolean).join(" · "), String(item.id)));
-  }
-  if (!entries?.length) list.add(new Option(entries ? "No installed effects" : "Catalog unavailable", ""));
 }
 async function connect() {
   if (probing || writing) return;
@@ -148,8 +121,6 @@ async function connect() {
   probing = true;
   $("bt-report").textContent="";
   $("bt-message").textContent="";
-  showCatalog(null);
-  $("effect-status").textContent = "";
   releaseWireless();
   device = null;
   $("state").textContent = "Searching…";
@@ -167,36 +138,29 @@ async function connect() {
       },label=>stageText(null,label),reconnectPedal,async({device:selected,link,log})=>{
         await editor?.idle();
         await usePedal(async()=>{
-          Object.assign(selected,await effectCapabilities(link));
-          if (selected.firmwareInfoAvailable) selected.firmwareInfo=await readFirmwareInfo(link,true,true);
+          await identifyEditor(selected,link);
           const info=selected.firmwareInfo;
-          log(info ? "Firmware "+info.version+" · "+info.profile+" · "+info.build : "Firmware version unavailable");
-          if (!stage && selected.editor) await editor.initialize(selected,link);
-          else if (!selected.editor && (!stage || !selected.copilot)) showCatalog(await installedEffects(link));
+          log("Firmware "+info.version+" · "+info.profile+" · "+info.build);
+          if (!stage) await editor.initialize(selected,link);
         });
       },recordConnection);
       reconnectPedal=null;
       device=wireless.device;
-      stageText(device,device.editor && !stage ? "Ready" : "Synchronizing");
+      stageText(device,!stage ? "Ready" : "Synchronizing");
       return;
     }
     if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
     await editor?.idle();
     const updater=await session.open();
     await usePedal(async()=>{
-      device=await updater.identify();
-      if (device) device.transport="USB";
-      $("state").textContent=device ? "USB connected" : "Pedal not found";
-      if (hasStore(device?.id)) {
-        const link = await selectedLink(device);
-        try {
-          if (["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(device.id.text)) Object.assign(device, await effectCapabilities(link));
-          if (device.firmwareInfoAvailable) device.firmwareInfo=await readFirmwareInfo(link,true);
-          if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, ["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(device.id.text)));
-        }
-        catch (error) { $("effect-status").textContent=error.message; }
-        finally { link.close(); }
-      }
+      const selected=await updater.identify();
+      if (!selected) throw Error("Pedal not found");
+      selected.transport="USB";
+      const link=await selectedLink(selected);
+      try { await identifyEditor(selected,link); }
+      finally { link.close(); }
+      device=selected;
+      $("state").textContent="USB connected";
     });
   } catch (error) {
     releaseWireless();
@@ -206,45 +170,6 @@ async function connect() {
     probing = false;
     render();
   }
-}
-async function effectAction(action) {
-  if (writing || probing || !device || !hasStore(device.id)) return;
-  const selected=device, file=$("effect-file").files[0], slot=Number($("effect-slot").value);
-  const parallel=$("effect-route").value==="parallel";
-  const entry=catalog?.find(item=>String(item.id)===$("effect-list").value);
-  const status=$("effect-status");
-  writing=true; render();
-  try {
-    await editor?.idle();
-    await usePedal(async()=>{
-      const link=await selectedLink(selected);
-      try {
-        if (action==="install") {
-          if (!file) throw Error("Select a local LLFX file.");
-          const limit=["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(selected.id.text) ? 65534 : 4096;
-          if (file.size<68 || file.size>limit) throw Error("This pedal accepts LLFX files from 68 to "+limit+" bytes.");
-          await upload(link,new Uint8Array(await file.arrayBuffer()),slot,parallel,true,{installed:catalog ?? []});
-          status.textContent=file.name+" installed on the pedal.";
-        } else {
-          if (!entry) throw Error("Select an installed effect.");
-          if (action==="activate") await activateEffect(link,entry,slot,parallel);
-          else await removeEffect(link,entry);
-          status.textContent=action==="activate" ? entry.name+" loaded." : "Effect removed.";
-        }
-      } finally {
-        showCatalog(null);
-        if (!link.lost) {
-          try {showCatalog(await installedEffects(link,["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(selected.id.text)));}
-          catch(error) {status.textContent+=" Catalog unavailable. "+error.message;}
-        } else {
-          device=null;
-          $("state").textContent="Check USB connection";
-        }
-        link.close();
-      }
-    });
-  } catch(error) {status.textContent=error.message;}
-  finally {writing=false;render();}
 }
 $("dump-nor").onclick=async ()=>{
   if ($("dump-nor").disabled) return;
@@ -314,8 +239,10 @@ async function readReport(copy) {
     });
     if (!current()) return;
     const time=new Date().toISOString();
-    const text=(scope==="hwdsp" ? formatHardwareDsp(diagnostic,selected) :
-      formatBluetoothReport(diagnostic,selected,scope))+"\nRead at "+time;
+    const format=scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
+      (await import("./bluetooth-report.js?v=editor-081")).formatBluetoothReport;
+    if (!current()) return;
+    const text=format(diagnostic,selected,scope)+"\nRead at "+time;
     report.textContent=text;
     message.textContent="Read at "+time;
     if (!copy) return;
@@ -353,13 +280,7 @@ for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=
   selectTransport(selector.value);
 };
 $("connect").onclick = connect;
-$("effect-slot").onchange = render;
-$("effect-file").onchange = render;
 bindTelemetryPreference($("installation-statistics"));
-$("persist-effect").onclick = () => effectAction("install");
-$("activate-effect").onclick = () => effectAction("activate");
-$("remove-effect").onclick = () => effectAction("remove");
-
 const views={sound:"live-editor",library:"module-library",memory:"memory-view",settings:"settings"};
 for (const name of Object.keys(views)) $("tab-"+name).onclick=()=>{
   document.body.classList.remove("inspecting");
@@ -367,6 +288,7 @@ for (const name of Object.keys(views)) $("tab-"+name).onclick=()=>{
     $(id).hidden=tab!==name;
     $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
   }
+  if (name==="library") editor?.refreshLibrary();
   if (name==="settings") editor?.refreshSettings();
   if (name==="memory") editor?.refreshMemory();
   else editor?.closeMemory();

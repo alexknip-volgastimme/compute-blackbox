@@ -9,6 +9,9 @@ from playwright.sync_api import expect, sync_playwright
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 ORIGIN = "https://compute.test"
+EDITOR_INFO = b"COMPUTE|0.8.0-alpha|Legacy|LIB5|1.4|5d80b381524c"
+EDITOR_CAPS = bytes([16, 255, 1, 255, 255, 255, 255])
+MIDI_SETTINGS = bytes([0, 16, *([128]*6)]) + bytes(78)
 PORTS = """() => {
   const input=Object.assign(new EventTarget(),{id:"in",name:"COMPUTE",state:"connected",async open(){}});
   window.pushEditorEvent=data=>{
@@ -45,22 +48,25 @@ class Pedal:
     def __init__(self):
         self.scene, self.slot, self.epoch, self.tuner = 0, 0, 9, False
         self.ops = []
-        self.caps = 127
+        self.caps = EDITOR_CAPS
         self.names = ["", "W"*16]
         self.change_before_load = False
 
     def wire(self, frame):
         if frame == [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]:
-            return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28, b"\0"))
+            return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_974".ljust(28, b"\0"))
         value = sum(v << (7*i) for i, v in enumerate(frame[1:-1]))
         data = value.to_bytes((len(frame)-2)*7//8, "little")
         assert data[:3] == b"\0\x59\x48" and sum(data[6:]) % 256 == 255
         head = data[6:13]
         op, index = head[0], int.from_bytes(head[5:7], "little")
+        if op in (40, 42):
+            assert (index == 1 if op == 40 else index >> 8 == 1)
+            index = 0 if op == 40 else index & 255
         self.ops.append((op, index))
         args, status, result = data[13:-1], 0, b""
         if op == 9:
-            result = bytes([16, self.caps, 1])
+            result = EDITOR_INFO if index else self.caps
         elif op in (40, 42):
             if op == 42:
                 if index == 1 and self.change_before_load:
@@ -77,9 +83,9 @@ class Pedal:
             if self.tuner:
                 result = struct.pack("<BBbH", 2, 69, -2, 442)
             else:
-                result = struct.pack("<BIBB5H17s5B", 0, self.epoch, self.slot, self.scene,
+                result = struct.pack("<BIBB5H17s6B", 0, self.epoch, self.slot, self.scene,
                                      0xc31f, 0x47ff, 0xfb20, 0x8fe0, 0xc31f,
-                                     self.names[int(self.slot == 3)].encode(), 9, 0, 0, 0, 0)
+                                     self.names[int(self.slot == 3)].encode(), 9, 0, 0, 0, 0, 0)
         else:
             # The Sound editor may start a transaction when revisited.
             status = 5
@@ -123,8 +129,11 @@ def run():
         expect(cp("name")).to_have_text("Untitled")
         page.evaluate("document.fonts.ready")
         editor_font = page.locator("#editor-view h1").evaluate("el => getComputedStyle(el).fontFamily")
-        for name in ("name", "number", "next", "tuner", "status", "note"):
+        for name in ("name", "number", "next", "note"):
             expect(cp(name)).to_have_css("font-family", editor_font)
+        control_font = page.locator("#editor-view #connect").evaluate("el => getComputedStyle(el).fontFamily")
+        for name in ("tuner", "status"):
+            expect(cp(name)).to_have_css("font-family", control_font)
         cp("scene-2").tap()
         expect(cp("scene-2")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-2")).to_have_css("background-color", "rgb(140, 255, 0)")
@@ -214,9 +223,9 @@ def run():
         expect(cp("status")).to_have_text("USB connected · COMPUTE")
         assert page.evaluate("window.opens") == 1
         page.evaluate("window.unplug(); window.plug()")
-        model.caps = 63
+        model.caps = bytes([16, 63, 1])
         cp("connect").tap()
-        expect(cp("update")).to_be_visible()
+        expect(cp("status")).to_contain_text("Install COMPUTE 0.8.0-alpha")
         expect(cp("scene-0")).to_be_disabled()
         assert not errors, errors
         browser.close()

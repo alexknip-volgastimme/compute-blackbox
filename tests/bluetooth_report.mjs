@@ -102,13 +102,11 @@ for (const part of ["CPU1 online","Retained crash snapshot","0x0002FC40","0x94BD
 assert.doesNotMatch(formatBluetoothReport(full,device,"bluetooth"),/Warm boot/);
 assert.match(formatBluetoothReport(full,device,"cpu"),/CPU1 Diagnostics/);
 const requests=[];
-const legacy=await bluetoothDiagnostic(linkFor(page=>{
+await assert.rejects(bluetoothDiagnostic(linkFor(page=>{
   requests.push(page);
-  return page ? {status:5} : {words:baseline};
-}));
-assert.deepEqual(requests,[1,0]);
-assert.match(formatBluetoothReport(legacy,device),/Legacy report/);
-await assert.rejects(bluetoothDiagnostic(linkFor(()=>({status:5}))),/does not provide/);
+  return {status:5};
+})),error=>error.pedalStatus===5);
+assert.deepEqual(requests,[1]);
 await assert.rejects(bluetoothDiagnostic(linkFor(()=>({words:baseline}))),/length/);
 const empty=formatBluetoothReport({...modern,samples:0,vcoSteps:0},device);
 assert.match(empty,/samples unavailable/);
@@ -228,4 +226,4 @@ assert.match(held,/TX service calls 673 · via IRQ45 672 · both busy 672 · bot
 assert.match(held,/first TXTOG 0 · free 0\/1 · recorded 0\/0/);
 assert.match(held,/Last TXTOG 0 · free 0\/0 · recorded 0\/1 · header lengths 0\/7/);
 await assert.rejects(controller(new Uint8Array(27)),/Incomplete Bluetooth controller/);
-console.log("PASS Bluetooth SysEx, discovery ring, raw comparator probes, legacy firmware and incomplete snapshots");
+console.log("PASS Bluetooth SysEx, discovery ring, raw comparator probes, unsupported pages and incomplete snapshots");

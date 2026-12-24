@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { sha256hex, verifyPackage } from "./pxpkg.js?v=lib5-1";
+import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const archivedModern = "m12-modern-01";
@@ -9,18 +9,11 @@ const builds = [
   release("0.8.1", "28f75c94738c56f9a9be4dc073d557ebfdc8e4e539dd00983be65fa10041fba7"),
 ];
 const experiments = [
-  release("0.7.6-ble", "722de8a694c0897cf48b608519b8c8b09e3d9cb99ef33825deba92fb5cff19b6"),
-  release("0.6.2-ui", "e3a438d7de0a5fea53b93fd8d58078fea0647b95b46cf61366ad6e8c637fd02e"),
-  release("0.6.1-parallel", "a127585369948d07f6d01a94d086e44a4e503ce80b45f9b7fef6d906d2b4e183"),
-  release("0.5.2-dma2", "c8f87c767e83f975bdbb76e1ca6b81e68a3b8ddb8fb0e9a74fede2337d38857c"),
-  release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),
-  release("0.5.1-memory", "08385f3dc9db88ebc5f7baf4908c3e136cfa4878ce25cb6904d8d79ba0fdee3f"),
-  {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
 ];
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [...builds, {version:"0.8.0-alpha",previous:true}, {version:"0.5.2-dma3",previous:true}];
+  return [builds[0]];
 }
 
 async function getBytes(url) {
@@ -33,7 +26,7 @@ export async function loadBuild(version, modern=false) {
   let build = builds.find(entry => entry.version === version) ||
               experiments.find(entry => entry.version === version);
   if (!build) {
-    const {archive} = await import("./firmware-archive.js?v="+defaultVersion);
+    const {archive} = await import("./firmware-archive.js?v=archive2-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
   }
   if (!build) throw new Error("Unknown COMPUTE build");

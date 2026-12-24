@@ -7,7 +7,7 @@ from pathlib import Path
 from time import perf_counter
 
 from playwright.sync_api import expect, sync_playwright
-from copilot_browser import ORIGIN, PORTS, packed, serve, WEB
+from copilot_browser import EDITOR_CAPS, EDITOR_INFO, MIDI_SETTINGS, ORIGIN, PORTS, packed, serve, WEB
 from wireless_editor_browser import GATT
 
 
@@ -22,14 +22,14 @@ class EventPedal:
 
     def request(self, body):
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *b"BlackBox_974"]
         if body == [1]:
             return [1]
         op, index = body[0], int.from_bytes(body[5:7], "little")
         self.ops.append(op)
         data, status = b"", 0
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 31, 1])
+            data = EDITOR_INFO if index else EDITOR_CAPS
         elif op == 59 and index == 0:
             assert body[7] == 1
             token = int.from_bytes(body[8:12], "little")
@@ -39,6 +39,10 @@ class EventPedal:
             data = struct.pack("<III", self.sequence, 0, 0)
         elif op == 5:
             data = struct.pack("<IIIB20s", 101, 1, 1, 0, b"Effect A") if index < 12 else b""
+        elif op == 35 and index == 6:
+            data = bytes(16)
+        elif op == 35 and index == 11:
+            data = MIDI_SETTINGS
         elif op == 35:
             known = int.from_bytes(body[7:11], "little")
             if len(body) == 7 or known != self.rev:
@@ -46,6 +50,9 @@ class EventPedal:
                 struct.pack_into("<III", data, 0, self.rev, 1, 1)
                 data[16:18] = bytes([self.active, self.scene])
                 data[21:25] = bytes(self.gate)
+                data[18], data[52] = 128, 50
+                data[23] |= 8
+                data[24] |= 16
                 struct.pack_into("<H", data, 26 + 2*self.scene, self.mask)
                 struct.pack_into("<I", data, 53, 101)
         elif op == 37:
@@ -84,7 +91,7 @@ class EventPedal:
 
     def usb(self, frame):
         if frame == [240,0,50,69,0,0,0,64,127,247]:
-            return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28,b"\0"))
+            return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_974".ljust(28,b"\0"))
         if frame[:3] == [240, 0x7d, 76]:
             return []
         wire = sum(v << (7*i) for i,v in enumerate(frame[1:-1]))
@@ -135,10 +142,6 @@ class RoutePedal(EventPedal):
         if len(body)<7:
             return super().request(body)
         op, index = body[0], int.from_bytes(body[5:7], "little")
-        if op==35 and index==6:
-            return [*body[:7],0,*bytes(16)]
-        if op==9 and index==1:
-            return [*body[:7],0,*b"COMPUTE|0.6.3-ui|Legacy|LIB5|1.4|5d80b381524c"]
         if op==38 and index==6:
             assert int.from_bytes(body[7:11], "little")==self.rev
             self.writes.append(body[11:])
@@ -150,8 +153,6 @@ class RoutePedal(EventPedal):
             self.rev+=1
             return [*body[:7],0]
         reply=super().request(body)
-        if op==9 and index==0:
-            reply[-1]|=128
         if op==35 and index==8 and len(reply)>8:
             parallel,pre,mid,end,balance=self.route
             reply[8+18]=128|parallel
@@ -166,7 +167,7 @@ class RoutePedal(EventPedal):
 class MidiPedal(RoutePedal):
     def __init__(self):
         super().__init__()
-        self.panel = []
+        self.panel = [0,0,0]
         self.config = [0,16]+[128]*6
         self.learn = [0]*3
         self.row = bytes(9)
@@ -174,10 +175,7 @@ class MidiPedal(RoutePedal):
     def request(self, body):
         if len(body) >= 7:
             op, index = body[0], int.from_bytes(body[5:7], "little")
-            if op == 9 and index == 1:
-                version = getattr(self, "firmware", None) or {0:"0.7.2",2:"0.7.3",3:"0.7.4"}[len(self.panel)]
-                return [*body[:7],0,*f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
-            if op == 35 and index == (8+len(self.panel) if self.panel else 9):
+            if op == 35 and index == 11:
                 return [*body[:7],0,*self.config,*self.learn,*self.row,*bytes(63),*self.panel]
             if op == 38 and index in (30,31,32,33):
                 assert int.from_bytes(body[7:11],"little")==self.rev
@@ -226,11 +224,11 @@ def verify_controls(browser, bluetooth):
 
     pedal = ControlsPedal()
     pedal.panel = [1, 2, 1]
-    pedal.firmware = "0.8.0-alpha" if bluetooth else "0.7.15-ble"
     pedal.row = [1, 1, 0, 40, 1, 10, 0, 80, 0]
     page, errors = connect(browser, bluetooth, pedal)
     gain = page.locator('#block [data-control-index="0"] input[type=range]')
     expect(gain).to_have_value("10")
+    expect(page.locator("#midi-commands option, #library-online .package-row")).to_have_count(0)
     expect(page.locator('#block [data-control-index="1"] input[type=range]')).to_have_attribute("max", "80")
     assert reads == [0], reads
     if bluetooth:
@@ -258,30 +256,21 @@ def verify_controls(browser, bluetooth):
     print("PASS published controls, per-slot values, MIDI, scene and recall", "BLE" if bluetooth else "USB")
 
 
-def verify_midi(browser, bluetooth, legacy=False):
+def verify_midi(browser, bluetooth):
     pedal = MidiPedal()
-    if not legacy or not bluetooth:
-        pedal.panel = [0,0] if legacy else [0,0,0]
     page, errors = connect(browser, bluetooth, pedal)
     if bluetooth:
         page.locator(".close-effect").click()
     page.locator("#tab-settings").click()
     expect(page.locator("#midi-global")).to_be_visible()
-    if pedal.panel:
-        if legacy:
-            expect(page.locator("#recall-scene")).to_be_hidden()
-            assert page.locator("#live-fsw option[value='2']").evaluate("o=>o.disabled && o.hidden")
-        for i, name in enumerate(("default-page","live-fsw","recall-scene")[:len(pedal.panel)]):
-            page.locator("#"+name).select_option("1")
-            expect(page.locator("#"+name)).to_have_value("1")
-            assert pedal.panel[i] == 1
-        if not legacy:
-            for value in ("2","3"):
-                page.locator("#live-fsw").select_option(value)
-                expect(page.locator("#live-fsw")).to_have_value(value)
-                assert pedal.panel[1] == int(value)
-    else:
-        expect(page.locator("#panel-global")).to_be_hidden()
+    for i, name in enumerate(("default-page","live-fsw","recall-scene")):
+        page.locator("#"+name).select_option("1")
+        expect(page.locator("#"+name)).to_have_value("1")
+        assert pedal.panel[i] == 1
+    for value in ("2","3"):
+        page.locator("#live-fsw").select_option(value)
+        expect(page.locator("#live-fsw")).to_have_value(value)
+        assert pedal.panel[1] == int(value)
     channel = page.get_by_label("RX Channel", exact=True)
     channel.select_option(label="OMNI")
     expect(channel).to_have_value("16")
@@ -324,9 +313,6 @@ def verify_midi(browser, bluetooth, legacy=False):
 def verify_foot_learn(browser, bluetooth):
     class FootPedal(MidiPedal):
         def request(self, body):
-            if len(body) >= 7 and body[0] == 9 and body[5] == 1:
-                version = "0.8.0-rc.1" if bluetooth else "0.7.8"
-                return [*body[:7], 0, *f"COMPUTE|{version}|Legacy|LIB5|1.4|5d80b381524c".encode()]
             if body[0] == 36:
                 if body[12] == 3:
                     data = struct.pack("<IIBHHBHHB", 11, 1, 2, 1, 3, 0, 39, 127, 0)
@@ -357,7 +343,6 @@ def verify_foot_learn(browser, bluetooth):
 def verify_routes(browser, bluetooth):
     pedal=MidiPedal()
     pedal.panel=[0,0,0]
-    pedal.firmware="0.7.11-ble" if bluetooth else "0.7.9"
     for attempt in range(2):
         page, errors=connect(browser,bluetooth,pedal)
         if bluetooth:
@@ -563,13 +548,13 @@ class MemoryPedal(EventPedal):
             return super().request(body)
         op, _, index = struct.unpack_from("<BIH", bytes(body))
         free = 78 - sum(row[5] for row in self.entries)
-        if op == 5 and body[7:] == [1]:
+        if op == 5 and body[7:] == [2]:
             self.usage_reads.append(index)
             if not self.supported:
                 return [*body[:7], 5]
             revision = self.library_revision + int(self.bad_page and index > 0)
             data = struct.pack("<IBBB", revision, 78, free, index+3 if index+3<len(self.entries) else 0)
-            data += b"".join(struct.pack("<IIIBBBH20s", *row) for row in self.entries[index:index+3])
+            data += b"".join(struct.pack("<IIIBBBH20s", *row[:5], 0, row[5]*3840, row[-1]) for row in self.entries[index:index+3])
             return [*body[:7], 0, *data]
         if op in (6, 14):
             key, generation = struct.unpack_from("<II", bytes(body), 7)
@@ -592,9 +577,7 @@ class MemoryPedal(EventPedal):
             data = b"".join(struct.pack("<IIIB20s", *row[:3], row[4],
                                         row[-1] + (b"\0DRV" if row[0]==101 else b"")) for row in rows[index:index+4])
             reply = [*body[:7], 0, *data]
-        if op == 9:
-            reply[14] |= 4
-        if op == 35 and len(reply) > 8:
+        if op == 35 and index == 8 and len(reply) > 8:
             reply[16:24] = struct.pack("<II", self.library_revision, free*3840)
         return reply
 
@@ -624,7 +607,7 @@ def verify_memory(browser, bluetooth):
     tiles = page.locator("#memory-map > button")
     expect(tiles).to_have_count(5)
     assert pedal.usage_reads == [0, 3]
-    for name, value in [("used", "75.0"), ("free", "217.5")]:
+    for name, value in [("used", "75.0"), ("free", "213.75")]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
     expect(page.locator(".memory-totals dt")).to_have_text(["Available", "Used"])
     expect(page.locator("#memory-legend")).to_have_count(0)
@@ -720,9 +703,9 @@ def verify_memory(browser, bluetooth):
     if bluetooth:
         expect(page.locator("#state")).to_contain_text("Confirm on pedal")
         page.evaluate("window.decide(1)")
-    expect(page.locator("#memory-status")).to_contain_text("Update the pedal firmware")
+    expect(page.locator("#memory-status")).to_contain_text("USERSPACE directory unavailable")
     expect(page.locator("#memory-used")).to_have_text("—")
-    expect(page.locator("#memory-free")).to_have_text("292.5 KiB")
+    expect(page.locator("#memory-free")).to_have_text("288.75 KiB")
     assert not errors, errors
     print(f"PASS USERSPACE Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
     page.close()
@@ -895,8 +878,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         verify_preset_export(browser)
         verify_report(browser)
-        verify_midi(browser, False, legacy=True)
-        verify_midi(browser, True, legacy=True)
         for bluetooth in (False, True):
             verify_controls(browser, bluetooth)
             verify_gate(browser, bluetooth)

@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
 import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails, libraryName} from "../web/module-library.js";
 
-import {supported,supportsInsertion,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
+import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 import {midiPage} from "../web/llfx.js";
+import {supportedFirmware} from "../web/editor-firmware.js";
+
+for (const version of [undefined,"unknown","0.7.15-ble","0.7.100","0.8","0.8.0-","0.8.0.1"])
+  assert.equal(supportedFirmware(version),false,version);
+for (const version of ["0.8.0-alpha","0.8.0","0.8.1","0.10.0","1.0.0-rc.1+build.2"])
+  assert.equal(supportedFirmware(version),true,version);
+
+// Pre-update backup and restore checks remain independent of live editing.
 
 for (const version of ["0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.6.3-ui","0.7.0-midi","0.7.1-usbdma","0.7.2","0.7.3","0.7.4","0.7.5","0.7.6","0.7.7-memory"])
   assert.equal(supported({firmwareInfo:{version}}),true);
-assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.6"}}),true);
 assert.equal(midiPage("0.7.6"),11);
-assert.equal(supportsInsertion({firmwareInfo:{version:"0.7.7-memory"}}),true);
 for (const [page,versions] of [
   [0,[undefined,"","unknown","0.7","0.7.x","0.6.99","0.7.4-"]],
   [9,["0.7.0-midi","0.7.0","0.7.1-usbdma","0.7.2"]],
@@ -22,12 +28,10 @@ assert.equal(supported({}),false);
 for (const version of ["0.6.0","0.6.1-parallel"]) {
   const device={firmwareInfo:{version}};
   assert.equal(supported(device),true);
-  assert.equal(supportsInsertion(device),false);
 }
 for (const version of ["0.6.2","0.6.3-unknown","0.7.8","0.7.9","0.7.11-ble","0.10.0","1.0.0-rc.1+build.2"]) {
   const device={firmwareInfo:{version}};
   assert.equal(supported(device),true,version);
-  assert.equal(supportsInsertion(device),true,version);
 }
 for (const version of ["0.5.99","0.7.x","unknown","0.7.9-"])
   assert.equal(supported({firmwareInfo:{version}}),false,version);
@@ -325,10 +329,10 @@ const presetLink={
       if (d[11]>=3) data[130]=1;
       if (d[11]===4) data[131]=0x80|16;
     } else if (d[6]===40 || d[6]===42) {
-      const modern=d[6]===40 ? d[11]===1 : d[12]===1;
-      data=new Uint8Array(modern ? 40 : 39);
-      data[5]=d[6]===40 ? (modern ? 254 : 255) : 39;
-      if (modern && d[6]===42) data[39]=1;
+      assert.equal(d[6]===40 ? d[11] : d[12],1);
+      data=new Uint8Array(40);
+      data[5]=d[6]===40 ? 254 : 39;
+      if (d[6]===42) data[39]=1;
     } else if (d[6]===37) {
       assert.equal(d[11],40);
       data=new Uint8Array(56);
@@ -355,9 +359,8 @@ const modern=await editorState(presetLink,true,true,true,true);
 assert.equal(modern.sceneCc,16);
 assert.equal(modern.dirty,true);
 assert.deepEqual([0,1,39,254,255].map(presetNumber),["00","01","39","--","--"]);
-assert.equal((await copilotState(presetLink)).slot,255);
-assert.equal((await copilotState(presetLink,true)).slot,254);
-assert.equal((await copilotAction(presetLink,1,0,39,true)).dirty,true);
+assert.equal((await copilotState(presetLink)).slot,254);
+assert.equal((await copilotAction(presetLink,1,0,39)).dirty,true);
 const bankColors=await editorColors(presetLink,17);
 assert.equal(bankColors.palette[1],"rgb(255,166,0)");
 assert.equal(bankColors.slots[39],7);
@@ -407,7 +410,7 @@ const store={
   async read() {return response;}
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
-  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true,metadata:true,rawInput:true,nativeClock:true,classicPitch:true,audioHeadroom:true,moduleUI:true},()=>{});
+()=>{});
 const item=row=>`• ${row.name} v${row.version}`;
 await assert.rejects(batch(),error=>{
   const [message,...completed]=error.message.split("\n");

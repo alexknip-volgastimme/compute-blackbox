@@ -28,7 +28,10 @@ class LibraryPedal(EventPedal):
             # Advertise LLFX UI 2 and the NAM EQ execution profile.
             data = bytes([1, 132 if self.supported else 0])
         elif op == 9:
-            data = bytes([16, 255, 1, 255, 255, 255, 7 if self.supported else 3])
+            reply = super().request(body)
+            if arg == 0 and not self.supported:
+                reply[14] &= ~4
+            return reply
         elif op in (5, 12):
             table = self.modules if op == 5 else self.ir
             data = b"".join(struct.pack("<IIIB20s", key, ver, gen, 0, name)
@@ -68,7 +71,7 @@ class LibraryPedal(EventPedal):
         else:
             assert self.pending is None or op in (35, 36, 37, 39)
             result = super().request(body)
-            if op == 35 and len(result) > 16:
+            if op == 35 and arg == 8 and len(result) > 16:
                 result[16:20] = struct.pack("<I", self.rev)
             return result
         return [*body[:7], 0, *data]
@@ -97,10 +100,12 @@ def run(browser, supported):
             route.fulfill(body=catalog, content_type="application/json")
     page.route("https://raw.githubusercontent.com/**", github)
     page.expose_function("modelRequest", pedal.request)
-    page.add_init_script("("+GATT+")()")
+    page.add_init_script("window.modern=true;("+GATT+")()")
     page.goto(ORIGIN+"/editor.html")
     page.locator("#transport").select_option("Bluetooth")
     page.locator("#connect").click()
+    expect(page.locator("#state")).to_contain_text("Confirm on pedal")
+    page.evaluate("window.decide(1)")
     expect(page.locator("#state")).to_contain_text("Ready")
     page.locator("#tab-library").click()
     if not supported:
@@ -185,7 +190,7 @@ def run(browser, supported):
     page.locator("#ir-install").click()
     expect(page.locator("#ir-install")).to_be_enabled(timeout=25000)
     expect(page.locator("#library-status")).to_contain_text("IR installed in slot 7", timeout=25000)
-    assert prompts[-1].startswith("Replace Atlanta in IR slot 7?")
+    assert prompts[-1].startswith("Replace ATLANTA in IR slot 7?")
     assert set(pedal.ir) == {7} and pedal.ir[7][2].startswith(b"212modern")
     page.locator("#ir-remove").click()
     expect(page.locator("#ir-empty")).to_be_visible()
@@ -204,4 +209,4 @@ if __name__=="__main__":
         run(browser, False)
         run(browser, True)
         browser.close()
-        print("PASS BLE Library UI enables transfers with the capability and keeps legacy read-only mode")
+        print("PASS BLE Library UI enables transfers with the capability and keeps restricted connections read-only")

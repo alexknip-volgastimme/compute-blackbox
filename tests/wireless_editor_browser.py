@@ -5,7 +5,7 @@ import struct
 import os
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
-from copilot_browser import ORIGIN, Pedal, serve
+from copilot_browser import EDITOR_CAPS, EDITOR_INFO, MIDI_SETTINGS, ORIGIN, Pedal, serve
 
 GATT = """() => {
   const pedal=new EventTarget(), io=new EventTarget();
@@ -118,24 +118,28 @@ def run():
         if body == [1]:
             return [1]
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *b"BlackBox_974"]
         op, index = body[0], int.from_bytes(body[5:7], "little")
-        assert op in (5, 9, 12, 35, 37, 38, 40, 42), op
+        assert op in (5, 9, 12, 35, 37, 38, 40, 42, 59), op
         status, data = 0, b""
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 7])
+            data = EDITOR_INFO if index else EDITOR_CAPS
+        elif op == 59:
+            data = bytes(12) if index else b""
+        elif op == 35 and index == 11:
+            data = MIDI_SETTINGS
         elif op == 35:
-            assert index == 5
+            assert index == 8
             if len(body) == 12:
                 unchanged.append(op)
             else:
                 state = bytearray(132)
-                state[16], state[118] = 0, 10
+                state[18], state[23], state[24], state[52], state[118] = 128, 8, 16, 50, 10
                 data = state
         elif op == 37 and index == 40:
             data = bytes(56)
         elif op == 37:
-            data = bytes(18*min(6, 40-index))
+            data = bytes([40])
         elif op in (40, 42):
             if op == 42 and not authorized:
                 status = 18
@@ -161,26 +165,31 @@ def run():
         page.route(ORIGIN+"/**", serve)
         page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
         page.expose_function("modelRequest", request)
-        page.add_init_script("window.dropStartup=true;("+GATT+")()")
+        page.add_init_script("window.modern=true;window.dropStartup=true;("+GATT+")()")
         page.goto(ORIGIN+"/editor.html")
         expect(page.locator("#transport")).to_have_value("Bluetooth")
         page.locator("#connect").tap()
+        expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        page.evaluate("window.decide(1)")
         expect(page.locator("#d-port")).to_have_text("COMPUTE-0123")
         assert page.evaluate("[choosers,gattAttempts,listenerCount(),retrySerial]")==[1,1,2,0]
         expect(page.locator("#live-clock")).to_have_value("1")
         expect(page.locator("#live-thru")).to_be_checked()
         expect(page.locator("#live-export")).to_be_disabled()
-        expect(page.locator("#ir-install")).to_be_disabled()
+        page.locator("#tab-library").tap()
+        expect(page.locator("#ir-install")).to_be_enabled()
         page.locator("#tab-settings").tap()
-        page.locator("#live-clock").select_option("2")
-        expect(page.locator("#library-status")).to_contain_text("Editor writes")
         page.wait_for_timeout(1200)
         assert 35 in unchanged
         page.locator('a[href="#copilot"]').tap()
         expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth · COMPUTE-0123")
         page.locator("#cp-tuner").tap()
-        expect(page.locator("#cp-status")).to_contain_text("Editor writes")
+        expect(page.locator("#cp-status")).to_contain_text("Disconnected — Reconnect")
         authorized = True
+        page.locator("#cp-connect").tap()
+        expect(page.locator("#cp-status")).to_contain_text("Confirm on pedal")
+        page.evaluate("window.decide(1)")
+        expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")
         page.locator("#cp-tuner").tap()
         expect(page.locator("#cp-note")).to_have_text("A")
         model.tuner = False
@@ -205,17 +214,22 @@ def incremental():
         if body == [1]:
             return [1]
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *b"BlackBox_974"]
         op, index = body[0], int.from_bytes(body[5:7], "little")
         requests.append((op, index, body[12] if op == 36 else None))
         data = b""
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 31])
+            data = EDITOR_INFO if index else EDITOR_CAPS
+        elif op == 59:
+            data = bytes(12) if index else b""
+        elif op == 35 and index == 11:
+            data = MIDI_SETTINGS
         elif op == 35:
             if index == 6:
                 data = bytes(16)
             elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
                 data = bytearray(132)
+                data[18], data[23], data[24], data[52] = 128, 8, 16, 50
                 struct.pack_into("<III", data, 0, rev, 1, 1)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
@@ -227,7 +241,7 @@ def incremental():
             data = bytes(56) if index == 40 else struct.pack("<BB17s", 40, 0, b"Current")
         elif op == 36:
             if body[12] == 3:
-                if len(body) == 13 or int.from_bytes(body[13:17], "little") != value:
+                if len(body) == 19 or int.from_bytes(body[19:23], "little") != value:
                     data = struct.pack("<IIBHHB", index + 10, value, 1, value, 99, 0)
             else:
                 assert body[12] == 4
@@ -332,7 +346,7 @@ def incremental():
         page.locator("#tab-sound").click()
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
-        expect(page.locator(".package-row").first).to_be_attached()
+        expect(page.locator(".package-row")).to_have_count(0)
         page.locator(".presets summary").first.click()
         page.locator("#live-copy").click()
         expect(page.locator("#save-as-target option")).to_have_count(39)
@@ -349,7 +363,8 @@ def incremental():
         page.wait_for_timeout(300)
         assert page.locator("#add-dialog").evaluate("el=>el.open"), page.locator("#library-status").inner_text()
         assert not errors, errors
-        expect(page.locator("#add-results .add-result")).to_have_count(2)
+        expect(page.locator("#add-results .add-result")).to_have_count(3)
+        expect(page.locator("#add-results .add-result").filter(has_text="SPLIT")).to_have_count(1)
         expect(page.locator("#add-apply")).to_be_disabled()
         page.locator("#add-search").fill("Effect B")
         expect(page.locator("#add-results .add-result")).to_have_count(1)

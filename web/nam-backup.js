@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {parseBackup} from "./storage.js?v=memory-077";
-import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=nam-5";
+import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
 
 const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);

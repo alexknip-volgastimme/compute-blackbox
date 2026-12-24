@@ -32,8 +32,8 @@ class NamPedal(EventPedal):
         data=b""
         if op==9 and arg==2:
             data=bytes([1,143])
-        elif op==9:
-            data=bytes([16,255,1,255,255,255,1])
+        elif op==9 or (op==35 and arg==11):
+            return super().request(body)
         elif op==5:
             rows=list(self.images.items())[arg:arg+4]
             data=b"".join(struct.pack("<IIIB20s",i,struct.unpack_from("<I",b,16)[0],1,0,b[40:60]) for i,b in rows)
@@ -45,6 +45,7 @@ class NamPedal(EventPedal):
             known=int.from_bytes(body[7:11],"little")
             if len(body)==7 or known!=self.rev or body[11]!=self.dma:
                 data=bytearray(132)
+                data[18],data[23],data[24],data[52]=128,8,16,50
                 struct.pack_into("<III",data,0,self.rev,1,self.library)
                 data[16]=self.active
                 data[25]=self.dma

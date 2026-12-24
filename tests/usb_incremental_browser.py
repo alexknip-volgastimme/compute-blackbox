@@ -3,7 +3,7 @@ import shutil
 import struct
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
-from copilot_browser import ORIGIN, serve, PORTS, packed
+from copilot_browser import EDITOR_CAPS, EDITOR_INFO, MIDI_SETTINGS, ORIGIN, serve, PORTS, packed
 
 def incremental():
     requests, writes = [], []
@@ -20,12 +20,16 @@ def incremental():
         if body == [1]:
             return [1]
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *b"BlackBox_974"]
         op, index = body[0], int.from_bytes(body[5:7], "little")
         requests.append((op, index, body[12] if op == 36 else None))
         data = b""
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 31, 2])
+            data = EDITOR_INFO if index else EDITOR_CAPS
+        elif op == 59:
+            data = bytes(12) if index else b""
+        elif op == 35 and index == 11:
+            data = MIDI_SETTINGS
         elif op == 35:
             if index == 7:
                 data = b"CPU1: wet effect"
@@ -33,6 +37,7 @@ def incremental():
                 data = bytes(16)
             elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
                 data = bytearray(132)
+                data[18], data[23], data[24], data[52] = 128, 8, 16, 50
                 struct.pack_into("<III", data, 0, rev, 1, library)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
@@ -54,7 +59,7 @@ def incremental():
             data = bytes(56) if index == 40 else struct.pack("<BB17s", 40, 0, b"Current")
         elif op == 36:
             if body[12] == 3:
-                if len(body) == 13 or int.from_bytes(body[13:17], "little") != value:
+                if len(body) == 19 or int.from_bytes(body[19:23], "little") != value:
                     data = struct.pack("<IIBHHB", slots[index], value, 1, value, 99, 0)
             else:
                 assert body[12] == 4
@@ -103,7 +108,7 @@ def incremental():
         page.route("https://raw.githubusercontent.com/**", lambda route: route.fulfill(body=catalog,content_type="application/json"))
         def usb_wire(frame):
             if frame == [240,0,50,69,0,0,0,64,127,247]:
-                return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28,b"\0"))
+                return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_974".ljust(28,b"\0"))
             if frame[:3] == [240, 0x7d, 76]:
                 return []
             wire=sum(v << (7*i) for i,v in enumerate(frame[1:-1]))

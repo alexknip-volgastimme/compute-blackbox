@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Drive the effect library in headless Chromium against the production SysEx/LLFX host model."""
+"""The M6 firmware model can identify itself but cannot start an editor session."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -39,53 +39,16 @@ def main():
               }};
               return {inputs:new Map([['in',input]]), outputs:new Map([['out',output]])};
             }});""")
+            page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
             page.goto(f"http://127.0.0.1:{server.server_port}/editor.html")
-            page.locator("#tab-library").click()
             connect = page.get_by_role("button", name="Connect", exact=True)
             connect.click()
-            expect(page.locator("#effect-list option")).to_have_text("No installed effects")
-            install = page.get_by_role("button", name="Install effect to pedal")
-            muff_version = int.from_bytes(Path("web/modules/pedal-effects-v1/muff-pro.llfx").read_bytes()[16:20], "little")
-            bundled = Path("web/modules/pedal-effects-v1/KENTAUR.llfx").read_bytes()
-            expected = "KENTAUR · v" + str(int.from_bytes(bundled[16:20], "little"))
-            page.locator("summary").filter(has_text="local .llfx").click()
-            page.locator("#effect-file").set_input_files(Path("web/modules/pedal-effects-v1/KENTAUR.llfx"))
-            install.click()
-            expect(page.locator("#effect-list option")).to_have_text(expected)
-            assert command("cold") == 1 and command("coldplay")
-            page.reload()
-            connect.click()
-            expect(page.locator("#effect-list option")).to_have_text(expected)
-            page.locator("summary").filter(has_text="local .llfx").click()
-            page.locator("#effect-file").set_input_files(Path("web/modules/pedal-effects-v1/muff-pro.llfx"))
-            install.click()
-            expect(page.locator("#effect-list option")).to_have_text([expected, f"MUFF PRO · v{muff_version}"])
-            assert command("cold") == 1 and command("coldplay")
-            page.reload()
-            connect.click()
-            expect(page.locator("#effect-list option")).to_have_text([expected, f"MUFF PRO · v{muff_version}"])
-            page.locator("#effect-list").select_option(label=f"MUFF PRO · v{muff_version}")
-            page.get_by_role("button", name="Load installed effect").click()
-            expect(page.locator("#effect-status")).to_have_text("MUFF PRO loaded in slot 1.")
-            assert command("muff")
-            page.locator("#effect-list").select_option(label=expected)
-            page.get_by_role("button", name="Remove").click()
-            expect(page.locator("#effect-list option")).to_have_text([f"MUFF PRO · v{muff_version}"])
-            assert command("cold") == 1 and command("muff")
-            page.get_by_role("button", name="Remove").click()
-            expect(page.locator("#effect-list option")).to_have_text("No installed effects")
-            assert command("cold") == 0 and command("raw")
-            page.locator("#effect-file").set_input_files(Path("build/modules/KENTAUR.llfx"))
-            page.get_by_role("button", name="Load effect to RAM").click()
-            expect(page.locator("#effect-status")).to_contain_text("loaded in slot 1")
+            expect(page.locator("#state")).to_contain_text("Install COMPUTE 0.8.0-alpha")
+            expect(page.locator("#live-new")).to_be_disabled()
+            expect(page.locator("#legacy-manager")).to_have_count(0)
             assert command("cold") == 0
-            local = Path("build/modules/KENTAUR.llfx").read_bytes()
-            expected = "KENTAUR · v" + str(int.from_bytes(local[16:20], "little"))
-            install.click()
-            expect(page.locator("#effect-list option")).to_have_text(expected)
-            assert command("cold") == 1
             browser.close()
-        print("PASS: Chromium, bundled and local install, readback after reconnect, removal and RAM-only load")
+        print("PASS Chromium refused the M6 session before library access")
     finally:
         model.stdin.close()
         model.wait(timeout=10)

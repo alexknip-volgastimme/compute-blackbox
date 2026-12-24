@@ -152,7 +152,7 @@ if (process.env.MENU_MODEL) {
     }};
     try {
       const values=await editorValues(wire,0,1,null,[...le32(row.id),0,0]);
-      const cached=await published.resolve({...caps,firmwareInfo:{version:row.uiVersion===3 ? "0.8.1" : "0.7.15-ble"}},row.id,values,
+      const cached=await published.resolve({...caps,firmwareInfo:{version:row.uiVersion===3 ? "0.8.1" : "0.8.0-alpha"}},row.id,values,
         ()=>assert.fail("Unexpected descriptor read for "+row.name));
       const after=[requests,gatt];
       assert.equal(values.crc,bytes.readUInt32LE(bytes.length-4));

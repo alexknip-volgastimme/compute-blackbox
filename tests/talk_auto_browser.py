@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from copilot_browser import ORIGIN, PORTS, packed, serve
+from copilot_browser import EDITOR_CAPS, EDITOR_INFO, MIDI_SETTINGS, ORIGIN, PORTS, packed, serve
 from wireless_editor_browser import GATT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,16 +25,21 @@ def run(browser, slug, wireless, mobile):
         if body == [1]:
             return [1]
         if body == [0]:
-            return [0, 20, *b"BlackBox_972"]
+            return [0, 20, *b"BlackBox_974"]
         op, index = body[0], int.from_bytes(body[5:7], "little")
         data = b""
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 31, 2])
+            data = EDITOR_INFO if index else EDITOR_CAPS
+        elif op == 59:
+            data = bytes(12) if index else b""
+        elif op == 35 and index == 11:
+            data = MIDI_SETTINGS
         elif op == 35:
             if index == 6:
                 data = bytes(16)
             else:
                 data = bytearray(132)
+                data[18], data[23], data[24], data[52] = 128, 8, 16, 50
                 struct.pack_into("<III", data, 0, rev, 1, 1)
                 data[16:18] = bytes([preset, scene])
                 struct.pack_into("<4H", data, 26, 1, 1, 1, 1)
@@ -89,7 +94,7 @@ def run(browser, slug, wireless, mobile):
     else:
         def usb_wire(frame):
             if frame == [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]:
-                return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28, b"\0"))
+                return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_974".ljust(28, b"\0"))
             if frame[:3] == [240, 0x7d, 76]:
                 return []
             wire = sum(v << (7*i) for i, v in enumerate(frame[1:-1]))
@@ -134,7 +139,7 @@ def run(browser, slug, wireless, mobile):
     rev, preset, value = rev+1, 1, auto
     expect(toggle).to_be_checked()
     expect(slider).to_be_disabled()
-    expect(slider).to_have_attribute("aria-valuetext", "270 ms")
+    expect(slider).to_have_attribute("aria-valuetext", next(s for s in choices if s[0].isdigit()))
     rev, value = rev+1, choices.index("120 ms")
     expect(toggle).not_to_be_checked()
     expect(slider).to_be_enabled()

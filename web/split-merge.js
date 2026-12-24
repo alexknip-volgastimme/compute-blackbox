@@ -3,16 +3,12 @@ import {firmwareVersion} from "./firmware-version.js?v=1";
 // Mirrors m8_chain.h. A missing LLFX still owns its physical position.
 export const sections=["PRE","A","B","POST"];
 export const insert=18, before=32;
-// Split/Merge arrived in 0.6.0, insertion at a chosen position in 0.6.2.
-function routeSupport(device, minPatch) {
+// The installer uses this when checking backups before upgrading an older pedal.
+export function supported(device) {
   if (device?.demo) return true;
   const version=firmwareVersion(device?.firmwareInfo?.version);
-  if (!version) return false;
-  const [major,minor,patch]=version;
-  return major>0 || minor>6 || (minor===6 && patch>=minPatch);
+  return !!version && (version[0]>0 || version[1]>=6);
 }
-export const supportsInsertion=device=>routeSupport(device,2);
-export const supported=device=>routeSupport(device,0);
 export const edges=s=>[s.pre,s.mid,s.end,16];
 export const section=(s,i)=>edges(s).findIndex(end=>i<end);
 const contents=s=>s.ids ?? s.slots;
@@ -69,14 +65,10 @@ export function transfer(s,from,to,value) {
   Object.assign(s,route);
 }
 
-export function insertion(s,to,modern=true) {
+export function insertion(s,to) {
   const ids=contents(s);
   if (!room(s)) throw Error("Chain full.");
   if (to<16) return {slot:to};
-  if (!modern) {
-    const from=ids.findLastIndex(id=>!id);
-    return {from,slot:to===insert+3 ? 15 : destination(s,from,to).slot};
-  }
   const part=to-insert;
   const [lo,hi]=to>=before ? [to-before,to-before] : [[0,s.pre],[s.pre,s.mid],[s.mid,s.end],[s.end,16]][part];
   let at=hi;

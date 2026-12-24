@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-ble-editor-02";
-import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
+import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=editor-081";
+import {usePedal} from "./pedal-session.js?v=editor-081";
 
 const $=id=>document.getElementById("cp-"+id);
 const scenes=Array.from({length:4},(_,i)=>$("scene-"+i));
@@ -24,11 +24,10 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
     const ready=!!context && !!state && (!operating || device.transport==="Bluetooth");
     $("play").hidden=tuner;
     $("tuning").hidden=!tuner;
-    $("connect").hidden=!!device?.copilot;
+    $("connect").hidden=!!device;
     $("connect-pedal").hidden=$("connect").hidden;
     $("name").hidden=!$("connect-pedal").hidden;
     $("connect-pedal").disabled=$("connect").disabled=blocked || !supported;
-    $("update").hidden=!device || !!device.copilot;
     $("tuner").disabled=!ready;
     $("tuner").textContent=tuner ? "Exit tuner" : "Tuner";
     $("prev").disabled=$("next").disabled=!ready || !play || !state.slots.some(i=>i!==state.slot);
@@ -65,10 +64,9 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
     }
     const problem=Date.now()<noticeUntil ? notice : "";
     const status=!supported ? "Web Bluetooth or USB MIDI required. See Editor Settings for connection help." :
-      device && !device.copilot && !blocked ? "Install Copilot firmware." :
       problem || (state ? (device.transport==="Bluetooth" ? "Ready · Bluetooth" : "USB connected")+" · "+device.name : connection || "Waiting for USB");
     if ($("status").textContent!==status) $("status").textContent=status;
-    $("status").dataset.kind=problem || !supported || (device && !device.copilot && !blocked) ? "error" : state ? "ok" : "";
+    $("status").dataset.kind=problem || !supported ? "error" : state ? "ok" : "";
   }
   function accept(s) {
     const first=!state;
@@ -97,7 +95,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
   function poll() {
     const ctx=context;
     if (!ctx || operating) return;
-    pending=borrow(ctx,link=>copilotState(link,!!ctx.device.presetMidi,state)).then(s=>{
+    pending=borrow(ctx,link=>copilotState(link,state)).then(s=>{
       if (ctx!==context) return;
       if (s) accept(s); else busy();
     }).catch(error=>{
@@ -156,7 +154,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
     if (state?.mode!=="play") return;
     const {slots,slot,epoch}=state;
     const next=direction>0 ? slots.find(i=>i>slot) ?? slots[0] : slots.findLast(i=>i<slot) ?? slots.at(-1);
-    if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next,!!device.presetMidi));
+    if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next));
   }
   $("prev").onclick=()=>gesture($("prev"),()=>changePreset(-1));
   $("next").onclick=()=>gesture($("next"),()=>changePreset(1));
@@ -165,7 +163,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
     if (sceneWorking) {queuedScene=i;return;}
     const ctx=context, epoch=state.epoch;
     sceneWorking=true;
-    await perform(link=>copilotAction(link,act.scene,epoch,i,!!ctx.device.presetMidi));
+    await perform(link=>copilotAction(link,act.scene,epoch,i));
     if (context!==ctx) return;
     sceneWorking=false;
     const next=queuedScene;
@@ -176,7 +174,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
   scenes.forEach((button,i)=>button.onclick=()=>gesture(button,()=>selectScene(i)));
   $("tuner").onclick=()=>gesture($("tuner"),()=>{
     const cmd=state?.mode==="play" ? act.tunerOn : act.tunerOff;
-    perform(link=>copilotAction(link,cmd,undefined,undefined,!!device.presetMidi));
+    perform(link=>copilotAction(link,cmd));
   });
   $("connect-pedal").onclick=$("connect").onclick=connect;
   $("full").hidden=!document.fullscreenEnabled;
@@ -201,7 +199,7 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
     finally {wakePending=false;}
   }
   function refresh() {
-    context=visible && !document.hidden && !blocked && supported && device?.copilot ? {device} : null;
+    context=visible && !document.hidden && !blocked && supported && device ? {device} : null;
     activeControl?.removeAttribute("aria-busy");activeControl=nextGesture=null;
     state=null;operating=sceneWorking=false;queuedScene=null;noticeUntil=0;
     if (!visible && document.fullscreenElement===root) document.exitFullscreen().catch(()=>{});
