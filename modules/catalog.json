@@ -376,6 +376,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1112363841,
+      "version": 1,
+      "name": "BLACK MESA",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/BLACK-MESA.llfx",
+      "sha256": "8a4768ce2fe6d95cc5b0c0b4fe8dc9f369568010d8692b6454d7b03c8e524d3b",
+      "packageBytes": 4792,
+      "stateBytes": 312,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1312902468,
       "version": 5,
       "name": "NAM",
