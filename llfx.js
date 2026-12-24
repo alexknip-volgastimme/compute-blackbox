@@ -1,11 +1,11 @@
 import {firmwareVersion} from "./firmware-version.js?v=1";
-import {validateRoute,supported} from "./split-merge.js?v=route-range-1";
+import {validateRoute,supported} from "./split-merge.js?v=editor-081";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,requiresReferences,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-081";
 import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
-import { pack7, unpack7 } from "./pxota.js?v=native-5";
+import { pack7, unpack7 } from "./pxota.js?v=identity-1";
 
 const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "Audio configuration rejected",
@@ -166,7 +166,7 @@ export async function dumpNor(link, progress, previous) {
   }
 }
 
-export async function effectCapabilities(link) {
+export async function effectCapabilities(link,strict=false) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16) {
@@ -174,7 +174,8 @@ export async function effectCapabilities(link) {
       if (link.exchange) link.wirelessLibrary=wirelessLibrary;
       return {firmwareInfoAvailable:!!(data[6]&128),norDump:!link.exchange && !!(data[6]&64),wirelessLibrary,retainedBypassState:!!(data[6]&32),masterRange:!!(data[6]&16),sharedTables:!!(data[6]&8),sequenceUI:!!(data[6]&2),editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
     }
-  } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
+  } catch(error) { if (strict || link.exchange) throw error; /* Installer can still upgrade older USB peers. */ }
+  if (strict) throw Error("Invalid COMPUTE editor capabilities.");
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
@@ -345,20 +346,10 @@ export async function installedEffects(link, paged = true, op = 5) {
 export async function bluetoothDiagnostic(link, scope="full") {
   const header = transaction();
   const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
-                  "vcoSteps", "vcoFound", "vcoBand", "comparator"];
-  let bytes;
-  try {
-    bytes = await exchange(link, header(58, 1), []);
-    fields.push("samples", "pllTarget", "baseTarget", "endTarget", "endWritten", "pllFinal", "baseFinal", "endFinal",
-                "guardHead", "guardTail", "bands0", "bands1", "t34Final", ...Array.from({length:7}, (_, i) => "probe"+i));
-  } catch (error) {
-    if (error.pedalStatus !== 5) throw error;
-    try { bytes = await exchange(link, header(58, 0), []); }
-    catch (legacy) {
-      if (legacy.pedalStatus === 5) throw new Error("This firmware does not provide Bluetooth diagnostics.");
-      throw legacy;
-    }
-  }
+                  "vcoSteps", "vcoFound", "vcoBand", "comparator", "samples", "pllTarget",
+                  "baseTarget", "endTarget", "endWritten", "pllFinal", "baseFinal", "endFinal",
+                  "guardHead", "guardTail", "bands0", "bands1", "t34Final", ...Array.from({length:7}, (_, i) => "probe"+i)];
+  const bytes=await exchange(link,header(58,1),[]);
   if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const report=Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));
@@ -588,7 +579,7 @@ async function requireRoute(link,file) {
 
 async function requireSplitMerge(link) {
   if (link.demo) return;
-  const {readFirmwareInfo}=await import("./firmware-info.js?v=first-connect-1");
+  const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
   if (!supported({firmwareInfo:await readFirmwareInfo(link)}))
     throw Error("Split/Merge presets require firmware with parallel routing.");
 }
@@ -660,6 +651,12 @@ export async function midiState(link,rev,page=9) {
     return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
   });
   return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
+}
+
+// Sound Editor always requests the current route and panel state. Backup
+// helpers share the decoder but still need older pages before an upgrade.
+export function liveState(link,previous) {
+  return editorState(link,true,true,true,true,previous,true,true,true);
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
@@ -794,22 +791,13 @@ export async function quickEdit(link,rev,op,data) {
     dirty:!!(bytes[6]&128),value:bytes.length===9 ? v.getUint16(7,true) : undefined};
 }
 
-export async function editorNames(link,rev,sparse=false) {
-  if (sparse) {
-    const slots=Array(40).fill(null);
-    for (let first=0;first<40;) {
-      const b=await exchange(link,transaction()(37,256+first),le32(rev));
-      if (!b.length || (b.length-1)%18 || b[0]<=first || b[0]>40) throw Error("Invalid preset directory");
-      for (let i=1;i<b.length;i+=18) slots[b[i]]=stringAt(b.slice(i+1,i+18));
-      first=b[0];
-    }
-    return slots;
-  }
-  const slots=[];
-  while (slots.length<40) {
-    const b=await exchange(link,transaction()(37,slots.length),le32(rev));
-    if (b.length!==18*Math.min(6,40-slots.length)) throw new Error("Incomplete preset bank");
-    for (let i=0;i<b.length;i+=18) slots.push(b[i] ? stringAt(b.slice(i+1,i+18)) : null);
+export async function editorNames(link,rev) {
+  const slots=Array(40).fill(null);
+  for (let first=0;first<40;) {
+    const b=await exchange(link,transaction()(37,256+first),le32(rev));
+    if (!b.length || (b.length-1)%18 || b[0]<=first || b[0]>40) throw Error("Invalid preset directory");
+    for (let i=1;i<b.length;i+=18) slots[b[i]]=stringAt(b.slice(i+1,i+18));
+    first=b[0];
   }
   return slots;
 }
@@ -834,31 +822,26 @@ function performanceState(bytes) {
   if (bytes[0]===1 && bytes.length===1) return {mode:"unavailable"};
   if (bytes[0]===2 && bytes.length===5) return {mode:"tuner",
     note:bytes[1]===255 ? null : bytes[1], cents:view.getInt8(2), a4:view.getUint16(3,true)};
-  if (bytes[0]!==0 || (bytes.length!==39 && bytes.length!==40) || (bytes[5]>=40 && bytes[5]!==255 && !(bytes.length===40 && bytes[5]===254)) || bytes[6]>3)
+  if (bytes[0]!==0 || bytes.length!==40 || (bytes[5]>=40 && bytes[5]!==255 && bytes[5]!==254) || bytes[6]>3)
     throw new Error("Invalid Copilot state");
   const slots=[];
   for (let i=0;i<40;i++) if (bytes[34+(i>>3)] & (1<<(i%8))) slots.push(i);
   return {mode:"play",epoch:view.getUint32(1,true),slot:bytes[5],scene:bytes[6],
     color:view.getUint16(7,true),colors:[9,11,13,15].map(i=>view.getUint16(i,true)),
-    name:stringAt(bytes.slice(17,34)),slots,...(bytes.length===40 ? {dirty:!!bytes[39]} : {})};
+    name:stringAt(bytes.slice(17,34)),slots,dirty:!!bytes[39]};
 }
-export async function copilotState(link,presetMidi=false,previous=null) {
+export async function copilotState(link,previous=null) {
   const known=link.exchange && previous?.signature!==undefined ? le32(previous.signature) : [];
-  const bytes=await exchange(link,transaction()(40,Number(presetMidi)),known,1);
+  const bytes=await exchange(link,transaction()(40,1),known,1);
   if (known.length && !bytes.length) return previous;
   const state=performanceState(bytes);
   if (link.exchange) state.signature=bytes.reduce((h,b)=>Math.imul(h^b,16777619)>>>0,2166136261);
   return state;
 }
-export async function copilotPreview(link,slot,epoch) {
-  const bytes=await exchange(link,transaction()(41,slot),le32(epoch),1);
-  if (bytes.length!==19) throw new Error("Invalid preset preview");
-  return {slot,epoch,color:bytes[0]+256*bytes[1],name:stringAt(bytes.slice(2))};
-}
 export const performanceAction=Object.freeze({scene:0, load:1, tunerOn:2, tunerOff:3});
-export async function copilotAction(link,action,epoch,slot,presetMidi=false) {
+export async function copilotAction(link,action,epoch,slot) {
   const args=action<=performanceAction.load ? [...le32(epoch),slot] : [];
-  return performanceState(await exchange(link,transaction()(42,action+(presetMidi ? 256 : 0)),args,1));
+  return performanceState(await exchange(link,transaction()(42,action+256),args,1));
 }
 
 export function storageRequest(link,op,index=0,data=[],attempts=3) {

@@ -4,7 +4,7 @@
 import {describeModule} from "./llfx-description.js?v=ui-081";
 export {describeModule};
 import {midiDefaults} from "./midi-defaults.js";
-import {edit} from "./llfx.js?v=ui-081";
+import {edit} from "./llfx.js?v=editor-081";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -38,7 +38,7 @@ function controlValues(module,instance) {
   });
 }
 
-import {insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=panel-075";
+import {insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=editor-081";
 function fresh(name="Demo") {
   return {name,maps:Array(8).fill(null),color:0,scene:0,parallel:0,pre:0,mid:1,end:2,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};

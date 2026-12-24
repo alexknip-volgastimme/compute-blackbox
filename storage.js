@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
 import {midiPage,midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=ui-081";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=editor-081";
 import {downloadModule,checkModule} from "./module-library.js?v=ui-081";
-import {crc16,sha256hex} from "./pxpkg.js?v=lib5-1";
+import {crc16,sha256hex} from "./pxpkg.js";
 
-import {readFirmwareInfo} from "./firmware-info.js?v=universal-9";
-import {readUsage} from "./memory.js?v=lib5-1";
+import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
+import {readUsage} from "./memory.js?v=editor-081";
 import {planPacked} from "./lib5-space.js";
 
 const settingsPage=build=>midiPage(build.split(" ")[0]);
@@ -279,8 +278,11 @@ export async function basicFiles(version) {
   if (await sha256hex(bytes)!==basicManifestSHA256) throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
   if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
+  // Only offline archive tooling supplies an early firmware version.
+  const archive=/^0\.[0-6]\./.test(version) ? await import("./foot-compat.js?v=midi-list-072") : null;
   return Promise.all(m.modules.map(async entry=>{
-    const e=compatibleModule({...entry,url:new URL(entry.file,dir)},version);
+    const row={...entry,url:new URL(entry.file,dir)};
+    const e=archive ? archive.compatibleModule(row,version) : row;
     return {...e,kind:"fx",bytes:await downloadModule(e)};
   }));
 }
@@ -290,7 +292,7 @@ export async function replaceBasic(link,files,status,build) {
   const packed=(await readFirmwareInfo(link,undefined,true))?.layout==="LIB5";
   let available=d.capacity, retained=null;
   if (packed) {
-    const usage=await readUsage(link,()=>true,true);
+    const usage=await readUsage(link);
     if (usage.revision!==d.revision) throw Error("The pedal library changed during Basic Pack verification.");
     const keep=new Set(entries.filter(userNam).map(e=>e.id));
     retained=usage.entries.filter(e=>e.kind==="ir" || e.kind==="micro" || keep.has(e.id));

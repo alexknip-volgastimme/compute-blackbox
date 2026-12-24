@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest} from "./llfx.js?v=identity-1";
+import {storageRequest} from "./llfx.js?v=editor-081";
 
 // The original M-UPGRADE handshake supplies the protocol ID separately.
 // The optional capabilities page never mounts storage or pauses the pedal.

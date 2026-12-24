@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {firmwareDetails} from "./firmware-info.js?v=identity-1";
+import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mismatch", "RF clock gate",
   "BBP timeout", "RF SPI timeout", "RF opcode", "DMA memory or guards", "PLL pointer", "BB BASE",
   "BB END", "BB enable", "Reset during BLE session or transition", "Audio transition", "Radio stalled", "Calibration timer"];
@@ -128,28 +128,24 @@ export function formatBluetoothReport(d, device,scope="full") {
     }
   } else if (d.discovery) lines.push("No peripheral connection since boot.");
   if (d.vcoSteps && !d.vcoFound) lines.push("Warning · VCO fixed-divider search did not find an in-range band.");
-  if (d.samples === undefined) {
-    lines.push("Legacy report · individual probes and baseband samples unavailable.");
-  } else {
-    for (let i=0;i<Math.min(d.vcoSteps,7);++i) {
-      const band=((i<4 ? d.bands0 : d.bands1) >>> (8*(i%4))) & 255;
-      const result=d["probe"+i];
-      const flags=["in range","low","high","low and high"][(result>>>17)&3];
-      lines.push("Probe "+(i+1)+" · band "+band+" · "+hex(result)+" ("+flags+")");
-    }
-    if (d.samples&1) {
-      lines.push("BB END [0x0002FCBC] target "+hex(d.endTarget)+" · after write "+hex(d.endWritten));
-      if (d.endWritten!==d.endTarget) lines.push("Warning · immediate BB END readback differs from target.");
-    } else lines.push("Immediate BB END sample unavailable.");
-    if (d.samples&2) {
-      lines.push("Before link start (target / readback)",
-        "T34 [0x00028034] "+hex(d.t34Final),
-        "PLL [0x0002FC88] "+hex(d.pllTarget)+" / "+hex(d.pllFinal),
-        "BB BASE [0x0002FC84] "+hex(d.baseTarget)+" / "+hex(d.baseFinal),
-        "BB END [0x0002FCBC] "+hex(d.endTarget)+" / "+hex(d.endFinal),
-        "DMA guard head "+hex(d.guardHead)+" · tail "+hex(d.guardTail));
-    } else lines.push("Pre-start register and guard samples unavailable.");
+  for (let i=0;i<Math.min(d.vcoSteps,7);++i) {
+    const band=((i<4 ? d.bands0 : d.bands1) >>> (8*(i%4))) & 255;
+    const result=d["probe"+i];
+    const flags=["in range","low","high","low and high"][(result>>>17)&3];
+    lines.push("Probe "+(i+1)+" · band "+band+" · "+hex(result)+" ("+flags+")");
   }
+  if (d.samples&1) {
+    lines.push("BB END [0x0002FCBC] target "+hex(d.endTarget)+" · after write "+hex(d.endWritten));
+    if (d.endWritten!==d.endTarget) lines.push("Warning · immediate BB END readback differs from target.");
+  } else lines.push("Immediate BB END sample unavailable.");
+  if (d.samples&2) {
+    lines.push("Before link start (target / readback)",
+      "T34 [0x00028034] "+hex(d.t34Final),
+      "PLL [0x0002FC88] "+hex(d.pllTarget)+" / "+hex(d.pllFinal),
+      "BB BASE [0x0002FC84] "+hex(d.baseTarget)+" / "+hex(d.baseFinal),
+      "BB END [0x0002FCBC] "+hex(d.endTarget)+" / "+hex(d.endFinal),
+      "DMA guard head "+hex(d.guardHead)+" · tail "+hex(d.guardTail));
+  } else lines.push("Pre-start register and guard samples unavailable.");
   if (d.zeroEnd!==undefined) {
     if (d.zeroEnd) lines.push("Warning · experimental start allowed with zero BB END readback.");
     let adv="no start issued";

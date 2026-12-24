@@ -1,16 +1,16 @@
 import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=lib5-1";
-import {layoutServices,migrationServices} from "./stock-plan.js?v=lib5-1";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-4172225c6d0e";
-import * as midi from "./stock-midi.js?v=background-ota-1";
+import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
+import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-3822f1b4ef26";
+import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
-import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=universal-9";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-50f72f157ded";
+import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-49d5cb47bb5e";
 
-import {pedalSession,usePedal} from "./pedal-session.js?v=identity-1";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-50f72f157ded";
+import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-49d5cb47bb5e";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -66,10 +66,10 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
-  picker.disabled = writing || probing || legacyLink || retiredLink;
   $("keep-data").hidden = !build || legacyLink || device?.firmwareInfo?.layout!=="LIB5" ||
     build.layout!=="LIB5" || device.firmwareInfo.version===build.version;
-  $("basic-modules").disabled = writing || !build;
+  if (legacyLink) $("basic-modules").checked=false;
+  $("basic-modules").disabled = legacyLink || writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
@@ -92,17 +92,11 @@ function render() {
 async function loadManifest() {
   const token = ++selection;
   build = null;
-  $("retired-firmware").hidden=!retiredLink;
-  if (retiredLink) {
-    $("pkgver").textContent = "COMPUTE 0.7.8 was replaced by 0.7.9";
-    render();
-    return;
-  }
   $("pkgver").textContent = "Checking package…";
   $("msg").textContent = "";
   render();
   try {
-    const verified = await loadBuild(legacyLink ? linkedVersion : picker.value, !legacyLink && modernHint(device?.id));
+    const verified = await loadBuild(legacyLink ? linkedVersion : defaultVersion, !legacyLink && modernHint(device?.id));
     if (token !== selection) return;
     build = verified;
     $("pkgver").textContent = legacyLink ? "Resume interrupted update" : verified.label;
@@ -149,7 +143,7 @@ async function install(resume,withBackup=false) {
   const migrate=migration(selected,build);
   const started=performance.now();
   const reset=cleanRequired(selected,build) || cleanRequested;
-  const withBasic=$("basic-modules").checked;
+  const withBasic=!legacyLink && $("basic-modules").checked;
   let flashed=false, cancelled=false;
   const firmwareProgress=(kind,n)=>progress(kind,n,withBasic);
   writing = true;
@@ -160,7 +154,7 @@ async function install(resume,withBackup=false) {
   try {
     const folder=withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
-      const modules=withBasic ? await basicFiles(build.version) : null;
+      const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
@@ -316,6 +310,29 @@ $("backup-file").onchange=event=>{
   event.target.value="";
   if (file) return manage("restore",file);
 };
+// Local file conversion is independent of the connected pedal and Restore.
+$("nam-backup").onchange=async ({target})=>{
+  const file=target.files[0];
+  if (!file) return;
+  target.value="";
+  target.disabled=true;
+  const result=$("nam-upgrade-result"), download=$("nam-download");
+  if (!download.hidden) URL.revokeObjectURL(download.href);
+  download.hidden=true;
+  result.hidden=false;
+  result.textContent="Checking backup and NAM engines…";
+  try {
+    const {upgradeNamBackup}=await import("./nam-backup.js?v=editor-081");
+    const {copy,count}=await upgradeNamBackup(file,parseBackup);
+    download.href=URL.createObjectURL(copy);
+    download.download=file.name.replace(/\.compute-backup$/i,"")+"-NAM-v5.compute-backup";
+    download.hidden=false;
+    download.click();
+    result.textContent=`Updated ${count} NAM bank(s) in the copy. Keep the original. Restoring replaces all pedal data.`;
+  } catch (error) {
+    result.textContent=error.message;
+  } finally { target.disabled=false; }
+};
 const recoveryResult = $("device-result");
 const tool = "python3 tools/device_recovery.py ";
 async function recovery(action, file) {
@@ -410,18 +427,9 @@ $("resume").onclick = () => install(true);
 $("resume-with-backup").onclick = () => install(true,true);
 const query=new URLSearchParams(window.location.search);
 const linkedVersion=query.get("version");
-const retiredLink=linkedVersion==="0.7.8";
+// Only a matching interrupted loader may resume a pinned archive image.
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
-const picker=$("firmware-version");
-const choices=installerChoices();
-picker.replaceChildren(...choices.map(({version,previous})=>new Option(
-  version + (version===defaultVersion ? " · Recommended" : previous ? " · Previous" : " · Experimental"), version)));
-picker.value=choices.some(item=>item.version===linkedVersion) ? linkedVersion : defaultVersion;
-$("version-options").hidden=legacyLink || choices.length<2;
-picker.onchange=()=>{
-  if (!writing && !probing && !legacyLink) return loadManifest();
-};
 $("advanced").hidden=query.get("recovery")!=="advanced";
 if (!$("advanced").hidden) $("advanced-options").open=true;
 $("clean-install").onchange=()=>{

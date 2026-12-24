@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest} from "./llfx.js?v=unified-3";
+import {storageRequest} from "./llfx.js?v=editor-081";
 import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
-import {categoryColor,categoryName} from "./module-library.js?v=midi-list-072";
+import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
 
 const headerBytes=7, entryBytes=37;
 const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free space"};
@@ -16,15 +16,14 @@ function isNam(id,name) {
     (name.startsWith("NAM ") && ((id>>>28)===3 || (id>>>31)===1));
 }
 
-export async function readUsage(link,current=()=>true,packed=false) {
+export async function readUsage(link,current=()=>true) {
   let cursor=0, snapshot;
   const entries=[], seen=new Set();
   do {
     let page;
-    try { page=await storageRequest(link,5,cursor,[packed ? 2 : 1]); }
+    try { page=await storageRequest(link,5,cursor,[2]); }
     catch (error) {
-      // Legacy BLE rejects the format and legacy USB rejects the transaction.
-      if (!cursor && [1,5].includes(error.pedalStatus)) return {unsupported:true};
+      if (!cursor && [1,5].includes(error.pedalStatus)) throw Error("USERSPACE directory unavailable.");
       throw error;
     }
     if (!current()) return;
@@ -36,17 +35,17 @@ export async function readUsage(link,current=()=>true,packed=false) {
       throw Error("Invalid USERSPACE capacity or directory cursor.");
     if (snapshot && (snapshot.revision!==revision || snapshot.total!==total || snapshot.free!==free))
       throw Error("USERSPACE changed during refresh.");
-    snapshot={revision,total,free,entries,packed};
+    snapshot={revision,total,free,entries};
     for (let i=headerBytes;i<page.length;i+=entryBytes) {
       const id=view.getUint32(i,true), version=view.getUint32(i+4,true), generation=view.getUint32(i+8,true);
       const type=page[i+12], status=page[i+13], size=view.getUint16(i+15,true);
-      const tail=packed ? page[i+14] : 0;
-      const allocated=packed ? size-size%sectorBytes+tailBytes(size) : page[i+14]*sectorBytes;
+      const tail=page[i+14];
+      const allocated=size-size%sectorBytes+tailBytes(size);
       const label=decoder.decode(page.subarray(i+17,i+entryBytes)).split("\0",1)[0].trim();
       const kind=type===0 ? (isNam(id,label) ? "nam" : "llfx") : type===1 ? "ir" : "micro";
       const identity=type+"/"+id;
       if (type>2 || status>2 || !allocated || !size || size>allocated || seen.has(identity) ||
-          packed && (tail ? tail<2 || tail>=2+total/sectorBytes || !tailBytes(size) : !!tailBytes(size)))
+          (tail ? tail<2 || tail>=2+total/sectorBytes || !tailBytes(size) : !!tailBytes(size)))
         throw Error("Invalid USERSPACE entry.");
       seen.add(identity);
       const name=label || (kind==="ir" ? "IR "+id : kind==="micro" ? kindNames.micro : kindNames[kind]+" "+id.toString(16));
@@ -58,7 +57,7 @@ export async function readUsage(link,current=()=>true,packed=false) {
   for (const e of entries) if (e.tail) slots.set(e.tail,(slots.get(e.tail) ?? 0)+tailBytes(e.size));
   if ([...slots.values()].some(n=>n>sectorBytes)) throw Error("Invalid shared USERSPACE allocation.");
   snapshot.slack=[...slots.values()].reduce((sum,n)=>sum+sectorBytes-n,0);
-  snapshot.reserve=packed ? Math.min(reserveSectors*sectorBytes,snapshot.free) : 0;
+  snapshot.reserve=Math.min(reserveSectors*sectorBytes,snapshot.free);
   if (entries.reduce((sum,e)=>sum+e.allocated,snapshot.free+snapshot.slack)!==snapshot.total)
     throw Error("USERSPACE allocations do not match capacity.");
   return snapshot;
@@ -103,7 +102,7 @@ function place(entries,x,y,width,height,minWidth,minHeight) {
 export function startMemory({refresh,remove,canAdd,add,library,category}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
-  let device, attempt, unsupported, entries=[], selected, observer, canWrite=false, width=0, usage;
+  let device, attempt, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
   function report(message="",retryable=false) {
     status.textContent=message;
@@ -116,8 +115,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
   }
   function controls(writable=canWrite) {
     canWrite=writable;
-    $("remove").disabled=!canWrite || map.ariaBusy==="true" ||
-      (selected?.kind==="ir" && !device?.irRemove);
+    $("remove").disabled=!canWrite || map.ariaBusy==="true";
     $("add").disabled=!selected || !canAdd(selected) || map.ariaBusy==="true";
   }
   function select(entry) {
@@ -128,7 +126,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
       entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
-      usage?.packed && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
+      usage && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
         `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
       ["","Damaged","Incompatible"][entry.status],
     ].filter(Boolean).join(" · ");
@@ -224,7 +222,6 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     if (device===current) return;
     device=current;
     attempt=null;
-    unsupported=false;
     map.ariaBusy=null;
     totals();
     paint();
@@ -232,7 +229,6 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
   }
   async function sync(link,current,s,interrupted) {
     if (device!==current || !visible()) return;
-    if (unsupported) {totals({free:s.free});return;}
     if (attempt?.revision===s.library && attempt.free===s.free) return;
     const request=attempt={revision:s.library,free:s.free};
     const valid=()=>device===current && attempt===request && visible();
@@ -240,15 +236,8 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     controls();
     report("Reading USERSPACE…");
     try {
-      const snapshot=await readUsage(link,valid,current.demo || current.firmwareInfo?.layout==="LIB5");
+      const snapshot=await readUsage(link,valid);
       if (!valid()) return;
-      if (snapshot.unsupported) {
-        unsupported=true;
-        totals({free:s.free});
-        paint();
-        report("Update the pedal firmware to view USERSPACE object sizes.");
-        return;
-      }
       request.revision=snapshot.revision;
       request.free=snapshot.free;
       totals(snapshot);
@@ -258,7 +247,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       if (!valid()) return;
       if (error===interrupted) {attempt=null;return;}
       paint();
-      totals({free:s.free});
+      totals({free:s.free,reserve:Math.min(reserveSectors*sectorBytes,s.free)});
       report(error.message,true);
     } finally {
       map.ariaBusy=null;

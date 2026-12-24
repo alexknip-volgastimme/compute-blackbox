@@ -2,6 +2,13 @@
 // Pinned historical images for recovery and integrity tests.
 export const archive = (release, archivedModern) => [
   release("0.8.0-alpha", "443d9c121df5be4324bd8114ad118a8f7f72f6c372c9c120b96c1275f11de8f6"),
+  release("0.7.6-ble", "722de8a694c0897cf48b608519b8c8b09e3d9cb99ef33825deba92fb5cff19b6"),
+  release("0.6.2-ui", "e3a438d7de0a5fea53b93fd8d58078fea0647b95b46cf61366ad6e8c637fd02e"),
+  release("0.6.1-parallel", "a127585369948d07f6d01a94d086e44a4e503ce80b45f9b7fef6d906d2b4e183"),
+  release("0.5.2-dma2", "c8f87c767e83f975bdbb76e1ca6b81e68a3b8ddb8fb0e9a74fede2337d38857c"),
+  release("0.5.1-sram", "2cda6fbee89bbb4f6d3fa300a6f4a31d3f99ad6633155cd96ea00aa1fed8f969"),
+  release("0.5.1-memory", "08385f3dc9db88ebc5f7baf4908c3e136cfa4878ce25cb6904d8d79ba0fdee3f"),
+  {...release("0.5.0-alpha.hwdsp.1", "a9adbdf8aef21c991908aacd8702fd4b251878619a1eb1f4674ec2b872be0767"), displayLabel:"COMPUTE · Hardware DSP diagnostic"},
   release("0.7.15-ble", "3f4c79e4e0df467fe919fad16e33e829463e596c00df7ad4dd143c4773599c82"),
   release("0.7.14-ble", "e50c401d866e9e051beb957d77217676c16e42a03de0a8573b336f1db247db8c"),
   release("0.7.13-ble", "d2f30f619c42bbd67da3e83c72216373b4ba89b7b494fdaeb23fc280c4669e3b"),

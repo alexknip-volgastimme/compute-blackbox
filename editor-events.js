@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {unpack7} from "./pxota.js?v=copilot-01";
+import {unpack7} from "./pxota.js?v=identity-1";
 
 export function decodeEditorEvent(packet) {
   if (packet.byteLength!==11 || packet[0]!==1) return null;

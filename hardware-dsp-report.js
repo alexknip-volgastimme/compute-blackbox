@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {firmwareDetails} from "./firmware-info.js?v=identity-1";
+import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 
 const tests=["","FFT","Vector Core","EQ","SRC","ALL","Concurrent FFT + EQ + SRC"];
 const statuses=["OK","unsupported configuration","timeout","engine disabled","numerical or DMA mismatch"];

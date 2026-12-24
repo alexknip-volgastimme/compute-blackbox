@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // This entry point never starts the USB/BLE session or telemetry.
-import {startEditor} from "./editor.js?v=ui-081";
-import {effectCapabilities} from "./llfx.js?v=ui-081";
+import {startEditor} from "./editor.js?v=editor-081";
+import {effectCapabilities} from "./llfx.js?v=editor-081";
 import {downloadModule} from "./module-library.js?v=ui-081";
-import {DemoPedal} from "./demo-pedal.js?v=ui-081";
+import {DemoPedal} from "./demo-pedal.js?v=editor-081";
 
 const $=id=>document.getElementById(id);
 const hide=element=>{if(element)element.style.display="none";};
@@ -15,12 +15,10 @@ installerLink.textContent="Real editor";
 installerLink.href="editor.html";
 hide($("transport"));hide($("connect"));hide($("pedal-version"));
 hide(document.querySelector('.tabs a[href="#copilot"]'));
-hide($("legacy-manager"));hide($("nomidi"));
+hide($("nomidi"));
 hide($("installation-statistics").closest("p"));
 hide($("settings").querySelector("details"));
 hide(document.querySelector(".preset-files"));
-hide($("nam-upgrade").parentElement.querySelector("p"));
-hide($("nam-upgrade"));hide($("nam-backup"));
 $("state").textContent="DEMO · Loading virtual pedal…";
 $("tone-import").querySelector('[value="import"]').textContent="Import to demo";
 const notice=document.createElement("p");
@@ -43,6 +41,7 @@ function show(name) {
     $(id).hidden=tab!==name;
     $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
   }
+  if(name==="library")editor.refreshLibrary();
   if(name==="settings")editor.refreshSettings();
   if(name==="memory")editor.refreshMemory();else editor.closeMemory();
 }

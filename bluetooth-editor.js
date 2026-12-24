@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // COMPUTE Editor GATT. The value carries raw editor bodies, outside MIDI.
-import {identityFromText} from "./pxota.js?v=unified-3";
-import {decodeEditorEvent} from "./editor-events.js?v=events-1";
+import {identityFromText} from "./pxota.js?v=identity-1";
+import {minimumFirmware,updateMessage} from "./editor-firmware.js?v=1";
+import {decodeEditorEvent} from "./editor-events.js?v=editor-081";
 
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
@@ -49,7 +50,7 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null,i
     since=performance.now();
     if (label) {log(label);stage(label);}
   }
-  log(new Date().toISOString()+" · Editor 0.7.15-ble · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
+  log(new Date().toISOString()+" · Editor "+minimumFirmware+" · "+(navigator.userAgentData?.platform || navigator.platform)+" · "+navigator.userAgent);
   let pedal=previous;
   try {
     show(previous ? "Reconnecting to selected pedal" : "Selecting pedal");
@@ -84,7 +85,7 @@ export async function connectBluetooth(disconnected,stage=()=>{},previous=null,i
 }
 
 async function openEditor(pedal,key,disconnected,show,initialize,log) {
-  let io,serial=0,pending=null,closed=false,ready=false,chunk=14,modern=false,writing=null;
+  let io,serial=0,pending=null,closed=false,ready=false,chunk=14,writing=null;
   let eventListener,active,release,connected=false,ended=false;
   const session=new AbortController();
   if (connections.has(key)) throw new Error("Bluetooth editor busy");
@@ -236,17 +237,16 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
     }
     async function readStatus() {
       const v=new DataView((await request(Uint8Array.of(1),2000,true)).buffer);
-      if (v.byteLength===1) return null; // original m9-ble-editor-01
+      if (v.byteLength===1) throw Error(updateMessage);
       return parseStatus(v);
     }
     // A protected read lets Windows complete pairing before it writes the CCCD.
-    if (readable) {
-      show("Pairing and reading editor status");
-      log("Protected read · readValue");
-      checkConnection();
-      const v=await whileConnected(track(io.readValue()),30000,"Encrypted status read timed out");
-      serial=parseStatus(v).serial;
-    } else log("Protected read unavailable · legacy link");
+    if (!readable) throw Error(updateMessage);
+    show("Pairing and reading editor status");
+    log("Protected read · readValue");
+    checkConnection();
+    const v=await whileConnected(track(io.readValue()),30000,"Encrypted status read timed out");
+    serial=parseStatus(v).serial;
     checkConnection();
     show("Subscribing to notifications");
     io.addEventListener("characteristicvaluechanged",receive);
@@ -254,23 +254,20 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
     show("Identifying pedal");
     const identity=await request(Uint8Array.of(0),2000,true);
     const id=identityFromText(new TextDecoder().decode(identity.subarray(2)));
-    if (identity[0] || !id || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id.text)) throw new Error("Unexpected COMPUTE editor identity");
+    if (identity[0] || !id) throw new Error("Unexpected COMPUTE editor identity");
     chunk=Math.max(14,Math.min(80,identity[1]-6));
     log("Identity · "+id.text);
     show("Checking editor access");
     let status=await readStatus();
-    modern=!!status;
-    if (modern) {
-      if (!status.decision) show("Confirm on pedal");
-      const until=Date.now()+90000;
-      while (!status.decision && Date.now()<until) {
-        await new Promise(resolve=>setTimeout(resolve,300));
-        if (closed) throw new Error(message);
-        status=await readStatus();
-      }
-      if (status.decision!==1) throw new Error("Confirmation timed out");
+    if (!status.decision) show("Confirm on pedal");
+    const until=Date.now()+90000;
+    while (!status.decision && Date.now()<until) {
+      await new Promise(resolve=>setTimeout(resolve,300));
+      if (closed) throw new Error(message);
+      status=await readStatus();
     }
-    log("Authorization · "+(modern ? "allowed" : "legacy status"));
+    if (status.decision!==1) throw new Error("Confirmation timed out");
+    log("Authorization · allowed");
     show("Synchronizing");
     const link={
       get lost(){return closed;},close(){}, // Per-command lease, owned by this connection.
@@ -278,14 +275,14 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
       get uploadChunk() {return Math.max(chunk,Math.floor(80/chunk)*chunk)-7;},
       async exchange(header,data,timeout) {
         if (!allowed.has(header[0]) && !(link.wirelessLibrary && library.has(header[0]))) throw new Error("This operation requires USB.");
-        const compact=modern && header[0]===38 && (header[6]&128);
-        const gesture=modern && header[0]===42 && header[5]!==1; // preset loads may access Flash
+        const compact=header[0]===38 && (header[6]&128);
+        const gesture=header[0]===42 && header[5]!==1; // preset loads may access Flash
         const reply=await request(Uint8Array.from([...header,...data]),compact || gesture ? 900 : timeout,
           reads.has(header[0]) || (header[0]===59 && header[5]===1 && !header[6]));
         if (!compact && (reply.length<8 || !header.every((b,i)=>reply[i]===b)))
           throw new Error("Invalid Bluetooth editor reply");
         const result=compact ? reply : reply.subarray(7);
-        if (modern && result[0]===18) {
+        if (result[0]===18) {
           if (ready) disconnect("editor access revoked");
           throw new Error("Editor access revoked — Reconnect");
         }

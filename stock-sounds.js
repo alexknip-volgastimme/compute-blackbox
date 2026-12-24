@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from isod89/openpocket 995c84b, docs/pxfactory.js (PR 26).
 // Read the complete factory sound bank from running BlackBox V20 or V23 over USB MIDI.
-import { pack7, unpack7 } from "./pxota.js?v=native-5";
-import { sha256hex } from "./pxpkg.js?v=lib5-1";
+import { pack7, unpack7 } from "./pxota.js?v=identity-1";
+import { sha256hex } from "./pxpkg.js";
 
 export const BLACKBOX_V20 = "BlackBox_020";
 const AMP_CAB_SHA = "7e77ce724e53b8880415b5f3c40e60b5760a49ea110012931beeab6b93e7ec0d";

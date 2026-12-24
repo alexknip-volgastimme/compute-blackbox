@@ -47,7 +47,7 @@
     <p class="note">The installer checks whether the update can keep your user data.</p>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
       <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option>
-      <option value="hwdsp">Hardware DSP</option></select></label>
+      <option id="diag-hwdsp" value="hwdsp" disabled hidden>Hardware DSP</option></select></label>
       <label id="hwdsp-test-row" hidden>Test <select id="hwdsp-test">
         <option value="5">ALL</option><option value="1">FFT</option><option value="2">Vector Core</option>
         <option value="3">EQ</option><option value="4">SRC</option>
@@ -58,11 +58,13 @@
       <button id="read-bt" disabled>Read Report</button>
       <button id="copy-bt" disabled>Read &amp; Copy</button></div>
     <p id="bt-message" role="status"></p>
+    <div id="nor-tools" hidden>
     <p>Audio pauses during both reads. The BIN contains device keys, saved Bluetooth pairing keys and calibrations. Keep it private.</p>
     <button id="dump-nor" disabled>Dump NOR Flash</button>
     <progress id="nor-progress" max="2097152" value="0" hidden></progress>
     <output id="nor-result" role="status"></output>
     <a id="nor-file" download="COMPUTE-NOR.bin" hidden>Save verified BIN</a>
+    </div>
     <pre id="bt-report" tabindex="0"></pre>
     <output id="sync-timing"></output>
   <output id="edit-timing"></output></details><fieldset id="system-controls" class="card" disabled><legend>Performance &amp; MIDI</legend>
@@ -71,12 +73,12 @@
       <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
     </select></label>
     <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
-    <label id="legacy-scene-cc">Scene CC <input id="live-scene-cc" type="number" min="0" max="127" step="1"></label>
+
     <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
   </fieldset>
-  <fieldset class="card" id="panel-global" hidden disabled>
+  <fieldset class="card" id="panel-global" disabled>
     <legend>Global Settings</legend>
     <div class="row">
       <label>Default Page <select id="default-page"><option value="0">Chain</option><option value="1">Live</option></select></label>
@@ -85,14 +87,14 @@
     </div>
     <small id="ext-hint">Ext means a connected BLE MIDI controller. An editor connection alone does not count.</small>
   </fieldset>
-  <fieldset class="card" id="midi-global" hidden disabled>
+  <fieldset class="card" id="midi-global" disabled>
     <legend>Global Settings · MIDI</legend>
     <div id="midi-commands"></div>
     <div class="row"><button type="button" id="midi-defaults">Restore MIDI Defaults</button>
     </div>
     <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
   </fieldset>
-  <fieldset class="card" id="midi-preset" hidden disabled>
+  <fieldset class="card" id="midi-preset" disabled>
     <legend>Preset Settings · MIDI Assignments</legend>
     <p class="note">Up to eight targets. Share a CC or set MIN above MAX to invert. Save the preset to keep your assignments.</p>
     <div id="midi-rows"></div>
@@ -126,7 +128,7 @@
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
       </details>
       </aside>
-      <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a Black Box running compatible COMPUTE firmware.</h2><button id="live-save">Save</button></div>
+      <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a COMPUTE pedal.</h2><button id="live-save">Save</button></div>
       <div class="performance-row"><span>Scene</span><div class="row" id="live-scenes" aria-label="Scenes"></div><label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       </div>
       <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
@@ -172,11 +174,7 @@
     <h2>Library</h2>
     <div class="resource-tools"><details><summary>Import LLFX / NAM</summary>    <label>Local LLFX or NAM captures <input id="library-file" type="file" multiple accept=".llfx,.nam,.namb"></label>
     <button id="library-local">Install local file</button>
-    <p>Update NAM DUAL v1–v4 banks in a copy of your COMPUTE backup. This keeps model order and preset links. NAM v5 boosts saved Input Gain values above 50 more strongly, up to +18.06 dB. Nothing is written to the pedal.</p>
-    <input id="nam-backup" type="file" accept=".compute-backup" hidden>
-    <button id="nam-upgrade" type="button">Upgrade NAM in backup…</button>
-    <p id="nam-upgrade-result" role="status" hidden></p>
-</details><details id="ir-controls" class="ir-manager" hidden>
+</details><details id="ir-controls" class="ir-manager">
       <summary id="ir-heading">Cabinet IRs</summary>
       <p>IR slots are shared across presets. Select an installed IR in CAB IR to use it.</p>
       <div class="ir-group">
@@ -195,7 +193,7 @@
       <div class="ir-group">
         <h4>Installed IRs</h4>
         <label>IR on pedal <select id="ir-installed"></select></label>
-        <button id="ir-remove" hidden>Delete selected IR</button>
+        <button id="ir-remove">Delete selected IR</button>
         <p id="ir-empty" class="note" hidden>No IRs installed.</p>
       </div>
       <output id="ir-timing"></output>
@@ -225,29 +223,6 @@
         <form method="dialog"><button autofocus>Close</button></form>
       </div>
     </dialog>
-  </section>
-  <p id="effect-status" class="msg" role="status"></p>
-  <section class="card" id="legacy-manager" hidden>
-    <h2>Installed effects</h2>
-    <div class="row">
-      <label class="version-select">Slot
-        <select id="effect-slot"><option value="1">1</option><option value="2">2</option></select>
-      </label>
-      <label class="version-select">Route
-        <select id="effect-route"><option value="serial">Serial</option><option value="parallel">Parallel</option></select>
-      </label>
-    </div>
-    <label>Local effect file <input type="file" id="effect-file" accept=".llfx"></label>
-    <button class="go" id="persist-effect" disabled>Install effect to pedal</button>
-    <div id="installed-effects" hidden>
-      <label class="version-select">Installed on this pedal
-        <select id="effect-list" aria-label="Installed effects"></select>
-      </label>
-      <button class="alt" id="activate-effect" disabled hidden>Load installed effect</button>
-      <button class="alt" id="remove-effect" disabled>Remove</button>
-    </div>
-
-    <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/sdk/llfx/README.md">SDK, setup and pedal controls</a>
   </section>
   <div class="row" hidden><button id="dev-preset" class="alt" type="button" disabled>Dev Preset (alpha)</button><output id="dev-preset-status" role="status"></output></div>
   <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
@@ -291,7 +266,7 @@
     <span id="cp-status" role="status">Waiting for USB</span>
     <select aria-label="Connection transport" id="cp-transport"><option>USB</option><option>Bluetooth</option></select>
     <button id="cp-connect">Connect</button>
-    <a id="cp-update" href="index.html" hidden>Firmware</a>
+
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=ui-081"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=editor-081"></script></body></html>

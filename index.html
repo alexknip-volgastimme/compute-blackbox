@@ -46,14 +46,9 @@
       <div class="release-current">
         <strong id="pkgver" role="status">Checking package…</strong>
       </div>
-      <label id="version-options" class="port-select" hidden>
-        Version
-        <select id="firmware-version" disabled></select>
-      </label>
     </div>
-    <p id="retired-firmware" class="note" hidden><a href="?version=0.7.9">Open the COMPUTE 0.7.9 installer</a></p>
     <label class="chk"><input type="checkbox" id="basic-modules" checked disabled><span>Install basic modules <small>(41 effects, replaces installed effects)</small></span></label>
-    <p class="note">Back up before updating. For an in-place LIB5 update, leave Clean install off and uncheck Install basic modules. Older firmware may reject a group of eight presets containing a new Split/Merge route or MIDI assignments. Restore your pre-update backup when downgrading.</p>
+    <p class="note">Back up before updating. For an in-place LIB5 update, leave Clean install off and uncheck Install basic modules.</p>
     <p class="note" id="keep-data" hidden>To keep your data when switching versions, leave Clean install off and uncheck Install basic modules.</p>
     <details id="mode-label" class="inline-details">
       <summary>Installation options</summary>
@@ -132,6 +127,13 @@
       <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
     </div>
     <input id="backup-file" type="file" accept=".compute-backup" hidden>
+    <details>
+      <summary>Upgrade NAM in backup…</summary>
+      <p class="note">Convert NAM DUAL v1–v4 banks to v5 in a separate backup. This preserves model order and preset links. Input Gain above 50 gets a stronger boost, up to +18.06 dB. The pedal stays unchanged.</p>
+      <label>Original COMPUTE backup <input id="nam-backup" type="file" accept=".compute-backup"></label>
+      <p id="nam-upgrade-result" role="status" hidden></p>
+      <a id="nam-download" hidden>Download converted backup</a>
+    </details>
       </section>
       <section data-install class="advanced-section" id="advanced" aria-label="Device recovery" hidden>
     <details>
@@ -175,4 +177,4 @@
   <footer><nav aria-label="Information"><a href="?recovery=advanced">Emergency recovery</a><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=installer-c1ec06939c5d"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-9d91656d0dd3"></script></body></html>
