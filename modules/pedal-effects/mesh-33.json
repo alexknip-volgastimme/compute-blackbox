@@ -1,0 +1,31 @@
+{
+  "id": "0x4d333331",
+  "version": 1,
+  "name": "MESH 33",
+  "category": "DRV",
+  "abi_minor": 4,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 44,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 60,
+      "step": 1
+    },
+    {
+      "name": "TIGHT",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    }
+  ]
+}

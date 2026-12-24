@@ -1,0 +1,55 @@
+{
+  "id": "0x50524431",
+  "version": 1,
+  "name": "PRECISE OD",
+  "category": "DRV",
+  "abi_minor": 4,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 212,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "DRIVE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 60,
+      "step": 1
+    },
+    {
+      "name": "BRIGHT",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "ATTACK",
+      "min": 1,
+      "max": 6,
+      "bits": 8,
+      "default": 3,
+      "step": 1
+    },
+    {
+      "name": "DRY MIX",
+      "min": 0,
+      "max": 200,
+      "bits": 8,
+      "default": 0,
+      "step": 1
+    }
+  ]
+}
