@@ -205,6 +205,18 @@ def main():
         assert r["after"]["dma5.faults"] == r["before"]["dma5.faults"]
         assert r["after"]["dma6.faults"] > r["before"]["dma6.faults"]
         assert not r["after"]["dma_admission.attempts"]
+        if permanent:
+            # Final DMA16 alone also matched a failed, muted 16→8→16 retry.
+            # Check every block through the second backoff interval.
+            with (out / "sustained/blocks.jsonl").open() as blocks:
+                for block in map(json.loads, blocks):
+                    if block["end"] > 30000:
+                        assert block["frames"] == 16 and block["amp"]
+                        assert block["end"] == previous["end"] + 16
+                        assert block["late"] == previous["late"]
+                        assert block["overwritten"] == previous["overwritten"]
+                        assert not any(k.endswith(".faults") for k in block["counter_changes"])
+                    previous = block
 
     def topology():
         # Force DMA16 with real PI32 work, release it, then edit before

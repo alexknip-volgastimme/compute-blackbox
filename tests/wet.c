@@ -514,6 +514,23 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
+        // A temporary miss on a proven key must not compare a normal
+        // two-times-longer block against the last short overrun forever.
+        run_periods(48);
+        assert(observing->paired[DMA48_8]==SHORT_PROVEN_BLOCKS);
+        dma_recovery.retry_from=0; // No earlier failed downshift in this scenario.
+        dma_meter.last_service=period+period/10;
+        for (unsigned i=0;i<3;++i) adaptive_observe(dma_meter.last_service,0,1);
+        adaptive_service();
+        mode_is(16);
+        assert(dma_recovery.pending && !dma_recovery.retry_from);
+        run_periods(48);
+        dma_recovery.peak=period*5/8;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!dma_recovery.pending && dma_admission.attempts==attempts);
         puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
         return 0;
     }

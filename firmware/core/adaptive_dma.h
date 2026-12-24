@@ -1495,6 +1495,10 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;
     fm1_irq_off();
     int pressure = adaptive_pending;
+#if COMPUTE_M7 && COMPUTE_WET
+    unsigned overrun=active_mode==DMA48_8 && dma_meter.last_service>=dma.mode->period_ticks ?
+        dma_meter.last_service : 0;
+#endif
     adaptive_pending = 0;
     fm1_irq_on();
     int pressure_only=pressure && services==adaptive_services;
@@ -1531,4 +1535,18 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         retry_services = services + 1;
         retry_since = fm1_ticks();
     }
+#if COMPUTE_M7 && COMPUTE_WET
+    else if (pressure_only && (pressure&DMA_FAULT_PENDING) && overrun &&
+             active_mode==DMA48_16 && !dma_recovery.retry_from &&
+             !(observing->qualified&(1u<<DMA48_8)) && observing->paired[DMA48_8]<SHORT_PROVEN_BLOCKS) {
+        // Both sizes call a synchronous LLFX once. A new workload still
+        // overrunning DMA8 at promotion can look cheap at twice the period.
+        // Reuse the load-drop guard until there is evidence of relief.
+        // Proven keys and multi-slice periods keep ordinary recovery.
+        unsigned period=dma.mode->period_ticks;
+        dma_recovery.fingerprint=observing->key.parameters;
+        dma_recovery.failed_load=overrun>=period ? 100 : 100*overrun/period;
+        dma_recovery.retry_from=16;
+    }
+#endif
 }
