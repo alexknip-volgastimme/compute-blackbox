@@ -1293,7 +1293,7 @@ static void shortcut_hold(unsigned key,unsigned slot)
 }
 
 // MOD defers its standalone action until release so it can still act as Shift.
-static void shortcut_gesture(unsigned key,int down,int released,uint32_t duration)
+static __attribute__((noinline,minsize)) void shortcut_gesture(unsigned key,int down,int released,uint32_t duration)
 {
     // A second panel key supersedes the first. Chords have already been
     // claimed by the special handlers before arriving here.
@@ -1330,7 +1330,7 @@ static void shortcut_gesture(unsigned key,int down,int released,uint32_t duratio
         }
         return;
     }
-    int current=effect<FX_SLOTS && slot==effect && inst;
+    int current=slot==effect && inst;
     if (current && duration>=REPLACE_HOLD_TICKS) replace=1;
     if (key==2 && !released) {
         if (replace) {
