@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // This entry point never starts the USB/BLE session or telemetry.
-import {startEditor} from "./editor.js?v=controls-1";
-import {effectCapabilities} from "./llfx.js?v=route-range-1";
-import {downloadModule} from "./module-library.js?v=midi-list-072";
-import {DemoPedal} from "./demo-pedal.js?v=controls-1";
+import {startEditor} from "./editor.js?v=ui-081";
+import {effectCapabilities} from "./llfx.js?v=ui-081";
+import {downloadModule} from "./module-library.js?v=ui-081";
+import {DemoPedal} from "./demo-pedal.js?v=ui-081";
 
 const $=id=>document.getElementById(id);
 const hide=element=>{if(element)element.style.display="none";};

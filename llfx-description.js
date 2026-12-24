@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Validated LLFX image. No device, browser state or transport dependencies.
-import {checkModule} from "./module-library.js?v=midi-list-072";
-import {decodeModuleUI} from "./module-ui.js?v=ui-046";
+import {checkModule} from "./module-library.js?v=ui-081";
+import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 
 const empty=new Uint8Array(), dec=new TextDecoder();
 const text=b=>dec.decode(b).split("\0")[0];
@@ -51,7 +51,7 @@ export function describeModule(bytes) {
     layout=decodeModuleUI(ui,count);
     const first=(ui[0]&128)?9+ui[7]:22;
     let at=first+2*count+17*(ui[0]&63);
-    for(let i=0;i<ui[1];i++,at+=8)
+    for(let i=0;i<ui[1];i++,at+=8) if(ui[at+1]<3)
       rules.push({field:ui[at],kind:ui[at+1],ref:ui[at+2],mask:ui[at+3],match:get16(ui,at+4),max:get16(ui,at+6)});
   }
   if(flags&8) limit=b[meta+10+14*count+((b[4]&64)?1+count:0)+(flags&4?7:0)];

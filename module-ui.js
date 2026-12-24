@@ -40,8 +40,28 @@ export function decodeModuleUI(bytes,count) {
       ...(tree ? {parent,inline:!!(flags&32),panel} : {})});
   }
   if (bytes.length!==alias) throw Error("Invalid LLFX UI size");
-  for (let i=0;i<rules;++i,at+=8)
-    if (bytes[at]>=count || bytes[at+1]>2 || bytes[at+2]>count || bytes[at+3]>1)
+  const placements=[], alternate=new Set();
+  const menu=g=>sections[g-1]?.inline ? 0 : g;
+  for (let i=0;i<rules;++i,at+=8) {
+    const field=bytes[at], kind=bytes[at+1], group=bytes[at+2], rank=bytes[at+3];
+    if (kind===3) {
+      const home=fields[field]?.group;
+      if (!tree || i!==placements.length || count+i>=255 || field>=count || group>groups ||
+          rank>count || rank<placements.at(-1)?.rank || bytes.subarray(at+4,at+8).some(Boolean) ||
+          home>=62 || menu(home)===menu(group) || used.includes(field+1) ||
+          placements.some(p=>p.field===field && menu(p.group)===menu(group)))
+        throw Error("Invalid LLFX UI reference");
+      placements.push({field,group,rank});
+    } else if (kind===4) {
+      if (!tree || field>=count || alternate.has(field) || fields[field].widget===3 || used.includes(field+1) ||
+          !group || group>count || field===group-1 || rank ||
+          bytes[at+4]!==1 || bytes.subarray(at+5,at+8).some(Boolean)) throw Error("Invalid alternate choices");
+      alternate.add(field);
+      fields[field].alternate=group-1;
+    } else if (field>=count || kind>2 || group>count || rank>1 ||
+               (kind===2 && placements.some(p=>p.field===field)))
       throw Error("Invalid LLFX UI rule");
-  return {sequence,fields,sections,version:tree ? 2 : 1};
+  }
+  // A single widget per canonical field even when multiple panel menus are open.
+  return {sequence,fields,sections,...(placements.length || alternate.size ? {placements,version:3} : {version:tree ? 2 : 1})};
 }

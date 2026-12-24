@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // In-memory editor peer. No Web MIDI, Bluetooth, audio, or browser storage.
 // Uses the same LLFX file validation and editor messages as the real client.
-import {describeModule} from "./llfx-description.js?v=1";
+import {describeModule} from "./llfx-description.js?v=ui-081";
 export {describeModule};
 import {midiDefaults} from "./midi-defaults.js";
-import {edit} from "./llfx.js?v=panel-075";
+import {edit} from "./llfx.js?v=ui-081";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
@@ -241,7 +241,7 @@ export class DemoPedal {
     const [op]=header,index=get16(header,5),w=this.working;
     let result=empty;
     switch(op) {
-      case 9: result=index===2?[1,255]:[16,255,1,255,255,255,58];break;
+      case 9: result=index===3?[1,1]:index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
         if(index>=9 && index<=11)result=[...this.globalCc,0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8))];
         else if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);

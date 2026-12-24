@@ -2,16 +2,16 @@ import {sections as routeSections,insert,before,destination,insertion,room,split
 const settingsPage=device=>device?.demo ? 11 : midiPage(device?.firmwareInfo?.version);
 const slotCount=s=>s.parallel && s.pre===undefined ? 2 : 16;
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
-import {controlCache} from "./control-cache.js?v=1";
+import {controlCache} from "./control-cache.js?v=ui-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {fetchDevPreset} from "./dev-preset.js?v=midi-list-072";
+import {fetchDevPreset} from "./dev-preset.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {compatibleModule} from "./foot-compat.js?v=midi-list-072";
-import {midiPage,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=route-range-1";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=midi-list-072";
+import {midiPage,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ui-081";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -954,7 +954,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       synced=!!n;
       for (const update of relabel) update();
     }
-    const tree=layout?.version===2;
+    const tree=layout?.version>=2;
     const widgets=params.map((p,k)=>{
       if (!tree && p.hidden) return null;
       if (nam && !k && namModelsDevice===selectedDevice && namModels?.length) {
@@ -1060,6 +1060,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         bindSlider(input,k,()=>Number(input.value)+24,display);
         const confirmValue=n=>{input.value=n-24;display();};
         return h("label",{className:"prm",confirmValue},label,input,value);
+      }
+      if (p.alternateLabels) {
+        const labels=[],positions=[],indices=[];
+        for (const [j,text] of p.choices.entries()) {
+          if (labels.at(-1)!==text) { labels.push(text); positions.push(p.min+j*p.step); }
+          indices.push(labels.length-1);
+        }
+        const slider=h("input",{type:"range",min:0,max:labels.length-1,step:1,ariaLabel:p.name});
+        const display=h("output",{});
+        const render=()=>{
+          display.value=labels[slider.value];
+          slider.setAttribute("aria-valuetext",display.value);
+        };
+        const confirmValue=n=>{slider.value=indices[(n-p.min)/p.step];render();};
+        confirmValue(p.value);
+        bindSlider(slider,k,()=>positions[slider.value],render);
+        return h("div",{className:"prm",confirmValue},h("span",{},p.name),slider,display);
       }
       const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
       const choiceText=label=>paired ? syncChoice(label,synced) : label;
@@ -1382,6 +1399,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-threshold-value").textContent=label;
     slider.setAttribute("aria-valuetext",label);
   }
+  function resolveChoices(schema,params) {
+    // Resolve both label banks from the cached definition and this revision of the values.
+    for (const [k,p] of params.entries()) {
+      const source=schema.layout?.fields[k].alternate;
+      if (source===undefined || !p.choices) continue;
+      p.alternateLabels=true;
+      p.choices=p.choices.map(label=>label.split("|")[+!!params[source].value] || label);
+    }
+  }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
     if (activeChanged) junction=null;
@@ -1482,6 +1508,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     // Quick ACKs may mutate the displayed controls. Keep the confirmed values separate.
     const params=sample.schema.params.map((p,k)=>({...p,...sample.values[k],
       ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
+    resolveChoices(sample.schema,params);
     return {...sample,params};
   }
 
@@ -1515,7 +1542,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       namModels=models; namModelsDevice=device; namModelsRevision=s.library;
       modelsChanged=true;
     }
-    const tree=schema.layout?.version===2;
+    const tree=schema.layout?.version>=2;
     const shape=p=>JSON.stringify({...p,value:undefined,...(tree ? {hidden:undefined} : {})});
     const previous=row.params;
     const updateInPlace=!modelsChanged && row.crc===sample.crc && !row.loading && (tree || !schema.layout?.sequence) && previous.length===params.length &&
@@ -1638,6 +1665,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         slots.push(prior || {i,name:installed.find(e=>e.id===id)?.name || "LLFX "+id.toString(16),params:[],loading:true});
       } else {
         const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
+        resolveChoices(slot,slot.params);
         slots.push({i,...slot});
       }
     }

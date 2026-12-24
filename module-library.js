@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js?v=ui-046";
+import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -67,11 +67,20 @@ export function requiresMenuUI(b) {
   return !!(b[end-view.getUint16(end-2,true)]&64);
 }
 
-export function requiresPanelUI(b) {
-  if (!requiresMenuUI(b)) return false;
+function menuLayout(b) {
+  if (!requiresMenuUI(b)) return null;
   const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const end=68+24*b[32]+view.getUint32(64,true)-2;
-  const ui=decodeModuleUI(b.subarray(end-view.getUint16(end-2,true),end-2),b[32]);
+  return decodeModuleUI(b.subarray(end-view.getUint16(end-2,true),end-2),b[32]);
+}
+
+export function requiresReferences(b) {
+  return menuLayout(b)?.version===3;
+}
+
+export function requiresPanelUI(b) {
+  const ui=menuLayout(b);
+  if (!ui) return false;
   return ui.fields.some(f=>f.group===62) || ui.sections.some(g=>g.inline);
 }
 
@@ -268,11 +277,18 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if (extra<13 || extra>size-2) throw Error("Invalid LLFX UI length");
       const ui=b.subarray(end-2-extra,end-4);
       if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
-      const {sequence:seq,fields,version}=decodeModuleUI(ui,b[32]);
+      const {sequence:seq,fields,version,placements=[]}=decodeModuleUI(ui,b[32]);
       let sync=0;
-      for (const [k,{group,widget}] of fields.entries()) {
+      for (const [k,{group,widget,alternate}] of fields.entries()) {
         const d=68+24*k, unit=b[d+19];
-        if (version===2 && (group===63 ? unit!==4 && sync++ : unit===4 || unit===6))
+        if (alternate!==undefined) {
+          const src=68+24*alternate;
+          if (unit || v.getUint16(start+10+14*k+6,true) || !v.getUint16(d+22,true) || v.getUint16(src+12,true) ||
+              v.getUint16(src+14,true)!==1 || b[src+18]!==1) throw Error("Invalid alternate choices");
+        }
+        if ((unit===7 || unit===8 || b[start+10+14*k+8]) && placements.some(p=>p.field===k))
+          throw Error("Invalid LLFX UI reference");
+        if (version>=2 && (group===63 ? unit!==4 && sync++ : unit===4 || unit===6))
           throw Error("Invalid LLFX setup");
         if ((widget===2 && !v.getUint16(d+22,true)) ||
             (widget===3 && (v.getUint16(d+12,true)!==0 || v.getUint16(d+14,true)!==48 || b[d+18]!==1)))
