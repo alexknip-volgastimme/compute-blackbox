@@ -127,6 +127,13 @@
       <button class="alt danger" id="clear" disabled>Reset COMPUTE data</button>
     </div>
     <input id="backup-file" type="file" accept=".compute-backup" hidden>
+    <details>
+      <summary>Upgrade NAM in backup…</summary>
+      <p class="note">Convert NAM DUAL v1–v4 banks to v5 in a separate backup. This preserves model order and preset links. Input Gain above 50 gets a stronger boost, up to +18.06 dB. The pedal stays unchanged.</p>
+      <label>Original COMPUTE backup <input id="nam-backup" type="file" accept=".compute-backup"></label>
+      <p id="nam-upgrade-result" role="status" hidden></p>
+      <a id="nam-download" hidden>Download converted backup</a>
+    </details>
       </section>
       <section data-install class="advanced-section" id="advanced" aria-label="Device recovery" hidden>
     <details>
@@ -170,4 +177,4 @@
   <footer><nav aria-label="Information"><a href="?recovery=advanced">Emergency recovery</a><a id="stock-help" href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RESTORE-STOCK.md" target="_blank" rel="noopener noreferrer">Restore guide</a>
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a></nav></footer>
-</main><script type="module" src="installer.js?v=installer-0a714cd9989f"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-9d91656d0dd3"></script></body></html>

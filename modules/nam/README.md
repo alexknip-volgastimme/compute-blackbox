@@ -11,7 +11,7 @@ Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Brow
 Every imported bank contains its own engine. **Update All** can replace the factory module only. A plain LLFX replacement changes the file CRC that Micro Presets use to identify a capture. To preserve those links, do the following **before** updating or reimporting NAM.
 
 1. Save your changes and make a full COMPUTE backup in the installer. Keep this original for rollback.
-2. In Editor choose **Library → Import LLFX / NAM → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
+2. In the installer choose **Advanced → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
 3. Review the number of banks. **Restore in the installer replaces all pedal data.** Restore the new copy to the same pedal before making any more edits. Check a saved preset, each model and its Micro Presets. To roll back, restore the original backup.
 
 The converter recognizes the released v1–v4 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.

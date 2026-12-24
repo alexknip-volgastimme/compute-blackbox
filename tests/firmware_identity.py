@@ -71,6 +71,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
     expect(label).to_have_text("COMPUTE " + version)
     expect(label).to_be_visible()
     if editor:
+        expect(page.locator("#nam-backup")).to_have_count(0)
         expect(page.locator("#live-new")).to_be_enabled()
         page.locator("#tab-settings").click()
         assert page.locator("#diag-hwdsp").evaluate("option=>option.disabled && option.hidden")
@@ -80,6 +81,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
         expect(page.locator("#firmware-details")).to_have_count(0)
         expect(page.locator("#firmware-version")).to_have_count(0)
+        expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
         expect(page.locator("#basic-modules")).to_be_checked()
         page.locator("#basic-modules").uncheck()
         if layout == "LIB5":
@@ -91,7 +93,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
     scripts = page.evaluate("""() => performance.getEntriesByType('resource')
         .map(r=>new URL(r.name).pathname).filter(name=>name.endsWith('.js'))""")
     assert len(set(scripts)) == len(scripts), scripts
-    assert "/foot-compat.js" not in scripts and "/firmware-archive.js" not in scripts
+    assert "/nam-backup.js" not in scripts and "/foot-compat.js" not in scripts and "/firmware-archive.js" not in scripts
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()

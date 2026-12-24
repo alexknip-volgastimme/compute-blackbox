@@ -310,6 +310,29 @@ $("backup-file").onchange=event=>{
   event.target.value="";
   if (file) return manage("restore",file);
 };
+// Local file conversion is independent of the connected pedal and Restore.
+$("nam-backup").onchange=async ({target})=>{
+  const file=target.files[0];
+  if (!file) return;
+  target.value="";
+  target.disabled=true;
+  const result=$("nam-upgrade-result"), download=$("nam-download");
+  if (!download.hidden) URL.revokeObjectURL(download.href);
+  download.hidden=true;
+  result.hidden=false;
+  result.textContent="Checking backup and NAM engines…";
+  try {
+    const {upgradeNamBackup}=await import("./nam-backup.js?v=editor-081");
+    const {copy,count}=await upgradeNamBackup(file,parseBackup);
+    download.href=URL.createObjectURL(copy);
+    download.download=file.name.replace(/\.compute-backup$/i,"")+"-NAM-v5.compute-backup";
+    download.hidden=false;
+    download.click();
+    result.textContent=`Updated ${count} NAM bank(s) in the copy. Keep the original. Restoring replaces all pedal data.`;
+  } catch (error) {
+    result.textContent=error.message;
+  } finally { target.disabled=false; }
+};
 const recoveryResult = $("device-result");
 const tool = "python3 tools/device_recovery.py ";
 async function recovery(action, file) {

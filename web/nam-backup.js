@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {parseBackup} from "./storage.js?v=memory-077";
 import {namTemplate,upgradeNamBank,crc32} from "./nam.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
 
@@ -8,7 +7,7 @@ const checksum=b=>view(b).getUint32(b.length-4,true);
 
 // Always produce a separate file. A device update cannot atomically commit
 // several LLFX images and the shared Micro Presets object.
-export async function upgradeNamBackup(file) {
+export async function upgradeNamBackup(file,parseBackup) {
   const archive=await parseBackup(file);
   const {content}=JSON.parse(await file.text());
   const template=await namTemplate(), changes=new Map();

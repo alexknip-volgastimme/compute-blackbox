@@ -82,7 +82,7 @@ for (const version of [1,2,3,4]) {
       await entry("fx",checkModule(legacy).id,checkModule(legacy).version,legacy),
       await entry("micro",1,wide ? 2 : 1,seal(micro)),await entry("preset",1,4,preset)];
     const original=await backup(files), text=await original.text();
-    const {copy,count}=await upgradeNamBackup(original);
+    const {copy,count}=await upgradeNamBackup(original,parseBackup);
     assert.equal(count,2); assert.equal(await original.text(),text);
     const out=(await parseBackup(copy)).files;
     assert.deepEqual(out[0].bytes,next);
@@ -91,10 +91,10 @@ for (const version of [1,2,3,4]) {
     micro.writeUInt32LE(crc(next),16);
     assert.deepEqual(Buffer.from(out[3].bytes),seal(micro));
     assert.deepEqual(out[4].bytes,preset);
-    await assert.rejects(upgradeNamBackup(copy),/No NAM/);
+    await assert.rejects(upgradeNamBackup(copy,parseBackup),/No NAM/);
     micro[17]^=1;
     files[3]=await entry("micro",1,wide ? 2 : 1,micro);
-    await assert.rejects(upgradeNamBackup(await backup(files)),/CRC/);
+    await assert.rejects(upgradeNamBackup(await backup(files),parseBackup),/CRC/);
   }
 }
 console.log("PASS offline NAM DUAL upgrade, v1/v2/v3/v4, 1/2/7 captures, original IDs, presets, micro links and CRC rejection");

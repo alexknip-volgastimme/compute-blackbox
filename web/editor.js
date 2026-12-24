@@ -372,7 +372,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
-        "Replacing this NAM engine can break its Micro Presets. NAM v5 increases Input Gain above 50. To keep them, cancel and make a full backup first. Use Library → Upgrade NAM in backup… before replacing the module. Continue anyway?"
+        "Replacing this NAM engine can break its Micro Presets. NAM v5 increases Input Gain above 50. To keep them, cancel and make a full backup first. Use Installer → Advanced → Upgrade NAM in backup… before replacing the module. Continue anyway?"
       )) throw Error("NAM replacement cancelled.");
     }
     return sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
@@ -2183,24 +2183,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       status("Checking GitHub and installed modules…");
       return updateInstalled(link,await refresh(),status,sendModule);
     });
-  };
-  $("nam-upgrade").onclick=()=>$("nam-backup").click();
-  $("nam-backup").onchange=async event=>{
-    const file=event.target.files[0];
-    if (!file) return;
-    event.target.value="";
-    const result=$("nam-upgrade-result");
-    result.hidden=false;
-    result.textContent="Checking backup and NAM engines…";
-    $("nam-upgrade").disabled=true;
-    try {
-      const {upgradeNamBackup}=await import("./nam-backup.js?v=memory-077");
-      const {copy,count}=await upgradeNamBackup(file);
-      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v5.compute-backup");
-      result.textContent=`Updated ${count} NAM bank(s) in the downloaded copy. Keep the original. Restore in the installer replaces all pedal data.`;
-    } catch (error) {
-      result.textContent=error.message;
-    } finally { $("nam-upgrade").disabled=false; }
   };
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);

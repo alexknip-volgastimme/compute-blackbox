@@ -19,8 +19,6 @@ hide($("nomidi"));
 hide($("installation-statistics").closest("p"));
 hide($("settings").querySelector("details"));
 hide(document.querySelector(".preset-files"));
-hide($("nam-upgrade").parentElement.querySelector("p"));
-hide($("nam-upgrade"));hide($("nam-backup"));
 $("state").textContent="DEMO · Loading virtual pedal…";
 $("tone-import").querySelector('[value="import"]').textContent="Import to demo";
 const notice=document.createElement("p");
