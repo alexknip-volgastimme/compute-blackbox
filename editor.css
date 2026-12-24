@@ -39,7 +39,7 @@ button,summary {cursor:pointer}
 #block :is(legend,summary) {font:600 .94rem/1.45 var(--control-font);color:var(--paper)}
 #editor-view #block h2 {font:normal 2.2rem/.95 var(--compute-font);color:var(--paper);overflow-wrap:normal}
 #block .pos {font-size:.82rem}
-#block .params {gap:12px 24px}
+#block .params {--control-gap:clamp(32px,3vw,64px);gap:12px var(--control-gap)}
 #block .params fieldset {min-width:0}
 .choice {display:grid;grid-template-columns:minmax(5rem,30%) minmax(0,1fr);align-items:center;gap:12px}
 .choice select {width:100%;min-width:0}
@@ -224,10 +224,8 @@ footer {padding:10px 0}
 .package-status:empty {display:none}
 .package-status {flex:0 1 auto; overflow-wrap:anywhere}
 
-.voice-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem}
+.voice-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:12px clamp(24px,2.4vw,48px)}
 .voice-columns fieldset {min-width:0;align-content:start}
-.voice-columns .prm {grid-template-columns:minmax(0,1fr) 4.5rem}
-.voice-columns .prm span {grid-column:1/-1}
 .voice-columns select {width:100%;min-width:0}
 .delay-readout {grid-column:1/-1; font-variant-numeric:tabular-nums}
 
@@ -311,22 +309,33 @@ footer {padding:10px 0}
 #block .params [hidden] {display:none}
 #block .effect-group {
   border:0;border-top:1px solid var(--steel);margin:0;padding:12px 0;
-  display:grid;gap:12px 24px;align-items:start;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))
+  display:grid;gap:12px var(--control-gap);align-items:start;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))
 }
 #block .effect-group legend {color:var(--c);padding:0 12px 0 0;letter-spacing:.055em}
 #block .params :is(.prm,.choice,.pitch-step) {min-width:0;overflow-wrap:normal}
 #block :is(.prm,.choice)>span {min-width:0}
-#block .params .prm {grid-template-columns:minmax(5rem,1fr) minmax(4rem,1.5fr) 5.4rem}
-#block .params .prm output {text-align:right;font-variant-numeric:tabular-nums}
-#block .params .voice-columns .prm {grid-template-columns:minmax(0,1fr) 5rem}
-#block .params input[type=range] {touch-action:pan-y;accent-color:var(--c)}
+#block .params :where(label).choice {grid-template-columns:fit-content(8rem) minmax(0,1fr)}
+#block .params .prm {grid-template-columns:fit-content(8rem) minmax(4rem,1fr) 5.4rem}
+#block .params .prm output {text-align:left;font-variant-numeric:tabular-nums}
+#block .voice-columns .effect-group {grid-template-columns:minmax(0,1fr)}
+#block .voice-columns .named-column:has(legend + :not([hidden])) > legend {position:absolute;clip-path:inset(50%)}
+#block .voice-columns .named-column > legend + * > span:first-child {color:var(--c)}
+#block .params .voice-columns .prm {grid-template-columns:3.75rem minmax(0,1fr) 3.75rem}
+@media (min-width:701px) {
+  #block .params :is(.prm,.choice)>span:first-child {min-width:3.75rem}
+}
+@container (max-width:959px) {
+  #block .voice-columns {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#block .params input[type=range] {margin:0;padding:0;touch-action:pan-y;accent-color:var(--c)}
 #block .instance-scene {justify-self:start}
 #block .instance-scene[aria-pressed=true] {border-color:var(--c)}
 @media (max-width:700px) {
   #block .params, #block .params .voice-columns, #block .effect-group {grid-template-columns:minmax(0,1fr)}
   #block .params .prm {grid-template-columns:minmax(0,1fr) 5.8rem;gap:2px 8px}
   #block .params .prm>:first-child {grid-column:1/-1}
+  #block .params .voice-columns .prm>:first-child {grid-column:auto}
   #block .params .choice {grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
   #block .params :is(select,button,input) {min-height:44px}
 }
