@@ -14,8 +14,9 @@ def check(spec_path, work):
     stem = spec_path.stem
     spec = json.loads(spec_path.read_text())
     package = stem + ".llfx"
+    folder = "web/modules/ettorebox" if spec.get("publish", True) else "archive/llfx/legacy-amps"
     assert (root / "build/modules/ettorebox" / package).read_bytes() == (
-        root / "web/modules/ettorebox" / package).read_bytes(), package
+        root / folder / package).read_bytes(), package
     wet = spec.get("async_wet", {}).get("block_frames", 0)
     exe = Path(work) / stem
     subprocess.run([
@@ -40,7 +41,8 @@ if __name__ == "__main__":
     for ui in sidecars:
         assert ui.with_suffix("").with_suffix(".json") in specs, ui
     published = (root / "web/modules/ettorebox").glob("*.llfx")
-    assert {p.stem for p in specs} == {p.stem for p in published}
+    active = {p.stem for p in specs if json.loads(p.read_text()).get("publish", True)}
+    assert active == {p.stem for p in published}
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda p: check(p, work), specs))
-    print(f"PASS {len(specs)} published EttoreBox DSP modules")
+    print(f"PASS {len(active)} published and {len(specs)-len(active)} archived EttoreBox DSP modules")

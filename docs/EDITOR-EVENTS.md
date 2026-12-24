@@ -15,6 +15,33 @@ All multibyte fields are little-endian. Existing transaction headers, acknowledg
 
 USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
 
+## Sound Editor control descriptions in 0.8.0-alpha
+
+The incremental USB and Bluetooth paths use the module ID from the selected slot in ED_STATE and the CRC32 returned by ED_SLOT mode 3. The loader reads that CRC from the final four little-endian bytes of the validated LLFX. The CRC in the reply is independent of the value signature. Replacing a binary under the same ID and version changes the lookup key.
+
+The web publisher runs `node tools/llfx-distribution.mjs --refresh`. It validates each catalog image, uses the shared LLFX decoder and the Demo wire adapter to run the production mode 4 reader, and writes [controls.json](../web/modules/controls.json). The browser starts a conditional HTTP fetch alongside the catalog. Pedal synchronization never waits for it. A cold read can fall back to the pedal if the file is still in flight. Increment the key format in [control-cache.js](../web/control-cache.js) when changing the projection.
+
+The editor checks session memory, local storage and the published index in order. The key contains the format, ID and CRC32. A separate checksum covers the key and projected fields. The browser checks parameter count and UI capabilities. A miss uses revision-checked modes 4/5 and ED_CHOICES, including for private and archived modules. Successful static reads can persist for up to 64 modules and 24,576 characters per entry. Demo uses session memory only. Non-incremental peers keep their existing direct reads.
+
+Mode 3 supplies current values, maximums, visibility and writability for up to 24 controls per page. Only the current session retains live samples, scoped by slot, ID, preset, scene, library and state revision. MIDI Settings resolves mapped slots when visible and shares confirmed reads with Sound. The pedal still supplies assignments, IR directory, NAM models, scenes and telemetry.
+
+### Reproduce the comparison
+
+With the register model from `make spl2-test`, run `MENU_MODEL=build/host/spl2 node tests/demo_editor.mjs`. This compares every published definition with the firmware's ED_SLOT and ED_CHOICES replies. The 118-module snapshot produced 247,595 bytes of JSON, 33,144 bytes with `gzip -9c`. Counts cover opening a slot with an empty session cache and contextual reads. Byte counts include requests and responses with six bytes of framing per 14 payload bytes at ATT MTU 23. They exclude radio overhead, retransmissions, connection setup, state, and resource transfers.
+
+| Effect | Requests before → after | GATT bytes before → after |
+| --- | ---: | ---: |
+| POLY24 | 124 → 2 | 20,456 → 351 |
+| SPEKTRALMASCHINE | 27 → 1 | 4,219 → 170 |
+| SCHWARZLOCH | 49 → 1 | 7,981 → 139 |
+| QUADRAMASCHINE | 303 → 2 | 49,933 → 398 |
+| PITSCHMASCHINE | 46 → 2 | 7,227 → 377 |
+| NAM | 17 → 1 | 2,279 → 102 |
+| CABINET | 8 → 1 | 1,256 → 139 |
+| CAB IR | 5 → 1 | 562 → 91 |
+
+No new firmware command or ABI is required. Cold connection still reads FX_LIST and IR_LIST in groups of four, plus preset names and colors. A full 118-effect directory takes 30 serial FX_LIST requests. Before changing the protocol, measure those reads separately from pairing and authorization on a physical pedal. A future revision could advertise a compact directory keyed by library revision with ID and installed CRC32. That would let MIDI Settings identify unopened packages before reading live constraints. Retain mode 3 for dynamic fields and validate the slot and revision on writes.
+
 ## Global panel controls in 0.7.4
 
 Op 35 index 11 takes the same revision and returns 86 bytes. Bytes 0–82 match index 9. Byte 83 is Default Page, 84 is LIVE FSW (0 Scenes, 1 Presets, 2 Presets if Ext, 3 Scenes if Ext), 85 is Recall Scene (0 Always A, 1 Last Used). Op 38 index 33 accepts fields 0, 1 and 2 in that order. The existing editor revision covers all three settings. Request index 10 for 0.7.3 and index 9 for earlier supported MIDI versions. Index 10 reports zero for conditional modes.

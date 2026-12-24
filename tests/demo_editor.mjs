@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {controlCache,controlKey,controlRecord} from "../web/control-cache.js";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
 import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
 
@@ -9,7 +10,7 @@ import {encodeCab} from "../web/cab-wav.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
-const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","POLY24","QUADRAMASCHINE","REPEAT","5150","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
+const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","POLY24","QUADRAMASCHINE","REPEAT","JVM AMP","SPEKTRALMASCHINE","CABINET","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
 const pedal=new DemoPedal(), link=pedal.link();
 const caps=await effectCapabilities(link);
 assert(caps.editor&&caps.incremental&&caps.moduleUI&&caps.snapshot32);
@@ -124,3 +125,71 @@ assert.equal(cab.name,"DEMO CABINET");
 assert.equal((new DemoPedal()).modules.size,0);
 assert.equal((new DemoPedal()).impulses.size,0);
 console.log("PASS virtual transport, actual LLFX descriptors ("+names.length+"), upload, add/remove/move, controls, scenes, save/recall, uninstall, memory and isolated session");
+
+// Optional wire comparison against the same C register model as effect_menu_browser.py.
+if (process.env.MENU_MODEL) {
+  const {spawn}=await import("node:child_process");
+  const index=JSON.parse(await readFile(new URL("controls.json",root)));
+  assert.equal(Object.keys(index).length,catalog.length);
+  globalThis.fetch=async()=>Response.json(index);
+  const published=controlCache();
+  await published.refresh();
+  for (const row of catalog) {
+    const file=new URL(row.file,root), bytes=await readFile(file);
+    const child=spawn(process.env.MENU_MODEL,["--effect-menu",file.pathname],
+      {env:{...process.env,LLFX_WIRE:"1"},stdio:["pipe","pipe","inherit"]});
+    let requests=0, gatt=0;
+    const replies=child.stdout[Symbol.asyncIterator]();
+    const wire={async exchange(header,data) {
+      const n=header.length+data.length;
+      child.stdin.write(Buffer.from([n,...header,...data]));
+      let reply=(await replies.next()).value;
+      while (reply.length<1+reply[0]) reply=Buffer.concat([reply,(await replies.next()).value]);
+      const size=8+reply[0];
+      gatt+=n+size+6*(Math.ceil(n/14)+Math.ceil(size/14));
+      ++requests;
+      return Uint8Array.from([0,...reply.subarray(1)]);
+    }};
+    try {
+      const values=await editorValues(wire,0,1,null,[...le32(row.id),0,0]);
+      const cached=await published.resolve({...caps,firmwareInfo:{version:"0.7.15-ble"}},row.id,values,
+        ()=>assert.fail("Unexpected descriptor read for "+row.name));
+      const after=[requests,gatt];
+      assert.equal(values.crc,bytes.readUInt32LE(bytes.length-4));
+      assert.equal(requests,Math.max(1,Math.ceil(values.values.length/24)));
+      const slot=await editorSlot(wire,0,1,true,true,true);
+      const key=controlKey(row.id,values.crc);
+      assert.equal(slot.params.length,values.values.length);
+      assert.equal(JSON.stringify(controlRecord(key,slot)),JSON.stringify(index[key]),row.name);
+      assert.deepEqual(cached,index[key][1]);
+      console.log(row.name,"slot requests / GATT bytes (MTU 23)",[requests,gatt],"→",after);
+    } finally {child.stdin.end();}
+  }
+}
+
+// An unpublished image must survive an offline reload without retaining live flags.
+const memory={getItem:k=>memory[k]??null,setItem:(k,v)=>memory[k]=v,removeItem:k=>delete memory[k]};
+Object.defineProperty(globalThis,"localStorage",{value:memory,configurable:true});
+const sample={crc:7,values:[{}]}, id=123;
+let reads=0;
+const fallback=async()=>{
+  ++reads;
+  return {name:"CUSTOM",features:0,params:[{name:"A",min:0,max:100,step:1,value:8,hidden:true,readOnly:true}]};
+};
+globalThis.fetch=async()=>{throw Error("offline");};
+const cache=controlCache();
+await cache.refresh();
+const base=await cache.resolve(caps,id,sample,fallback);
+assert.deepEqual(base.params,[{name:"A",min:0,max:100,step:1}]);
+assert.equal(await cache.resolve(caps,id,sample,fallback),base);
+assert.deepEqual((await controlCache().resolve(caps,id,sample,fallback)).params,base.params);
+assert.equal(reads,1);
+const key=Object.keys(memory).find(k=>k.endsWith(controlKey(id,sample.crc)));
+memory[key]=memory[key].replace("CUSTOM","CORRUPT");
+assert.equal((await controlCache().resolve(caps,id,sample,fallback)).name,"CUSTOM");
+await cache.resolve(caps,id+1,sample,fallback);
+await cache.resolve(caps,id,{...sample,crc:8},fallback);
+await assert.rejects(cache.resolve(caps,id,{...sample,values:[]},fallback),/definition changed/);
+assert.equal(reads,5);
+delete globalThis.localStorage;
+console.log("PASS static controls cache, offline reload, corruption, ID, CRC and count mismatch");

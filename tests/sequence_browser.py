@@ -8,6 +8,7 @@ class SequencePedal(EventPedal):
     def __init__(self):
         super().__init__()
         self.values = [2, 4, 6, 3]
+        self.change_on_edit = False
         self.ui = bytes([128, 0, 0, 0, 0, 0, 4, 3, 0, 1, 2, 3]) + bytes(8)
 
     def request(self, body):
@@ -29,6 +30,12 @@ class SequencePedal(EventPedal):
                     for k,name in enumerate((b"First", b"Second", b"Third", b"Length")))
         elif op == 38:
             assert int.from_bytes(body[5:7], "little")==1
+            # Change the value after the command is in flight so an earlier
+            # poll cannot turn the stale edit into a valid new gesture.
+            if self.change_on_edit:
+                self.change_on_edit = False
+                self.values[0] = 1
+                self.rev += 1
             if int.from_bytes(body[7:11], "little")!=self.rev:
                 return [*body[:7], 5]
             k = body[12]
@@ -78,8 +85,7 @@ if __name__=="__main__":
         expect(last).to_have_value("6")
         expect(step).to_have_value("4")
         # A concurrent same-field change makes an outstanding revision stale.
-        pedal.values[0]=1
-        pedal.rev+=1
+        pedal.change_on_edit=True
         step.press("ArrowRight")
         expect(step).to_have_value("1")
         assert pedal.writes==[(0,4)] and not errors, (pedal.writes,errors)

@@ -198,6 +198,66 @@ class MidiPedal(RoutePedal):
         return super().request(body)
 
 
+def verify_controls(browser, bluetooth):
+    # Two instances of one published image. No mode 4/5 or choices allowed.
+    image = (WEB/"modules/pedal-effects-v1/KENTAUR.llfx").read_bytes()
+    module, crc = struct.unpack_from("<I", image, 12)[0], struct.unpack_from("<I", image, -4)[0]
+    reads = []
+
+    class ControlsPedal(MidiPedal):
+        def request(self, body):
+            if len(body)<7:
+                return super().request(body)
+            op, slot = body[0], body[5]
+            if op in (36, 39):
+                assert op == 36 and body[12] == 3 and body[11] == 0
+                assert bytes(body[13:19]) == struct.pack("<IBB", module, self.active, self.scene)
+                reads.append(slot)
+                data = struct.pack("<IIB", crc, self.rev, 4)
+                for k in range(4):
+                    data += struct.pack("<HHB", self.value+slot+k, 80 if k==1 else 100, 1 if k==3 else 0)
+                return [*body[:7], 0, *data]
+            reply = super().request(body)
+            if op == 9 and slot == 0:
+                reply[13] |= 64
+            if op == 35 and slot == 8 and len(reply)>8:
+                reply[61:69] = struct.pack("<II", module, module)
+            return reply
+
+    pedal = ControlsPedal()
+    pedal.panel = [1, 2, 1]
+    pedal.firmware = "0.8.0-alpha" if bluetooth else "0.7.15-ble"
+    pedal.row = [1, 1, 0, 40, 1, 10, 0, 80, 0]
+    page, errors = connect(browser, bluetooth, pedal)
+    gain = page.locator('#block [data-control-index="0"] input[type=range]')
+    expect(gain).to_have_value("10")
+    expect(page.locator('#block [data-control-index="1"] input[type=range]')).to_have_attribute("max", "80")
+    assert reads == [0], reads
+    if bluetooth:
+        page.locator(".close-effect").click()
+    page.locator("#tab-settings").click()
+    expect(page.get_by_label("Target", exact=True).locator("option:checked")).to_have_text("GAIN")
+    assert reads == [0, 1], reads
+    assert "MIX" not in page.get_by_label("Target", exact=True).inner_text()
+    page.locator("#tab-sound").click()
+    page.locator('[data-slot="1"] .tsel').click()
+    expect(gain).to_have_value("11")
+    if bluetooth:
+        page.locator(".close-effect").click()
+    page.locator('[data-slot="0"] .tsel').click()
+    expect(gain).to_have_value("10")
+    assert reads == [0, 1], reads
+    for active, scene in [(0, 1), (1, 0)]:
+        pedal.active, pedal.scene = active, scene
+        pedal.rev += 1
+        pedal.value += 10
+        pedal.emit(page, bluetooth)
+        expect(gain).to_have_value(str(pedal.value))
+    assert reads == [0, 1, 0, 0] and not errors, (reads, errors)
+    page.close()
+    print("PASS published controls, per-slot values, MIDI, scene and recall", "BLE" if bluetooth else "USB")
+
+
 def verify_midi(browser, bluetooth, legacy=False):
     pedal = MidiPedal()
     if not legacy or not bluetooth:
@@ -838,6 +898,7 @@ if __name__ == "__main__":
         verify_midi(browser, False, legacy=True)
         verify_midi(browser, True, legacy=True)
         for bluetooth in (False, True):
+            verify_controls(browser, bluetooth)
             verify_gate(browser, bluetooth)
             verify_midi(browser, bluetooth)
             verify_foot_learn(browser, bluetooth)

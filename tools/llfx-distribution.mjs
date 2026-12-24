@@ -4,6 +4,9 @@ import {createHash} from "node:crypto";
 import {readFileSync as read, writeFileSync as write, readdirSync, existsSync, unlinkSync} from "node:fs";
 import {basename} from "node:path";
 import {checkModule} from "../web/module-library.js";
+import {DemoPedal} from "../web/demo-pedal.js";
+import {editorSlot} from "../web/llfx.js";
+import {controlKey,controlRecord} from "../web/control-cache.js";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const json = file => JSON.parse(read(file));
@@ -22,6 +25,23 @@ assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.m
 const files = readdirSync("web/basic").filter(file => file.endsWith(".llfx"));
 
 const expected = new Map();
+// Use the shared image decoder and the editor's actual mode-4 reader at
+// publication time. No virtual device or LLFX binary ships in this index.
+const controls = [];
+for (const row of catalog.modules) {
+  const bytes = read("web/modules/" + row.file);
+  assert.equal(sha256(bytes), row.sha256, row.file);
+  const pedal = new DemoPedal();
+  const module = pedal.install(bytes);
+  assert.equal(module.id, row.id, row.file);
+  assert.equal(module.version, row.version, row.file);
+  pedal.seed([module]);
+  const slot = await editorSlot(pedal.link(), 0, pedal.rev, true, true, true);
+  const key = controlKey(module.id, module.crc);
+  controls.push(JSON.stringify(key) + ":" + JSON.stringify(controlRecord(key, slot)));
+}
+expected.set("web/modules/controls.json", "{\n" + controls.join(",\n") + "\n}\n");
+
 const modules = selection.modules.map(({id}) => {
   const row = byId.get(id);
   assert(row, `Basic Pack module ${id} is not in the active catalog`);
@@ -83,4 +103,4 @@ for (const file of obsolete) {
   assert(refresh, `Obsolete Basic Pack file ${file}`);
   unlinkSync("web/basic/" + file);
 }
-console.log(`PASS Basic Pack (${modules.length} active LLFX), manifest pin and library SHA256SUMS`);
+console.log(`PASS Basic Pack (${modules.length} active LLFX), manifest pin, ${controls.length} control descriptions and library SHA256SUMS`);
