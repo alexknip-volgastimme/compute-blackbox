@@ -1,9 +1,9 @@
 import {identifyEditor} from "./editor-firmware.js?v=1";
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
-import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=editor-081";
+import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-082";
 import {startCopilot} from "./copilot.js?v=editor-081";
-import { startEditor } from "./editor.js?v=controls-2";
+import { startEditor } from "./editor.js?v=dma-082";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
@@ -208,8 +208,9 @@ $("diag-scope").onchange=()=>{
 };
 async function readReport(copy) {
   if (!device || device.transport==="Bluetooth" || probing || writing) return;
-  const selected=device, scope=$("diag-scope").value;
-  const current=()=>device===selected && $("diag-scope").value===scope;
+  const selected=device, selection=$("diag-scope").value;
+  const scope=copy && selection==="dma" ? "full" : selection;
+  const current=()=>device===selected && $("diag-scope").value===selection;
   const report=$("bt-report"), message=$("bt-message");
   readingReport=writing=true;
   report.textContent="";
@@ -228,7 +229,9 @@ async function readReport(copy) {
             if (current()) message.textContent="Measuring Hardware DSP · "+count+" completed";
           });
         }
-        return await bluetoothDiagnostic(link,scope);
+        const result=await bluetoothDiagnostic(link,scope);
+        if (result.adaptive) result.chain=editor?.diagnosticContext(selected);
+        return result;
       } finally {
         if (link.lost && device===selected) {
           device=null;
@@ -240,10 +243,22 @@ async function readReport(copy) {
     if (!current()) return;
     const time=new Date().toISOString();
     const format=scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
-      (await import("./bluetooth-report.js?v=editor-081")).formatBluetoothReport;
+      (await import("./bluetooth-report.js?v=dma-082")).formatBluetoothReport;
     if (!current()) return;
-    const text=format(diagnostic,selected,scope)+"\nRead at "+time;
-    report.textContent=text;
+    const table=[];
+    const text=format(diagnostic,selected,scope,table)+"\nRead at "+time;
+    if (table.length) {
+      // Scroll just the numeric columns on a narrow screen. Keep the report's
+      // plain text intact for both clipboard and manual selection.
+      const grid=document.createElement("span");
+      grid.className="dma-table";
+      grid.tabIndex=0;
+      grid.setAttribute("role","region");
+      grid.setAttribute("aria-label","DMA candidates");
+      grid.textContent=table.join("\n");
+      const at=text.indexOf(grid.textContent);
+      report.replaceChildren(text.slice(0,at),grid,text.slice(at+grid.textContent.length));
+    } else report.textContent=text;
     message.textContent="Read at "+time;
     if (!copy) return;
     try {

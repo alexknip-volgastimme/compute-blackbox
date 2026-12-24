@@ -150,6 +150,8 @@ button,summary {cursor:pointer}
 #settings fieldset {margin:0}
 #library-status {white-space:pre-line;overflow-wrap:anywhere}
 #settings pre {max-height:50vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem}
+#settings .card:has(.dma-table) {grid-column:1/-1;min-width:0}
+.dma-table {display:block;overflow-x:auto;white-space:pre;font:13px/1.6 monospace;padding:.5rem;color:var(--ink);border:1px solid var(--line)}
 #settings :is(p,pre,output):empty,.package-status:empty {display:none}
 #usb-note {color:var(--dim);margin:6px 0}
 dialog {width:min(36rem,94vw);max-height:90dvh;padding:18px;border:1px solid var(--acc);background:var(--panel)}

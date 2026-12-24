@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Page 35 is one frozen transaction, in TIMER4 ticks at 24 MHz.
+// Rows are ascending. Firmware masks instead use the hardware mode index.
+const frames=[8,16,32,64,128], modes=[6,5,4,3,7];
+const sizes=mask=>frames.filter((_,i)=>mask&(1<<modes[i])).join("/") || "none";
+const hex=n=>"0x"+n.toString(16).padStart(8,"0");
+const reasons=["not tested","no scratch RAM","resources / busy","start failed","DMA fault","timeout",
+  "measured over budget","passed","no valid window","NAM miss","no NAM job","history veto",
+  "temporary floor","LLFX minimum","pinned size","worker maximum","USB admission","estimate over limit",
+  "direct start","cold start fault","worker / FFT failure"];
+const triggers=["edit","hold","toggle","topology","pressure","services","recheck","recovery"];
+const overrides=["preset","safe ≥16","fixed 32","fixed 64","fixed 128"];
+const recovery=["none","downshift","USB / service change","busy","no measured peak","high load (>85%)",
+  "load unchanged","admission failed","no smaller DMA","cancelled","topology downshift",
+  "topology admission failed","topology unchanged"];
+const services=mask=>"USB "+([mask&4 && "IN",mask&8 && "OUT"].filter(Boolean).join("+") || "idle")+" · services "+hex(mask);
+const slots=mask=>Array.from({length:16},(_,i)=>i+1).filter(n=>mask&(1<<(n-1))).join(",") || "none";
+const load=(ticks,size)=>ticks && size ? Math.floor(100*ticks/(500*size))+"% ("+ticks+" ticks)" : "unavailable";
+const capped=(value,max)=>value===max ? "≥"+value : String(value);
+
+function chainLines(chain) {
+  if (!chain) return ["Editor chain unavailable"];
+  const lines=["Editor snapshot · rev "+chain.rev+" · "+(chain.name || "Untitled")+" · scene "+("ABCD"[chain.scene] ?? "?")+
+    " · "+(chain.parallel ? "parallel" : "serial")+" · preset "+(chain.latency ? "FIXED "+frames[chain.latency-1] : "MINIMAL"),
+    "Installed LLFX versions at read time (loaded instances may differ)"];
+  chain.ids.forEach((id,i)=>{
+    if (!id) return;
+    const entry=chain.modules[i];
+    lines.push("  "+(i+1)+"  "+(entry ? entry.name+" v"+entry.version : "unknown version")+"  "+hex(id)+
+      (chain.missing&(1<<i) ? " missing" : ""));
+  });
+  return lines;
+}
+
+export function dmaLines(page,chain,table=[]) {
+  const lines=["DMA Diagnostics"];
+  if (!page) return [...lines,"Adaptive DMA evidence unavailable with this firmware."];
+  const v=new DataView(page.buffer,page.byteOffset,page.byteLength);
+  const u32=i=>v.getUint32(i,true), u16=i=>v.getUint16(i,true);
+  const [size,request,pending,backoff,setting,minimum,limit,eq,qualified,failed,budget,faults,cpu,stable]=page.subarray(122);
+  const fixed=frames[modes.indexOf((setting>>4)-1)];
+  const waiting=pending&3;
+  lines.push("Current · DMA"+size+" · requested "+(request || "–")+" · stable "+stable+" · LLFX minimum "+minimum+
+      " · "+(fixed ? "FIXED "+fixed : "MINIMAL")+" · override "+overrides[setting&15]+" · preset limit "+limit+"%",
+    "Graph "+hex(u32(100))+(pending&4 ? " (refresh pending)" : "")+" · enabled slots "+slots(u16(116)),
+    u16(120)+" MHz · CPU0 "+(cpu===255 ? "unavailable" : cpu+"%")+" · Master EQ "+(eq || "off")+" · "+services(u16(118)),
+    "Qualified "+sizes(qualified)+" · failed trial "+sizes(failed)+" · budget veto "+sizes(budget)+" · fault veto "+sizes(faults),
+    "Deadline misses "+u32(108)+" · recovery pending "+(pending&1)+" · topology pending "+((pending>>1)&1)+
+      " · strikes "+(pending&8 ? "active" : "none")+" · pressure bits "+(pending>>4),
+    "Backoff "+backoff+" · next check "+(waiting ? "eligible in "+Math.ceil(u32(112)/24000)+" ms, subject to guards" : "inactive")+
+      " · recovery window peak "+load(u32(104),size));
+  const result=page[98], peak=u32(92);
+  if (result) lines.push("Checks since last rise / boot "+capped(u16(96),65535)+" · last check "+hex(u32(88))+" DMA"+page[99]+
+    " · "+(result===4 && peak ? "load rounded to 0%" : recovery[result])+
+    (result<10 ? " · decision load "+load(peak,page[99]) : ""));
+  lines.push(...chainLines(chain),"");
+  if (!u32(0)) {
+    lines.push("No saved rise or admission trial since boot.");
+    table.push("DMA  Current history");
+    frames.forEach((n,i)=>{
+      const bit=1<<modes[i];
+      const tags=[size===n && "running",n<minimum && "LLFX minimum",fixed && fixed!==n && "fixed",
+        (setting&15)===1 && n<16 && "safe floor",qualified&bit && "qualified",failed&bit && "failed trial",
+        budget&bit && "budget veto",faults&bit && "fault veto"];
+      table.push(String(n).padStart(3)+"  "+(tags.filter(Boolean).join(" · ") || "no recorded decision"));
+    });
+    return [...lines,...table];
+  }
+  const flags=page[27];
+  const cause=[triggers[page[14]],flags&2 && "budget pressure",flags&4 && "DMA fault",flags&8 && "startup fault"].filter(Boolean);
+  lines.push("Saved "+(flags&1 ? "DMA rise" : "admission trial")+" #"+u32(0)+" · "+cause.join(" + "),
+    "Event graph "+hex(u32(4))+" · enabled slots "+slots(u16(8))+" · "+u16(12)+" MHz · "+services(u16(10))+
+      " · BLE "+(["off","device","host"][page[23]] ?? page[23]),
+    "Previous / requested / chosen / actual "+[...page.slice(15,19)].map(n=>n || "–").join(" / ")+
+      " · LLFX minimum "+page[19]+" · initial floor "+page[20]+" · effective floor "+page[21]+" · override "+overrides[page[22]]);
+  const rows=frames.map((size,i)=>{
+    const p=28+12*i, [reason,bits,limit,faults]=page.subarray(p+8,p+12);
+    const tested=!!(bits&4), valid=!!(bits&8);
+    const tags=[bits&1 && "measured input",bits&2 && "veto",bits&16 && "bank failure"].filter(Boolean);
+    return {size,tested,fields:[size,u32(p) || "–",tested ? capped(u16(p+4),65535) : "–",u16(p+6) || "–",
+      limit ? limit+"%" : "–",tested ? (page[24] ? 24*(2+2*size) : 0) : "–",tested ? (valid ? "yes" : "no") : "–",
+      tested ? capped(faults,255) : "–", [reasons[reason] ?? reason,...tags].join(" · ")]};
+  });
+  lines.push("Eligible "+sizes(page[25])+" · tested "+(rows.filter(r=>r.tested).map(r=>r.size).join("/") || "none")+
+    " · trial "+(page[26]===6 ? "rejected (see rows)" : page[26] ? reasons[page[26]] : "none")+" · EQ reserved "+(page[24] ? "yes" : "no"),
+    "TIMER4 ticks · 24 per µs · window is the forecast basis unless tested");
+  table.push("DMA  Estimate   Peak Window Limit    EQ Valid Faults  Decision");
+  for (const {fields} of rows)
+    table.push(fields.map((value,i)=>String(value).padStart([3,9,6,6,5,5,5,6,0][i])).join(" "));
+  lines.push(...table,"EQ reserve applies once to a measured trial. Forecasts already include EQ.",
+    "Short MINIMAL direct starts can use 120% forecast / 98% running limits.");
+  return lines;
+}
