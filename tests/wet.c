@@ -450,6 +450,87 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending);
+        dry->ticks16=20*FM1_TICKS_PER_US;
+        // A structural edit inherits the current period until its one
+        // deferred check. A transient blocker is not a decision on DMA8.
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        assert(!chain_remove(1) && topology_check_pending);
+        mode_is(16);
+        run_periods(48);
+        topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+        adaptive_observe(0,0,1);
+        assert(strikes==1);
+        adaptive_service();
+        mode_is(16);
+        assert(topology_check_pending);
+        run_periods(48);
+        assert(!strikes);
+        topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+        tuning=1;
+        adaptive_service();
+        assert(topology_check_pending);
+        tuning=0;
+        usb.up=usb.config=1;
+        uac_defaults();
+        assert(set_interface(UAC_AS_IF,1)==0x48);
+        adaptive_service();
+        unsigned held=opens;
+        assert(adaptive_services==LOAD_IN && topology_check_pending);
+        // SET_INTERFACE may also be seen first by the final locked check.
+        assert(!commit_latency(&fx_live,&guitar_route,-1,80,DMA_RECHECK));
+        assert(topology_check_pending && opens==held);
+        assert(set_interface(UAC_AS_IF,0)==0x48);
+        adaptive_service();
+        assert(!adaptive_services);
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        assert(!topology_check_pending && dma_admission.attempts==attempts);
+        mode_is(8);
+        // A stale large-period sample must not block a new observation
+        // window. Advance model time only, including a TIMER4 wrap.
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        run_periods(48);
+        dma_recovery.pending=1;
+        dma_recovery.backoff=0;
+        for (unsigned step=0;step<7;++step) {
+            dma_recovery.peak=step ? period*9/10 : 0;
+            dma_recovery.since=fm1_ticks();
+            clock_ticks+=TOPOLOGY_SETTLE_TICKS<<dma_recovery.backoff;
+            next_event=clock_ticks+period;
+            adaptive_service();
+            assert(dma_recovery.pending && !strcmp(dma_recovery.blocked,"Low headroom"));
+            assert(dma_recovery.backoff==(step<5 ? step+1 : 5));
+            mode_is(16);
+        }
+        dma_recovery.peak=period;
+        adaptive_observe(0,0,1);
+        run_periods(48);
+        assert(!strikes && dma_recovery.peak && dma_recovery.peak<period/2);
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS<<dma_recovery.backoff;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!dma_recovery.pending && dma_admission.attempts==attempts);
+        // A temporary miss on a proven key must not compare a normal
+        // two-times-longer block against the last short overrun forever.
+        run_periods(48);
+        assert(observing->paired[DMA48_8]==SHORT_PROVEN_BLOCKS);
+        dma_recovery.retry_from=0; // No earlier failed downshift in this scenario.
+        dma_meter.last_service=period+period/10;
+        for (unsigned i=0;i<3;++i) adaptive_observe(dma_meter.last_service,0,1);
+        adaptive_service();
+        mode_is(16);
+        assert(dma_recovery.pending && !dma_recovery.retry_from);
+        run_periods(48);
+        dma_recovery.peak=period*5/8;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!dma_recovery.pending && dma_admission.attempts==attempts);
         puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
         return 0;
     }

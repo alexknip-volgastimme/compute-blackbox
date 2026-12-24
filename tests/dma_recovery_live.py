@@ -8,7 +8,7 @@ import struct
 import subprocess
 import wave
 
-from dma_admission_compumulator import MODULES, ROOT, RATE
+from dma_admission_compumulator import MODULES, ROOT, RATE, command, fixture, status
 from dma_bypass_compumulator import editor
 from dma_recovery_matrix import PARAMS
 
@@ -22,6 +22,7 @@ def main():
         choices=(
             "live",
             "duplex",
+            "topology",
             "transient",
             "sustained",
             "latency",
@@ -81,12 +82,13 @@ def main():
         if name in (
             "minimal-revision",
             "apply-latency",
+            "topology",
             "transient",
             "sustained",
             "frozen-switch",
         ):
             allowed.update(("DMA stopped during audio", "unexpected hardware MUTE"))
-        if name in ("transient", "sustained"):
+        if name in ("transient", "sustained", "topology"):
             allowed.update(
                 (
                     "dma6.faults increased",
@@ -203,6 +205,55 @@ def main():
         assert r["after"]["dma5.faults"] == r["before"]["dma5.faults"]
         assert r["after"]["dma6.faults"] > r["before"]["dma6.faults"]
         assert not r["after"]["dma_admission.attempts"]
+        if permanent:
+            # Final DMA16 alone also matched a failed, muted 16→8→16 retry.
+            # Check every block through the second backoff interval.
+            with (out / "sustained/blocks.jsonl").open() as blocks:
+                for block in map(json.loads, blocks):
+                    if block["end"] > 30000:
+                        assert block["frames"] == 16 and block["amp"]
+                        assert block["end"] == previous["end"] + 16
+                        assert block["late"] == previous["late"]
+                        assert block["overwritten"] == previous["overwritten"]
+                        assert not any(k.endswith(".faults") for k in block["counter_changes"])
+                    previous = block
+
+    def topology():
+        # Force DMA16 with real PI32 work, release it, then edit before
+        # recovery. The inherited floor used to leave only DMA128 qualified.
+        peak = fixture(out, "PEAK", 4, "0x444d419a")
+        spec = dict(
+            dma="minimal", dsp_limit=80, modules=[str(stressor)],
+            library_modules=[str(peak)], mappings=[[21, 0, 0]],
+            events=[
+                dict(frame=5000, cc=21, value=127),
+                dict(frame=32000, cc=21, value=0),
+                dict(frame=39000, expect={"active_mode": 5}),
+                command(42000, 7, 1, peak),
+                dict(frame=72000, expect={"fx_live.enabled": 3, "active_mode": 6}),
+                dict(frame=300000, expect={"fx_live.enabled": 3, "active_mode": 6}),
+            ],
+        )
+        r = run("topology", spec, "stress")
+        assert list(map(status, r["usb"]["midi_received"])) == [0]
+        assert r["after"]["dma_admission.attempts"] == 1
+        assert r["after"]["dma_admission.selected"] == 8
+        assert not r["after"]["dma_recovery.pending"]
+        assert r["late_blocks"] and r["after"]["dma6.faults"] > r["before"]["dma6.faults"]
+        previous = None
+        with (out / "topology/blocks.jsonl").open() as blocks:
+            for block in map(json.loads, blocks):
+                if block["end"] > 39000:
+                    assert block["late"] == previous["late"]
+                    assert block["overwritten"] == previous["overwritten"]
+                    assert not any(k.endswith(".faults") for k in block["counter_changes"])
+                if block["end"] > 72000:
+                    assert block["amp"] and block["frames"] == 8
+                    assert block["end"] == previous["end"] + 8
+                previous = block
+        with wave.open(str(out / "topology/output.wav"), "rb") as audio:
+            audio.setpos(72000)
+            assert any(audio.readframes(RATE))
 
     def payload(msg):
         return sum(x << (7 * i) for i, x in enumerate(msg[1:-1])).to_bytes(
@@ -380,6 +431,7 @@ def main():
         check=True,
     )
     jobs = {
+        "topology": topology,
         "live": lambda: live(False),
         "duplex": lambda: live(True),
         "transient": lambda: stress(False),
