@@ -263,11 +263,8 @@ def main():
     # Four coherent, centered voices exceed full scale before the final EQ.
     # An output waveshaper or a saturated accumulator fails the ratio check.
     voices = {"DRY": 0}
-    for index, letter in enumerate("ABCD"):
-        # Chromatic and diatonic intervals share a display label.
-        voices.update(
-            {letter + " VOL": 57, f"#{7 + 8 * index}": 24, letter + " PAN": 7}
-        )
+    for letter in "ABCD":
+        voices.update({letter + " VOL": 56, "VOICE " + letter: 25, letter + " PAN": 10})
     config = {"0": voices, "1": {"VOLUME": 0}}
     chord = [
         x for i in range(12000) for x in [round(0.8 * FS * math.sin(i * 0.031))] * 2

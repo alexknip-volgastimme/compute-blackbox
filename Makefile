@@ -212,7 +212,7 @@ m8-test: build/modules/pedal-effects/usbmaschine.llfx nam m7-test build/modules/
 	build/host/wet --raw-input build/host/fixtures/raw-input.llfx
 	node tests/raw_input.mjs
 	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
-	build/host/wet --quadramaschine build/modules/pedal-effects/quadramaschine.llfx
+	build/host/wet --quadramaschine archive/llfx/quadramaschine/v14/quadramaschine.llfx
 	build/host/wet --midi-router $(filter-out %split.llfx,$(MIDI_FIXTURES))
 
 build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
@@ -562,13 +562,13 @@ nam-test: nam m8
 
 QUAD_SRC := $(PEDAL_FX)/quadramaschine
 pedal-effects: build/modules/pedal-effects/quadramaschine.llfx
-build/modules/pedal-effects/quadramaschine.llfx: $(QUAD_SRC)/module.json $(QUAD_SRC)/quadramaschine.c $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/llfx.h sdk/llfx/build.py sdk/llfx/multirate_delay.h sdk/llfx/midi.h $(QUAD_SRC)/module.ui.json
+build/modules/pedal-effects/quadramaschine.llfx: $(QUAD_SRC)/v1.json $(QUAD_SRC)/quadramaschine.c $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/llfx.h sdk/llfx/build.py $(QUAD_SRC)/v1.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 .PHONY: quadramaschine-test
 quadramaschine-test: build/modules/pedal-effects/quadramaschine.llfx
 	mkdir -p build/host
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -Isdk/llfx tests/quadramaschine.c -lm -o build/host/quadramaschine
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/quadramaschine.c -lm -o build/host/quadramaschine
 	build/host/quadramaschine
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx tests/multirate_delay.c -lm -o build/host/multirate-delay
 	build/host/multirate-delay

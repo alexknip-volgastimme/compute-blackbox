@@ -5,7 +5,7 @@ import {compileDevPreset,llpCRC} from "../web/dev-preset.js";
 const spec={"format":1,"name":"E MINOR 7","chain":[{"id":1129337427,"version":5},{"id":1364541764,"version":14,"values":{"1":1,"2":4,"3":1,"6":51,"8":16,"14":51,"16":18,"22":51,"24":20}}]};
 const images=new Map();
 for(const [i,name] of ["computressor","quadramaschine"].entries())
-  images.set(spec.chain[i].id,new Uint8Array(await readFile(new URL("../web/modules/pedal-effects-v1/"+name+".llfx",import.meta.url))));
+  images.set(spec.chain[i].id,new Uint8Array(await readFile(new URL((i ? "../archive/llfx/quadramaschine/v14/" : "../web/modules/pedal-effects-v1/")+name+".llfx",import.meta.url))));
 const extended=compileDevPreset({...spec,parallel:[1,2,2,37],dma:16,gate:{attack:3,release:1}},images);
 assert.deepEqual([433,434,438,439].map(i=>extended[i]),[77,10,19,17]);
 assert.equal(new DataView(extended.buffer).getUint32(708,true),llpCRC(extended));

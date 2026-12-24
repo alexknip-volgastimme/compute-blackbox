@@ -20,6 +20,9 @@ def exercise(firmware, work, mode, name, modules, enabled, operations):
     for i, (op, slot, module, expected) in enumerate(operations):
         frame = 3000 + 5000*i
         path = MODULES / (module + ".llfx") if module else None
+        # Keep the published 160884-byte fragmentation fixture.
+        if module=="quadramaschine":
+            path=ROOT/"archive/llfx/quadramaschine/v14/quadramaschine.llfx"
         if path and path.name == LEGACY_DELAY.name:
             path = LEGACY_DELAY
         if path:

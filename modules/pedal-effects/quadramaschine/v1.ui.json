@@ -1,0 +1,116 @@
+{
+  "version": 3,
+  "primary": [
+    "WET",
+    "DRY",
+    "DRIVE",
+    {
+      "title": "INTERVALS",
+      "kind": "column",
+      "fields": ["VOICE A", "VOICE B", "VOICE C", "VOICE D"]
+    },
+    {
+      "title": "LEVELS",
+      "kind": "column",
+      "fields": ["A VOL", "B VOL", "C VOL", "D VOL"]
+    },
+    {
+      "title": "PAN",
+      "kind": "column",
+      "fields": ["A PAN", "B PAN", "C PAN", "D PAN"]
+    },
+    {
+      "title": "HARMONY",
+      "fields": ["MODE", "KEY", "SCALE", "DETUNE", "GLIDE"]
+    },
+    {
+      "title": "DISTORTION",
+      "fields": [
+        {
+          "ref": "DRIVE"
+        },
+        "SHAPE",
+        "FOLD"
+      ]
+    }
+  ],
+  "controls": {
+    "WET": {
+      "widget": "slider"
+    },
+    "DRY": {
+      "widget": "slider"
+    },
+    "DRIVE": {
+      "widget": "slider"
+    },
+    "SHAPE": {
+      "widget": "slider"
+    },
+    "FOLD": {
+      "widget": "slider"
+    },
+    "DETUNE": {
+      "widget": "slider"
+    },
+    "GLIDE": {
+      "widget": "slider",
+      "visible": [
+        "MODE",
+        1
+      ]
+    },
+    "VOICE A": {
+      "widget": "slider",
+      "alternate": "MODE"
+    },
+    "A VOL": {
+      "widget": "slider"
+    },
+    "A PAN": {
+      "widget": "slider"
+    },
+    "VOICE B": {
+      "widget": "slider",
+      "alternate": "MODE"
+    },
+    "B VOL": {
+      "widget": "slider"
+    },
+    "B PAN": {
+      "widget": "slider"
+    },
+    "VOICE C": {
+      "widget": "slider",
+      "alternate": "MODE"
+    },
+    "C VOL": {
+      "widget": "slider"
+    },
+    "C PAN": {
+      "widget": "slider"
+    },
+    "VOICE D": {
+      "widget": "slider",
+      "alternate": "MODE"
+    },
+    "D VOL": {
+      "widget": "slider"
+    },
+    "D PAN": {
+      "widget": "slider"
+    },
+    "KEY": {
+      "visible": [
+        "MODE",
+        1
+      ]
+    },
+    "SCALE": {
+      "visible": [
+        "MODE",
+        1
+      ]
+    }
+  }
+}

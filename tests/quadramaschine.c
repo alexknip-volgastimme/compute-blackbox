@@ -7,12 +7,12 @@
 #include "../modules/pedal-effects/quadramaschine/quadramaschine.c"
 
 static Quad state;
-static uint8_t port[LLFX_MIDI_PORT_BYTES];
+static uint8_t port[LLFX_RAW_INPUT_PORT_BYTES];
 static int32_t raw[32];
 
 static void set(unsigned bit,unsigned width,unsigned value)
 {
-    uint8_t *p=port+LLFX_SNAPSHOT32_VALUES;
+    uint8_t *p=port;
     for (unsigned i=0;i<width;++i,++bit) {
         unsigned mask=1u<<(bit%8);
         p[bit/8]=(p[bit/8]&~mask) | ((value>>i)&1u ? mask : 0);
@@ -26,22 +26,19 @@ static void reset(void)
     port[LLFX_BPM]=120;
     set(WET,7,MIX_UNITY);
     const int32_t *input=raw;
-    memcpy(port+LLFX_SNAPSHOT32_RAW,&input,sizeof input);
+    memcpy(port+LLFX_RAW_INPUT_OFFSET,&input,sizeof input);
     for (unsigned v=0;v<VOICES;++v) {
         unsigned b=FIRST_VOICE+v*VOICE_BITS;
-        set(b+PITCH,6,24);
-        set(b+DEGREE,5,14);
-        set(b+DETUNE,7,50);
-        set(b+PAN,4,7);
+        set(b+VOL,6,VOICE_UNITY);
+        set(b+PAN,5,10);
     }
 }
 
 static void check_shift(int poly)
 {
     reset();
-    set(ALGO,1,poly);
     set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PITCH,6,31);
+    set(FIRST_VOICE+INTERVAL,6,32);
     const float tones[2]={173.f,463.f};
     float shifted[2]={0}, unshifted[2]={0}, shifted_q[2]={0}, unshifted_q[2]={0};
     for (unsigned n=0;n<48000;n+=16) {
@@ -68,30 +65,12 @@ static void check_shift(int poly)
         assert(hypotf(shifted[k],shifted_q[k])>4.f*hypotf(unshifted[k],unshifted_q[k]));
 }
 
-static void check_delay_stopband(void)
-{
-    const unsigned delays[]={24000,48000};
-    const unsigned frequencies[]={15000,7800};
-    for (unsigned rate=0;rate<2;++rate) {
-        LlfxMultirateDelay delay={0};
-        llfx_delay_time(&delay,delays[rate]);
-        double energy=0;
-        for (unsigned n=0;n<delays[rate]+5800;++n) {
-            float output=voice_tap(&delay).past;
-            store_tap(&delay,.5f*sinf(n*(6.283185307f*frequencies[rate]/48000)));
-            if (n>=delays[rate]+1000) energy+=(double)output*output;
-        }
-        assert(energy<4800*.125*1.e-5); // At least 50 dB suppression.
-    }
-}
-
 static void check_alias_and_glide(void)
 {
     reset();
-    set(ALGO,1,1);
     set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PAN,4,0);
-    set(FIRST_VOICE+PITCH,6,48);
+    set(FIRST_VOICE+PAN,5,0);
+    set(FIRST_VOICE+INTERVAL,6,49);
     double energy=0;
     for (unsigned n=0;n<24000;++n) {
         int32_t sample=(int32_t)(2097152.f*sinf(n*(6.283185307f*10000/48000)));
@@ -101,42 +80,13 @@ static void check_alias_and_glide(void)
     }
     // A +24 ST shift must suppress the 8 kHz fold of a 10 kHz carrier.
     assert(sqrt(energy/12000)<8388608*.001);
-    set(FIRST_VOICE+PITCH,6,24);
+    set(FIRST_VOICE+INTERVAL,6,25);
     for (unsigned n=1;n<=1152;++n) {
         int32_t pcm[2]={0};
         llfx_process(&state,port,pcm,1);
         if (n==576) assert(fabsf(state.voice[0].ratio-2.5f)<.0001f);
     }
     assert(state.voice[0].ratio==1.f && !state.voice[0].glide_left);
-}
-
-static void check_unrelated_edit(void)
-{
-    reset();
-    set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PITCH,6,31);
-    // Warm up the period-aligned bass heads, then edit an unused SYNC division.
-    for (unsigned n=0;n<24000;n+=8) {
-        int32_t pcm[16];
-        for (unsigned i=0;i<8;++i)
-            raw[2*i]=raw[2*i+1]=pcm[2*i]=pcm[2*i+1]=(int32_t)(1800000.f*sinf((n+i)*.00539371f));
-        llfx_process(&state,port,pcm,8);
-    }
-    assert(state.note==28 && state.voice[0].heads.offset[1]>500.f);
-    static Quad original;
-    original=state;
-    uint8_t unchanged[sizeof port];
-    memcpy(unchanged,port,sizeof port);
-    set(FIRST_VOICE+TIME_DIV,5,8);
-    for (unsigned n=0;n<4096;n+=8) {
-        int32_t a[16],b[16];
-        for (unsigned i=0;i<8;++i)
-            raw[2*i]=raw[2*i+1]=a[2*i]=a[2*i+1]=(int32_t)(1800000.f*sinf((24000+n+i)*.00539371f));
-        memcpy(b,a,sizeof a);
-        llfx_process(&original,unchanged,a,8);
-        llfx_process(&state,port,b,8);
-        assert(!memcmp(a,b,sizeof a));
-    }
 }
 
 static void check_volume_steps(void)
@@ -146,8 +96,9 @@ static void check_volume_steps(void)
         for (int db=-56;db<=6;++db) {
             reset();
             unsigned base=FIRST_VOICE+voice*VOICE_BITS;
+            set(base,6,25);
             set(base+VOL,6,(unsigned)(VOICE_UNITY+db));
-            set(base+PAN,4,0);
+            set(base+PAN,5,0);
             int32_t pcm[2]={input,input};
             llfx_process(&state,port,pcm,1);
             int32_t expected=(int32_t)(input*pow(10.0,db/20.0));
@@ -156,103 +107,135 @@ static void check_volume_steps(void)
     }
 }
 
-static void check_wet(void)
+static void render(unsigned frames,float freq)
 {
-    const unsigned levels[]={0,MIX_UNITY,MIX_UNITY+12};
-    int32_t previous=0;
-    for (unsigned j=0;j<sizeof levels/sizeof *levels;++j) {
-        reset();
-        set(DRY,6,MIX_UNITY);
-        set(WET,7,levels[j]);
-        for (unsigned i=0;i<VOICES;++i) {
-            unsigned base=FIRST_VOICE+i*VOICE_BITS;
-            set(base+VOL,6,VOICE_UNITY);
-            set(base+PAN,4,i<2 ? 0 : 14);
-        }
-        int32_t pcm[2]={120000,80000};
-        llfx_process(&state,port,pcm,1);
-        int32_t wet=j==0 ? 0 : j==1 ? 200000 : (int32_t)(200000*powf(10.f,.6f));
-        assert(abs(pcm[0]-(120000+wet))<=8 && abs(pcm[1]-(80000+wet))<=8);
-        previous=pcm[0];
+    for (unsigned i=0;i<frames;i+=8) {
+        int32_t pcm[16];
+        for (unsigned k=0;k<8;k++)
+            pcm[2*k]=pcm[2*k+1]=raw[2*k]=raw[2*k+1]=(int32_t)(1400000.f*sinf((i+k)*freq*6.2831853f/48000));
+        llfx_process(&state,port,pcm,8);
     }
-
-    // Muting WET fades both channels while the dry stereo signal stays live.
-    set(WET,7,0);
-    for (unsigned i=0;i<2048;++i) {
-        int32_t pcm[2]={120000,80000};
-        llfx_process(&state,port,pcm,1);
-        assert(abs(previous-pcm[0])<10000 && abs(pcm[0]-pcm[1]-40000)<=1);
-        previous=pcm[0];
-    }
-    assert(previous==120000);
-    puts("PASS common WET from mute to +12 dB, all four voices and independent DRY");
 }
 
-static void check_drive(void)
+// Feed the actual detector a continuous fretless line, then re-attack.
+static void fretless(void)
 {
-    const unsigned knobs[]={0,25,50,75,100};
-    const int db[]={0,-3,-9,-15,-20};
-    const float pre_octaves[]={0.f,.875f,2.5f,4.875f,8.f};
-    for (unsigned i=0;i<5;++i) {
+    reset();
+    set(MODE,1,1);
+    set(GLIDE,7,100);
+    set(FIRST_VOICE,6,28);
+    double phase=0;
+    for (int n=0;n<96000;n+=8) {
+        int32_t pcm[16];
+        for (int i=0;i<8;i++) {
+            int t=n+i;
+            double note=t<24000 ? 36+.4*sin(t*6.283185307*5/48000) :
+                        t<48000 ? 36+(t-24000)/12000. : t<80000 ? 38 : 40;
+            phase+=6.283185307*440*exp2((note-69)/12)/48000;
+            int sample=t>=68000 && t<80000 ? 0 : (int)(sin(phase)*1200000);
+            pcm[2*i]=pcm[2*i+1]=raw[2*i]=raw[2*i+1]=sample;
+        }
+        llfx_process(&state,port,pcm,8);
+        if (n>12000 && n<39000) assert(state.note==36);
+        if (n>58000 && n<68000) assert(state.note==38);
+    }
+    assert(state.note==40);
+}
+
+static void tracking(void)
+{
+    reset();
+    state.glide=100;
+    state.diatonic=1;
+    track_pitch(&state,60.f,1);
+    for (int i=0;i<80;i++) track_pitch(&state,60.f+.65f*sinf(i*.35f),0);
+    assert(state.note==60 && degree_shift(&state,2)==4);
+    for (int i=0;i<14;i++) track_pitch(&state,60.f+.1f*i,0);
+    assert(state.note==60);
+    for (int i=0;i<10;i++) track_pitch(&state,62.f,0);
+    assert(state.note==62 && degree_shift(&state,2)==3);
+    track_pitch(&state,64.f,1);
+    assert(state.note==64);
+    for (int i=0;i<10;i++) track_pitch(&state,65.f,0);
+    assert(state.note==65);
+    for (int k=0;k<3;k++) {
         reset();
-        set(DRIVE,7,knobs[i]);
-        set(DRY,6,MIX_UNITY);
-        set(FIRST_VOICE+VOL,6,VOICE_UNITY-12);
-        set(FIRST_VOICE+PAN,4,0);
-        // Input is mono 0.125 FS. Right is dry-only. Clip the voice before VOL.
-        for (int sign=-1;sign<=1;sign+=2) {
-            int32_t x=sign*1048576, pcm[2]={x,x};
-            llfx_process(&state,port,pcm,1);
-            float gain=powf(10.f,db[i]/20.f);
-            float wet=fminf(.125f*exp2f(pre_octaves[i]),1.f)*gain_db(45,VOICE_UNITY);
-            assert(abs(pcm[0]-(int32_t)(sign*(.125f+wet)*gain*8388608.f))<48);
-            assert(abs(pcm[1]-(int32_t)(x*gain))<16);
+        set(MODE,1,1);
+        set(GLIDE,7,25);
+        set(FIRST_VOICE,6,32);
+        float f=k==0 ? 30.868f : k==1 ? 41.203f : 110.f;
+        render(24000,f);
+        printf("YIN %.3f Hz note %u\n",f,state.note);
+        assert(state.note==(k==0 ? 23u : k==1 ? 28u : 45u));
+    }
+}
+
+static void detune(void)
+{
+    reset();
+    set(FIRST_VOICE,6,25);
+    set(FIRST_VOICE+VOICE_BITS,6,25);
+    set(FIRST_VOICE+PAN,5,0);
+    set(FIRST_VOICE+VOICE_BITS+PAN,5,20);
+    int32_t pair[2]={500000,500000};
+    llfx_process(&state,port,pair,1);
+    set(DETUNE,6,1);
+    llfx_process(&state,port,pair,1);
+    assert(pair[0]>490000 && pair[1]==pair[0] && state.voice[1].glide_left==1151);
+    reset();
+    set(DETUNE,6,50);
+    for (unsigned n=1;n<=4;n++) {
+        set(FIRST_VOICE+(n-1)*VOICE_BITS,6,25);
+        render(1200,220);
+        for (unsigned i=0;i<n;i++) {
+            float cents=n==1 ? 0.f : 100.f*i/(n-1)-50.f;
+            assert(fabsf(state.voice[i].cents-cents)<.0001f);
+            assert(fabsf(state.voice[i].ratio-exp2f(cents/1200.f))<.0001f);
         }
     }
+    assert(!state.yin.filled && !state.tracking);
+    set(FIRST_VOICE+VOICE_BITS,6,0);
+    set(MODE,1,1);
+    render(8,110);
+    assert(state.active==13 && !state.voice[1].age && state.voice[2].cents==0.f);
+    set(MODE,1,0);
+    set(DETUNE,6,0);
+    render(2400,110);
+    assert(state.active==13 && state.leader[3]==0 && !state.tracking);
+}
 
+static void drive(void)
+{
     reset();
-    set(FIRST_VOICE+VOL,6,VOICE_UNITY);
-    set(FIRST_VOICE+PAN,4,0);
-    int32_t wave[2]={1048576,1048576};
-    llfx_process(&state,port,wave,1);
-    set(DRIVE,7,100);
-    for (unsigned i=0;i<DRIVE_RAMP_FRAMES;++i) {
-        wave[0]=wave[1]=1048576;
-        llfx_process(&state,port,wave,1);
-        assert(wave[0]<4000000 && !wave[1]);
-    }
-    assert(abs(wave[0]-838861)<8);
-
-    reset();
-    set(DRY,6,MIX_UNITY);
-    int32_t previous=1048576;
-    for (unsigned n=0;n<600;++n) {
-        if (n==8) set(DRIVE,7,100);
-        if (n==300) set(DRIVE,7,0);
-        int32_t pcm[2]={1048576,-1048576};
+    set(DRY,6,61);
+    set(FIRST_VOICE,6,25);
+    set(FIRST_VOICE+PAN,5,0);
+    set(SHAPE,7,100);
+    set(FOLD,7,100);
+    int32_t pcm[2]={123456,-23456};
+    llfx_process(&state,port,pcm,1);
+    assert(abs(pcm[0]-173456)<3 && pcm[1]==-23456 && !state.voice[0].previous);
+    for (int i=0;i<25000;i++) {
+        if (!i) set(DRIVE,7,100);
+        if (i==16000) set(FOLD,7,0);
+        if (i==21000) set(DRIVE,7,0);
+        pcm[0]=524288;
+        pcm[1]=-12345;
         llfx_process(&state,port,pcm,1);
-        assert(abs(pcm[0]-previous)<10200 && pcm[0]==-pcm[1]);
-        previous=pcm[0];
+        assert(pcm[1]==-12345 && abs(pcm[0])<LLFX_BUS_FS);
+        if (i==15999) assert(abs(pcm[0]-524288)<50);
     }
-    assert(previous==1048576 && !state.ramp_left);
-
-    // Nonlinearity never enters either the delay line or the pitch return.
-    static Quad clean;
-    reset();
-    set(FIRST_VOICE+VOL,6,VOICE_UNITY);
-    set(FIRST_VOICE+TIME_MS,8,1);
-    set(FIRST_VOICE+FB,7,95);
-    for (unsigned n=0;n<8192;n+=8) {
-        int32_t a[16],b[16];
-        for (unsigned i=0;i<16;++i) a[i]=b[i]=(n%96 ? 200000 : 1000000);
-        set(DRIVE,7,0);
-        llfx_process(&clean,port,a,8);
-        set(DRIVE,7,100);
-        llfx_process(&state,port,b,8);
-        assert(clean.voice[0].previous==state.voice[0].previous);
+    assert(!state.ramp_left && abs(pcm[0]-780259)<3);
+    assert(!state.voice[0].dc && !state.voice[0].previous);
+    set(DRIVE,7,100);
+    for (int i=0;i<500;i++) {
+        pcm[0]=pcm[1]=0;
+        llfx_process(&state,port,pcm,1);
+        assert(!pcm[0] && !pcm[1]);
     }
-    assert(!memcmp(&clean.voice[0].delay,&state.voice[0].delay,sizeof clean.voice[0].delay));
-    puts("PASS per-voice DRIVE before volume, master compensation, live ramps and isolated feedback");
+    assert(distort(-1,1,0)>-.01f && distort(1,1,0)==1);
+    assert(distort(.25f,0,1)>distort(.75f,0,1));
+    assert(distort(1.25f,0,1)>distort(.75f,0,1));
 }
 
 int main(void)
@@ -260,95 +243,10 @@ int main(void)
     check_shift(0);
     check_shift(1);
     check_alias_and_glide();
-    check_delay_stopband();
-    check_unrelated_edit();
     check_volume_steps();
-    check_wet();
-    check_drive();
-    int32_t pcm[32];
-    reset();
-    set(DRY,6,61);
-    for (unsigned i=0;i<32;++i) pcm[i]=(int32_t)i*12933-12344;
-    llfx_process(&state,port,pcm,16);
-    for (unsigned i=0;i<32;++i) assert(pcm[i]==(int32_t)i*12933-12344);
-
-    // Each repeat stays panned with its own voice.
-    reset();
-    set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PAN,4,0);
-    set(FIRST_VOICE+TIME_MS,8,1);
-    set(FIRST_VOICE+FB,7,50);
-    for (unsigned n=0;n<800;++n) {
-        pcm[0]=pcm[1]=n==0 ? 1048576 : 0;
-        llfx_process(&state,port,pcm,1);
-        if (n==96) assert(pcm[0]==1048576 && !pcm[1]);
-        if (n==192) assert(pcm[0]==524288 && !pcm[1]);
-        if (n==288) assert(!pcm[1] && pcm[0]==262144);
-        if (n%96) assert(!pcm[0] && !pcm[1]);
-    }
-
-    // Zero-time unison is direct, including at the largest feedback setting.
-    reset();
-    set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PAN,4,0);
-    set(FIRST_VOICE+FB,7,95);
-    for (unsigned i=0;i<64;++i) {
-        pcm[0]=pcm[1]=i ? 0 : 1048576;
-        llfx_process(&state,port,pcm,1);
-        assert(pcm[0]==(i ? 0 : 1048576) && !pcm[1] && !state.voice[0].delay.age && !state.voice[0].private_age);
-    }
-
-    reset();
-    set(MODE,1,1);
-    set(SCALE,4,0);
-    set(FIRST_VOICE+VOL,6,45);
-    set(FIRST_VOICE+DEGREE,5,16);
-    for (unsigned n=0;n<24000;n+=8) {
-        for (unsigned i=0;i<8;++i) {
-            // Bass E1 fed through RAW INPUT. E in C major harmonizes to G.
-            raw[2*i]=raw[2*i+1]=(int32_t)(1000000.f*sinf((n+i)*.00539371f));
-            pcm[2*i]=pcm[2*i+1]=0;
-        }
-        llfx_process(&state,port,pcm,8);
-        for (unsigned i=0;i<16;++i) assert(!pcm[i]); // RAW never leaks into wet.
-    }
-    assert(state.note==28 && degree_shift(&state,2)==3);
-    assert(fabsf(state.voice[0].ratio-exp2f(3.f/12.f))<.001f);
-    // A missing RAW pointer and unvoiced RAW hops both hold the last note.
-    memset(raw,0,sizeof raw);
-    for (unsigned i=0;i<2400;++i) llfx_process(&state,port,pcm,8);
-    assert(state.note==28 && fabsf(state.width_target-state.period)<.01f);
-    memset(port+LLFX_SNAPSHOT32_RAW,0,sizeof(const int32_t *));
-    llfx_process(&state,port,pcm,8);
-    assert(state.note==28 && state.diatonic && degree_shift(&state,2)==3);
-    set(MODE,1,0);
-    set(ALGO,1,1);
-    llfx_process(&state,port,pcm,8);
-    assert(!state.tracking && !state.diatonic);
-
-    const uint8_t *p=llfx_parameter_data(port);
-    const unsigned positions[]={0,124,125,126,174,175,176,224,225};
-    const unsigned millis[]={0,248,250,255,495,500,510,990,1000};
-    for (unsigned i=0;i<sizeof millis/sizeof *millis;++i)
-        assert(time_frames(p,positions[i],0,24000)==48*millis[i]);
-    set(SYNC,1,1);
-    assert(time_frames(p,0,7,24000)==8000);
-    assert(time_frames(p,0,8,24000)==12000);
-    assert(time_frames(p,0,9,12000)==9000);
-    assert(time_frames(p,0,9,24000)==18000);
-    assert(time_frames(p,0,16,96000)==384000);
-    reset();
-    // A whole note at 120 BPM is clamped to 1 s. The voice stays audible.
-    set(SYNC,1,1);
-    set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PAN,4,0);
-    set(FIRST_VOICE+TIME_DIV,5,16);
-    for (unsigned i=0;i<49000;++i) {
-        pcm[0]=pcm[1]=1048576;
-        llfx_process(&state,port,pcm,1);
-    }
-    assert(state.limited==1 && state.voice[0].delay.shift==2);
-    assert(abs(pcm[0]-1048576)<1500 && !pcm[1]);
-
-    puts("PASS isolated pitch, stereo dry, direct bypass, voice feedback, 1 dB VOL, RAW tracking and SYNC");
+    detune();
+    drive();
+    tracking();
+    fretless();
+    printf("PASS four voices, levels, detune, tracking, clipping, DC and dry isolation (%zu B)\n",sizeof(Quad));
 }
