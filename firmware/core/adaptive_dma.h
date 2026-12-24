@@ -1465,6 +1465,8 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;
     fm1_irq_off();
     int pressure = adaptive_pending;
+    unsigned failed_period=active_mode>=0 ? dma.mode->period_ticks : 0;
+    unsigned last_service=dma_meter.last_service;
     adaptive_pending = 0;
     fm1_irq_on();
     int pressure_only=pressure && services==adaptive_services;
@@ -1500,5 +1502,16 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         else if (retry_shift < 5) ++retry_shift;
         retry_services = services + 1;
         retry_since = fm1_ticks();
+    } else if (pressure_only && (pressure&DMA_FAULT_PENDING) && failed_period &&
+               last_service>=failed_period && active_mode>=0 &&
+               dma.mode->period_ticks==2*failed_period && !dma_recovery.retry_from) {
+        // An actual overrun still present at promotion already failed the
+        // smaller period. Fixed per-call work can look cheap at twice the
+        // period. Seed the existing load-drop guard in the new units instead
+        // of reopening the failed banks just to learn this a second time.
+        unsigned period=dma.mode->period_ticks;
+        dma_recovery.fingerprint=observing->key.parameters;
+        dma_recovery.failed_load=last_service>=period ? 100 : 100*last_service/period;
+        dma_recovery.retry_from=dma.mode->frames;
     }
 }
