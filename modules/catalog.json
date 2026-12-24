@@ -290,6 +290,36 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1347568689,
+      "version": 1,
+      "name": "PRECISE OD",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/PRECISE-OD.llfx",
+      "sha256": "8a611923b9696991c2c934b568765e83cf4545b8e7fa57de65d58a276e663a8e",
+      "packageBytes": 3266,
+      "stateBytes": 212,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1295201073,
+      "version": 1,
+      "name": "MESH 33",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/MESH-33.llfx",
+      "sha256": "e336fc8185f4c052970b568a5624f6afcaf7a48bd62f4af8dfa7d351a73cfa33",
+      "packageBytes": 1042,
+      "stateBytes": 44,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1161954308,
       "version": 1,
       "name": "TREBLE BOOST",
