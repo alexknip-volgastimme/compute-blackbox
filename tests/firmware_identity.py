@@ -74,7 +74,7 @@ def check(browser, editor, wireless=False):
         expect(picker).to_have_value(default_version)
         expect(page.locator("#basic-modules")).to_be_checked()
         page.locator("#basic-modules").uncheck()
-        targets = (default_version, "0.7.9", "0.5.2-dma3")
+        targets = (default_version, "0.8.0-alpha", "0.5.2-dma3")
         expect(picker.locator("option")).to_have_count(len(targets))
         for target in targets:
             picker.select_option(target)

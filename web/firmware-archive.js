@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pinned historical images for recovery and integrity tests.
 export const archive = (release, archivedModern) => [
+  release("0.8.0-alpha", "443d9c121df5be4324bd8114ad118a8f7f72f6c372c9c120b96c1275f11de8f6"),
   release("0.7.15-ble", "3f4c79e4e0df467fe919fad16e33e829463e596c00df7ad4dd143c4773599c82"),
   release("0.7.14-ble", "e50c401d866e9e051beb957d77217676c16e42a03de0a8573b336f1db247db8c"),
   release("0.7.13-ble", "d2f30f619c42bbd67da3e83c72216373b4ba89b7b494fdaeb23fc280c4669e3b"),

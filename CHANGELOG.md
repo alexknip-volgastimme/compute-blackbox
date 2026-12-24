@@ -1,5 +1,12 @@
 # COMPUTE changelog
 
+## 0.8.1
+
+[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1)
+
+- LLFX UI 3 supports multiple panel placements for one control and switchable choice labels. The Sound Editor shows one widget per field.
+- DSP ABI 1.4 and LIB5 storage are unchanged. Back up before updating. Remove UI 3 modules before rolling back to [0.8.0-alpha](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.0-alpha). Older firmware cannot load them.
+
 ## 0.7.9
 
 [Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.9)
