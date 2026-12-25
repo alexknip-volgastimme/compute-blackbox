@@ -16,7 +16,7 @@ LIB = ROOT / "web/modules/pedal-effects-v1"
 GATE = ROOT / "build/modules/pedal-effects/hard-gate.llfx"
 JVM, RECTO, NAM, CAB, DRIVE, DELAY, REV = [
     LIB / (name + ".llfx") for name in
-    ("JVM-AMP-v4", "RECTO-AMP", "NAM-DUAL", "CAB-IR", "RED-LLAMA-v2", "ddly", "room")]
+    ("JVM-AMP-v5", "RECTO-AMP", "NAM-DUAL", "CAB-IR", "RED-LLAMA-v2", "ddly", "room")]
 CHAINS = {"empty": [], "gate": [GATE], "jvm": [JVM, GATE, CAB],
           "recto": [RECTO, GATE, CAB], "nam": [NAM, GATE, CAB],
           "full": [DRIVE, JVM, GATE, CAB, DELAY, REV]}

@@ -1,12 +1,12 @@
 {
   "id": "0x50564432",
-  "version": 1,
+  "version": 2,
   "name": "PV52 DISTORTION",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 484,
+  "state_bytes": 256,
   "latency_frames": 3,
   "parameters": [
     {

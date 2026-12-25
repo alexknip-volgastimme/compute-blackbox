@@ -1,30 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PV52 Lead drive shared by AMP v4 and DISTORTION v1. Mono, converter FS.
+// PV52 Lead drive shared by AMP and DISTORTION. Mono, converter FS.
 // Calibrated against the output of Peavey 5150 Blockletter Red by DoubleyouD
 // https://www.tone3000.com/tones/peavey-5150-blockletter-87953 (742871).
 #pragma once
-#include "volume.h"
-#include "eq_svf.h"
-#define INL static inline __attribute__((always_inline))
-_Static_assert(LLFX_SAMPLE_RATE == 48000, "48 kHz required");
-
-#ifdef PV52_DISTORTION
-enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, BOOST, KNOBS };
-#else
+#include "drive-common.h"
+#ifndef DISTORTION
 enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, PRESENCE, RESONANCE, KNOBS };
 #endif
 typedef struct { float power, low; } Shelf;
 typedef struct {
     float charge[2];
     Shelf dynamic[2];
-#ifdef PV52_DISTORTION
-    float z[11], fir[3];
+#ifdef DISTORTION
+    float z[11], fir[3], coupling;
 #else
     float z[14], fir[3];
 #endif
     float dc, bright, rate, slow_rate, ref, slow, fast, onset;
     float prev[3];
-#ifdef PV52_DISTORTION
+#ifdef DISTORTION
     EqHistory fixed[1];
     uint8_t knob[KNOBS], ready;
 #else
@@ -71,14 +65,6 @@ INL float average(float *s, float x, float bias, float slope)
 
 // The third stage retains sensitivity through overload. Its outside
 // transfer is sign(x)*(1-.2/x^2). Value and slope agree at +/-1.
-INL float round_knee(float x)
-{
-    float q = x*x;
-    if (q<=1.f) return x*(1.f-.2f*q);
-    float v = 1.f-.2f/q;
-    return __builtin_copysignf(v,x);
-}
-
 INL float round_area(float x)
 {
     float q = x*x;
@@ -169,8 +155,9 @@ INL float lead(Amp *s, float x)
 // Saturate the rate change, never the audio or the charge itself.
 INL float discharge(Amp *s)
 {
+    if (s->dc<=1.f) return 9.8174770425e-04f;
     float q2 = s->charge[0]*s->charge[0];
-    float amount = s->dc>1.f ? 40.f*(s->dc-1.f) : 0.f;
+    float amount = 40.f*(s->dc-1.f);
     return 9.8174770425e-04f*(1.f+amount*(q2>1.f ? 1.f : q2));
 }
 
@@ -198,8 +185,7 @@ INL float core(Amp *s, float x)
     x = pole(x,&s->z[8],3.7434453656e-01f,3.7434453656e-01f,-2.5131092688e-01f);
     x = pole(x,&s->z[9],9.8754604549e-01f,-9.6629229804e-01f,-9.5383834353e-01f);
     x = pole(x,&s->z[10],3.7434453656e-01f,3.7434453656e-01f,-2.5131092688e-01f);
-    x = eq_section_tick(&(EqSection){1.2528369223e-01f,5.9816952118e-01f,7.4940886194e-02f,1.0000000000e+00f,-2.2389666903e+00f,0.0000000000e+00f},
-                        &s->fixed[0],x);
+    x = drive_bell(&s->fixed[0],x,1.2528369223e-01f,5.9816952118e-01f,7.4940886194e-02f,-2.2389666903e+00f);
     x = average(&s->prev[2],x*7.6362727745e+00f,1.7052285745e-01f,4.9533763325e-03f);
     float *h = s->fir;
     float y = .5625f*(h[0]+h[1])-.0625f*(x+h[2]);

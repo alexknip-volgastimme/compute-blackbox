@@ -1,12 +1,13 @@
 {
   "id": "0x4A564D31",
-  "version": 4,
+  "optimize": "speed",
+  "version": 5,
   "name": "JVM AMP",
   "category": "AMP",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 236,
+  "state_bytes": 228,
   "latency_frames": 3,
   "parameters": [
     {
