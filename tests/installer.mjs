@@ -257,6 +257,8 @@ assert.equal(el("mode-label").hidden,true);
     let payload;
     if (h[0]===9 && h[5]===0) payload=identified.id.text===lib5Writer ? [16,0,0,0,0,0,64] : [16,255,1,255,255,255,255];
     else if (restarted && h[0]===9 && h[5]===2) payload=[1,255];
+    // QUADRAMASCHINE in the Basic Pack checks the LLFX UI 3 capability page.
+    else if (restarted && h[0]===9 && page===3) payload=[1,1];
     else if (restarted && h[0]===43) payload=[0,0,0,0,1,0,0,0,144,...ascii.encode(current.version+" "+current.build),0];
     else if (restarted && h[0]===5) payload=data[13]===2 ? [1,0,0,0,144,144,0] : [];
     else if (restarted && h[0]===12) payload=[];
