@@ -39,19 +39,57 @@ def test(browser, path, mobile):
         assert not block.locator("details [data-control-index]").count()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert block.evaluate("(el)=>el.scrollWidth <= el.clientWidth")
+        def wait_for_write(widget, revision):
+            deadline=monotonic()+10
+            while pedal.rev==revision and monotonic()<deadline:
+                page.wait_for_timeout(20)
+            assert pedal.rev>revision, "missing editor write"
+            page.wait_for_function("!document.querySelector('#block [aria-busy=true]')")
+            expect(widget).to_be_enabled()
+
+        def select(widget, value):
+            revision=pedal.rev
+            widget.select_option(value)
+            wait_for_write(widget,revision)
+
+        if Path(path).stem.lower() in {"elady", "phaser", "flanger", "ring-mod", "chorus-bbd", "chorus-ensemble", "poly24"}:
+            data=Path(path).read_bytes()
+            labels=[data[68+24*i:80+24*i].rstrip(b"\0").decode() for i in range(data[32])]
+            rate="LFO RATE" if "LFO RATE" in labels else "RATE"
+            def control(i):
+                return block.locator(f'[data-control-index="{i}"]')
+            if rate=="LFO RATE":
+                select(control(labels.index("FILTER")).locator("select"),"1")
+            free=control(labels.index(rate)).locator("input[type=range]")
+            division=control(len(labels)-1).locator("select")
+            sync=control(labels.index("SYNC")).locator("select")
+            assert labels[-1]==rate
+            assert sync.locator("option").all_text_contents()==["OFF","ON"]
+            expect(free).to_be_visible()
+            revision=pedal.rev
+            free.press("ArrowRight")
+            wait_for_write(free,revision)
+            value=free.input_value()
+            select(sync,"1")
+            expect(division).to_be_visible()
+            assert division.locator("option").all_text_contents()==[
+                f"1/{n}{suffix}" for suffix in ("", "T", "D") for n in (1, 2, 4, 8, 16, 32)]
+            select(division,"4")
+            for _ in range(2):
+                select(sync,"0")
+                expect(free).to_have_value(value)
+                expect(division).to_be_hidden()
+                select(sync,"1")
+                expect(division).to_have_value("4")
+                expect(free).to_be_hidden()
+        if Path(path).stem.lower() in ("xtc", "xtc-amp"):
+            assert block.locator("legend").all_text_contents()==["SETUP"]
+            assert block.locator(".params > [data-control-index]").evaluate_all(
+                "controls=>controls.map(control=>Number(control.dataset.controlIndex))")==list(range(8))
+            for i,name in enumerate(("GAIN", "VOLUME", "BASS", "MIDDLE", "TREBLE", "PRESENCE", "RESONANCE", "BOOST")):
+                expect(block.locator(f'[data-control-index="{i}"]')).to_contain_text(name)
         if "optical-vibe" in path.lower():
             visible = block.locator(".params [data-control-index]:visible")
-            def select(widget, value):
-                revision=pedal.rev
-                widget.select_option(value)
-                # The BLE client pages the descriptors before the next write.
-                # Wait for the model's ED_EDIT and for the client to finish that transaction.
-                deadline=monotonic()+10
-                while pedal.rev==revision and monotonic()<deadline:
-                    page.wait_for_timeout(20)
-                assert pedal.rev>revision, "missing editor write"
-                page.wait_for_function("!document.querySelector('#block [aria-busy=true]')")
-                expect(widget).to_be_enabled()
             def indices():
                 return visible.evaluate_all("els=>els.map(e=>Number(e.dataset.controlIndex))")
             assert indices()[:8] == [0,1,2,3,4,5,6,7], indices()

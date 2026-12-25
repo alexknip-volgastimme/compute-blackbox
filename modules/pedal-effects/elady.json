@@ -1,10 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x454c4144",
-  "version": 3,
+  "version": 4,
   "name": "MISTRESS",
   "category": "MOD",
   "abi_minor": 4,
+  "host_controls": true,
   "state_bytes": 2152,
   "latency_frames": 0,
   "parameters": [
@@ -87,11 +88,90 @@
     {
       "name": "SYNC",
       "min": 0,
-      "max": 18,
+      "max": 1,
       "default": 0,
       "step": 1,
       "bits": 8,
-      "unit": "sync"
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    },
+    {
+      "name": "RATE DIV",
+      "lcd_name": "RATE",
+      "min": 1,
+      "max": 18,
+      "default": 1,
+      "step": 1,
+      "bits": 5,
+      "choices": [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/32",
+        "1/1T",
+        "1/2T",
+        "1/4T",
+        "1/8T",
+        "1/16T",
+        "1/32T",
+        "1/1D",
+        "1/2D",
+        "1/4D",
+        "1/8D",
+        "1/16D",
+        "1/32D"
+      ]
     }
-  ]
+  ],
+  "metadata": {
+    "visible": {
+      "RATE": [
+        [
+          "SYNC",
+          0
+        ]
+      ],
+      "RATE DIV": [
+        [
+          "SYNC",
+          1
+        ]
+      ]
+    },
+    "legacy": [
+      {
+        "tag": "N",
+        "count": 9,
+        "schema": "0xf0f60ee7",
+        "fields": {
+          "RATE": [0, 8],
+          "RANGE": [8, 8],
+          "COLOR": [16, 8],
+          "MIX": [24, 8],
+          "VOLUME": [32, 8],
+          "MODE": [40, 8],
+          "MANUAL": [48, 8],
+          "STEREO": [56, 8],
+          "SYNC": [64, 8],
+          "RATE DIV": [64, 8]
+        }
+      }
+    ],
+    "stable": {
+      "RATE": [0, 8],
+      "RANGE": [8, 8],
+      "COLOR": [16, 8],
+      "MIX": [24, 8],
+      "VOLUME": [32, 8],
+      "MODE": [40, 8],
+      "MANUAL": [48, 8],
+      "STEREO": [56, 8],
+      "SYNC": [64, 8],
+      "RATE DIV": [72, 5]
+    }
+  }
 }

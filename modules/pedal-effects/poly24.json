@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 16,
+  "version": 17,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
@@ -856,11 +856,15 @@
     {
       "name": "LFO SYNC",
       "min": 0,
-      "max": 18,
+      "max": 1,
       "default": 0,
       "step": 1,
       "bits": 5,
-      "unit": "sync"
+      "choices": [
+        "OFF",
+        "ON"
+      ],
+      "lcd_name": "SYNC"
     },
     {
       "name": "LFO RATE",
@@ -930,6 +934,35 @@
       "choices": [
         "AD",
         "FOLLOW"
+      ]
+    },
+    {
+      "name": "LFO RATE DIV",
+      "lcd_name": "LFO RATE",
+      "min": 1,
+      "max": 18,
+      "default": 1,
+      "step": 1,
+      "bits": 5,
+      "choices": [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/32",
+        "1/1T",
+        "1/2T",
+        "1/4T",
+        "1/8T",
+        "1/16T",
+        "1/32T",
+        "1/1D",
+        "1/2D",
+        "1/4D",
+        "1/8D",
+        "1/16D",
+        "1/32D"
       ]
     }
   ],
@@ -1070,7 +1103,101 @@
             4
           ]
         ]
+      ],
+      "LFO RATE DIV": [
+        [
+          "FILTER",
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        [
+          "LFO SYNC",
+          1
+        ]
       ]
+    },
+    "legacy": [
+      {
+        "tag": "X",
+        "count": 33,
+        "schema": "0x0a009ca9",
+        "fields": {
+          "DRIVE": [0, 7],
+          "FUNDAMENTAL": [7, 7],
+          "LOWER": [14, 7],
+          "UPPER": [21, 7],
+          "Q": [28, 6],
+          "FLATTEN": [34, 7],
+          "ATTACK": [41, 11],
+          "RELEASE": [52, 14],
+          "TAKEOVER": [66, 8],
+          "RESYNTH GAIN": [74, 6],
+          "TRANSRELEASE": [80, 5],
+          "TRANSTIME": [85, 14],
+          "SPREAD": [99, 7],
+          "DRIFT": [106, 7],
+          "DRIFT RATE": [113, 7],
+          "UNSTABLE": [120, 7],
+          "DRIFT WAVE": [127, 2],
+          "FILTER": [129, 3],
+          "CUTOFF": [132, 7],
+          "RESONANCE": [139, 7],
+          "DECOUPLE": [146, 7],
+          "WIDTH": [153, 7],
+          "ENV AMOUNT": [160, 9],
+          "ENV SENS": [169, 6],
+          "ENV ATTACK": [175, 9],
+          "ENV DECAY": [184, 11],
+          "LFO SYNC": [195, 5],
+          "LFO RATE": [200, 7],
+          "LFO DEPTH": [207, 7],
+          "LFO WAVE": [214, 3],
+          "DRY": [217, 7],
+          "WET": [224, 7],
+          "ENV MODE": [231, 1],
+          "LFO RATE DIV": [195, 5]
+        }
+      }
+    ],
+    "stable": {
+      "DRIVE": [0, 7],
+      "FUNDAMENTAL": [7, 7],
+      "LOWER": [14, 7],
+      "UPPER": [21, 7],
+      "Q": [28, 6],
+      "FLATTEN": [34, 7],
+      "ATTACK": [41, 11],
+      "RELEASE": [52, 14],
+      "TAKEOVER": [66, 8],
+      "RESYNTH GAIN": [74, 6],
+      "TRANSRELEASE": [80, 5],
+      "TRANSTIME": [85, 14],
+      "SPREAD": [99, 7],
+      "DRIFT": [106, 7],
+      "DRIFT RATE": [113, 7],
+      "UNSTABLE": [120, 7],
+      "DRIFT WAVE": [127, 2],
+      "FILTER": [129, 3],
+      "CUTOFF": [132, 7],
+      "RESONANCE": [139, 7],
+      "DECOUPLE": [146, 7],
+      "WIDTH": [153, 7],
+      "ENV AMOUNT": [160, 9],
+      "ENV SENS": [169, 6],
+      "ENV ATTACK": [175, 9],
+      "ENV DECAY": [184, 11],
+      "LFO SYNC": [195, 5],
+      "LFO RATE": [200, 7],
+      "LFO DEPTH": [207, 7],
+      "LFO WAVE": [214, 3],
+      "DRY": [217, 7],
+      "WET": [224, 7],
+      "ENV MODE": [231, 1],
+      "LFO RATE DIV": [232, 5]
     }
   },
   "raw_input": true

@@ -1,10 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x4348454e",
-  "version": 8,
+  "version": 9,
   "name": "CHORUS ENSEMBLE",
   "category": "MOD",
   "abi_minor": 4,
+  "host_controls": true,
   "state_bytes": 16748,
   "latency_frames": 0,
   "parameters": [
@@ -321,11 +322,14 @@
     {
       "name": "SYNC",
       "min": 0,
-      "max": 18,
+      "max": 1,
       "default": 0,
       "step": 1,
       "bits": 8,
-      "unit": "sync"
+      "choices": [
+        "OFF",
+        "ON"
+      ]
     },
     {
       "name": "CHOIR",
@@ -349,11 +353,136 @@
         "INV SAW",
         "SMOOTH RAND"
       ]
+    },
+    {
+      "name": "RATE DIV",
+      "lcd_name": "RATE",
+      "min": 1,
+      "max": 18,
+      "default": 1,
+      "step": 1,
+      "bits": 5,
+      "choices": [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/32",
+        "1/1T",
+        "1/2T",
+        "1/4T",
+        "1/8T",
+        "1/16T",
+        "1/32T",
+        "1/1D",
+        "1/2D",
+        "1/4D",
+        "1/8D",
+        "1/16D",
+        "1/32D"
+      ]
     }
   ],
   "metadata": {
     "hidden": [
       "CHOIR"
-    ]
+    ],
+    "visible": {
+      "RATE": [
+        [
+          "SYNC",
+          0
+        ]
+      ],
+      "RATE DIV": [
+        [
+          "SYNC",
+          1
+        ]
+      ]
+    },
+    "legacy": [
+      {
+        "tag": "N",
+        "count": 14,
+        "schema": "0xb466d228",
+        "fields": {
+          "RATE": [0, 8],
+          "DEPTH": [8, 8],
+          "VOICES": [16, 8],
+          "DECOUPLE": [24, 8],
+          "FEEDBACK": [32, 8],
+          "LOW CUT": [40, 8],
+          "TONE": [48, 8],
+          "MIX": [56, 8],
+          "LEVEL": [64, 8],
+          "MODE": [72, 8],
+          "WIDTH": [80, 8],
+          "SYNC": [88, 8],
+          "CHOIR": [96, 8],
+          "WAVE": [104, 8],
+          "RATE DIV": [88, 8]
+        }
+      },
+      {
+        "tag": "N",
+        "count": 12,
+        "schema": "0x9c14950f",
+        "fields": {
+          "RATE": [0, 8],
+          "DEPTH": [8, 8],
+          "VOICES": [16, 8],
+          "DECOUPLE": [24, 8],
+          "FEEDBACK": [32, 8],
+          "LOW CUT": [40, 8],
+          "TONE": [48, 8],
+          "MIX": [56, 8],
+          "LEVEL": [64, 8],
+          "MODE": [72, 8],
+          "WIDTH": [80, 8],
+          "SYNC": [88, 8],
+          "RATE DIV": [88, 8]
+        }
+      },
+      {
+        "tag": "N",
+        "count": 13,
+        "schema": "0xeceaec41",
+        "fields": {
+          "RATE": [0, 8],
+          "DEPTH": [8, 8],
+          "VOICES": [16, 8],
+          "DECOUPLE": [24, 8],
+          "FEEDBACK": [32, 8],
+          "LOW CUT": [40, 8],
+          "TONE": [48, 8],
+          "MIX": [56, 8],
+          "LEVEL": [64, 8],
+          "MODE": [72, 8],
+          "WIDTH": [80, 8],
+          "SYNC": [88, 8],
+          "CHOIR": [96, 8],
+          "RATE DIV": [88, 8]
+        }
+      }
+    ],
+    "stable": {
+      "RATE": [0, 8],
+      "DEPTH": [8, 8],
+      "VOICES": [16, 8],
+      "DECOUPLE": [24, 8],
+      "FEEDBACK": [32, 8],
+      "LOW CUT": [40, 8],
+      "TONE": [48, 8],
+      "MIX": [56, 8],
+      "LEVEL": [64, 8],
+      "MODE": [72, 8],
+      "WIDTH": [80, 8],
+      "SYNC": [88, 8],
+      "CHOIR": [96, 8],
+      "WAVE": [104, 8],
+      "RATE DIV": [112, 5]
+    }
   }
 }

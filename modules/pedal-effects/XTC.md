@@ -1,10 +1,10 @@
-# XTC AMP v1
+# XTC AMP v3
 
 Inspired by the Blue channel of the Bogner Ecstasy 101B.
 
 Mono CPU0 at 48 kHz, normal Blue mode. Add a cabinet downstream. GAIN and
-VOLUME are on the front page. MORE contains the three tone controls,
-PRESENCE, RESONANCE and BOOST. The host supplies SETUP.
+VOLUME, BASS, MIDDLE, TREBLE, PRESENCE, RESONANCE and BOOST share the
+main control list on the pedal and in Sound Editor. The host supplies SETUP.
 
 ## Offline references
 
@@ -124,7 +124,8 @@ resampled DI frames 24000–47999, round to PCM16. Use
 the matching FWSC and ELF, and 1500 ms warmup. Set the XTC slot to
 GAIN 100, BOOST 1 in the scenario, with other defaults. Run each chain
 with dma 8 and "minimal". Require execution of every package and the
-full enable mask. LLFX size 3992 bytes, state 216 bytes (224 aligned).
+full enable mask. The measured build used 3992 bytes for its LLFX package and 216 bytes
+for state (224 aligned).
 
 | Chain | Policy | CPU0 IRQ % | Peak µs | Min slack µs | DMA peak/end |
 |---|---|---:|---:|---:|---|

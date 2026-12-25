@@ -2,6 +2,7 @@
   "version": 2,
   "primary": [
     "RATE",
+    "RATE DIV",
     "DEPTH",
     "STAGES",
     "MIX",
@@ -35,6 +36,12 @@
     },
     "LEVEL": {
       "widget": "slider"
+    },
+    "RATE": {
+      "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "SYNC"
   }
 }

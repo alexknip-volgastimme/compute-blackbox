@@ -31,6 +31,38 @@ The M8 firmware advertises ABI 1.4 in bit 2 of the operation 9 capability flags.
 
 Profile 3 adds units 6 (Sync), 7 (Retrig) and 8 (right Pedal Hold), with host-supplied labels. Native controls may follow Tails. A packed free time/rate field can declare a physical `display` curve. Units 9 and 10 point into the descriptor label area at one little-endian u16 per knob position (hundredths of Hz or whole ms). The editor receives the formatted readouts through the existing paged choice operation. These tables occupy two bytes per position and are read only for display. See the [clock API and foot gestures](README.md#native-clock-and-hold-port-profile-3).
 
+## Tempo sync for new COMPUTE modules
+
+Put a binary `SYNC` (`OFF`, `ON`) in SETUP via `setup.sync`. Keep the
+free TIME, RATE or SPEED descriptor on its existing scale and give the
+division descriptor the same `lcd_name`. List them next to each other in
+the same menu. Make the free value visible at `SYNC=0` and the division
+visible at `SYNC=1`. Keep both fields in the snapshot so switching modes
+preserves each selection. Include straight, triplet and dotted divisions
+in that order, with `1/1` through `1/32` in each group.
+
+Request `host_controls` and read `llfx_master_bpm(p)` for preset BPM, tap
+tempo and MIDI Clock. For divisions numbered 1–18, use `llfx_tempo_frames`
+or `llfx_tempo_hz` from `llfx.h` at control rate. Clamp the result to the
+effect's physical limits. Cache calculations that require division or
+expensive coefficient work when BPM and division remain constant. Profile
+2 emits a `display` curve as ordinary labels with the same formatted
+values. Set the UI widget to `slider` for these free controls.
+
+When replacing native SYNC, check the installed package's packing and
+the previous snapshot and MIDI coordinates. An LMD1 migration row can
+read an old 0–18 field twice. The host clamps one copy into the 0–1 switch
+and the other into the 1–18 division. The two references to the source
+field make the row ineligible for positional-to-stable MIDI conversion.
+Keep the original descriptor indices, including host-owned fields, so
+existing positional mappings still resolve. Keep SYNC at its old index.
+Test each old division and recall with SYNC off, including user micro
+presets whose schema fingerprints the descriptor table.
+
+Keep related controls in the main list when they fit comfortably. Use a
+group or specialized timing control when it supports the effect's musical
+workflow. DIGITAL DELAY and ROTOVIBE show the binary setup pattern.
+
 ## Synchronous sequence profile 4
 
 An ABI 1.4 module with `factory_patterns` supplies four arrays of 16 signed semitone offsets (−24…+24). The SDK writes the 64 immutable bytes immediately after the executable text, before the optional container 2 micro preset section and the CRC. The synchronous entry receives the profile 3 clock and pedal fields at their original offsets, a contiguous 24-byte parameter snapshot at `LLFX_SEQUENCE_VALUES`, and the native pointer to the pattern bank at `LLFX_SEQUENCE_PATTERNS`. The packed descriptors use the same bit numbering. The native Sync control covers divisions 1…18. A Hz display with `sync_at_min` reserves position zero for SYNC. Capability bit 5 of extension byte 3 identifies this profile.

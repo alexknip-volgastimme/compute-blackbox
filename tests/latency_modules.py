@@ -24,7 +24,7 @@ def module(path, work, count_instructions=False):
     offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
     if packed:
         offset = (offset+15) & ~15
-    model = translate(blob[offset:offset+code], entry, work, capacity, 44 if blob[33]==3 else 16 if packed else 8,
+    model = translate(blob[offset:offset+code], entry, work, capacity, 44 if blob[33] in (2, 3) else 16 if packed else 8,
                       count_instructions=count_instructions)
     process = model.process
     process.restype = ct.c_uint32

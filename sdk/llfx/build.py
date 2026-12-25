@@ -477,6 +477,14 @@ def display_table(spec, low, high, step):
     return (9 if unit == "Hz" else 10), struct.pack("<" + "H"*len(values), *values)
 
 
+def physical_labels(display, low, high, step):
+    unit, table = display_table(display, low, high, step)
+    values = (value for value, in struct.iter_unpack("<H", table))
+    if unit == 9:
+        return [f"{v//100}.{v%100:02d} Hz" for v in values]
+    return [f"{v} ms" for v in values]
+
+
 def native_text(elf, symbol="llfx_process"):
     if elf[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", elf, 16) != (1, 0xf1):
         raise ValueError("expected a pi32v2 relocatable object")
@@ -742,13 +750,18 @@ def build(module, source, output, defines, version):
                                    or not any(p["unit"] == "sync" for p in native)):
             raise ValueError("sync_choices requires packed choices and native Sync")
         display = param.get("display")
-        if display and (minor != 4 or not native or param.get("choices") or param.get("unit")):
-            raise ValueError("physical display requires a native packed numeric field")
+        if display and (minor != 4 or not host or param.get("choices") or param.get("unit") or
+                        (display.get("sync_at_min") and not native)):
+            raise ValueError("physical display requires packed host controls and a native Sync detent")
         if minor == 4:
             width = param.get("bits", max(1, hi.bit_length()))
             if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 8 * snapshot:
                 raise ValueError("control does not fit ABI 1.4 parameter snapshot")
             choices = param.get("choices")
+            if display and not native:
+                # The compact physical table units require native profile 3.
+                # Profile 2 carries the same readouts as ordinary labels.
+                choices = physical_labels(display, lo, hi, step)
             offset = 0
             if choices is not None:
                 if not isinstance(choices, list) or len(choices) != 1 + (hi-lo)//step or len(choices)>255:
@@ -765,7 +778,7 @@ def build(module, source, output, defines, version):
                                for ms, note in zip(choices, synced)]
                 offset = table_offset(b"".join(label(choice, 12) for choice in choices), 12)
             unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8, "duck": 11}[param.get("unit", "")]
-            if display:
+            if display and native:
                 unit, table = display_table(display, lo, hi, step)
                 offset = table_offset(bytes(table), 2)
             params.extend(label(param.get("lcd_name", param["name"]), 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))

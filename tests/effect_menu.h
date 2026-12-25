@@ -24,6 +24,118 @@ static void menu_frame(const char *capture)
     }
 }
 
+static int test_tempo_migration(const char *before,const char *after)
+{
+    static uint8_t original[FX_CAPACITY], updated[FX_CAPACITY];
+    unsigned n=read_file(before,original,sizeof original);
+    unsigned size=read_file(after,updated,sizeof updated);
+    assert(!fx_validate(original,n) && !fx_validate(updated,size));
+    unsigned count=original[32], sync=count, division=count, rate=count, filter=count;
+    assert(!fx_has_stable(original) && fx_has_stable(updated) && updated[32]==count+1);
+    assert(fx_u32(original+12)==fx_u32(updated+12));
+    for (unsigned i=0;i<count;++i) {
+        const uint8_t *d=fx_param(updated,i);
+        if (fx_control(original,i).unit==LLFX_UNIT_SYNC) sync=i;
+        if (!memcmp(fx_param(updated,division),d,12)) rate=i;
+        if (!strcmp((const char *)d,"FILTER")) filter=i;
+        assert(!memcmp(fx_param(original,i)+20,d+20,2));
+    }
+    assert(sync<count && rate<count && sync!=rate);
+    FxInstance old={.image=original}, fresh={.image=updated};
+    for (unsigned i=0;i<count;++i) {
+        FxControl c=fx_control(original,i);
+        fx_put(original,old.value,i,c.initial);
+    }
+    FxControl free=fx_control(original,rate);
+    unsigned free_value=free.initial==free.min ? free.max : free.min;
+    fx_put(original,old.value,rate,free_value);
+    if (filter<count) fx_put(original,old.value,filter,1);
+
+    llp_empty_defaults(&llp_edit);
+    fx_live.slot[0]=&old;
+    fx_live.enabled=1;
+    llp_edit.enabled[1]=0;
+    llp_edit.enabled[2]=1;
+    assert(!midi_map(0,0,sync,23,0,0,0));
+    assert(!midi_map(1,0,rate,24,0,0,0));
+    assert(!midi_map(2,0,MIDI_BYPASS,25,0,0,0));
+    for (unsigned value=0;value<=18;++value) {
+        fx_live.slot[0]=&old;
+        fx_put(original,old.value,sync,value);
+        LlpPreset saved=llp_edit;
+        MicroRecord micro;
+        llp_capture(&saved);
+        micro_capture(&old,&micro);
+        fx_live.slot[0]=&fresh;
+        llp_restore_controls(&fresh,&saved,0);
+        for (unsigned i=0;i<count;++i)
+            assert(fx_get(&fresh,i)==(i==sync ? !!value : fx_get(&old,i)));
+        assert(fx_get(&fresh,division)==(value ? value : 1));
+        assert(!micro_check(&fresh,&micro));
+        const uint8_t *layout=micro_legacy_layout(updated,&micro);
+        assert(layout && micro_control(&fresh,&micro,layout,rate)==free_value);
+        assert(micro_control(&fresh,&micro,layout,division)==(value ? value : 1));
+        assert(micro_control(&fresh,&micro,layout,sync)==!!value);
+
+        llp_capture(&saved);
+        assert(saved.slot[0].reserved[0]==(fx_wide(updated) ? 'Y' : 'S'));
+        assert(saved.enabled[0]==1 && saved.enabled[1]==0 && saved.enabled[2]==1);
+        assert(midi_field(&saved.midi[0])==sync && midi_field(&saved.midi[1])==rate);
+        assert(midi_field(&saved.midi[2])==MIDI_BYPASS);
+        memset(fresh.value,0,sizeof fresh.value);
+        llp_restore_controls(&fresh,&saved,0);
+        assert(fx_get(&fresh,rate)==free_value && fx_get(&fresh,sync)==!!value);
+        assert(fx_get(&fresh,division)==(value ? value : 1));
+    }
+
+    const uint8_t *fields=fx_ui(updated)+ui_header(fx_ui(updated));
+    assert(fields[2*rate]==fields[2*division] && fields[2*sync]==UI_SETUP);
+    fx_put(updated,fresh.value,division,4);
+    unsigned position=0;
+    for (unsigned repeat=0;repeat<6;++repeat) {
+        unsigned value=repeat%2;
+        fx_put(updated,fresh.value,sync,value);
+        FxMenu menu;
+        fx_menu=fields[2*rate];
+        fx_field=value ? division : rate;
+        fx_menu_build(&menu,&fresh);
+        assert(menu.items[menu.cursor]==fx_field && fx_writable(&fresh,fx_field));
+        if (!repeat) position=menu.cursor;
+        else assert(menu.cursor==position);
+        assert(fx_get(&fresh,rate)==free_value && fx_get(&fresh,division)==4);
+        assert(fx_field_visible(&fresh,rate)!=fx_field_visible(&fresh,division));
+    }
+    if (filter<count) {
+        fx_put(updated,fresh.value,filter,0);
+        assert(!fx_field_visible(&fresh,rate) && !fx_field_visible(&fresh,division));
+    }
+    assert(!midi_arm(LEARN_TARGET,0,division) && !llp_bind(27));
+    assert(llp_edit.midi[3].used==2 && midi_field(&llp_edit.midi[3])==division);
+    const unsigned bpms[]={30,60,120,180,250};
+    for (unsigned j=0;j<sizeof bpms/sizeof bpms[0];++j) {
+        unsigned bpm=bpms[j], interval=(60000+bpm/2)/bpm;
+        assert(!llp_set_midi_bpm(0));
+        tap_reset();
+        tempo_tap(3000);
+        tempo_tap(3000+interval);
+        assert(llfx_master_bpm(fresh.value)==bpm);
+        assert(!llp_set_bpm(90) && !llp_set_midi_bpm(1));
+        memset(&tempo_clock,0,sizeof tempo_clock);
+        for (unsigned tick=0;tick<=24;++tick) {
+            unsigned ms=3000+tick*interval/24;
+            tempo_clock_tick(ms,ms);
+        }
+        assert(llfx_master_bpm(fresh.value)==bpm);
+        for (unsigned i=1;i<=18;++i) {
+            assert(llfx_tempo_frames(bpm,i)==samples_per_tick*divisions[i].ticks);
+            assert(llfx_tempo_hz(bpm,i)==bpm*divisions[i].hz_per_bpm);
+        }
+        assert(fx_get(&fresh,sync)==1 && fx_get(&fresh,division)==4);
+    }
+    printf("PASS %s: 18 divisions and OFF, LLP, micro presets, MIDI, scenes, panel and clock\n",updated+40);
+    return 0;
+}
+
 static int test_effect_menu(int count,char **files)
 {
     for (int j=0;j<count;++j) {

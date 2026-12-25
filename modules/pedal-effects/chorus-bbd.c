@@ -112,7 +112,7 @@ INLINE void update(Chorus *s,const uint8_t *p,unsigned cold)
 {
     float manual=p[2]*.01f;
     float ms=.2f+manual*(.5f+34.56f*manual);
-    float hz=clip(llfx_sync_hz(p,.5f*exp2_control(.0373335434f*p[0])),.01f,50.f);
+    float hz=clip((p[10] ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(p,88,5)) : .5f*exp2_control(.0373335434f*p[0])),.01f,50.f);
     // Factor the conversion so multiples of ten reproduce v1 float values.
     float depth=.1f*(.1f*p[1]), width=p[1] ? .05f*(.1f*p[6]) : 0.f;
     float oldWidth=s->width;

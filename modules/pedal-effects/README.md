@@ -74,6 +74,9 @@ ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, A
 
 [Measured E-Lady](ELADY.md) uses stereo dry, a shared mono feedback line and an optional second modulated tap.
 
+PHASER displays FEEDBACK from −100% to +100%. The DSP holds the feedback
+coefficient at the corresponding ±86% setting beyond either limit.
+
 ### HARMONIK FUZZ
 
 Alex Knip’s [measured four-knob fuzz](harmonik-fuzz/) adds a latency-matched digital DRY MIX. Keep [PERCOLATOR v2](../../archive/llfx/percolator/) installed for older presets.

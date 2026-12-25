@@ -5,7 +5,6 @@ import math
 import os
 from pathlib import Path
 import random
-import struct
 import subprocess
 import sys
 import tempfile
@@ -137,8 +136,8 @@ def verify(fn,State):
         p=params(rate=100,depth=(i//32)%101,voices=1+(i//64)%6,
                  decouple=(i//16)%101,feedback=(i//32)%201,
                  low_cut=(i//32)%78,tone=(i//32)%101,mode=(i//256)&1,
-                 width=(i//32)%101,sync=8)
-        struct.pack_into("<f",p,28,5.25)
+                 width=(i//32)%101,sync=1,rate_div=10)
+        p[17]=105  # 1/8T
         assert render(fn,a,p,x[i:i+32],8)==render(fn,b,p,x[i:i+32],16)
     assert bytes(a)==bytes(b)
     # Repeated expansion/contraction across 6 voices, including edits

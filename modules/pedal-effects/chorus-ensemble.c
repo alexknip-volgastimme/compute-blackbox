@@ -173,7 +173,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     Chorus *s=state;
     if(p[LLFX_RESET]) {s->mode=0;s->phase=0.f;}
     configure(s,p);
-    float hz=llfx_sync_hz(p,s->rate);
+    float hz=p[11] ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(p,112,5)) : s->rate;
     if(hz>60.f)hz=60.f;
     float inc=hz*(TICK/48000.f);
     unsigned stereo=s->mode==2,write=s->write,age=s->age;

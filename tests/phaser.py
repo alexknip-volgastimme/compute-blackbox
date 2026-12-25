@@ -93,18 +93,18 @@ def verify(proc,State):
     for _ in range(16):
         block=[10000,-20000]*16
         assert call(proc,s,p,block)==call(proc,t,p,block[:16])+call(proc,t,p,block[16:])
-    # Native sync, independent of DMA size.
-    p=params(sync=8,stereo=1,drift=5)
-    struct.pack_into("<f",p,28,3.5)
+    # Tempo sync, independent of DMA size.
+    p=params(sync=1,stereo=1,drift=5)
+    p[13],p[17]=4,105  # 1/8
     assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
-    # Both feedback polarities self-oscillate after a seed impulse, but stay bounded.
-    for fb in (0,200):
-        seed=[FS//10]*2+[0]*(2*24000-2)
-        y=render(proc,State,params(depth=0,feedback=fb,mix=100),seed)[::2]
-        rms=math.sqrt(sum((a/FS)**2 for a in y[-4096:])/4096)
-        assert .05<rms<2,(fb,rms)
-        assert max(abs(a) for a in y)<2*FS
-    print("PHASER: dry, mono/stereo, all-pass energy, sync, DMA8/16 and bounded self-oscillation OK",flush=True)
+    # Keep the displayed +/-100% range and saturate the DSP at the old +/-86% settings.
+    seed=[FS//10]*2+[0]*(2*24000-2)
+    for endpoint,limit,inner in ((0,14,16),(200,186,184)):
+        def response(fb):
+            return render(proc,State,params(depth=0,feedback=fb,mix=100),seed)
+        assert response(endpoint)==response(limit)
+        assert response(inner)!=response(limit)
+    print("PHASER: dry, mono/stereo, all-pass energy, sync, DMA8/16 and feedback limits OK",flush=True)
 
 def profile(proc,State):
     for stages in (4,8,12,24):

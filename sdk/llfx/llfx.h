@@ -165,6 +165,28 @@ static inline float llfx_sync_seconds(const uint8_t *p, float free_seconds)
 {
     return llfx_sync_frames(p,free_seconds*48000.f)*(1.f/48000.f);
 }
+
+// Custom Sync controls use the native division numbers 1..18. Straight,
+// triplet and dotted groups each start at a whole note and halve six times.
+static inline unsigned llfx_tempo_bpm(unsigned bpm)
+{
+    return bpm>=LLFX_MIN_BPM && bpm<=LLFX_MAX_BPM ? bpm : LLFX_DEFAULT_BPM;
+}
+static inline float llfx_tempo_frames(unsigned bpm, unsigned division)
+{
+    if (!division || division>18) return 0.f;
+    unsigned ticks = division<=6 ? 384u>>(division-1) :
+                     division<=12 ? 256u>>(division-7) : 576u>>(division-13);
+    return (30000.f/llfx_tempo_bpm(bpm))*ticks;
+}
+static inline float llfx_tempo_hz(unsigned bpm, unsigned division)
+{
+    if (!division || division>18) return 0.f;
+    float whole = division<=6 ? 96.f/(60.f*384.f) :
+                  division<=12 ? 96.f/(60.f*256.f) : 96.f/(60.f*576.f);
+    unsigned note = division<=6 ? division-1 : division<=12 ? division-7 : division-13;
+    return (whole*(1u<<note))*llfx_tempo_bpm(bpm);
+}
 static inline float llfx_beat_phase(const uint8_t *p)
 {
     return llfx_clock_word(p,LLFX_BEAT_PHASE)*(1.f/2880000.f);

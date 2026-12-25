@@ -10,7 +10,7 @@ ELAD explicitly when replacing the effect in a chain.
 
 | Page | Control | Default | Behaviour |
 |---|---|---:|---|
-| 1 | Rate | 0.85 Hz (53) | 0.045–11.48 Hz exponential, with host Sync |
+| 1 | Rate | 0.85 Hz (53) | 0.045–11.48 Hz exponential, or a note division with SETUP → SYNC ON |
 | 1 | Range | 64 | Sets the sweep in Normal and comb position in Filter |
 | 1 | Color | 50 | Raises wet gain and positive, band-limited feedback |
 | 2 | Mix | 43 | Clean stereo dry at 0, dry/wet blend at 50, wet only at 100 |

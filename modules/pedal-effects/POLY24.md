@@ -132,3 +132,11 @@ Remove VCF MODE and its four-VCF PARALLEL topology, including the crossed filter
 ## v15: factory preset
 
 Factory preset: DRIVE 60, FUNDAMENTAL 80, LOWER/UPPER 70, Q 20 (raw 40), FLATTEN 80, WIDTH/SPREAD 0, TRANSRELEASE +12 st (raw 24), TAKEOVER off, ATTACK/RELEASE/TRANSTIME 0 ms, RESYNTH GAIN 0 dB, DRIFT/UNSTABLE 0, DRIFT RATE 0.50 Hz, SINE, FILTER off, DRY mute, WET -12 dB. Hidden settings, parameter layout, DSP, state size and latency are unchanged. Existing saved parameter values are unaffected. Earlier regression fingerprints use their historical factory values explicitly; the v15 factory case separately checks host/native and DMA8/16 parity.
+
+## v17: filter LFO tempo sync
+
+With FILTER on, SETUP contains SYNC OFF/ON. LFO RATE selects the original
+free rate or one of 18 note divisions at the same position in LFO. Both
+values are saved independently. The v13–v16 positional snapshot maps native
+LFO SYNC to the switch and division. The module retains the 32-byte port,
+4,416-byte state and one-frame latency. [POLY24 v16](../../archive/llfx/poly24/poly24-v16.llfx)

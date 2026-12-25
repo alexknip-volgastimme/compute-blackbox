@@ -8,6 +8,7 @@
       "title": "LFO",
       "fields": [
         "RATE",
+        "RATE DIV",
         "DEPTH",
         "LFO WAVE"
       ]
@@ -37,6 +38,15 @@
     },
     "SPREAD": {
       "widget": "slider"
+    },
+    "RATE": {
+      "widget": "slider"
+    },
+    "ENV DECAY": {
+      "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "SYNC"
   }
 }

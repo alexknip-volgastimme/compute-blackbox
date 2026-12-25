@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "modules/pedal-effects/chorus-bbd.c"
 SPEC = json.loads(SRC.with_suffix(".json").read_text())
 FS = 1 << 23
-DEFAULT = [28, 70, 42, 50, 50, 60, 0, 0, 10, 1, 0]
+DEFAULT = [28, 70, 42, 50, 50, 60, 0, 0, 10, 1, 0, 1]
 
 
 def params(rate=21, depth=50, manual=50, mix=50, feedback=20, volume=50,
@@ -122,7 +122,7 @@ def verify(fn, State):
     for i in range(512):
         p = params(i%101, i%101, i*7%101, i*13%101, i%101, i*3%101,
                    i*5%101, (i//24)%2, (i//12)%11, i%2)
-        struct.pack_into("<f", p, 28, 50. if i > 256 else .5)
+        p[10], p[11], p[17] = 1, 12 if i > 256 else 1, 250 if i > 256 else 120
         block = noise[i*32:(i+1)*32]
         assert render(fn, a, p, block, 8) == render(fn, b, p, block)
     print("Chorus BBD: levels, time, bandwidth, tails, bypass, stereo, edits and reset OK")
