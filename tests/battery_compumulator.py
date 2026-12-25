@@ -16,7 +16,8 @@ def exercise(firmware, work, mode, baseline=False):
     name = f"{'before' if baseline else 'after'}-{mode}"
     dest = work / name
     spec = dest.with_suffix(".json")
-    files = ("KENTAUR", "ritmik-amp", "hall")
+    files = (MODULES / "KENTAUR.llfx", ROOT / "archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx",
+             MODULES / "hall.llfx")
     events = [dict(frame=1000, battery_adc=620), dict(frame=20000, master_adc=870)]
     for i, frame in enumerate((22000, 23600, 25700, 119000, 122000), 1):
         events.append(dict(frame=frame, midi=service_frame(0x48, [9,i,0,0,0,0,0]).hex()))
@@ -25,7 +26,7 @@ def exercise(firmware, work, mode, baseline=False):
     if not baseline:
         events.extend([dict(frame=25500, expect={"analog_key":256}),
                        dict(frame=29000, expect={"analog_key":0})])
-    spec.write_text(json.dumps(dict(dma=mode, modules=[str(MODULES/(f+".llfx")) for f in files],
+    spec.write_text(json.dumps(dict(dma=mode, modules=[str(f) for f in files],
                                     events=events, require_cpu1_jobs=True)))
     subprocess.run([ROOT/"tools/compumulator.sh","run","--mode","strict","--firmware",firmware,
                     "--input",work/"input.wav","--scenario",spec,"--out",dest],check=True)

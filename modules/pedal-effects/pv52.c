@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PV52 AMP v4. The pedal takes its signal before this output network.
+// PV52 AMP. The pedal takes its signal before this output network.
 #include "pv52-core.h"
+#include "amp-volume.h"
+#define OUTPUT_LEVEL 1.65958691f // +4.40 dB library level trim
 _Static_assert(sizeof(Amp)==256,"manifest state");
 
 // Fixed response of the complete capture, separate from the drive tap.
@@ -63,7 +65,7 @@ INL void controls(Amp *s, const uint8_t *p)
     }
     const uint8_t *v = s->knob;
     if (dirty & 1) gain(s,v[GAIN]);
-    if (dirty & 2) llfx_volume_set(&s->volume,v[VOLUME]);
+    if (dirty & 2) amp_volume_set(&s->volume,v[VOLUME],OUTPUT_LEVEL);
     if (dirty & 124) {
         float b = (v[BASS]-50)*.02f, m = (v[MIDDLE]-50)*.02f;
         float t = (v[TREBLE]-50)*.02f;

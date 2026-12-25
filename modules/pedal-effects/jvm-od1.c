@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// JVM AMP v3, CPU0 only. Based on drive-profiler/jvm/package.py.
+// JVM AMP, CPU0 only. Based on drive-profiler/jvm/package.py.
 #include "calibration.h"
 #include "input-boost.h"
 _Static_assert(LLFX_SAMPLE_RATE==48000,"48 kHz required");
@@ -7,6 +7,7 @@ typedef float Real;
 #define MODE 4
 #define OS 2
 #define STATE_BYTES 236
+#define OUTPUT_LEVEL 0.69984200f // -3.10 dB library level trim
 #define P(n) FIT_##n
 #define FIT_F1 ((Real)168.48158495)
 #define FIT_D1 ((Real)0.69497525112)
@@ -317,7 +318,7 @@ INL void controls(JVM *s,const uint8_t *p)
     if(dirty&1) gain_setup(&s->gain,taper(v[GAIN]));
     if(dirty&14) stack_setup(&s->tone,v[BASS]*.01f,v[MIDDLE]*.01f,v[TREBLE]*.01f);
     if(dirty&112) power_setup(&s->pa,v[MASTER]*.01f,v[PRESENCE]*.01f,v[RESONANCE]*.01f);
-    if(dirty&128) s->level=LLFX_BLACK_BOX_FS_VOLTS_PEAK*.015f*v[VOLUME];
+    if(dirty&128) s->level=LLFX_BLACK_BOX_FS_VOLTS_PEAK*.015f*OUTPUT_LEVEL*v[VOLUME];
     if(dirty&(1u<<BOOST)) s->boost=input_boost(v[BOOST]);
     s->ready=1;
 }

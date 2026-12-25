@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// XTC AMP v1. Blue, normal mode. Empirical converter-FS model.
+// XTC AMP. Blue, normal mode. Empirical converter-FS model.
 // Offline references and calibration procedure in XTC.md.
-#include "volume.h"
+#include "amp-volume.h"
 #include "eq_svf.h"
 #define INL static inline __attribute__((always_inline))
+#define OUTPUT_LEVEL 1.55955250f // +3.86 dB library level trim
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "48 kHz required");
 
 enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, PRESENCE, RESONANCE, BOOST, KNOBS };
@@ -114,7 +115,7 @@ INL void controls(Amp *s, const uint8_t *p)
         v[i] += d;
         dirty |= 1u<<i;
     }
-    if (dirty & (1u<<VOLUME)) llfx_volume_set(&s->volume,v[VOLUME]);
+    if (dirty & (1u<<VOLUME)) amp_volume_set(&s->volume,v[VOLUME],OUTPUT_LEVEL);
     if (dirty & (1u<<GAIN)) {
         // Log taper. Spread cleanup over the lower half, slow the change
         // through crunch, then approach +13 dB at full travel.

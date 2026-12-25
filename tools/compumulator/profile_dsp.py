@@ -9,6 +9,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / "web/modules/pedal-effects-v1"
+RITMIK = ROOT / "archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx"
 DRIVE = ["KENTAUR", "ritmik-amp", "CAB-IR"]
 HEAVY = DRIVE + ["schwarzloch"]
 FULL_PITCH = DRIVE + ["poly-pitch", "nebelmaschine", "schwarzloch"]
@@ -26,10 +27,11 @@ def scenario(name, dma):
         "full-harm": DRIVE + ["polyharm", "nebelmaschine", "schwarzloch"],
     }[name]
     mask = (1 << len(chain)) - 1
-    s = dict(dma=dma, modules=[str(LIB / (m + ".llfx")) for m in chain],
+    packages = [RITMIK if m == "ritmik-amp" else LIB / (m + ".llfx") for m in chain]
+    s = dict(dma=dma, modules=[str(p) for p in packages],
              parameters={}, latency_impulse_frame=64,
              events=[dict(frame=128, expect={"fx_live.enabled": mask, "llp_missing": 0})],
-             require_execution=[m + ".llfx" for m in dict.fromkeys(chain)])
+             require_execution=[p.name for p in dict.fromkeys(packages)])
     if "ritmik-amp" in chain:
         s["parameters"]["1"] = {"CHANNEL": 3}
     if "CAB-IR" in chain:

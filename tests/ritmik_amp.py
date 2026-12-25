@@ -177,7 +177,7 @@ void compare(float *input, float *direct, float *filtered, unsigned size) {
 if __name__ == "__main__":
     spec = json.loads((SOURCE/"module.json").read_text())
     blob = PACKAGE.read_bytes()
-    assert blob == Path("web/modules/pedal-effects-v1/ritmik-amp.llfx").read_bytes()
+    assert blob == Path("archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx").read_bytes()
     size = spec["state_bytes"]
     assert list(blob[4:8]) == [129, 1, 4, 1] and int.from_bytes(blob[20:24], "little") == 48000
     assert int.from_bytes(blob[26:28], "little") == size

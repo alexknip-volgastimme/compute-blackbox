@@ -351,12 +351,12 @@
     },
     {
       "id": 1247169841,
-      "version": 3,
+      "version": 4,
       "name": "JVM AMP",
       "category": "Amp",
       "panelButton": "AMP",
-      "file": "JVM-AMP-v3.llfx",
-      "sha256": "dd739375797bc889f5bdf8adced3ce6b2b8ee85244d222da5b6edc6cbac128bb",
+      "file": "JVM-AMP-v4.llfx",
+      "sha256": "7f7eb4a4836842c8d705bb0173834d1ced484fd891e3b6dad17e297c8dfe6e35",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"

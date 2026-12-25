@@ -246,7 +246,7 @@ for (const legacy of [false,true]) {
   await assert.rejects(activateEffect(link,{id:5,generation:1},1,false),
     e=>e.pedalStatus===6 && e.message===(legacy ? "Audio configuration rejected" : "Wet lane occupied"));
 }
-let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
+let image=await readFile(new URL("../archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx",import.meta.url));
 assert.throws(()=>checkModule(image,true,true,false),/profile/);
 let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
 const encode=new TextEncoder();

@@ -343,6 +343,7 @@ def main():
     first = max(map(abs, left[1400:2000]))
     second = max(map(abs, left[2350:2950]))
     assert first > 0.3 * FS and 0.10 * first < second < 0.8 * first, (first, second)
+    paths["RITMIK AMP"] = ROOT / "archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx"
     for key in ["CAB IR", "CAB OPEN"]:
         names = ["KENTAUR", "RITMIK AMP", key, "POLYPITCH"]
         audio, r = capture("auto-" + paths[key].stem, names, dma="minimal")

@@ -1,6 +1,6 @@
 # RITMIK AMP
 
-Install firmware **m8-llfx-04** or a later build supporting LLFX 1.4. In the editor, open **LLFX library → Amp → RITMIK AMP**, choose **Install / update**, then **Add to chain**. [Effect package, version 4](../../../web/modules/pedal-effects-v1/ritmik-amp.llfx)
+RITMIK AMP is archived. Download the [v6 package](../../../archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx) and use **Library → Import LLFX / NAM** in Sound Editor. The package requires COMPUTE 0.4.6 or later. Existing installations and presets keep the same module ID.
 
 **CHANNEL** selects one of four preamps. **STOMP** independently switches the tone stack for the selected channel. Both controls have named values on the pedal and in the web editor.
 
@@ -25,7 +25,7 @@ Version 1 presets retain the seven knob settings. On recall the firmware derives
 
 ## Build and verification
 
-Use the pinned JieLi toolchain and run `make abi14-test` for the DSP, loader, preset and editor regressions. The SDK builds the image in `build/modules/pedal-effects/ritmik-amp.llfx`. ABI 1.4, ID `0x5254414d`, version 4, 272 bytes of private state. [Release checksums](../../../web/modules/pedal-effects-v1/SHA256SUMS)
+Use the pinned JieLi toolchain and run `make ritmik-amp` to build v6 explicitly or `make abi14-test` for the DSP, loader, preset and editor regressions. The SDK builds the image in `build/modules/pedal-effects/ritmik-amp.llfx`. ABI 1.4, ID `0x5254414d`, 272 bytes of private state. [Archived packages and checksums](../../../archive/llfx/ritmik-amp/)
 
 The regression runs the packaged pi32v2 instructions at 8 and 16 frames and compares PCM and final state with the native C build. It covers automation, channel switching, input rails, mono summing, silence, all tone-pot corners and gain response. In the isolated first-stage test, 9 kHz at a peak drive of 3 produced 6.5 dB less folded energy relative to the fundamental with ADAA enabled. The assembled amp was also exercised with Swanky Amp’s single-coil and humbucker DI recordings at their original levels. All four channels with each Stomp setting stayed inside the PCM rails at default controls. The firmware register model restored the module from Flash at DMA8. Sustained IRQ headroom and listening comparisons with the reference amplifiers require a physical pedal.
 

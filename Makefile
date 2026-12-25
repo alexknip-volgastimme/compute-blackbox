@@ -264,7 +264,7 @@ pedal-effects-test: nebelmaschine-test schwarzloch-test ritmik-test glitschmasch
 	python3 tests/pi32_calls.py
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
+pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -675,6 +675,7 @@ spl2-test: m7-test
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
 	python3 tools/llfx_inventory.py build/host/spl2 --spl2 build/host/spl2.llfx
 	python3 tools/llfx_inventory.py build/host/spl2 --effect-menu
+	build/host/spl2 --effect-menu archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx
 	python3 sdk/llfx/build.py tests/fixtures/ui-refs/module.json tests/fixtures/minimum-dma/pass.c build/host/ui-refs.llfx
 	build/host/spl2 --effect-menu build/host/ui-refs.llfx
 	build/host/spl2 --ui-storage build/host/ui-refs.llfx
