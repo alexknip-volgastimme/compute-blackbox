@@ -1,0 +1,18 @@
+{
+  "id": "0x484d3231",
+  "version": 1,
+  "name": "HM2",
+  "category": "DRV",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 300,
+  "latency_frames": 7,
+  "parameters": [
+    {"name": "LEVEL",   "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "LOW",     "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "HIGH",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "DIST",    "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "DRY MIX", "bits": 8, "min": 0, "max": 100, "default": 0,  "step": 1}
+  ]
+}
