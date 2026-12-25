@@ -784,10 +784,14 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
 #if COMPUTE_M7
     if (admission_frame) {
         if (paired && dma_admission.limit && admission_frame>PROBE_WARM_FRAMES+2*dma.mode->frames) {
+            // A fixed EQ reserve can make a shorter window fail at a
+            // lower raw ratio. Keep a failing pair as the witness.
+            if (window && service &&
+                (service>window || service+dma_admission.reserve>window*dma_admission.limit/100)) {
+                if (!dma_admission.excursions) dma_admission.interval=0;
+                if (dma_admission.excursions<2) ++dma_admission.excursions;
+            } else if (dma_admission.excursions) return;
             worst_pair(&dma_admission.peak,&dma_admission.interval,service,window);
-            if (window && service && dma_admission.excursions<2 &&
-                (service>window || service+dma_admission.reserve>window*dma_admission.limit/100))
-                ++dma_admission.excursions;
         }
         return;
     }

@@ -1385,22 +1385,19 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 }
 #endif
 #if COMPUTE_ADAPTIVE
-static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal, unsigned frames)
+enum { PROFILE_AUX=1, PROFILE_RAW=2 };
+static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal, unsigned frames, unsigned ports)
 {
+    (void)ports;
 #if COMPUTE_M7
     // Exercise raw-reading modules during admission, with a scratch input
     // independent of the writable profiling signal and the live DMA banks.
     int32_t input[EFFECT_FRAMES*SLOTS];
     int32_t send[2*EFFECT_FRAMES];
     LlfxAuxAudio port={send,input,1,0};
-    if (fx_resources(inst->image)) {
-        memcpy(input,signal,frames*SLOTS*sizeof *input);
-        llfx_aux_set(params,&port);
-    }
-    if (fx_raw_input_requested(inst->image)) {
-        memcpy(input,signal,frames*SLOTS*sizeof *input);
-        fx_raw_input_port(inst->image,params,input);
-    }
+    if (ports) memcpy(input,signal,frames*SLOTS*sizeof *input);
+    if (ports&PROFILE_AUX) llfx_aux_set(params,&port);
+    if (ports&PROFILE_RAW) fx_raw_input_port(inst->image,params,input);
 #endif
     CpuStamp begin = cpu_stamp();
 #if COMPUTE_M7
@@ -1411,13 +1408,13 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();
 #if COMPUTE_M7
-    if (fx_resources(inst->image)) llfx_aux_set(params,NULL);
+    if (ports&PROFILE_AUX) llfx_aux_set(params,NULL);
 #endif
     unsigned span = end.tick - begin.tick, irq = end.interrupts - begin.interrupts;
     return span > irq ? span - irq : 0;
 }
 
-static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
+static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,unsigned ports)
 {
     enum { PITCH, HARMONIZER, OCTAVE };
     unsigned id = fx_u32(inst->image + 12);
@@ -1472,7 +1469,7 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
                     phase += polyharm ? (at<8192 ? 286 : 56) : 9973;
                     signal[2*i] = signal[2*i+1] = ((int)(phase & 65535) - 32768) * 64;
                 }
-                unsigned ticks = fx_time_call(inst, params, signal, frames);
+                unsigned ticks = fx_time_call(inst, params, signal, frames, ports);
                 unsigned single = frames == 8 ? 0 : 1;
                 if (ticks > peak[single]) peak[single] = ticks;
                 if (frames == 16) {
@@ -1503,7 +1500,11 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
 
 static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
+    unsigned ports=0;
 #if COMPUTE_M7
+    // The port descriptors are immutable across all 1536 generic calls.
+    if (fx_resources(fresh->image)) ports|=PROFILE_AUX;
+    if (fx_raw_input_requested(fresh->image)) ports|=PROFILE_RAW;
     if (nam_effect(fresh)) {
         // A suffix executes concurrently on CPU1. Run it to advance the
         // model, but charge only the CPU0 prefix at the actual starting
@@ -1515,10 +1516,10 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
             unsigned peak=0;
             for (unsigned block=0;block<4;++block) {
                 p[5]=0;
-                unsigned ticks=fx_time_call(fresh,p,pcm,8);
+                unsigned ticks=fx_time_call(fresh,p,pcm,8,ports);
                 if (ticks>peak) peak=ticks;
                 p[5]=1;
-                fx_time_call(fresh,p,pcm,8);
+                fx_time_call(fresh,p,pcm,8,ports);
                 p[6]=0;
                 p[3]^=1;
             }
@@ -1530,19 +1531,19 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         return;
     }
 #endif
-    if (fx_profile_pitch(fresh)) return;
+    if (fx_profile_pitch(fresh,ports)) return;
     const uint8_t *image = fresh->image;
 #if COMPUTE_M7
-    // Reuse only the cold factory estimate for an identical binary and
-    // tempo at the same clock. Never cache DSP state, a live measurement,
+    // Reuse only the cold estimate for identical code, initial controls,
+    // tempo and clock. Never cache DSP state, a live measurement,
     // a graph qualification or a decision. Normalization happens below.
-    typedef struct { uint32_t crc; uint16_t mhz, bpm, t8, t16; } Hint;
+    typedef struct { uint32_t crc, key; uint16_t t8, t16; } Hint;
     static Hint hints[8];
     static unsigned cursor;
-    unsigned bpm=fresh->value[LLFX_BPM];
+    uint32_t key=(fx_budget_key(fresh)^clock_domain)*16777619u;
     for (unsigned i=0;active_mode<0 && i<8;++i) {
         const Hint *h=hints+i;
-        if (h->crc==fresh->crc && h->bpm==bpm && h->mhz==clock_domain) {
+        if (h->crc==fresh->crc && h->key==key && h->crc) {
             fresh->ticks8=h->t8;
             fresh->ticks16=h->t16;
             return;
@@ -1568,7 +1569,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 #ifdef FX_PROFILE_FEED
             if (!(at%1024)) FX_PROFILE_FEED();
 #endif
-            unsigned ticks = fx_time_call(fresh, params, signal, frames);
+            unsigned ticks = fx_time_call(fresh, params, signal, frames, ports);
             if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
             if (ticks > peak) peak = ticks;
         }
@@ -1576,7 +1577,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         else fresh->ticks16 = peak;
     }
 #if COMPUTE_M7
-    if (active_mode<0) hints[cursor++ & 7]=(Hint){fresh->crc,clock_domain,bpm,fresh->ticks8,fresh->ticks16};
+    if (active_mode<0) hints[cursor++ & 7]=(Hint){fresh->crc,key,fresh->ticks8,fresh->ticks16};
 #endif
 }
 #endif

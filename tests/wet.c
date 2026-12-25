@@ -414,6 +414,13 @@ int main(int argc, char **argv)
             FxInstance *inst=cold.slot[0];
             assert(inst && !inst->budget_frames);
             for (unsigned i=0;i<fx_state_bytes(inst->image);++i) assert(!inst->state[i]);
+            if (attempt==3) {
+                // A version upgrade may migrate controls before profiling.
+                before=calls8+calls16;
+                fx_put(inst->image,inst->value,0,fx_get(inst,0) ? 0 : 1);
+                fx_profile_sync(inst);
+                assert(calls8+calls16>before);
+            }
             inst->state[0]=42;
         }
         master_bpm=bpm;
@@ -421,6 +428,25 @@ int main(int argc, char **argv)
         assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));
         assert(!set_latency(-1,80));
         mode_is(8);
+        {
+            // The higher raw ratio passes with EQ, the shorter window fails.
+            __typeof__(dma_meter) meter=dma_meter;
+            __typeof__(dma_admission) saved=dma_admission;
+            dma_admission=(__typeof__(dma_admission)){.limit=90,.reserve=432};
+            admission_frame=PROBE_WARM_FRAMES+64;
+            dma_meter.previous_service=3150;
+            dma_meter.block_window=4000;
+            adaptive_observe(0,1,0);
+            assert(!dma_admission.excursions);
+            dma_meter.previous_service=2950;
+            dma_meter.block_window=3750;
+            adaptive_observe(0,1,0);
+            assert(dma_admission.excursions==1);
+            assert(dma_admission.peak==2950 && dma_admission.interval==3750);
+            admission_frame=0;
+            dma_meter=meter;
+            dma_admission=saved;
+        }
         run_periods(48);
         assert(!fx_toggle(1));
         run_periods(48);

@@ -56,7 +56,7 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
         // Freeze the exact measured window before the next edge.
         dma_admission.limit=0;
         fm1_irq_on();
-        if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval &&
+        if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval && !dma_admission.excursions &&
             dma_admission.peak+reserve<=
             dma_admission.interval*limit/100)
             dma_admission.result=PROBE_ACCEPTED;
