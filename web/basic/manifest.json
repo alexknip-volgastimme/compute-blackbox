@@ -219,12 +219,12 @@
     },
     {
       "id": 1313161804,
-      "version": 16,
+      "version": 17,
       "name": "NEBELMASCHINE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "9b48728e43446a640e2eb60d3e21f6ffd535072732db7304e6006d7bed3f638b",
+      "sha256": "ff225c73c9a3d8c5c9b10fb185b83b1803c8c6cf5a127ede442789d8614965ee",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi"

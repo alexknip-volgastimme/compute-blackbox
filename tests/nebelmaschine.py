@@ -76,6 +76,39 @@ def compare(model, host):
         print(f"CPU0 PI32 instruction peaks per DMA{block} callback: {peaks}", flush=True)
 
 
+def activation(host):
+    run = host.llfx_process
+    pcm = [4194304] * 16
+    for reset in (0, 1):
+        state = State()
+        p = knobs(DRY=57, WET=57, FEEDBACK=0)
+        p[16] = reset
+        assert call(run, state, p, pcm) == pcm  # unity dry through the first DMA8
+        assert 0 < host.wet_gain(state) < .08
+        p[16] = 0  # one-shot on a scrubbed slot
+        for _ in range(32):
+            call(run, state, p, pcm)
+        history = [host.recorded(state, i) for i in range(129)]
+        assert history[0] == 0 and abs(history[-1] - 16384) <= 1
+        step = max(abs(a - b) for a, b in zip(history, history[1:]))
+        assert step <= 256, (reset, step)  # 128 ideal steps plus resampler settling
+
+        for dry, target in ((55, 10**(-2/20)), (0, 0)):
+            state = State()
+            p = knobs(DRY=dry, WET=0)
+            p[16] = reset
+            start = call(run, state, p, pcm)
+            if dry:
+                assert pcm[0] * .97 < start[0] < pcm[0]
+            else:
+                assert not any(start)
+            p[16] = 0
+            for _ in range(128):
+                settled = call(run, state, p, pcm)
+            assert abs(settled[0] - target * pcm[0]) <= 4, (dry, reset, settled[0])
+    print("PASS activation recording splice and dry/wet gain ramps")
+
+
 def music(host):
     run = host.llfx_process
     # At unity output, dry stereo is bit-exact even at both PCM rails.
@@ -293,6 +326,7 @@ if __name__ == "__main__":
             'unsigned voice_count(Nebel *e) {return e->voices;}\n'
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
+            'float wet_gain(Nebel *e) {return e->wet;}\n'
             'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return i < e->voices ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
@@ -300,6 +334,7 @@ if __name__ == "__main__":
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)
         host = ct.CDLL(str(work/"host.so"))
         host.grain_hz.restype = ct.c_float
+        host.wet_gain.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
         assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((26,3,129,0))
@@ -309,4 +344,5 @@ if __name__ == "__main__":
         model = translate(b[text:text+int.from_bytes(b[28:30],"little")],int.from_bytes(b[30:32],"little"),work,
                           ct.sizeof(State),ct.sizeof(Params),128,count_instructions=True)
         compare(model,host)
+        activation(host)
         music(host)

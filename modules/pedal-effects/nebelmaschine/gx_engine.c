@@ -5,6 +5,7 @@
 #include "levels.h"
 
 _Static_assert(sizeof(Nebel) == 67596, "manifest state size");
+enum { GX_RESUME = 128, GX_GAIN_RAMP = 512 };
 
 INLINE float random01(Nebel *e)
 {
@@ -121,7 +122,7 @@ INLINE void controls(Nebel *e, const uint8_t *values, float sync_hz)
 
     float dry_target = output_gain(llfx_bits(values,99,7));
     float wet_target = output_gain(llfx_bits(values,106,6));
-    if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
+    if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = GX_GAIN_RAMP;
     e->dry_target = dry_target;
     e->wet_target = wet_target;
 }
@@ -146,7 +147,7 @@ INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
         if (!frozen) {
             e->scan_offset = 0.f;
             e->resume_from = e->history[(e->write-1)&GX_MASK];
-            e->resume_left = 128;
+            e->resume_left = GX_RESUME;
         }
     }
 }
@@ -253,9 +254,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     }
     if (first) {
         e->random = 0x9e3779b9;
-        e->dry = e->dry_target;
-        e->wet = e->wet_target;
-        e->gain_ramp = 0;
+        // Fresh and scrubbed instances start with zeroed history, resume
+        // anchor and wet gain. Fade the recording before it reaches any grain.
+        e->resume_left = GX_RESUME;
+        // controls() armed the gain ramp. Leave a muted dry path at zero:
+        // a preset recall can reuse a scrubbed slot just like a bypass toggle.
+        if (e->dry_target) e->dry = 1.f;
         e->countdown = 1.f;
         e->norm = 1.41421356f;
         e->feedback = e->feedback_target;
@@ -266,10 +270,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         (void)convert(e->dec,llfx_mono(pcm+2)*(1.f/256.f));
         if (!e->frozen) {
             float s = clamp(x + e->fb_last,-32768.f,32767.f);
-            // Join the two recording segments locally. Repeated releases
-            // anchor to the last value actually written, even mid-ramp.
+            // Start at zero or join the frozen history at its last sample.
+            // Slew the write itself so grains and recirculation see the splice.
             if (e->resume_left) {
-                float mix = (128-e->resume_left)*(1.f/128.f);
+                float mix = (GX_RESUME-e->resume_left)*(1.f/GX_RESUME);
                 s = e->resume_from + mix*(s-e->resume_from);
                 --e->resume_left;
             }
