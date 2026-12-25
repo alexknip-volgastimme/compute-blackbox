@@ -275,6 +275,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1213018673,
+      "version": 1,
+      "name": "HM2",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/hm2.llfx",
+      "sha256": "d8ed154d2e3ca9e2827ad04ebdec301b940ca3e9716222042cc9ef6455490523",
+      "origin": "COMPUTE",
+      "packageBytes": 5864,
+      "stateBytes": 300,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1414480945,
       "version": 3,
       "name": "TOMMY OD",
