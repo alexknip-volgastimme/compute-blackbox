@@ -18,6 +18,8 @@ export function describeModule(bytes) {
   const meta=(b[4]&128)?end-get16(b,end-2):0;
   const flags=meta?b[meta+9]:0;
   const sequence=b[33]===4 || b[33]===6;
+  let schema=Math.imul(2166136261^b[6],16777619)>>>0;
+  const hash=bytes=>{for(const value of bytes) schema=Math.imul(schema^value,16777619)>>>0;};
   const params=[];
   for(let i=0;i<count;i++) {
     const at=start+i*stride, width=wide&&!packed?8:12, v=at+width;
@@ -25,9 +27,13 @@ export function describeModule(bytes) {
     const value=wide?get16(b,v+4):b[v+2], step=wide?b[v+6]:b[v+3];
     const unit=wide?b[v+7]:0, table=packed?get16(b,at+22):0, size=1+(max-min)/step;
     const m=meta?meta+10+14*i:0;
+    const word=wide?2:1;
+    hash(b.subarray(at,v+2*word));
+    hash(b.subarray(v+3*word,v+3*word+(packed?4:word)));
     let choices=[];
     if(table) {
       const first=labels+table-1;
+      hash(b.subarray(first,first+size*(unit===9 || unit===10?2:12)));
       choices=Array.from({length:size},(_,k)=>{
         if(unit===9 || unit===10) {
           const n=get16(b,first+2*k);
@@ -45,6 +51,16 @@ export function describeModule(bytes) {
       offset:packed?b[at+20]:i*(wide?16:8),bits:packed?b[at+21]:wide?16:8});
   }
   let ui=empty, layout=null, rules=[], limit=0;
+  const snapshotTag=b[4]&64 ? "X" : sequence ? "W" : b[33]===3 ? "N" : "P";
+  const migrations=[];
+  if(meta) {
+    let at=meta+10+14*count+((b[4]&64)?1+count:0)+(flags&4?7:0)+(flags&8?7:0);
+    if(flags&64) at+=2+5*b[at+1];
+    for(let i=0;i<b[meta+8];i++,at+=6+2*count) {
+      if(at+6+2*count>end-2) throw Error("Invalid LLFX migration table.");
+      migrations.push({tag:String.fromCharCode(b[at]),count:b[at+1],schema:get32(b,at+2),fields:b.slice(at+6,at+6+2*count)});
+    }
+  }
   if(flags&16) {
     const size=get16(b,end-4);
     ui=b.slice(end-2-size,end-4);
@@ -73,6 +89,6 @@ export function describeModule(bytes) {
   }
   const [name,category=""]=dec.decode(b.subarray(40,60)).split("\0");
   return {id,version,name,category,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
-    params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,
+    params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,snapshotTag,schema,migrations,
     features:(cab?18:0)|(nam?4:0)|(ui.length?8:0)|(ui[2]?1:0)};
 }

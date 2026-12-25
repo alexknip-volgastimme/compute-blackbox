@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // In-memory editor peer. No Web MIDI, Bluetooth, audio, or browser storage.
 // Uses the same LLFX file validation and editor messages as the real client.
-import {describeModule} from "./llfx-description.js?v=ui-081";
+import {describeModule} from "./llfx-description.js?v=tempo-1";
 export {describeModule};
 import {midiDefaults} from "./midi-defaults.js";
 import {edit} from "./llfx.js?v=editor-081";
@@ -45,6 +45,24 @@ function fresh(name="Demo") {
 }
 function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[true,true,true,true]};}
 
+function restoreValues(module,old,values) {
+  const row=module.migrations.find(m=>m.tag===old.snapshotTag && m.count===old.params.length && m.schema===old.schema);
+  if(!row) return module.params.map((p,k)=>values[k]??p.value);
+  const packed=new Uint8Array(32);
+  old.params.forEach(({offset,bits},k)=>{
+    for(let bit=0;bit<bits;bit++) packed[(offset+bit)>>3]|=((values[k]>>bit)&1)<<((offset+bit)&7);
+  });
+  return module.params.map((p,k)=>{
+    const offset=row.fields[2*k], bits=row.fields[2*k+1];
+    if(!bits) return p.value;
+    let value=0;
+    for(let bit=0;bit<bits;bit++) value|=((packed[(offset+bit)>>3]>>((offset+bit)&7))&1)<<bit;
+    if(value<p.min) return p.min;
+    if(value>p.max) return p.max;
+    return p.min+Math.floor((value-p.min+p.step/2)/p.step)*p.step;
+  });
+}
+
 export class DemoPedal {
   constructor() {
     this.modules=new Map();this.impulses=new Map();this.micros=new Map();
@@ -72,7 +90,8 @@ export class DemoPedal {
     m.generation=++this.generation;this.modules.set(m.id,m);
     if(old) {
       for(const preset of [this.working,...this.presets.filter(Boolean)])
-        for(const slot of preset.slots) if(slot?.id===m.id) slot.values=m.params.map((p,k)=>slot.values[k]??p.value);
+        for(const slot of preset.slots) if(slot?.id===m.id) slot.values=restoreValues(m,old,slot.values);
+      for(const row of this.micros.get(m.id)||[]) row.values=restoreValues(m,old,row.values);
     }
     this.library++;this.rev++;
     return m;
