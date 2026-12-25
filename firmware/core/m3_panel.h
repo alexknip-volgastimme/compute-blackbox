@@ -754,12 +754,12 @@ enum { PANEL_RECOVERY=1, PANEL_EDITOR_PROMPT };
 // HOME + FX retains ROM recovery.
 static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
 {
-    static uint16_t previous, stable;
+    static unsigned previous, stable;
     static uint8_t foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
-    static uint16_t held, drain_keys;
+    static unsigned held, drain_keys;
     static uint8_t push_pending, push_page;
     static struct {
         uint32_t at, right_at;
