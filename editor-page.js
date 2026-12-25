@@ -1,9 +1,10 @@
+import {Updater} from "./pxota.js?v=identity-1";
 import {identifyEditor} from "./editor-firmware.js?v=1";
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-082";
 import {startCopilot} from "./copilot.js?v=editor-081";
-import { startEditor } from "./editor.js?v=momentary-1";
+import { startEditor } from "./editor.js?v=presets-1";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
@@ -44,10 +45,10 @@ function connectedLink(selected) {
   return session.connectedLink(selected);
 }
 const session=pedalSession(()=>{},port=>{
-  if (device?.transport==="Bluetooth") return;
-  if (device && port.id && port.id!==device.inputId && port.id!==device.outputId) return;
+  if (!device || device.transport==="Bluetooth") return;
+  if (port.id && port.id!==device.inputId && port.id!==device.outputId) return;
   if ((writing && !readingReport) || probing) return;
-  device=null; $("state").textContent=stage ? "USB disconnected · reconnect" : "Check USB connection"; render();
+  device=null; $("state").textContent=stage ? "USB disconnected · reconnect" : "Waiting for USB"; render();
 });
 async function selectedLink(selected) {
   if (selected.transport==="Bluetooth") return connectedLink(selected);
@@ -102,8 +103,69 @@ function render(){
     $("d-fw").textContent=device.firmwareInfo.version;
   }
 }
+// Auto-connect only on the editor page. Never run the installer's broad
+// MIDI search, prompt for a permission or queue behind a firmware transfer.
+let usbOpening, usbAccess, usbTimer, usbPaused=false;
+function openUSB() {
+  return usbOpening ??= session.open().then(updater=>{
+    usbAccess=updater.access;
+    usbAccess.addEventListener?.("statechange",({port})=>{
+      if (port.state==="connected") scheduleUSB();
+    });
+    return updater;
+  }).catch(error=>{usbOpening=null;throw error;});
+}
+function autoAllowed() {
+  return !usbPaused && !device && !stage && !probing && !writing && !document.hidden &&
+    $("transport").value==="USB" && !!navigator.locks;
+}
+function scheduleUSB(delay=200) {
+  clearTimeout(usbTimer);
+  if (usbAccess && autoAllowed()) usbTimer=setTimeout(autoUSB,delay);
+}
+function computePorts(ports) {
+  return [...ports.values()].filter(p=>p.state==="connected" && /\bCOMPUTE\b/i.test(p.name) &&
+    !/ota|loader|recovery/i.test(p.name));
+}
+async function autoUSB() {
+  if (!autoAllowed()) return;
+  const inputs=computePorts(usbAccess.inputs), outputs=computePorts(usbAccess.outputs);
+  if (inputs.length!==1 || outputs.length!==1) return;
+  try {
+    const acquired=await usePedal(async()=>{
+      if (!autoAllowed()) return true;
+      probing=true;
+      render();
+      try {
+        const match=await new Updater({inputs,outputs}).find();
+        if (!match) return true;
+        const {id,link,name}=match;
+        try {
+          const selected={id,name,transport:"USB",inputId:link.input.id,outputId:link.output.id};
+          await identifyEditor(selected,link);
+          if (!link.lost && !stage && !document.hidden) {
+            device=selected;
+            $("state").textContent="USB connected";
+          }
+        } finally {link.close();}
+        return true;
+      } finally {probing=false;render();}
+    },true);
+    if (!acquired) scheduleUSB(1000);
+  } catch { /* Leave Connect available for manual diagnosis. */ }
+}
+async function startUSB() {
+  if (!navigator.requestMIDIAccess || !navigator.permissions?.query || !autoAllowed()) return;
+  try {
+    const permission=await navigator.permissions.query({name:"midi",sysex:true});
+    if (permission.state!=="granted" || !autoAllowed()) return;
+    await openUSB();
+    scheduleUSB();
+  } catch { /* Permission checks are optional. Only Connect may prompt. */ }
+}
 async function connect() {
   if (probing || writing) return;
+  if ($("transport").value==="USB") usbPaused=!!device;
   if (device) {
     probing=true;
     render();
@@ -151,7 +213,7 @@ async function connect() {
     }
     if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
     await editor?.idle();
-    const updater=await session.open();
+    const updater=await openUSB();
     await usePedal(async()=>{
       const selected=await updater.identify();
       if (!selected) throw Error("Pedal not found");
@@ -293,6 +355,7 @@ for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=
   device=null;
   reconnectPedal=null;
   selectTransport(selector.value);
+  if (selector.value==="USB") {usbPaused=false;startUSB();}
 };
 $("connect").onclick = connect;
 bindTelemetryPreference($("installation-statistics"));
@@ -319,6 +382,7 @@ function route() {
     if (open) editor?.closeMemory();
     $("editor-view").hidden=open;
     $("copilot").hidden=!open;
+    if (!open) startUSB();
     document.title=open ? "COMPUTE — Copilot" : "COMPUTE — LLFX Preset Editor";
     render();
   }
@@ -337,3 +401,6 @@ window.addEventListener("pagehide",()=>{
 });
 window.addEventListener("beforeunload",e=>{ if(writing){e.preventDefault();e.returnValue="";} });
 render();
+
+document.addEventListener("visibilitychange",()=>{if (!document.hidden && !device) startUSB();});
+startUSB();

@@ -13,7 +13,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 
-<link rel="stylesheet" href="editor.css?v=dma-082">
+<link rel="stylesheet" href="editor.css?v=presets-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -76,9 +76,6 @@
       <option value="0">PRESET</option><option value="1">SAFE</option><option value="2">FIXED 32</option>
       <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
     </select></label>
-    <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
-
-    <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
   </fieldset>
@@ -98,12 +95,26 @@
     </div>
     <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
   </fieldset>
+  <fieldset class="card" id="preset-settings" disabled>
+    <legend>Preset Settings</legend>
+    <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
+    <small>Save and reload this preset to apply the clock setting.</small>
+    <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
+    <label><input id="long-tap-mute" type="checkbox" aria-describedby="auto-tap-help"> Mute input during Auto Tap</label>
+    <small id="auto-tap-help">Hold LEFT for 1.2 seconds to detect tempo from your playing. With mute on, you hear only the effect tails.</small>
+  </fieldset>
   <fieldset class="card" id="midi-preset" disabled>
     <legend>Preset Settings · MIDI Assignments</legend>
     <p class="note">Up to eight targets. Share a CC or set MIN above MAX to invert. Save the preset to keep your assignments.</p>
     <div id="midi-rows"></div>
   </fieldset></section>
 
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title">Import preset</h2>
+    <p id="import-filename"></p>
+    <label>Destination <select id="import-target"></select></label>
+    <div class="row"><button id="import-cancel" autofocus>Cancel</button><button id="import-write">Import</button></div>
+  </dialog>
   <dialog id="save-as-dialog" aria-labelledby="save-as-title">
     <h2 id="save-as-title">Save preset as</h2>
     <label>Destination <select id="save-as-target"></select></label>
@@ -121,15 +132,24 @@
       <label><span class="visually-hidden">Search presets</span><input id="preset-search" type="search" placeholder="Search presets"></label>
       <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
 
-      <details><summary>Manage presets</summary>
-      <div class="row"><button id="live-new">New empty preset</button><button id="live-copy">Save preset as…</button></div>
-      <div class="preset-files">
-        <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
-        <button id="live-import">Write to selected slot</button>
-      </div>
-      <label>Preset color <select id="preset-color"></select></label>
-      <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
-      <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
+      <details id="preset-actions" open>
+        <summary>Manage presets</summary>
+        <div class="preset-buttons">
+          <button id="preset-save" class="go">Save</button>
+          <button id="live-copy">Save as…</button>
+          <button id="live-new">New empty preset</button>
+        </div>
+        <label for="live-name">Name</label>
+        <div class="preset-name">
+          <input id="live-name" maxlength="16" autocomplete="off">
+          <button id="live-rename" aria-label="Apply preset name" title="Apply name (Enter)">Set</button>
+        </div>
+        <fieldset id="preset-color"><legend>Preset color</legend><div id="preset-swatches"></div></fieldset>
+        <div class="preset-files">
+          <button id="live-import">Import .llp</button>
+          <input type="file" id="live-file" accept=".llp" hidden>
+          <button id="live-export" title="Export the selected saved slot without unsaved changes">Export saved</button>
+        </div>
       </details>
       </aside>
       <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a COMPUTE pedal.</h2><button id="live-save">Save</button></div>
@@ -273,4 +293,4 @@
 
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=momentary-1"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=presets-1"></script></body></html>
