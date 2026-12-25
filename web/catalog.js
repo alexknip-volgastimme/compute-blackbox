@@ -9,11 +9,12 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
+  release("0.8.4-dma", "81b229c8dcf6d22ecdb421bf39790818d56c562f784e4e004132527dd91cec3d"),
 ];
 export const defaultVersion = builds[0].version;
-// Keep recovery and diagnostic images out of the public picker.
+// Only the paired Adaptive DMA trial is selectable in this preview.
 export function installerChoices() {
-  return [builds[0]];
+  return [builds[0], ...experiments.filter(entry=>entry.version==="0.8.4-dma")];
 }
 
 async function getBytes(url) {

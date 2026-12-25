@@ -82,10 +82,10 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#firmware-details")).to_have_count(0)
         picker = page.locator("#firmware-version")
         expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text([default_version + " · Recommended"])
-        expect(page.locator("#version-control")).to_be_hidden()
+        expect(picker.locator("option")).to_have_text([default_version + " · Recommended", "0.8.4-dma · Experimental"])
+        expect(page.locator("#version-control")).to_be_visible()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
-        if version in ("0.8.1", "0.8.2-dma", "0.8.3", default_version):
+        if version in ("0.8.1", "0.8.2-dma", "0.8.3", "0.8.4-dma", default_version):
             expect(page.locator("#basic-modules")).not_to_be_checked()
         else:
             expect(page.locator("#basic-modules")).to_be_checked()
@@ -115,6 +115,7 @@ if __name__ == "__main__":
         check(browser, False, version="0.8.1")
         check(browser, False, version="0.8.2-dma")
         check(browser, False, version="0.8.3")
+        check(browser, False, version="0.8.4-dma")
         check(browser, False, version=default_version)
         for wireless in (False, True):
             check(browser, True, wireless, version="0.7.15-ble", reject=True)
@@ -122,5 +123,6 @@ if __name__ == "__main__":
             check(browser, True, wireless, version="0.8.1")
             check(browser, True, wireless, version="0.8.2-dma")
             check(browser, True, wireless, version="0.8.3")
+            check(browser, True, wireless, version="0.8.4-dma")
             check(browser, True, wireless, version=default_version)
         print("PASS Chromium installer, renamed MIDI ports, editor USB and BLE firmware identity")

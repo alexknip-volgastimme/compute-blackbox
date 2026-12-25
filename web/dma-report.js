@@ -32,7 +32,52 @@ function chainLines(chain) {
   return lines;
 }
 
-export function dmaLines(page,chain,table=[]) {
+const status=["OK","format","ABI","bounds","CRC","order","DMA / mode","Flash full","I/O","damaged",
+  "state RAM","code RAM","instances","slot used","parallel","not installed","audio busy","update pending"];
+const slotName=n=>n===255 ? "working" : n || "–";
+function historyLines(history) {
+  if (!history) return [];
+  const lines=["Recent DMA decisions · oldest first · TIMER4 ticks at 24 MHz"];
+  for (const p of history) {
+    const view=new DataView(p.buffer,p.byteOffset,p.byteLength);
+    const word=i=>view.getUint32(i,true), half=i=>view.getUint16(i,true);
+    const [qualified,failed,budget,faults,worker,state,from,to,result,stage,back,retry]=p.subarray(112);
+    const [kind,previous,requested,chosen,actual,declared,floor,effective,override,radio,eq,eligible,trial,flags]=p.subarray(14);
+    const cause=[to && "preset "+slotName(from)+" → "+to,word(4) && triggers[kind],
+      flags&2 && "budget pressure",flags&4 && "DMA fault",flags&8 && "startup fault"].filter(Boolean);
+    lines.push("#"+word(0)+" · "+word(88)+" ms · "+cause.join(" + ")+" · "+(status[result] ?? result),
+      "  Graph "+(word(92) ? hex(word(92)) : "–")+" → "+(word(4) ? hex(word(4)) : "unplanned")+
+      " · DMA previous / requested / chosen / actual "+[previous,requested,chosen,actual].map(n=>n || "–").join(" / "));
+    if (stage || back || retry) lines.push("  "+["","park/read","stage","admission/cursor"][stage&3]+
+      " · initial "+(status[stage>>2] ?? (stage>>2))+" · "+(["no rollback","original resumed","cold retry succeeded",
+      "original reconstructed","RAW THRU","audio offline"][back] ?? back)+(retry ? " · retry "+(status[retry] ?? retry) : ""));
+    if (word(4)) lines.push("  "+half(12)+" MHz · "+services(half(10))+" · BLE "+radio+" · enabled slots "+slots(half(8))+
+      " · EQ "+eq+" · override "+overrides[override],
+      "  LLFX minimum / floor / effective "+[declared,floor,effective].join(" / ")+" · eligible "+sizes(eligible)+
+      " · trial "+(reasons[trial] ?? trial)+" · qualified "+sizes(qualified)+" · failed "+sizes(failed)+
+      " · budget veto "+sizes(budget)+" · fault veto "+sizes(faults));
+    const workers=["busy","wet","SPL2","NAM","sync tail"].filter((_,i)=>worker&(2<<i));
+    lines.push("  CPU1 "+(worker&1 ? "online" : "offline")+(workers.length ? " · "+workers.join(", ") : "")+
+      " · recovery "+(state&1)+" · topology "+((state>>1)&1)+" · backoff "+(state>>2),
+      "  Prior IRQ peak "+capped(half(104),65535)+" · minimum free ticks "+half(106)+" · cumulative misses "+word(96)+
+      " · faults "+capped(half(110),65535)+" · ALNK underruns "+word(100)+" · USB underruns "+capped(half(108),65535));
+    for (const [i,n] of frames.entries()) {
+      const o=28+12*i,[reason,bits,limit,count]=p.subarray(o+8,o+12);
+      if (!reason && !bits && !word(o)) continue;
+      const tags=[reasons[reason] ?? reason,bits&1 && "measured",bits&2 && "veto",bits&16 && "bank failure",
+        bits&4 && !(bits&8) && "no pair"].filter(Boolean);
+      lines.push("  DMA"+n+" · "+tags.join(" · ")+" · estimate "+(word(o) || "–")+" · "+
+        (bits&4 ? "trial" : kind===4 && n===previous ? "prior pair" : "forecast")+
+        " "+(half(o+4) ? capped(half(o+4),65535) : "–")+"/"+(half(o+6) || "–")+
+        (limit ? " · limit "+limit+"%" : "")+(count ? " · faults "+capped(count,255) : ""));
+    }
+    lines.push("");
+  }
+  if (!history.length) lines.push("No events since boot.");
+  return lines;
+}
+
+export function dmaLines(page,chain,table=[],history) {
   const lines=["DMA Diagnostics"];
   if (!page) return [...lines,"Adaptive DMA evidence unavailable with this firmware."];
   const v=new DataView(page.buffer,page.byteOffset,page.byteLength);
@@ -53,7 +98,7 @@ export function dmaLines(page,chain,table=[]) {
   if (result) lines.push("Checks since last rise / boot "+capped(u16(96),65535)+" · last check "+hex(u32(88))+" DMA"+page[99]+
     " · "+(result===4 && peak ? "load rounded to 0%" : recovery[result])+
     (result<10 ? " · decision load "+load(peak,page[99]) : ""));
-  lines.push(...chainLines(chain),"");
+  lines.push(...chainLines(chain),"",...historyLines(history));
   if (!u32(0)) {
     lines.push("No saved rise or admission trial since boot.");
     table.push("DMA  Current history");
