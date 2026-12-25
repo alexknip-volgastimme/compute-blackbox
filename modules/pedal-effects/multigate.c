@@ -45,16 +45,27 @@ INLINE void configure(Multigate *g, const uint8_t *p)
     for (unsigned i=0; i<BANDS; ++i) g->band[i].sustain = g->band[i].open*.56f;
 
     float decay = p[1] > 100 ? 100 : p[1];
-    float step = (1.f/6)/(1.f+decay*(.29f+decay*(.001f+.00011f*decay)));
-    g->band[LOW].release = step*(1.f/.7f);
+    // Stretch short fades most and keep the three tails closer together.
+    float step = (1.f/6)/(1.5f+decay*(.45f+decay*(.0013f+.000102f*decay)));
+    g->band[LOW].release = step*(1.f/.81f);
     g->band[MID].release = step;
-    g->band[HIGH].release = step*2.f;
+    g->band[HIGH].release = step*(1.f/.68f);
 }
 
 INLINE void set_target(Band *b, float gain)
 {
     b->target = gain;
     b->step = (gain-b->gain)*(1.f/TICK);
+}
+
+// Carry the attack slope across detector boundaries. Ease into unity
+// over the last tick if the pick arrived partway through a window.
+INLINE void rise(Band *b, unsigned frames)
+{
+    b->phase = 1.f;
+    if (b->step <= 0.f) b->step = (1.f-b->gain)*(1.f/(2*TICK));
+    b->target = b->gain + frames*b->step;
+    if (b->target >= 1.f) set_target(b,1.f);
 }
 
 INLINE void mode(Multigate *g)
@@ -103,14 +114,15 @@ INLINE void envelope(Multigate *g)
         if (attack) pick(&b[i]);
         b[i].peak = 0.f;
         if (b[i].hold) {
-            b[i].phase = 1.f;
+            rise(&b[i],TICK);
             active = 1;
         } else {
             b[i].phase -= b[i].release;
             if (b[i].phase < 0.f) b[i].phase = 0.f;
+            // Zero slope at both ends. Approach silence gently as 2t² − t⁴.
+            float t2 = b[i].phase*b[i].phase;
+            set_target(&b[i],t2*(2.f-t2));
         }
-        float phase = b[i].phase;
-        set_target(&b[i],phase*phase*(3.f-2.f*phase));
     }
     if (!active) g->wide = 0;
     mode(g);
@@ -163,11 +175,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             g->wide = 1;
             for (unsigned j=0; j<BANDS; ++j) {
                 pick(&b[j]);
-                b[j].phase = 1.f;
-                // Keep the full ramp slope even when the pick lands on
-                // the last sample of a detector tick.
-                set_target(&b[j],1.f);
-                b[j].target = b[j].gain + (TICK-g->tick)*b[j].step;
+                // Leave a rising band on its existing ramp through this tick.
+                if (b[j].step <= 0.f) rise(&b[j],TICK-g->tick);
             }
             mode(g);
         }

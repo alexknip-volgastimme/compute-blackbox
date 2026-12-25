@@ -88,12 +88,18 @@ def timing(process):
         minus_one = next(i for i, g in enumerate(gains) if min(g) >= 10**(-1/20))
         starts = [next(i for i, g in enumerate(gains[n:]) if g[b] < 1) for b in range(3)]
         durations = [next(i+1 for i, g in enumerate(gains[n:]) if g[b] <= .001) - starts[b] for b in range(3)]
-        assert open_ == 0 and minus_one == 7
+        assert open_ == 0 and minus_one == 14
         assert min(gains[n-1]) == 1 and not any(out[-128:])
         assert starts == [128]*3, starts
-        lower, upper = {0:(.85,1.3),15:(5,8),30:(12,16),50:(25,35),75:(65,80),100:(145,152)}[decay]
+        lower, upper = {0:(1.4,1.6),15:(8.5,9),30:(18,19),50:(38,40),75:(83,85),100:(157,159)}[decay]
         assert lower <= durations[1]/48 <= upper, durations
-        assert durations[2] < durations[0] < durations[1], durations
+        for band, ratio in enumerate((.81,1.,.68)):
+            assert abs(durations[band]-ratio*durations[1]) <= TICK, durations
+        if decay == 15:
+            # Bound the steepest drop as well as the time to silence.
+            for band, limit in enumerate((.0046,.0038,.0055)):
+                steps = [a[band]-b[band] for a,b in zip(gains[n:],gains[n+1:])]
+                assert min(steps) >= 0 and max(steps) < limit, (band,max(steps))
         print("DECAY", decay, "decision ms", starts[0]/48,
               "band fades ms", [round(x/48,3) for x in durations])
     # A sudden stop must not re-open the gate on its own filter tail.
@@ -101,7 +107,7 @@ def timing(process):
     tracked = []
     render(process, stereo(impulse_stop+[0]*2200), stereo([1000000]*7000), block=1, track=tracked)
     assert all(all(a >= b for a,b in zip(u,v)) for u,v in zip(tracked[4800:],tracked[4801:]))
-    assert max(tracked[4800+480]) == 0.
+    assert max(tracked[4800+576]) == 0.
     # All other bands must stay shut while LOW stops and the audio path
     # still contains a high-frequency signal.
     low_note = sine(41.2,100000,4800,math.pi/2-math.tau*41.2*4800/RATE)
@@ -109,19 +115,33 @@ def timing(process):
     render(process, stereo(low_note+[0]*2200), stereo(sine(5500,1000000,7000)), track=tracked)
     assert tracked[599] == (1.,0.,0.)
     assert all(not g[1] and not g[2] for g in tracked[600:])
-    # Strong pick in the last frame of a tick after prolonged silence.
-    # The first step is still 1/8. Reopening also uses the current gain.
-    n = RATE+7
-    raw = stereo([0]*n+[full]*64+[0]*320+[full]*64)
-    audio = stereo([FS//2]*(len(raw)//2))
-    gains = []
-    render(process, raw, audio, block=1, track=gains)
-    assert min(gains[n]) == .125 and min(gains[n+8]) == 1
-    assert min(gains[n-1]) == 0
-    for before, after in zip(gains[n+383], gains[n+384]):
-        assert after > before and abs(after - (before+(1-before)/8)) < 1.e-6
-    peak_frame = next(i for i, g in enumerate(gains[n:]) if min(g)>=10**(-1/20))
-    print("strong pick: first frame", round(db(.125),2), "dB; -1 dB after", (peak_frame+1)/48, "ms")
+    # Sweep every pick offset, both from silence and partway through a fade.
+    rise = []
+    for offset in range(TICK):
+        n = RATE+offset
+        raw = stereo([0]*n+[full]*64+[0]*320+[full]*64)
+        audio = stereo([FS//2]*(len(raw)//2))
+        gains = []
+        render(process, raw, audio, block=1, track=gains)
+        assert gains[n-1] == (0.,)*3 and gains[n] == (.0625,)*3
+        rise.append(next(i+1 for i,g in enumerate(gains[n:]) if min(g)>=10**(-1/20)))
+        for start in (n,n+384):
+            for band in range(3):
+                attack = [g[band] for g in gains[start-1:start+24]]
+                if start != n:
+                    assert 0 < attack[0] < 1
+                assert abs(attack[1]-(attack[0]+(1-attack[0])/16)) < 1.e-6
+                assert attack[-1] == 1
+                assert all(-1.e-6 <= b-a <= .062501 for a,b in zip(attack,attack[1:]))
+    # A confident pick must not reschedule an already rising band.
+    for offset in range(2*TICK):
+        gains = []
+        raw = stereo([50000]*(8+offset)+[full]*40)
+        render(process, raw, raw, block=1, track=gains)
+        assert [g[2] for g in gains[8:24]] == [(i+1)/16 for i in range(16)], offset
+    assert min(rise) == 15 and max(rise) == 17, rise
+    print("strong pick: first frame", round(db(.0625),2), "dB; -1 dB after",
+          min(rise)/48, "to", max(rise)/48, "ms")
 
 
 def dynamics(process):
