@@ -43,7 +43,7 @@ def make_case(files, pitch=None, **extra):
     if CAB in files:
         case.update(ir=str(IR), parameters={str(files.index(CAB)): {"Long": 0}})
     if pitch is not None:
-        slot = next(i for i, path in enumerate(files) if path.stem == "harmonisator")
+        slot = next(i for i, path in enumerate(files) if path.stem in ("harmonisator", "h910"))
         case.setdefault("parameters", {})[str(slot)] = pitch
     additional_events = extra.pop("events", [])
     case["events"] += additional_events
