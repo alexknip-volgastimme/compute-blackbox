@@ -29,7 +29,8 @@ for (const path of process.argv.slice(2)) {
     return pages.get(header[5]);
   }};
   const d=await bluetoothDiagnostic(link);
-  assert.equal(d.buildId,JSON.parse(readFileSync("web/firmware/0.8.4-dma/manifest.json")).build);
+  const file=d.buildId==="3e319356a2ed"?"manifest-3e319356a2ed.json":"manifest.json";
+  assert.equal(d.buildId,JSON.parse(readFileSync("web/firmware/0.8.4-dma/"+file)).build);
   assert.equal(d.adaptive[122],d.recall.frames);
   assert.equal(d.adaptive[122],{6:8,5:16,4:32,3:64,7:128}[after.active_mode]);
   const load=d.history.findLast(p=>p[119]===2);

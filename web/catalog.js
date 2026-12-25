@@ -9,7 +9,7 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
-  release("0.8.4-dma", "81b229c8dcf6d22ecdb421bf39790818d56c562f784e4e004132527dd91cec3d"),
+  release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];
 export const defaultVersion = builds[0].version;
 // Only the paired Adaptive DMA trial is selectable in this preview.

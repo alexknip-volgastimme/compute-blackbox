@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Summarize strict PI32 reports without waiving any diagnostic. Run with A and C directories."""
+"""Summarize strict PI32 reports without waiving any diagnostic. Run with A, C and D directories."""
 import csv
 import json
 from pathlib import Path
@@ -104,7 +104,7 @@ def analyze(path):
 
 if __name__ == "__main__":
     writer = None
-    for label, folder in zip("AC", sys.argv[1:], strict=True):
+    for label, folder in zip("ACD", sys.argv[1:], strict=True):
         for fn in sorted(Path(folder).glob("*/run/report.json")):
             row = dict(series=label, **analyze(fn.parents[1]))
             if not writer:
