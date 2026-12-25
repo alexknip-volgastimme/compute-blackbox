@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Mass Distortion v2. The drive below is the fixed JVM OD1 v1 profile
+// JVM Distortion. The drive below is the fixed JVM OD1 v1 profile
 // through the V7a/V8b tap (drive-profiler/jvm, mode 4). No tone stack or PA.
 #include "calibration.h"
 #include "input-boost.h"

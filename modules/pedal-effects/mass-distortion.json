@@ -1,7 +1,7 @@
 {
   "id": "0x4D535431",
-  "version": 2,
-  "name": "Mass Distortion",
+  "version": 3,
+  "name": "JVM DISTORTION",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
