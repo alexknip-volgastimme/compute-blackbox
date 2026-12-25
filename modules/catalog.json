@@ -1005,6 +1005,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1146372684,
+      "version": 1,
+      "name": "DOUBLETRACK",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/doubletrack.llfx",
+      "sha256": "a84ec8b55485c8b1fb21e797459ebcb760a092f811ae338272d2e69058e81bad",
+      "packageBytes": 4434,
+      "stateBytes": 5620,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
