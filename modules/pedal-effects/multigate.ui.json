@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "primary": ["SENS", "DECAY"],
+  "controls": {
+    "SENS": {"widget": "slider"},
+    "DECAY": {"widget": "slider"}
+  }
+}

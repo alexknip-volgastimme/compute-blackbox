@@ -54,7 +54,7 @@ NATIVE_PROBES = {
 }
 HOST_PROBES = {
     "computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly",
-    "palindrom-dly", "blues-driver", "hard-gate",
+    "palindrom-dly", "blues-driver", "hard-gate", "multigate",
 }
 SPECIAL = {
     "streckwerk": "streckwerk-test",
@@ -109,6 +109,7 @@ def select(paths, mode):
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
     probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
     probes["tests/hard_gate_strict.py"] = "hard-gate"
+    probes["tests/multigate_strict.py"] = "multigate"
     probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
     probes["tests/doubletrack.c"] = "doubletrack"
     probes["tests/harmonisator.c"] = probes["tests/harmonisator_strict.py"] = "harmonisator"
@@ -130,6 +131,8 @@ def select(paths, mode):
             groups.add("browser")
         elif name in {f"tests/{test}.mjs" for test in EDITOR}:
             groups.add("editor")
+        elif name == "tests/pedal_effects.py":
+            groups.add("pedal-effects")
         elif name == "tests/agent_llfx.mjs":
             groups.add("llfx-catalog")
         elif name.startswith(
@@ -626,6 +629,8 @@ def verify(plan, args, base):
     if manifests:
         check(PY, "sdk/llfx/categories.py", "--check")
         make_tests.update(module_checks(manifests, inventory(), check, "all-modules" in groups))
+    if "pedal-effects" in groups:
+        make_tests.add("pedal-effects-test")
     if "all-modules" in groups:
         make_tests.update(("pedal-effects-test", "output-volume-test", "cab-host-test"))
     if system:

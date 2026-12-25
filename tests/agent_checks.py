@@ -39,6 +39,10 @@ class Selection(unittest.TestCase):
             ["modules/pedal-effects/computressor.json"],
         )
 
+    def test_pedal_effects_harness(self):
+        plan = runner.select(["tests/pedal_effects.py"], "auto")
+        self.assertEqual(plan, {"groups": ["pedal-effects"], "modules": []})
+
     def test_new_effect_build_rule(self):
         # Exercise the real Make pattern with a new manifest and source in an isolated repo.
         with tempfile.TemporaryDirectory() as tmp:

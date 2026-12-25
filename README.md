@@ -14,7 +14,7 @@ Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for gu
 
 <p align="center"><sub>Photo-based illustration of COMPUTE on the Black Box.</sub></p>
 
-Choose from 128 independently installable LLFX modules. Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
+Choose from 130 independently installable LLFX modules. Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
 
 **We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 48 effects to build with.
 
@@ -162,6 +162,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | Module | Instrument or effect |
 | --- | --- |
 | [HARD GATE](modules/pedal-effects/HARD-GATE.md) | Fast stereo gate for high-gain rigs. Place it after the amp and key it from the original guitar input. |
+| [MULTIGATE](modules/pedal-effects/MULTIGATE.md) | Three-band mono noise gate keyed from RAW INPUT. Start with it before drive and amp. |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
 | [OCTAVER](modules/pedal-effects/OCTAVER.md) | New monophonic period tracker and synthesized octave voices (−2, −1, +1), with a BASS range down to A0 (27.5 Hz). |
 | [POLY24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |

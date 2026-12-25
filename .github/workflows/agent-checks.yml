@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p build/agent-checks
           python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" --plan | tee build/agent-checks/plan.json
-          jq -r '"native="+((.modules != [] or (.groups | index("system") != null))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"native="+((.modules != [] or (.groups | any(. == "system" or . == "pedal-effects")))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
           jq -r '"cab_ir="+((.modules | index("modules/pedal-effects/cab-ir/module.json") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Install CAB impulse-response tools

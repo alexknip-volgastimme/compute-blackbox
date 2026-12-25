@@ -316,6 +316,11 @@ def check(path, work, source, package):
                     "-Isdk/llfx", source, *services, "-o", work/"ref.so"], check=True)
     host = ct.CDLL(str(work/"ref.so"))
     reference = host.process_with_fft if services else host.llfx_process
+    if path.stem == "multigate":
+        from multigate import parity
+        parity(reference, package, work, None)
+        print(path.stem, "OK", flush=True)
+        return
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")

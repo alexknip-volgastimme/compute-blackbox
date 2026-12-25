@@ -1,0 +1,45 @@
+{
+  "id": "0x4D474154",
+  "version": 1,
+  "name": "MULTIGATE",
+  "category": "COMP",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "host_controls": true,
+  "raw_input": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "latency_frames": 0,
+  "state_bytes": 160,
+  "metadata": {
+    "stable": {
+      "SENS": [
+        0,
+        8
+      ],
+      "DECAY": [
+        8,
+        8
+      ]
+    }
+  },
+  "parameters": [
+    {
+      "name": "SENS",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DECAY",
+      "min": 0,
+      "max": 100,
+      "default": 15,
+      "step": 1,
+      "bits": 8
+    }
+  ],
+  "no_jump_tables": true
+}
