@@ -422,10 +422,17 @@ cabinet-test: cabinet
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 tests/cabinet.c -lm -o build/host/cabinet
 	build/host/cabinet
 
-cab-ir:
-	python3 sdk/llfx/build.py modules/pedal-effects/cab-ir/module.json modules/pedal-effects/cab-ir/head.c build/modules/cab/CAB-IR.llfx
-	set -e; slot=0; for ir in Atlanta 212modern 1960A 1960V Recto SVT; do \
-	    python3 sdk/llfx/ir.py --slot $$slot modules/pedal-effects/cab-ir/irs/$$ir.wav build/modules/cab/$$ir.llir; \
+CAB_IR_SRC := $(PEDAL_FX)/cab-ir
+CAB_IR_NAMES := Atlanta 212modern 1960A 1960V Recto SVT
+CAB_IR_BANK := $(addprefix build/modules/cab/,$(addsuffix .llir,$(CAB_IR_NAMES)))
+cab-ir: build/modules/cab/CAB-IR.llfx $(CAB_IR_BANK)
+
+build/modules/cab/CAB-IR.llfx: $(CAB_IR_SRC)/module.json $(CAB_IR_SRC)/head.c $(wildcard $(CAB_IR_SRC)/*.h $(CAB_IR_SRC)/*.json $(CAB_IR_SRC)/*.c) sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/wet.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+$(CAB_IR_BANK) &: $(addprefix $(CAB_IR_SRC)/irs/,$(addsuffix .wav,$(CAB_IR_NAMES))) sdk/llfx/ir.py Makefile
+	set -e; slot=0; for ir in $(CAB_IR_NAMES); do \
+	    python3 sdk/llfx/ir.py --slot $$slot $(CAB_IR_SRC)/irs/$$ir.wav build/modules/cab/$$ir.llir; \
 	    slot=$$((slot + 1)); \
 	done
 
@@ -663,8 +670,8 @@ spl2-test: m7-test
 	$(CC) $(M6_MODEL) -Dllfx_process=dma_probe_process -c tests/fixtures/minimum-dma/pass.c -o build/host/dma-probe.o
 	python3 sdk/llfx/build.py tests/fixtures/spl2/module.json tests/fixtures/spl2/head.c build/host/spl2.llfx
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
-	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
-	build/host/spl2 --effect-menu $$(find web/modules -name '*.llfx')
+	python3 tools/llfx_inventory.py build/host/spl2 --spl2 build/host/spl2.llfx
+	python3 tools/llfx_inventory.py build/host/spl2 --effect-menu
 	python3 sdk/llfx/build.py tests/fixtures/ui-refs/module.json tests/fixtures/minimum-dma/pass.c build/host/ui-refs.llfx
 	build/host/spl2 --effect-menu build/host/ui-refs.llfx
 	build/host/spl2 --ui-storage build/host/ui-refs.llfx

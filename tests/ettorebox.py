@@ -9,7 +9,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
-from llfx_inventory import active_inventory, inventory
+from llfx_inventory import active_inventory, catalog, inventory
 
 
 def check(spec_path, built, reference, work):
@@ -35,8 +35,7 @@ def check(spec_path, built, reference, work):
 if __name__ == "__main__":
     rows = inventory()
     active = active_inventory(rows=rows)
-    catalog = {row["id"]: row for row in json.loads(
-        (root / "web/modules/catalog.json").read_bytes())["modules"]}
+    by_id = {row["id"]: row for row in catalog()}
     archived = sys.argv[1:] == ["--archived"]
     cases = []
     for manifest, (_, target) in sorted(rows.items()):
@@ -47,7 +46,7 @@ if __name__ == "__main__":
             reference = root / "archive/llfx/legacy-amps" / built.name
         else:
             module_id = int(json.loads(path.read_bytes())["id"], 0)
-            reference = root / "web/modules" / catalog[module_id]["file"]
+            reference = root / "web/modules" / by_id[module_id]["file"]
         cases.append((path, built, reference))
     subprocess.run(["make", *(str(built.relative_to(root)) for _, built, _ in cases)], cwd=root, check=True)
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:

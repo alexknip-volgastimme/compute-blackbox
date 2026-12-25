@@ -66,7 +66,7 @@ def recommendations():
                 print(
                     f"  Review static cost change for {component} in {report.relative_to(ROOT)}: {growth}"
                 )
-    for report in sorted(ROOT.glob("build/agent-checks/*/head/report.json")):
+    for report in sorted(ROOT.glob("build/agent-checks/*/**/head/report.json")):
         base = report.parents[1] / "base/report.json"
         if base.is_file():
             print(

@@ -1,6 +1,7 @@
 """Select existing offline COMPUTE checks. Run from any directory."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from itertools import zip_longest
 import json
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import agent_limits
 from build_artifacts import current_build
-from llfx_inventory import active_inventory, flat_pedal_effect, inventory
+from llfx_inventory import active_inventory, build_commands, flat_pedal_effect, inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
@@ -285,7 +286,7 @@ def build_firmware(cwd, profile):
 
 
 def snapshot(cwd, manifests, system, profile):
-    rows = inventory(cwd) if manifests else {}
+    rows = build_commands(cwd) if manifests else {}
     selected = {}
     # Only a manifest absent from the revision can represent a new module.
     for m in manifests:
@@ -294,13 +295,17 @@ def snapshot(cwd, manifests, system, profile):
     for manifest in manifests:
         if manifest not in rows:
             continue
-        _, pkg = rows[manifest]
-        selected[manifest] = pkg
+        selected[manifest] = rows[manifest][4]
     metrics = {}
     if selected:
         # Rebuild only selected targets. This makes the comparison independent
         # of old toolchains or any missing implicit include in a Make rule.
-        run("make", "-Bk", *selected.values(), cwd=cwd)
+        # Older Makefiles build some packages through phony goals. Execute
+        # the recipes as emitted by that revision's Makefile.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = [pool.submit(run, PY, *rows[manifest][1:], cwd=cwd) for manifest in selected]
+        for result in results:
+            result.result()
         nam = "modules/nam/module.json"
         if nam in selected:
             engine, selected[nam] = selected[nam], "build/modules/NAM-DUAL.llfx"
