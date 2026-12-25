@@ -384,6 +384,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     $("system-controls").disabled=!ready;
+    $("preset-settings").disabled=!ready;
     $("panel-global").disabled=!ready;
     $("midi-global").disabled=!ready;
     $("midi-preset").disabled=!ready || midiRevision!==state?.rev;
@@ -394,7 +395,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-import").disabled=$("live-file").disabled=wireless || !!selectedDevice?.demo;
     $("dev-preset").disabled=!ready || wireless;
     $("dev-preset").title=wireless ? "USB required for alpha" : "Replace the unsaved working preset";
-    $("live-save").disabled=!state || state.active===255;
+    $("preset-save").disabled=$("live-save").disabled=!state || state.active===255;
     $("live-copy").disabled=!state;
     $("preset-color").disabled=!ready;
     memory.controls(libraryWritable && !locked && !working);
@@ -455,6 +456,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     probeAfter.clear();
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
+    if ($("import-dialog").open) $("import-dialog").close();
+    $("preset-swatches").replaceChildren();
     dragSlot=null; $("live-chain").classList.remove("moving");
     midi=null; midiKey=""; midiRevision=null; globalMidiKey="";
     $("midi-rows").replaceChildren(); $("midi-commands").replaceChildren();
@@ -1438,14 +1441,25 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       p.choices=p.choices.map(label=>label.split("|")[p.labelBank] || label);
     }
   }
+  const bankOptions=()=>names.map((name,i)=>[presetNumber(i)+" · "+(name===null ? "Empty" : name||"Untitled"),i]);
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
     if (activeChanged) junction=null;
     const prior=$("live-presets").value || "0";
-    options($("live-presets"),names.map((name,i)=>[presetNumber(i)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    options($("live-presets"),bankOptions(),activeChanged && s.active<40 ? s.active : prior);
     $("preset-search").oninput();
     if (bankColors) {
-      colorOptions($("preset-color"),s.color);
+      const swatches=$("preset-swatches");
+      if (!swatches.childElementCount) swatches.replaceChildren(...colorNames.map((name,i)=>{
+        const input=h("input",{type:"radio",name:"preset-color",value:String(i),title:name});
+        input.setAttribute("aria-label",name);
+        return input;
+      }));
+      for (const input of swatches.children) {
+        const i=Number(input.value);
+        input.style.setProperty("--swatch",bankColors.palette[i]);
+        input.checked=i===s.color;
+      }
       for (const opt of $("live-presets").options) {
         const i=Number(opt.value);
         if (names[i]===null) continue;
@@ -1460,7 +1474,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-overclock").value=s.overclock;
     $("live-bpm").value=s.bpm;
     $("live-name").value=s.name;
-    $("live-save").disabled=s.active===255;
+    $("preset-save").disabled=$("live-save").disabled=s.active===255;
     $("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
       const button=h("button",{textContent:letter,disabled:s.active===255,onclick:()=>send(edit.scene,[i],s.rev)});
       button.setAttribute("aria-pressed",String(i===s.scene));
@@ -1780,7 +1794,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const dest=()=>Number($("live-presets").value);
   if (typeof matchMedia==="function") {
     const mobile=matchMedia("(max-width:700px)");
-    const sizeBank=()=>{$("live-presets").size=mobile.matches ? 1 : 10;};
+    const sizeBank=()=>{
+      $("live-presets").size=mobile.matches ? 1 : 10;
+      $("preset-actions").open=!mobile.matches;
+    };
     sizeBank(); mobile.addEventListener("change",sizeBank);
   }
   $("live-presets").onchange=()=>{
@@ -1795,7 +1812,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     for (const option of $("live-presets").options) option.hidden=!option.textContent.toLowerCase().includes(query);
   };
 
-  $("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
+  $("preset-save").onclick=$("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
   $("live-new").onclick=()=>send(edit.temp,[]);
   $("live-copy").onclick=()=>{
     if (!bankColors) return;
@@ -1817,7 +1834,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
   $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
   $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);
-  $("preset-color").onchange=()=>send(edit.presetColor,[Number($("preset-color").value)]);
+  $("preset-color").onchange=e=>send(edit.presetColor,[Number(e.target.value)]);
   $("save-as-cancel").onclick=()=>$("save-as-dialog").close();
   $("save-as-write").onclick=()=>{
     const draft=saveTarget, name=$("save-as-name").value;
@@ -1836,11 +1853,32 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (!filename) filename="COMPUTE-"+presetNumber(slot);
     transact(async link=>saveFile(await readPreset(link,slot+1,gen),filename+".llp"));
   };
-  $("live-import").onclick=()=>{
-    const slot=dest(), gen=state.bank, file=$("live-file").files[0];
-    if (![448,456,584,712,748].includes(file?.size)) {status("Select an LLP preset file.");return;}
-    if (names[slot]!==null && !confirm("Replace saved preset "+presetNumber(slot)+"?")) return;
-    transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
+  $("live-import").onclick=()=>$("live-file").click();
+  $("import-cancel").onclick=()=>$("import-dialog").close();
+  $("import-dialog").onclose=()=>{$("import-write").onclick=null;};
+  $("live-file").onchange=e=>{
+    const file=e.target.files[0];
+    e.target.value="";
+    if (!file || !state || locked || working) return;
+    if (![448,456,584,712,748].includes(file.size)) {status("Select an LLP preset file.");return;}
+    const device=selectedDevice, gen=state.bank;
+    const dialog=$("import-dialog"), target=$("import-target"), write=$("import-write");
+    $("import-filename").textContent=file.name;
+    options(target,bankOptions(),dest());
+    target.onchange=()=>{
+      const slot=Number(target.value);
+      write.textContent=(names[slot]===null ? "Import to slot " : "Overwrite slot ")+presetNumber(slot);
+    };
+    target.onchange();
+    write.onclick=()=>{
+      const slot=Number(target.value);
+      dialog.close();
+      if (device!==selectedDevice || gen!==state?.bank || locked || working) {
+        status("Preset bank changed. Select the file again.");return;
+      }
+      transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
+    };
+    dialog.showModal();
   };
   $("dev-preset").onclick=()=>{
     const report=message=>{$("dev-preset-status").textContent=message;};
@@ -1851,6 +1889,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       await storageRequest(link,57);
       return "Loaded · "+name;
     },report);
+  };
+  $("live-name").onkeydown=e=>{
+    if (e.key==="Enter" && !e.isComposing) {e.preventDefault();$("live-rename").click();}
   };
   $("live-rename").onclick=()=>{
     const name=$("live-name").value;

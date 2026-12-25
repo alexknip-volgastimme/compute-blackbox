@@ -60,10 +60,10 @@ button,summary {cursor:pointer}
 .pill {font:inherit;border:0;color:var(--dim);padding:0}
 .card {padding:14px;border:1px solid var(--line);gap:10px}
 #live-editor {padding:0}
-#live-controls {display:grid;grid-template-columns:clamp(185px,17vw,270px) minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
+#live-controls {display:grid;grid-template-columns:clamp(228px,17vw,270px) minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 .presets,.sound {padding:14px;min-width:0}
 .presets {background:#070b13;border-right:1px solid var(--line)}
-.presets>label,.presets details label,.preset-files {display:block;margin:7px 0}
+.presets>label {display:block;margin:7px 0}
 .presets :is(input,select) {width:100%}
 #editor-view :is(#live-presets,#live-presets option,#preset-search) {font:normal 1.28rem/1.12 var(--compute-font)}
 #live-presets option {padding:3px}
@@ -74,6 +74,25 @@ button,summary {cursor:pointer}
 .presets>details>summary::before,.sound-tools summary::before {content:"+";display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--line);color:var(--ink)}
 .presets>details[open]>summary::before,.sound-tools details[open]>summary::before {content:"−"}
 .presets>details>summary:hover,.sound-tools summary:hover {color:var(--ink)}
+@media (min-width:701px) {
+  #preset-actions>summary {display:none}
+}
+.preset-buttons,.preset-files,.preset-name {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.preset-buttons,.preset-files {padding-top:10px;border-top:1px solid var(--line);margin:10px 0}
+#live-new {grid-column:1/-1}
+#preset-actions button {font:600 .88rem/1.2 var(--control-font);min-width:0;padding:6px 3px;min-height:36px}
+#preset-actions>label,#preset-color legend {color:var(--dim);font-size:.87rem;padding:0}
+.preset-name {grid-template-columns:minmax(0,1fr) 44px;margin:4px 0 9px}
+#live-name,#import-target {min-width:0}
+#preset-color {border:0;margin:0;padding:0;min-width:0}
+#preset-swatches {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:5px 0}
+#editor-view #preset-swatches input {appearance:none;cursor:pointer;margin:0;padding:0;min-height:26px;min-width:0;border:2px solid transparent;background:var(--swatch);background-clip:padding-box}
+#editor-view #preset-swatches input:checked {border-color:var(--paper);box-shadow:inset 0 0 0 2px var(--bg)}
+#preset-swatches input:focus-visible {outline-color:var(--paper)}
+#import-filename {overflow-wrap:anywhere;color:var(--ink);margin:12px 0}
+#import-target {flex:1}
+#import-dialog .row {justify-content:flex-end}
+#preset-settings small {color:var(--dim);margin-top:-6px}
 .preset-head h2 {flex:1;min-width:0}
 .preset-head {flex-wrap:nowrap;position:sticky;top:0;z-index:2;background:var(--panel);padding:6px 0;justify-content:space-between;border-bottom:1px solid var(--line)}
 .performance-row {padding:8px 0;gap:12px}
@@ -247,6 +266,8 @@ footer {padding:10px 0}
  .presets {border:0;border-bottom:1px solid var(--line)}
  .presets>label,.presets details {margin:3px 0}
  #live-presets {width:100%}
+ #preset-actions button {min-height:44px}
+ #editor-view #preset-swatches input {min-height:36px}
  .performance-row {gap:6px}
  .chain-wrap {flex-direction:column;align-items:stretch;gap:2px}
  .chain {flex-direction:column;overflow:visible}
