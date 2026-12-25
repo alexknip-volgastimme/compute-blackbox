@@ -18,8 +18,7 @@ sys.path.insert(0, str(ROOT / "sdk/llfx"))
 import ir
 
 FS = 1 << 23
-REFERENCE = ROOT / "docs/evidence/llfx-gain.csv"
-REFERENCE_COMMIT = "8b3a58e5860dbe62035c1cb2f035edbfaabe0d7b"
+REFERENCE_COMMIT = "291f30e131f19d4033da7863ce0b218d5c36afbe"
 
 
 def rms(x):
@@ -44,29 +43,16 @@ def stimulus():
 
 
 def reference_gains():
-    # A row belongs to the package measured in that row's revision. Later
-    # edits to other rows can leave an older measurement in the same CSV.
-    history = subprocess.check_output(
-        ["git", "blame", "--line-porcelain", REFERENCE_COMMIT, "--", REFERENCE.relative_to(ROOT)],
-        cwd=ROOT, text=True)
-    commits, lines = [], []
-    for line in history.splitlines():
-        if line.startswith("\t"):
-            commits.append(commit)
-            lines.append(line[1:])
-        elif len(line.split()) >= 3 and len(line.split()[0]) == 40:
-            commit = line.split()[0]
-    catalogs = {}
-    gains = {}
-    for commit, row in zip(commits[1:], csv.DictReader(lines), strict=True):
-        if commit not in catalogs:
-            modules = json.loads(subprocess.check_output(
-                ["git", "show", f"{commit}:web/modules/catalog.json"], cwd=ROOT, text=True))["modules"]
-            catalogs[commit] = {m["name"]: m for m in modules}
-        module = catalogs[commit].get(row["name"])
-        if module is not None:
-            gains[module["id"], module["sha256"]] = float(row["default_gain_db"])
-    return gains
+    # Use the original sweep of this exact nominal probe. Later circuit
+    # experiments updated individual CSV rows with their own stimuli.
+    def historical(path):
+        return subprocess.check_output(
+            ["git", "show", f"{REFERENCE_COMMIT}:{path}"], cwd=ROOT, text=True)
+
+    measured = json.loads(historical("web/modules/catalog.json"))["modules"]
+    gains = {row["name"]: float(row["default_gain_db"])
+             for row in csv.DictReader(historical("docs/evidence/llfx-gain.csv").splitlines())}
+    return {(m["id"], m["sha256"]): gains[m["name"]] for m in measured if m["name"] in gains}
 
 
 def main():

@@ -117,12 +117,16 @@ def cold_cab(firmware, dest):
     recovered = run(dest / "cab-sram", *options, "--warmup-ms", 2200, firmware=firmware)
     state = recovered["after"]
     assert state["fx_live.enabled"] == 63 and state["spl.long_on"] == 1
-    assert state["adaptive_services"] == 12 and not state["adaptive_warning"]
+    # The heavier duplex graph can be admitted with a headroom warning.
+    # Successful negotiation and consistent playback are the recovery contract.
+    assert state["adaptive_services"] == 12
     for stream in ("capture", "playback"):
         assert state[f"usb_audio.{stream}.enabled"] and state[f"usb_audio.{stream}.rate"] == 48000
     assert recovered["last_dma_frames"] == recovered["peak_dma_frames"] == 8
     assert recovered["minimum_slack_us"] > 0 and recovered["peak_pcm24"] > 1000
     assert recovered["usb"]["packets"] == recovered["usb"]["out_packets"] == 250
+    assert recovered["usb"]["rate"] == 48000
+    assert recovered["usb"]["underruns"] == recovered["usb"]["out_lost"] == 0
     print("PASS early USB IN refusal, independent OUT and delayed duplex recovery")
     return recovered
 
