@@ -129,6 +129,12 @@ LLFX is a native executable effects format, not a collection of fixed presets or
 
 The [active catalog](web/modules/catalog.json) has 127 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 48 native COMPUTE modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
+**[PLATFORM](modules/pedal-effects/platform.c)** — An ideal clean amp for both external pedals and COMPUTE’s built-in effects. Choose from three tone stacks and dial in just enough gain to reach the edge of breakup. Switch on Jazz to keep the EQ and bypass the nonlinear stages.
+
+### AMP MODELING
+
+Hardware-based models of the [Marshall JVM](modules/pedal-effects/jvm-od1.c), [Mesa/Boogie Dual Rectifier](modules/pedal-effects/blackmesa.c), [Peavey 5150](modules/pedal-effects/pv52.c) and [Bogner Ecstasy](modules/pedal-effects/xtc.c) capture the character of their preamp channels and power stages.
+
 ### Circuit Profiling
 
 We use circuit diagrams and measurements of real hardware to build compact, adjustable models. The fitting happens offline. The pedal runs the resulting DSP directly, so you can turn the controls while you play.
@@ -142,10 +148,6 @@ We use circuit diagrams and measurements of real hardware to build compact, adju
 **[MISTRESS](modules/pedal-effects/ELADY.md)** — Based on measurements of an analog flanger pedal, with swept delay and feedback, fixed Filter mode, a manual delay offset and optional stereo processing.
 
 **[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — Based on measurements of a hand-built bucket-brigade chorus. The model follows its uneven delay sweep and the loss of high frequencies at longer delay times. Optional stereo expansion extends the original mono circuit.
-
-**[JVM AMP](modules/pedal-effects/jvm-od1.c)** — Recordings from the preamp and speaker outputs of a Marshall JVM helped us model the OD1 channel. Turn up Master to push the power stage, then use Volume to set the output level. Add your own cabinet after the amp.
-
-**[PLATFORM](modules/pedal-effects/platform.c)** — A clean amp for your pedals, with three tone stacks and enough gain to reach the edge of breakup. Switch on Jazz to keep the EQ and bypass the nonlinear stages.
 
 **[Tommy OD v3](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. The custom 1N34A germanium mode now approaches the original silicon level. Stereo Dry Mix reaches +6.02 dB at 200.
 
