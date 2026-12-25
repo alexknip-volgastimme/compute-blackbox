@@ -361,21 +361,6 @@
       "minFirmware": "0.4.6"
     },
     {
-      "id": 1347826993,
-      "version": 2,
-      "name": "PV51 AMP",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "pedal-effects-v1/PV51-AMP.llfx",
-      "sha256": "26cb35882a8c9e0367763894fbee8163b7a6f608e2015f775cddabeb87b196db",
-      "packageBytes": 5162,
-      "stateBytes": 240,
-      "splitStateBytes": 0,
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1347826994,
       "version": 4,
       "name": "PV52 AMP",
@@ -391,28 +376,13 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1347826995,
-      "version": 3,
-      "name": "PV53 AMP",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "pedal-effects-v1/PV53-AMP.llfx",
-      "sha256": "b050990ed887e58eadde79c699c8bc3a7d3dcc6221eb4e8272ae2ff7a7b2ea2b",
-      "packageBytes": 4840,
-      "stateBytes": 236,
-      "splitStateBytes": 0,
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1112363841,
       "version": 1,
-      "name": "BLACK MESA AMP",
+      "name": "RECTO AMP",
       "category": "Amp",
       "panelButton": "AMP",
-      "file": "pedal-effects-v1/BLACK-MESA-AMP.llfx",
-      "sha256": "0e33b42289f7adf992e51c1e154c4b23571fce8c046149f385a0336059c104e2",
+      "file": "pedal-effects-v1/RECTO-AMP.llfx",
+      "sha256": "7af5a080e917062165b17dc1acb237ba6f3a9d047d5e577549035b7612f67a56",
       "packageBytes": 4792,
       "stateBytes": 312,
       "splitStateBytes": 0,
