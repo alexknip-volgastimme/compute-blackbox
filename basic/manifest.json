@@ -291,12 +291,12 @@
     },
     {
       "id": 1297306673,
-      "version": 2,
-      "name": "MASS DISTORTION",
+      "version": 3,
+      "name": "JVM DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "MASS-DISTORTION-v2.llfx",
-      "sha256": "0c5edee937ab90d2d6b679b033621756b9c0034f75e8ded64e0964cc923142d9",
+      "file": "JVM-DISTORTION-v3.llfx",
+      "sha256": "2f4bcb586732178f4c6ede96ed25a394fe7178faf967c64a93d20db61f37faa1",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
