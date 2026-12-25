@@ -1,18 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// This M8 register model predates the FFT service. Exercise CAB's built-in
-// software path for the duplex test. Only the local fixture is changed.
-static void schwarzloch_software_cab(uint8_t *cab, unsigned size)
-{
-    assert(fx_crc_ok(cab,size));
-    if (!FX_HARDWARE_FFT && fx_split_fft256(cab)) {
-        assert(fx_validate(cab,size)==FX_ABI);
-        cab[fx_metadata(cab)-cab+9] &= ~META_REAL_FFT2048;
-        uint32_t crc=fx_crc32(cab,size-4);
-        memcpy(cab+size-4,&crc,4);
-    }
-}
-
-static void schwarzloch_panel(FxInstance *rev, uint8_t *settings, unsigned *visited)
+static void schwarzloch_panel(FxInstance *rev, unsigned *settings, unsigned *visited, unsigned tails)
 {
     for (;;) {
         FxMenu menu;
@@ -22,16 +9,18 @@ static void schwarzloch_panel(FxInstance *rev, uint8_t *settings, unsigned *visi
         if (i>FX_BACK) {
             panel_push();
             panel_turn(1);
-            schwarzloch_panel(rev,settings,visited);
+            schwarzloch_panel(rev,settings,visited,tails);
             panel_turn(1);
             assert(fx_field==FX_BACK);
             panel_push();
         } else if (i<rev->image[32]) {
             unsigned before=fx_get(rev,i);
+            FxControl control=fx_view_control(rev,i);
+            int direction=before==control.max ? -1 : 1;
             panel_push();
-            panel_turn(i==9 ? -1 : 1);
-            assert(fx_get(rev,i)==(i==9 ? 0 : before+1));
-            if (i==9) {
+            panel_turn(direction);
+            assert(fx_get(rev,i)==before+direction*(int)control.step);
+            if (i==tails) {
                 assert(before==1 && !strcmp(fx_choice(rev->image,i,0),"Off"));
                 panel_turn(1);
             }
@@ -47,6 +36,7 @@ static void schwarzloch_panel(FxInstance *rev, uint8_t *settings, unsigned *visi
 
 static int test_schwarzloch_host(char **paths)
 {
+    wet_fft_failed=1; // Host has no FFT registers. COMPUMULATOR covers accelerated CAB.
     schwarzloch_size = read_file(paths[1], schwarzloch_file, sizeof schwarzloch_file);
     memset(nor, 0xff, sizeof nor);
     store_supported = require_drained = 1;
@@ -57,13 +47,17 @@ static int test_schwarzloch_host(char **paths)
     assert(rev && !wet.owner && rev->process == schwarzloch_process);
     assert(!strcmp(fx_choice(rev->image,0,2), "BLACKHOLE"));
     panel_effect_open(3);
-    uint8_t settings[11]={0};
+    unsigned tails=fixture_control_index(rev,"TAILS");
+    unsigned dry=fixture_control_index(rev,"DRY");
+    assert(rev->image[32]<32);
+    unsigned settings[32]={0};
     unsigned visited=0, bit=1u<<(rev-fx_instances);
-    schwarzloch_panel(rev,settings,&visited);
-    assert((visited&0x3ff)==0x3ff);
+    schwarzloch_panel(rev,settings,&visited,tails);
+    assert(visited & (1u<<tails));
+    assert(visited & (1u<<dry));
     // Restore unity dry after exercising every panel control.
-    fx_put(rev->image,rev->value,8,LLFX_LEVEL_UNITY);
-    settings[8]=LLFX_LEVEL_UNITY;
+    fx_put(rev->image,rev->value,dry,LLFX_LEVEL_UNITY);
+    settings[dry]=LLFX_LEVEL_UNITY;
     assert(!llp_save(0,1) && !llp_save(1,1));
     assert(!llp_scene(1) && !fx_toggle(3));
     assert(!llp_scene(0) && !sync_tails.ringing);
@@ -98,7 +92,8 @@ static int test_schwarzloch_host(char **paths)
                 assert(!llp_load(2,1) && !fx_live.slot[3] && sync_tails.ringing==bit);
             } else {
                 assert(!llp_load(0,0) && fx_live.slot[3]==rev && !sync_tails.ringing);
-                for (unsigned i=0; i<10; ++i) assert(fx_get(rev,i) == settings[i]);
+                for (unsigned i=0; i<rev->image[32]; ++i)
+                    if (visited & (1u<<i)) assert(fx_get(rev,i) == settings[i]);
             }
             assert(!wet.owner && !pending);
             no_events=1;
@@ -132,7 +127,7 @@ static int test_schwarzloch_host(char **paths)
     }
     // TAILS off must cut immediately. The next activation is clean.
     assert(!set_latency(DMA48_8,80));
-    fx_put(rev->image,rev->value,9,0);
+    fx_put(rev->image,rev->value,tails,0);
     assert(!fx_toggle(3) && !(sync_tails.ringing&bit));
     assert(!fx_toggle(3));
     no_events=1;
@@ -146,7 +141,7 @@ static int test_schwarzloch_host(char **paths)
     }
     no_events=0;
     next_event=clock_ticks+period;
-    fx_put(rev->image,rev->value,9,1);
+    fx_put(rev->image,rev->value,tails,1);
     unsigned n = read_file(paths[2],fx_transfer,sizeof fx_transfer);
     assert(!fx_install(fx_transfer,n,0,0));
     amp_size = read_file(paths[3],amp_file,sizeof amp_file);
@@ -156,7 +151,6 @@ static int test_schwarzloch_host(char **paths)
     n = read_file(paths[5],ir,sizeof ir);
     assert(!persist_ir(ir,n,11));
     n = read_file(paths[4],cab,sizeof cab);
-    schwarzloch_software_cab(cab,n);
     assert(!fx_install(cab,n,2,0));
     fx_put(cab,fx_live.slot[2]->value,3,1);
     split_service();

@@ -72,6 +72,8 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             return ' '.join(f'{reg} = mem[sp/4]; sp += 4;' for reg in [*regs, 'return_pc']) + ' goto return_to_caller;'
         if ins == 'rts':
             return 'return_pc = rets; goto return_to_caller;'
+        if re.fullmatch(r'r\d+ = rets', ins):
+            raise PcRelativeData(ins)
         part = re.fullmatch(r'(r\d+) = (r\d+)\.(b0|l) \(([su])\)', ins)
         if part:
             dest, source, width, sign = part.groups()

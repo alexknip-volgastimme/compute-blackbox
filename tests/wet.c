@@ -61,6 +61,16 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "midi_router.h"
 #endif
 
+#if defined(TEST_NEBEL) || defined(TEST_SCHWARZLOCH) || defined(COMPUTE_GLITSCH_TEST)
+static unsigned fixture_control_index(FxInstance *inst, const char *name)
+{
+    for (unsigned i=0; i<inst->image[32]; ++i)
+        if (!strncmp((const char *)fx_param(inst->image,i),name,12)) return i;
+    fprintf(stderr,"Missing fixture control %s\n",name);
+    abort();
+}
+#endif
+
 #ifdef COMPUTE_CAB_TEST
 #include "cab_host.h"
 #endif

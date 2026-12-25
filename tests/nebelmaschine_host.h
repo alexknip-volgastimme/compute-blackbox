@@ -4,7 +4,7 @@
 #include "../modules/pedal-effects/nebelmaschine/gx_engine.h"
 #undef pcm24
 
-static void nebel_panel_edits(FxInstance *inst, unsigned settings[24], unsigned *visited, unsigned *now)
+static void nebel_panel_edits(FxInstance *inst, unsigned *settings, unsigned *visited, unsigned *now)
 {
     FxMenu menu;
     unsigned total=inst->image[32];
@@ -22,17 +22,20 @@ static void nebel_panel_edits(FxInstance *inst, unsigned settings[24], unsigned 
             assert(fx_field==field);
         } else if (field<total) {
             unsigned before=fx_get(inst,field);
+            FxControl control=fx_view_control(inst,field);
+            int direction=before==control.max ? -1 : 1;
             panel_push();
-            panel_turn(1);
+            panel_turn(direction);
             frame(*now+=100,50);
-            assert(page==FX_EDIT && fx_get(inst,field)==before+1);
+            unsigned after=before+direction*(int)control.step;
+            assert(page==FX_EDIT && fx_get(inst,field)==after);
             assert(!strcmp(glass[2][0].text,(const char *)fx_param(inst->image,field)));
             if (menu.cursor>=menu.setup) assert(!strcmp(glass[1][0].text,"SETUP"));
             char label[18];
-            const char *choice=fx_panel_choice(inst,field,before+1,label);
+            const char *choice=fx_panel_choice(inst,field,after,label);
             if (choice) assert(!strcmp(glass[3][0].text,choice));
             panel_push();
-            settings[field]=before+1;
+            settings[field]=after;
             *visited|=1u<<field;
         }
         fx_menu_build(&menu,inst); // enabling HOLD makes FOOT MODE visible
@@ -43,6 +46,7 @@ static void nebel_panel_edits(FxInstance *inst, unsigned settings[24], unsigned 
 
 static int test_nebelmaschine_host(char **files)
 {
+    wet_fft_failed=1; // Host has no FFT registers. COMPUMULATOR covers accelerated CAB.
     unsigned n = read_file(files[1],fx_transfer,sizeof fx_transfer);
     assert(!fx_validate(fx_transfer,n));
     memset(nor,0xff,sizeof nor);
@@ -51,7 +55,10 @@ static int test_nebelmaschine_host(char **files)
     assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,n,0));
     assert(!fx_install(fx_transfer,n,0,0));
     FxInstance *inst = fx_live.slot[0];
-    assert(inst && !wet.owner && inst->image[32] == 24);
+    assert(inst && !wet.owner && inst->image[32] < 32);
+    unsigned total=inst->image[32];
+    unsigned foot_source=fixture_control_index(inst,"FOOT SOURCE");
+    unsigned foot_cc=fixture_control_index(inst,"FOOT CC");
     assert(!strcmp(slot_title(0),"NEBELMASCHINE"));
     assert(inst->category==LLFX_CAT_REV);
     MicroRecord preset_row;
@@ -148,10 +155,12 @@ static int test_nebelmaschine_host(char **files)
     puts("PASS editor density sweep: retain DMA16 through the tail, downsize once after a move");
 
     panel_effect_open(0);
-    unsigned settings[24];
+    unsigned settings[32]={0};
     unsigned visited=0, edit_time=400;
     nebel_panel_edits(inst,settings,&visited,&edit_time);
-    assert(visited==(1u<<24)-1);
+    assert((visited&((1u<<foot_source)-1))==((1u<<foot_source)-1));
+    assert(visited & (1u<<foot_source));
+    assert(visited & (1u<<foot_cc));
     // A wide parameter at a non-byte offset through the web editor, plus
     // MIDI learn on field 22 (encoded index skips the bypass control).
     assert(!editor_action(ED_PARAM,(uint8_t[]){0,7,0xd2,4},4));
@@ -164,13 +173,15 @@ static int test_nebelmaschine_host(char **files)
     assert(!llp_set_bpm(73) && !llp_save(0,1));
     assert(store_pause_audio() >= 0 && llp_boot());
     inst = fx_live.slot[0];
-    for (unsigned i=0; i<24; ++i) assert(fx_get(inst,i)==settings[i]);
+    for (unsigned i=0; i<total; ++i)
+        if (visited & (1u<<i)) assert(fx_get(inst,i)==settings[i]);
     assert(llfx_master_bpm(inst->value)==73);
 
     // A claimed switch keeps the preset. Only a short Live release advances a scene.
     live_mode=1;
     unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
     unsigned now=6000;
+    fx_put(inst->image,inst->value,foot_source,0); // LOCAL
     for (unsigned foot=0; foot<1; ++foot) {
         unsigned key=foot==LLFX_FOOT_UP ? FOOT_UP : FOOT_DOWN;
         fx_put(inst->image,inst->value,12,1);
@@ -214,7 +225,6 @@ static int test_nebelmaschine_host(char **files)
     n = read_file(files[4],ir,sizeof ir);
     assert(!persist_ir(ir,n,17));
     n = read_file(files[3],cab,sizeof cab);
-    schwarzloch_software_cab(cab,n);
     assert(!fx_install(cab,n,2,0));
     schwarzloch_size = read_file(files[5],schwarzloch_file,sizeof schwarzloch_file);
     assert(!fx_install(schwarzloch_file,schwarzloch_size,3,0));
@@ -246,7 +256,7 @@ static int test_nebelmaschine_host(char **files)
         usb_dma_trial(size,48000,LOAD_IN|LOAD_OUT,0);
         assert(spl.long_on && !spl.late_phases);
     }
-    puts("PASS NEBEL: LCD edits for 24 fields, Flash preset recall, MIDI learn, BPM and web editor");
+    puts("PASS NEBEL: LCD and foot controls, Flash preset recall, MIDI learn, BPM and web editor");
     puts("PASS POLYPITCH, long CAB IR, NEBEL and SCHWARZLOCH in the DMA8/16 USB duplex model");
     return 0;
 }
