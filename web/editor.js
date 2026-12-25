@@ -493,7 +493,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     controls();
   }
-  function send(op,bytes,rev=state.rev) {
+  function send(op,bytes,rev=state.rev,momentary=false) {
     if (op===edit.map && midiRevision!==state?.rev) return;
     if (op===edit.param && (rev!==state?.rev || bytes[0]!==focusSlot || junction ||
         !rows.some(row=>row.i===focusSlot && !row.loading && !row.missing))) return;
@@ -503,10 +503,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!state || locked || working) return;
       if ((op===edit.param || op===edit.route) && (intents.has("scene") || activeIntent?.key==="scene")) return;
       if (op===edit.scene) gesture=null;
-      const key=op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
+      const key=momentary ? Symbol() : op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
       if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
       if (intents.has(key) && (op===edit.param || op===edit.route)) ++coalescedEdits;
-      intents.set(key,{key,op,bytes,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
+      intents.set(key,{key,op,bytes,momentary,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
       markPending();
       if (!draining) {
         draining=true;
@@ -556,6 +556,53 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       button.setAttribute("aria-pressed",String(s.scene===i));
     paintStatus(s);
   }
+  async function pulseParameter(link,{device,snapshot:s,scene,bytes:[slot,field]}) {
+    let rev=s.rev;
+    const sameContext=current=>device===selectedDevice && state===s &&
+      current.active===s.active && current.scene===scene && current.bank===s.bank &&
+      current.library===s.library && current.missing===s.missing && sameRoute(current,s) &&
+      current.ids.every((id,i)=>id===s.ids[i]);
+    const check=current=>{if (!sameContext(current)) throw Error("Pedal changed. Select the control again.");};
+    async function edge(level) {
+      check(s);
+      const data=[slot,field,level,0];
+      if (device.transport==="Bluetooth") {
+        const ack=await quickEdit(link,rev,edit.param,data);
+        if (ack.scene!==scene || ack.value!==level) throw Error("Action changed");
+        rev=ack.rev;
+        return ack;
+      }
+      await editorEdit(link,rev,edit.param,data);
+      const current=await readState(link);
+      check(current);
+      rev=current.rev;
+      return {rev,scene,mask:current.masks[scene],dirty:current.dirty,value:level};
+    }
+    const param=rows.find(row=>row.i===slot)?.params[field];
+    if (!param || param.readOnly) throw Error("Action unavailable");
+    let needsRelease=!!param.value;
+    try {
+      if (needsRelease) {
+        // A saved or interrupted PRESS needs a falling edge before rearming.
+        await edge(0);
+      }
+      needsRelease=true;
+      await edge(1);
+      return await edge(0);
+    } catch (error) {
+      // An acknowledgement can be lost after the pedal applies PRESS. Recover
+      // with RELEASE only, using the current revision of the same target.
+      if (needsRelease && sameContext(s)) {
+        try {
+          const current=await readState(link);
+          check(current);
+          rev=current.rev;
+          await edge(0);
+        } catch { /* Reconcile on the next sync if the target is unreachable. */ }
+      }
+      throw error;
+    }
+  }
   async function drainEdits() {
     while (intents.size) {
       // One command is in flight at a time. Pace additional parameter traffic
@@ -577,7 +624,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const started=performance.now();
           if (fader || intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
           let ack;
-          if (!fader && intent.device.transport==="Bluetooth") {
+          if (intent.momentary) {
+            ack=await pulseParameter(link,intent);
+          } else if (!fader && intent.device.transport==="Bluetooth") {
             ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
           } else {
             await editorEdit(link,state.rev,intent.op,intent.bytes);
@@ -973,36 +1022,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
-      // Explicit two-state action descriptors. Unlike slider edits, both
-      // edges must be acknowledged in order and must never be coalesced.
+      // Explicit two-state action descriptors queue one complete pulse per click.
       if (p.min===0 && p.max===1 && p.choices?.[0]==="RELEASE" && p.choices[1]==="PRESS") {
         const push=h("button",{type:"button",textContent:p.name,disabled:!!p.readOnly});
         push.onclick=()=>{
-          if (state!==s || working || locked || draining || p.readOnly) return;
-          const device=selectedDevice;
-          transact(async link=>{
-            let rev=s.rev;
-            // A saved high level or an interrupted release needs rearming.
-            for (const level of (p.value ? [0,1,0] : [1,0])) {
-              if (device!==selectedDevice || state!==s) throw Error("Pedal changed");
-              const data=[i,k,level,0];
-              if (!device.demo) {
-                const ack=await quickEdit(link,rev,edit.param,data);
-                if (ack.scene!==s.scene || ack.value!==level) throw Error("Action changed");
-                rev=ack.rev;
-              } else {
-                await editorEdit(link,rev,edit.param,data);
-                if (level || rev===s.rev) {
-                  const current=await readState(link);
-                  if (current.active!==s.active || current.scene!==s.scene || current.ids[i]!==s.ids[i])
-                    throw Error("Preset changed");
-                  rev=current.rev;
-                }
-              }
-            }
-          });
+          if (state===s && !p.readOnly) send(edit.param,[i,k,1,0],s.rev,true);
         };
-        const row=h("div",{className:"choice",confirmValue:n=>{p.value=n;}},push);
+        const row=h("div",{className:"choice"},push);
         if (midi && layout?.fields[k].group===62 && !p.readOnly) row.append(learnButton(1,i,k));
         return row;
       }

@@ -109,7 +109,7 @@ class EventPedal:
         return len(wire)+(6 if bluetooth else 0)
 
 
-def connect(browser, bluetooth, pedal, scale=1):
+def connect(browser, bluetooth, pedal, scale=1, init_script=None):
     errors = []
     viewport = {"width": 390, "height": 844} if bluetooth else {"width": 1280, "height": 900}
     page = browser.new_page(viewport=viewport, is_mobile=bluetooth, has_touch=bluetooth, device_scale_factor=scale)
@@ -117,6 +117,8 @@ def connect(browser, bluetooth, pedal, scale=1):
     page.route(ORIGIN+"/**", serve)
     catalog = (WEB/"modules/catalog.json").read_bytes()
     page.route("https://raw.githubusercontent.com/**", lambda route: route.fulfill(body=catalog,content_type="application/json"))
+    if init_script:
+        page.add_init_script(init_script)
     if bluetooth:
         page.expose_function("modelRequest", pedal.request)
         page.add_init_script("window.modern=true;("+GATT+")()")
@@ -194,6 +196,123 @@ class MidiPedal(RoutePedal):
                 self.rev += 1
                 return [*body[:7],0]
         return super().request(body)
+
+
+def verify_momentary(browser, transport):
+    module_path = "modules/pedal-effects-v1/fluerescent-micro.llfx"
+    image = (WEB/module_path).read_bytes()
+    module, crc = struct.unpack_from("<I", image, 12)[0], struct.unpack_from("<I", image, -4)[0]
+    key = f"1/{module}/{crc}"
+    record = json.loads((WEB/"modules/controls.json").read_text())[key]
+    params = record[1]["params"]
+    names = ("START/STOP", "PREV BEAT", "NEXT BEAT")
+    fields = [next(i for i, p in enumerate(params) if p["name"] == name) for name in names]
+    ble = transport == "BLE"
+    kind = 0x8001 if ble else 1
+
+    class MomentaryPedal(MidiPedal):
+        def __init__(self):
+            super().__init__()
+            self.values = [1 if i in fields else p["min"] for i, p in enumerate(params)]
+            self.reject_release = False
+
+        def request(self, body):
+            if len(body) >= 7:
+                op, index = body[0], int.from_bytes(body[5:7], "little")
+                if op == 9 and index == 1:
+                    return [*body[:7], 0, *EDITOR_INFO.replace(b"0.8.0-alpha", b"0.8.2-dma")]
+                if op == 36:
+                    assert body[12] == 3 and bytes(body[13:19]) == struct.pack("<IBB", module, self.active, self.scene)
+                    data = struct.pack("<IIB", crc, self.rev, len(params))
+                    data += b"".join(struct.pack("<HHB", v, p["max"], 0) for v, p in zip(self.values, params))
+                    return [*body[:7], 0, *data]
+                if op == 38 and (index & 0x7fff) == 1:
+                    if not ble and index & 0x8000:
+                        return [*body[:7], 1]  # FX_FORMAT on USB.
+                    assert index == kind and body[11] == 0
+                    assert int.from_bytes(body[7:11], "little") == self.rev
+                    field, value = body[12], int.from_bytes(body[13:15], "little")
+                    if self.reject_release and value == 0:
+                        self.reject_release = False
+                        self.rev += 1
+                        return [5] if ble else [*body[:7], 5]
+                    self.values[field] = value
+                    self.writes.append([field, value])
+                    self.rev += 1
+                    if ble:
+                        return [0, *struct.pack("<IHBH", self.rev, self.mask, self.scene, value)]
+                    return [*body[:7], 0]
+            reply = super().request(body)
+            if len(body) >= 7 and body[0] == 35 and body[5] == 8 and len(reply) > 8:
+                reply[61:65] = struct.pack("<I", module)
+            return reply
+
+    if transport == "Demo":
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(ORIGIN+"/**", serve)
+        # Seed the real virtual pedal with the published v3 image and log accepted writes.
+        hook = f"""
+const image = new Uint8Array(await (await fetch("./{module_path}")).arrayBuffer());
+const seed = DemoPedal.prototype.seed, exchange = DemoPedal.prototype.exchange;
+window.momentaryWrites = [];
+DemoPedal.prototype.seed = function() {{
+  seed.call(this,[this.install(image)]);
+  for (const field of {fields}) this.working.slots[0].values[field] = 1;
+}};
+DemoPedal.prototype.exchange = function(header,data) {{
+  if (header[0] === 38 && header[6] & 128) throw Error("Unexpected quick edit");
+  const reply = exchange.call(this,header,data);
+  if (header[0] === 38 && header[5] === 1 && reply[0] === 0)
+    window.momentaryWrites.push([data[5],get16(data,6)]);
+  return reply;
+}};
+"""
+        page.route("**/demo-pedal.js?*", lambda route: route.fulfill(
+            body=(WEB/"demo-pedal.js").read_text()+hook, content_type="text/javascript"))
+        page.goto(ORIGIN+"/demo.html")
+        writes = lambda: page.evaluate("window.momentaryWrites")
+    else:
+        pedal = MomentaryPedal()
+        init = f"localStorage.setItem({json.dumps('compute-controls/'+key)}, {json.dumps(json.dumps(record))})"
+        page, errors = connect(browser, ble, pedal, init_script=init)
+        writes = lambda: pedal.writes
+
+    # Dispatch several clicks in one browser turn, including an immediate repeat.
+    expect(page.locator("#block").get_by_role("button", name=names[0], exact=True)).to_be_enabled()
+    order = [0, 0, 1, 2, 1, 2]
+    page.locator("#block").evaluate("""(block, names) => {
+        const byName = new Map([...block.querySelectorAll("button")].map(b => [b.textContent,b]));
+        for (const name of names) byName.get(name).click();
+    }""", [names[i] for i in order])
+    expect(page.locator("#block [aria-busy]")).to_have_count(0)
+    expected = [[fields[i], level] for j, i in enumerate(order)
+                for level in ([0, 1, 0] if i not in order[:j] else [1, 0])]
+    assert writes() == expected, writes()
+    expect(page.locator("#sound-feedback")).to_be_hidden()
+
+    if transport != "Demo":
+        pedal.reject_release = True
+        page.locator("#block").get_by_role("button", name=names[0], exact=True).click()
+        expect(page.locator("#sound-feedback")).to_be_visible()
+        expect(page.locator("#block [aria-busy]")).to_have_count(0)
+        assert pedal.writes == expected + [[fields[0], 1], [fields[0], 0]]
+        assert all(pedal.values[i] == 0 for i in fields)
+        learn = page.locator(f'#block [data-control-index="{fields[1]}"] .midi-learn')
+        learn.click()
+        expect(learn).to_have_text("Cancel")
+        assert pedal.learn == [1, 0, fields[1]]
+    gain = page.locator('#block input[aria-label="LEVEL"]')
+    gain.evaluate("""slider => {
+        slider.value = 12;
+        slider.dispatchEvent(new Event("input"));
+    }""")
+    expect(gain).to_have_value("12")
+    expect(page.locator("#block [aria-busy]")).to_have_count(0)
+    assert writes()[-1] == [3, 12] and not errors, (writes(), errors)
+    page.close()
+    print("PASS FLÜRESCENT MICRO v3 momentary pulses, rearming, rapid clicks and parameter edit", transport)
 
 
 def verify_controls(browser, bluetooth):
@@ -896,6 +1015,8 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         verify_preset_export(browser)
         verify_report(browser)
+        for transport in ("USB", "BLE", "Demo"):
+            verify_momentary(browser, transport)
         for bluetooth in (False, True):
             verify_controls(browser, bluetooth)
             verify_gate(browser, bluetooth)
