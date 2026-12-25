@@ -4,6 +4,7 @@
 
 - In LIVE, a short RIGHT press navigates on release. At 300 ms a hold engages the assigned LLFX once and keeps the local contact active until release. The hold leaves the scene or preset in place.
 - The release includes the Adaptive DMA fixes and USB diagnostics from 0.8.2-dma. Both Legacy and Modern support in-place LIB5 updates from 0.8.1 and 0.8.2-dma. [Install 0.8.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3)
+- The refreshed build restores the DMA16 fallback in the modeled overload during a DMA8 trial. The installer keeps user data by default when updating the first 0.8.3 build.
 
 ## 0.8.2-dma · experimental
 

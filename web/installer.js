@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-4796be34e2b2";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-3bfe62657b21";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-4573e9cb98fc";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-7b0e69955501";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-4573e9cb98fc";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-7b0e69955501";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -66,8 +66,9 @@ function render() {
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
-  $("keep-data").hidden = !build || legacyLink || device?.firmwareInfo?.layout!=="LIB5" ||
-    build.layout!=="LIB5" || device.firmwareInfo.version===build.version;
+  const installed=device?.firmwareInfo;
+  $("keep-data").hidden = !build || legacyLink || installed?.layout!=="LIB5" ||
+    build.layout!=="LIB5" || (installed.version===build.version && installed.build===build.build);
   $("firmware-version").disabled=legacyLink || writing || probing;
   if (legacyLink) $("basic-modules").checked=false;
   $("basic-modules").disabled = legacyLink || writing || !build;
@@ -121,16 +122,17 @@ async function connect(manual) {
       const selected=await midi.identifyStock($,updater,manual);
       if (["BlackBox_974","BlackBox_975"].includes(selected?.id.text)) {
         const link=await midi.selectedLink(selected);
-        try {
-          selected.firmwareInfo=await readFirmwareInfo(link);
-          if (["0.8.1","0.8.2-dma"].includes(selected.firmwareInfo?.version) && selectedVersion===defaultVersion)
-            $("basic-modules").checked=false;
-        }
+        try { selected.firmwareInfo=await readFirmwareInfo(link); }
         finally { link.close(); }
       }
       return selected;
     });
     if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
+    const installed=device?.firmwareInfo;
+    if (installed?.layout==="LIB5" && build?.version===defaultVersion &&
+        (["0.8.1","0.8.2-dma"].includes(installed.version) ||
+         (installed.version===build.version && installed.build!==build.build)))
+      $("basic-modules").checked=false;
     $("connect").textContent=device ? "Reconnect" : "Connect";
     $("state").textContent=device ? "Connected" : "Choose MIDI ports";
     log(device ? "Protocol ID: " + device.id.text + " · " + device.name : "No response" + updater.seen());

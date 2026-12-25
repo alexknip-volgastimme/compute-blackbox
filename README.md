@@ -28,7 +28,7 @@ Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth
 
 0.8.3 includes the Adaptive DMA recovery and diagnostics from 0.8.2-dma. If the buffer jumps, keep the pedal powered, connect Sound Editor over USB and choose **Settings → Diagnostics → Copy Diagnostics**. The report keeps the last rise separately from the current graph. [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Adaptive DMA measurements](docs/evidence/082-dma/README.md)
 
-**Back up before updating.** To keep presets, settings and the installed library, leave **Clean install** and **Install basic modules** off. The installer uses these defaults when it identifies 0.8.1 or 0.8.2-dma on the pedal. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments.
+**Back up before updating.** To keep presets, settings and the installed library, leave **Clean install** and **Install basic modules** off. The installer uses these defaults for 0.8.1, 0.8.2-dma and earlier builds of 0.8.3. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments.
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation.
 
