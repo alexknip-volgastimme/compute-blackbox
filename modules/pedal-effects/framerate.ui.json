@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "primary": ["FRAME", "RATE", "RANDOM", "MIX", "PAN RANDOM", "RETRIG", "TRIPLETS"],
+  "controls": {
+    "FRAME": {"widget": "slider"},
+    "RATE": {"widget": "slider", "editable": ["SYNC", 0]},
+    "RANDOM": {"widget": "slider"},
+    "MIX": {"widget": "slider"},
+    "PAN RANDOM": {"widget": "slider"}
+  },
+  "setup": {
+    "fields": ["MOMENTARY"]
+  }
+}

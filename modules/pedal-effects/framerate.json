@@ -1,0 +1,23 @@
+{
+  "id": "0x4652414D",
+  "version": 1,
+  "name": "FRAMERATE",
+  "category": "SFX",
+  "abi_minor": 4,
+  "sample_rate": 48000,
+  "state_bytes": 38488,
+  "latency_frames": 0,
+  "audio_headroom": true,
+  "foot_midi": true,
+  "parameters": [
+    {"name": "FRAME", "min": 10, "max": 200, "default": 60, "step": 1, "unit": "ms"},
+    {"name": "RATE", "min": 20, "max": 1000, "default": 300, "step": 1, "unit": "ms"},
+    {"name": "RANDOM", "min": 0, "max": 100, "default": 0, "step": 1},
+    {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1},
+    {"name": "PAN RANDOM", "min": 0, "max": 100, "default": 0, "step": 1},
+    {"name": "RETRIG", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "retrig"},
+    {"name": "TRIPLETS", "min": 0, "max": 1, "default": 0, "step": 1, "choices": ["OFF", "ON"]},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "unit": "sync"},
+    {"name": "MOMENTARY", "min": 0, "max": 1, "default": 0, "step": 1, "unit": "pedal_hold"}
+  ]
+}

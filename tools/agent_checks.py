@@ -49,6 +49,7 @@ NATIVE_PROBES = {
     "dafilter",
     "rotormaschine",
     "repeat",
+    "framerate",
     "tnmschn-comb",
 }
 HOST_PROBES = {
