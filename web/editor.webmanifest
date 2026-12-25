@@ -1,0 +1,28 @@
+{
+  "name": "COMPUTE Sound Editor",
+  "short_name": "COMPUTE Editor",
+  "id": "./editor.html",
+  "start_url": "./editor.html",
+  "scope": "./editor.html",
+  "display": "standalone",
+  "background_color": "#04070d",
+  "theme_color": "#0d0d0b",
+  "icons": [
+    {
+      "src": "./icons/compute-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/compute-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/compute-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
