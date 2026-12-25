@@ -547,4 +547,4 @@ await el("connect").onclick();
 assert.match(el("state").textContent,/0\.8\.0-alpha/);
 assert.equal(el("connect").textContent,"Connect");
 assert.equal(el("pedal-version").textContent,"");
-console.log("PASS recommended and experimental firmware, archive integrity, protected updates and editor version floor");
+console.log("PASS sole recommended firmware, archive integrity, protected updates and editor version floor");

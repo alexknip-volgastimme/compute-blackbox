@@ -22,7 +22,7 @@ Choose from 125 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Current development release
 
-**COMPUTE 0.8.3** is the current firmware for Legacy and Modern. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms engages its local effect assignment until release. [Install COMPUTE 0.8.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw) · [Changelog](CHANGELOG.md)
+**COMPUTE 0.8.3** is the current firmware for Legacy and Modern. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install COMPUTE 0.8.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. The installer selects the Legacy or Modern package automatically. [Archived firmware](web/firmware-archive.js)
 

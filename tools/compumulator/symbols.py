@@ -120,7 +120,7 @@ def debug_fields(elf):
         if (
             values
             and "fx_live" in variables
-            and any(c.get("name") == "contacts" for c in instance["children"])
+            and any(c.get("name") in ("contacts", "claimed_contacts") for c in instance["children"])
         ):
             setup = resolve(variables["fx_live"])
             count = (
