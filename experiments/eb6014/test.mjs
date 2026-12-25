@@ -143,16 +143,39 @@ await assert.rejects(model.migrationPlan(safety,await archive(torn),factory,buil
 assert.deepEqual(original,raw);
 assert.deepEqual(await archive(raw),safety);
 save("safety.compute-device",safety);
-const execute=(install,source,tr,name)=>{
+const execute=async(install,source,tr,name)=>{
   save("source",source);save("transfer",tr);
-  run(dir+"model"+Number(install),dir+"source",dir+"transfer",dir+name);
+  const path=dir+"reconnects";
+  run(dir+"model"+Number(install),dir+"source",dir+"transfer",dir+name,path);
+  // A fresh planner sees only the saved archive, pinned files and (for
+  // Factory) a new NOR capture. Stock Resume uses the original archive alone.
+  const saved=await archive(read(dir+"source"));
+  if(install) {
+    const captures=read(path);
+    assert(captures.length>0 && captures.length%0x100000===0);
+    for(let i=0;i<captures.length;i+=0x100000) {
+      const current=await archive(captures.subarray(i,i+0x100000));
+      assert.deepEqual((await model.migrationPlan(saved,current,factory,build,true)).transfer,tr);
+    }
+    console.log("PASS rebuilt",captures.length/0x100000,"Factory transfers after reconnect");
+  } else {
+    assert.deepEqual(await stockPlan(saved,image,bank,rollback,20,false),tr);
+    // A boot changes 24 bytes in sector 9A000 in this guest. Only the
+    // post-boot direct dump matches the normalized staged source.
+    const direct=read("build/eb-guest/boot");
+    assert.deepEqual(await stockPlan(await archive(direct),image,bank,rollback,20,false),tr);
+    const stale=await stockPlan(await archive(read(dir+"clean")),image,bank,rollback,20,false);
+    const pin=0x100000+1056+0x3d00;
+    assert.notDeepEqual(stale.subarray(pin,pin+64),tr.subarray(pin,pin+64));
+    console.log("PASS rebuilt Stock transfer from staged and direct safety copies");
+  }
   return read(dir+name);
 };
-const clean=execute(true,raw,transfer,"clean");
+const clean=await execute(true,raw,transfer,"clean");
 assert.deepEqual(clean,read("build/eb-guest/clean"));
 const returnSource=read("build/eb-guest/returned-stage");
 const back=await stockPlan(await archive(returnSource),image,bank,rollback,20,true);
-const returned=execute(false,returnSource,back,"returned");
+const returned=await execute(false,returnSource,back,"returned");
 assert.deepEqual(returned.slice(0,image.length),image);
 assert.deepEqual(returned.slice(0xbf000,0xbf000+bank.length),bank);
 assert.deepEqual(returned.slice(0xa5000,0xa6000),raw.slice(0xbd000,0xbe000));
@@ -160,7 +183,7 @@ console.log("PASS V20 / LIB5 and return, image, bank and local calibration");
 assert.deepEqual(returned,read("build/eb-guest/returned"));
 const again=read("build/eb-guest/again-stage"), next=await archive(again);
 const repeat=await model.migrationPlan(next,next,factory,build,true);
-assert.deepEqual(execute(true,again,repeat.transfer,"again"),clean);
+assert.deepEqual(await execute(true,again,repeat.transfer,"again"),clean);
 assert.deepEqual(clean,read("build/eb-guest/again"));
 const {planV20}=await import("./rom.mjs");
 const assets=new Blob([read(zip)]), firmware=read(v20);

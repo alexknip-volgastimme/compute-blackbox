@@ -103,6 +103,7 @@ static void protected_data(void)
 }
 
 static unsigned resumed, retired;
+static FILE *reconnects;
 static void fault_at(unsigned op,unsigned packet)
 {
     memcpy(nor,seed,sizeof nor);
@@ -124,6 +125,9 @@ static void fault_at(unsigned op,unsigned packet)
         assert(base==(record==OTA_RES?OTA_AREA:scratch));
         const uint8_t *service=record==ST_RECORD?host+ST_META+sizeof meta:seed+base;
         assert(!memcmp(nor+base,service,FROM_V20?0x2d00:0x3000));
+        // Preserve the live image before C retries. JS must independently
+        // rebuild the same transfer from saved inputs after a reconnect.
+        if (FROM_V20) assert(fwrite(nor,1,sizeof nor,reconnects)==sizeof nor);
         int code=run(0,0);
         if(code) fprintf(stderr,"op %u packet %u resume %d\n",op,packet,code);
         assert(!code && !memcmp(nor,result,sizeof nor));
@@ -140,7 +144,9 @@ static void fault_at(unsigned op,unsigned packet)
 
 int main(int argc,char **argv)
 {
-    assert(argc==4);
+    assert(argc==5);
+    reconnects=fopen(argv[4],"wb");
+    assert(reconnects);
     assert(load(argv[1],seed,sizeof seed)==sizeof seed);
     limit=load(argv[2],host,sizeof host);
     memcpy(nor,seed,sizeof nor);
@@ -203,6 +209,7 @@ int main(int argc,char **argv)
     for(unsigned i=1;i<reads;i+=601) fault_at(0,i);
     printf("PASS %s · %u operations · %u full resumes · %u post-publication cuts\n",
            FROM_V20?"install":"return",total,resumed,retired);
+    assert(!fclose(reconnects));
     FILE *f=fopen(argv[3],"wb");
     assert(f && fwrite(result,1,sizeof result,f)==sizeof result && !fclose(f));
 }
