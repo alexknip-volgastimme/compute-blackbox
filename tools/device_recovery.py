@@ -345,6 +345,7 @@ def capture(dev, chip):
 
 
 def apply(dev, chip, operation):
+    usb.require_writer(chip)
     dev.window = operation
     try:
         for index, address in enumerate(operation.sectors, 1):
@@ -437,6 +438,8 @@ def main():
     try:
         dev = usb.Uboot(msc)
         chip = usb.attach(dev, loader, print)
+        if args.write:
+            usb.require_writer(chip)
         print("Reading NOR twice…", flush=True)
         current = capture(dev, chip)
         if args.action == "probe-layout":

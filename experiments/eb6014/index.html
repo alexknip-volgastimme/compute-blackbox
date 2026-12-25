@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>COMPUTE · Experimental EB6014 support</title>
+<link rel="stylesheet" href="installer.css">
+<link rel="stylesheet" href="preview.css">
+</head>
+<body class="installer-page"><main class="wrap">
+<header><div><h1>COMPUTE</h1><p class="tag">Experimental EB6014 support</p></div>
+<a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/codex/eb6014-v20-27/experiments/eb6014/README.md#recovery" rel="noreferrer">Recovery guide</a></header>
+<section class="card">
+<h2>Diagnostics only</h2>
+<p>Stock V20 ↔ COMPUTE 0.8.2-dma · Legacy 0x4000 · LIB5 · ABI 1.4</p>
+<p class="note">NOR writes have not been qualified. Install, Restore Stock, Restore Backup, Resume and Return to current firmware are unavailable here. Keep the original safety files private.</p>
+</section>
+<section class="card">
+<h2>Check Backup</h2>
+<p class="note">Select your existing Full Backup. The check runs locally without a pedal. A staged copy includes the temporary service and may contain a relocated RF journal.</p>
+<label>Full Backup (.compute-device) <input id="archive" type="file" accept=".compute-device"></label>
+<p><button class="go" id="check">Check Backup</button></p>
+</section>
+<section class="card">
+<h2>USB MIDI</h2>
+<p id="device" role="status">No device selected</p>
+<button class="alt" id="detect">Detect device</button>
+<button class="alt" id="backup" disabled>Full Backup</button>
+<button class="alt" id="sounds" disabled>Verify 120 factory sounds</button>
+<p class="note">Direct reads require COMPUTE or an already running supported service. Stock V20 requires staging, which changes NOR. This page never starts a service.</p>
+<details id="stock-ports" hidden><summary>Select a MIDI pair</summary>
+<label class="port-select">Input<select id="stock-in"></select></label>
+<label class="port-select">Output<select id="stock-out"></select></label>
+<button class="alt" id="pair">Connect selected ports</button></details>
+</section>
+<details class="card"><summary>Check local return files</summary>
+<p>Save the <a id="fw" rel="noreferrer">original V20 FWSC</a> and <a id="zip" rel="noreferrer">M-EFCS ZIP</a> locally. Verification checks the exact firmware and both AM4 resources. These files restore factory content, not your personal sounds.</p>
+<p><label>V20 FWSC <input id="firmware" type="file" accept=".fwsc"></label></p>
+<p><label>M-EFCS ZIP <input id="assets" type="file" accept=".zip"></label></p>
+<button class="alt" id="resources">Check return files</button></details>
+<section class="card"><h2>Diagnostic log</h2>
+<pre id="log" role="log"></pre><button class="alt" id="copy">Copy log</button>
+<p class="note" role="status" id="status"></p></section>
+</main><script type="module" src="preview.js"></script></body></html>

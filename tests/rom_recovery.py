@@ -124,6 +124,19 @@ class Recovery(unittest.TestCase):
         self.assertRaises(ValueError, r.capture, usb.Uboot(bus), CHIP)
         self.assertFalse(bus.erased)
 
+    def test_capture_is_not_write_admission(self):
+        for jedec in (0x856014, 0xEF4014, 0xC84014, 0xC22014):
+            usb.require_writer(usb.Chip(CHIP.key, jedec, r.SIZE, CHIP.io))
+        for jedec in (0xEB6014, 0xAB6014):
+            bus = Nor(self.raw)
+            chip = usb.Chip(CHIP.key, jedec, r.SIZE, CHIP.io)
+            dev = usb.Uboot(bus)
+            self.assertEqual(r.capture(dev, chip), self.raw)
+            with self.assertRaisesRegex(usb.GuardError, f"0x{jedec:06X}"):
+                r.apply(dev, chip, r.Plan(self.raw, (r.HEAD,)))
+            self.assertIsNone(dev.window)
+            self.assertFalse(bus.erased)
+
     def test_identity_and_bounds(self):
         raw = self.raw
         self.assertEqual(r.describe(fixture(0x3A740))[1], "legacy-1")
