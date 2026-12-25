@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "primary": ["PITCH A", "DELAY", "FEEDBACK", "MIX", "PITCH B", "GLIDE", "SENS", "TRIG"],
+  "controls": {
+    "PITCH A": {"widget": "slider"},
+    "DELAY": {"widget": "slider"},
+    "FEEDBACK": {"widget": "slider"},
+    "MIX": {"widget": "slider"},
+    "PITCH B": {"widget": "slider"},
+    "GLIDE": {"widget": "slider"},
+    "SENS": {"widget": "slider"},
+    "TRIG": {"widget": "select"}
+  }
+}

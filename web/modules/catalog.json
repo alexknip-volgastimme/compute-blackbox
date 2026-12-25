@@ -736,6 +736,22 @@
       "minFirmware": "0.8.1"
     },
     {
+      "id": 1211707696,
+      "version": 1,
+      "name": "HARMONISATOR",
+      "category": "Pitch",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/harmonisator.llfx",
+      "sha256": "fe748132af205a9808e4a6d7f44dea15e6822c228086f42951c179a44d8f44ac",
+      "packageBytes": 6484,
+      "stateBytes": 8140,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5",
+      "description": "Vintage variable-delay harmonizer with regenerated pitch repeats and RAW INPUT attack switching."
+    },
+    {
       "id": 1161955335,
       "version": 2,
       "name": "BIAS TREMOLO",
