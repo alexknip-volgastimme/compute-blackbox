@@ -353,7 +353,7 @@ $(EQ_LLFX): build/modules/pedal-effects/%.llfx: $(EQ_SRC)/%.json $(EQ_SRC)/%.c $
 
 build/modules/pedal-effects/three-band-eq.llfx: $(EQ_SRC)/three-band-eq.ui.json
 
-equalizers-test: equalizers
+equalizers-test: build/modules/pedal-effects/three-band-eq.llfx
 	python3 tests/equalizers.py
 	python3 tests/three_band_eq.py
 

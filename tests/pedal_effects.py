@@ -16,10 +16,7 @@ from latency_modules import call
 from pi32_model import PcRelativeData, translate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from llfx_inventory import active_inventory, flat_pedal_effect
-
-SOURCES = Path("modules/pedal-effects")
-PACKAGES = Path("build/modules/pedal-effects")
+from llfx_inventory import active_inventory, flat_pedal_effect, inventory
 
 
 def controls(spec, field):
@@ -301,9 +298,9 @@ def interpreted(code, entry, work, state_bytes, fft):
     return lambda state, params, samples, frames: fn(state, params, samples, frames, fft)
 
 
-def check(path, work):
+def check(path, work, source, package):
     spec = json.loads(path.read_text())
-    blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
+    blob = Path(package).read_bytes()
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = spec["async_wet"]["block_frames"] if wet else 16
@@ -313,7 +310,6 @@ def check(path, work):
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     assert blob[35] == wet and blob[60:62] == (bytes([frames, spec["async_wet"]["return_blocks"]]) if wet else bytes(2))
-    source = path.with_suffix(".c")
     services = ["tests/fixtures/spektralmaschine_fft.c","-lm"] if spec.get("real_fft2048") else []
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
                     "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
@@ -409,20 +405,22 @@ def check(path, work):
 
 if __name__ == "__main__":
     if sys.argv[1:]:
-        paths = [Path(p) for p in sys.argv[1:]]
+        rows = inventory()
+        paths = sys.argv[1:]
     else:
         rows = active_inventory()
-        paths = [Path(path) for path in sorted(rows) if flat_pedal_effect(path)]
-        targets = [rows[str(path)][1] for path in paths]
+        paths = [path for path in sorted(rows) if flat_pedal_effect(path)]
+        targets = [rows[path][1] for path in paths]
         subprocess.run(["make", *targets], check=True)
     failures = []
     with tempfile.TemporaryDirectory() as temp:
-        for path in paths:
+        for manifest in paths:
+            path = Path(manifest)
             work = Path(temp)/path.stem
             work.mkdir()
             try:
-                check(path, work)
-            except (AssertionError, ValueError, OSError, subprocess.CalledProcessError) as error:
+                check(path, work, *rows[manifest])
+            except (AssertionError, KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
                 failures.append(f"{path}: {error}")
     if failures:
         raise SystemExit("\n".join(failures))
