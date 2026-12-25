@@ -1,12 +1,12 @@
 {
   "id": "0x4d543231",
-  "version": 1,
+  "version": 2,
   "name": "MT2",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 352,
+  "state_bytes": 328,
   "latency_frames": 7,
   "parameters": [
     {"name": "LEVEL",   "bits": 8, "min": 0, "max": 100, "default": 50, "step": 1},
