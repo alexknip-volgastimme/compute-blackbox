@@ -20,7 +20,7 @@ from midi_compumulator import service_frame
 p = argparse.ArgumentParser(description=__doc__)
 for name in ("firmware", "quad", "problematik", "out"):
     p.add_argument(name, type=Path)
-p.add_argument("--order", default="pq", help="q=QUAD, p=PROBLEMATIK, e=empty, l=gate")
+p.add_argument("--order", default="pq", help="q=QUAD, p=PROBLEMATIK, e=empty, l=gate, r=reverse delay")
 p.add_argument("--fixed", type=int, choices=PROFILES)
 p.add_argument("--initial", type=int, choices=PROFILES)
 p.add_argument("--mhz", type=int, choices=[360, 396], default=360)
@@ -61,6 +61,18 @@ for name, slots in (("l", 1), ("e", 0)):
     bodies[name][32 + 24 * slots : 416] = bytes(384 - 24 * slots)
     bodies[name][416] = slots
     graphs[name] = graphs["q"][:slots]
+if "r" in a.order:
+    # Begin with a real spill-capable LLFX. Bypass it in scene B,
+    # then switch twice before its tail can time out.
+    assert a.order == "rpq" and a.first > 4800
+    effect = 0x52455644
+    reverse = catalog[effect]
+    image = library / reverse["file"]
+    assert hashlib.sha256(image.read_bytes()).hexdigest() == reverse["sha256"]
+    bodies["r"] = bodies["l"].copy()
+    struct.pack_into("<I8H4B", bodies["r"], 32, effect, 400, 60, 52, 61, 1, 0, 0, 0, 6, 0, 0, 0)
+    graphs["r"] = [image]
+    symbols.WATCH.append("sync_tails.ringing")
 keys = [a.order[0], *"qple"]
 
 
@@ -102,6 +114,9 @@ def expect(frame, slot):
 
 expect(128, 0)
 t = a.first
+if a.order == "rpq":
+    events.append(dict(frame=t - 3400, scene=1))
+    events.append(dict(frame=t - 256, expect={"llp_edit.scene": 1, "fx_live.enabled": 0}))
 for key in a.order[1:]:
     slot = 1 + "qple".index(key)
     events.append(dict(frame=t, preset=slot))
@@ -209,6 +224,10 @@ for e in r["events"]:
     for i, image in enumerate(graphs[keys[state["llp_active"]]]):
         assert state[f"slot{i}.crc"] == int.from_bytes(image.read_bytes()[-4:], "little")
         assert state[f"slot{i}.budget_frames"] and state[f"slot{i}.budget_peak"]
+if a.order == "rpq":
+    masks = [e["state"]["sync_tails.ringing"] for e in r["events"] if "check" in e["event"]]
+    print("Ringing before bypass, before P, before Q and after Q:", masks)
+    assert not masks[0] and masks[1] and masks[2]
 assert not r["failure"] and r["after"]["preset_epoch"] - r["before"]["preset_epoch"] == len(a.order) - 1
 print(
     {

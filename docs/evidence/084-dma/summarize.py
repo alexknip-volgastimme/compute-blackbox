@@ -5,18 +5,28 @@ import csv
 import json
 from pathlib import Path
 import sys
+import wave
 
 DMA = {6: 8, 5: 16, 4: 32, 3: 64, 7: 128}
 
 
-def analyze(path):
+def analyze(path, packages=None, engines=None):
     report = json.loads((path / "run/report.json").read_bytes())
     spec = json.loads((path / "scenario.json").read_bytes())
+    if packages is not None:
+        profile = "Modern" if path.name.startswith("modern-") else "Legacy"
+        origin = report["provenance"]
+        assert origin["firmware_sha256"] == packages[profile], path
+        engine = tuple(origin[key] for key in ("emulator_sha256", "patch_sha256", "usb_sie_ns"))
+        assert engines.setdefault(profile, engine) == engine, path
     before, after = report["before"], report["after"]
     requests = [e["frame"] for e in spec["events"] if "preset" in e]
     checks = [e for e in report["events"] if "check" in e["event"]]
     failed = sum(any(e["state"].get(k) != n for k, n in e["event"]["check"].items()) for e in checks)
     assert len(checks) == sum("expect" in e for e in spec["events"])
+    if path.name.endswith("-spill"):
+        masks = [e["state"]["sync_tails.ringing"] for e in checks]
+        assert not masks[0] and masks[1] and masks[2]
     assert (
         not report["failure"]
         and not failed
@@ -59,11 +69,26 @@ def analyze(path):
     # Approximation of restart only, includes command processing before park.
     # A master fade or DSP latency can delay sound after that.
     resume_ms = []
+    signal_ms = []
+    with wave.open(str(path / "run/output.wav")) as audio:
+        assert (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) == (48000, 2, 3)
+        output = audio.readframes(audio.getnframes())
     for i, t in enumerate(requests):
         upto = requests[i + 1] if i + 1 < len(requests) else end
         stop = [b for a, b in resume if t <= a < upto and b is not None]
         if stop:
             resume_ms.append(round((max(stop) - t) / 48, 3))
+            # First sample above -60 dBFS on either channel after unmask.
+            # This also depends on the input, Gate and LLFX state.
+            hit = next(
+                (
+                    j // 6
+                    for j in range(6 * max(stop), 6 * upto, 3)
+                    if abs(int.from_bytes(output[j : j + 3], "little", signed=True)) > 8388
+                ),
+                None,
+            )
+            signal_ms.append(round((hit - t) / 48, 3) if hit is not None else "-")
     steady.sort()
     usb = report["usb"]
     return dict(
@@ -80,6 +105,7 @@ def analyze(path):
         cpu0_irq_pct=round(report["cpu0_irq_percent"], 3),
         cpu0_display_pct=report["cpu0_firmware_percent"],
         cpu1_sched_pct=round(report["cpu1_scheduled_percent"], 3),
+        cpu1_work_pct=round(report["cpu1_outside_dispatcher_percent"], 3),
         irq_us=round(report["irq_peak_us"], 3),
         min_slack_us=round(report["minimum_slack_us"], 3),
         tail_p99_us=round(steady[len(steady) * 99 // 100], 3) if steady else "",
@@ -87,6 +113,7 @@ def analyze(path):
         masked_blocks=last_mask,
         masked_ms=round(skipped / 48, 3),
         request_to_irq_ms="/".join(map(str, resume_ms)),
+        request_to_signal_ms="/".join(map(str, signal_ms)),
         gap_frames=report["dma_gap_frames"],
         late=report["late_blocks"],
         overwritten=report["overwritten_blocks"],
@@ -104,10 +131,25 @@ def analyze(path):
 
 if __name__ == "__main__":
     writer = None
-    for label, folder in zip("ACD", sys.argv[1:], strict=True):
+    engines = {}
+    manifests = {
+        "A": "0.8.3-fix/manifest.json",
+        "C": "0.8.4-dma/manifest-3e319356a2ed.json",
+        "D": "0.8.4-dma/manifest.json",
+    }
+    for label, folder in zip(manifests, sys.argv[1:], strict=True):
+        manifest = json.loads((Path("web/firmware") / manifests[label]).read_bytes())
+        packages = {p["profile"]: p["sha256"] for p in manifest["packages"]}
+        seen = set()
         for fn in sorted(Path(folder).glob("*/run/report.json")):
-            row = dict(series=label, **analyze(fn.parents[1]))
+            row = dict(series=label, **analyze(fn.parents[1], packages, engines))
+            seen.add(row["case"])
             if not writer:
                 writer = csv.DictWriter(sys.stdout, fieldnames=row, lineterminator="\n")
                 writer.writeheader()
             writer.writerow(row)
+        if label == "A":
+            reference = seen
+            assert len(reference) == 34, reference
+        else:
+            assert seen == reference, reference ^ seen

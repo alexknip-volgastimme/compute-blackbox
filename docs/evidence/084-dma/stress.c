@@ -155,6 +155,14 @@ int main(int argc,char **argv)
         }
         printf("hold %u %u seconds DMA%u blocks=%u\n",to,seconds,dma_size,stats[active_mode].transfers-start);
     }
+    if (argc==11 && atoi(argv[10])>0) {
+        // The second hold ended on P. Exercise the reported direction
+        // after long playback and across multiple timer wraps.
+        assert(llp_active==1);
+        change(0,39);
+        assert(!rises && !falls);
+        puts("PASS P to Q after both long holds");
+    }
     for (unsigned i=0;i<MODE_COUNT;++i) assert(stats[i].faults==expected_faults[i]);
     return 0;
 }

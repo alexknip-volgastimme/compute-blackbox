@@ -28,6 +28,7 @@ cases.update(
         "396": ["--order", "pqp", "--mhz", "396"],
         "usb": ["--order", "pq", "--usb"],
         "read": ["--order", "pq", "--history" if args.history else "--read"],
+        "spill": ["--order", "rpq", "--first", "26000", "--spacing", "14400"],
     }
 )
 for size in (8, 16, 32, 64, 128):

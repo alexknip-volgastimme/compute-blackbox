@@ -667,6 +667,24 @@ int main(int argc, char **argv)
         next_event=clock_ticks+period;
         adaptive_service();
         mode_is(8);
+        // A service or role change must never borrow a timing veto. Churn
+        // through two full rotations, including the USB baseline slot.
+        GraphTiming *live=observing;
+        GraphKey key=live->key;
+        key.radio=1;
+        GraphTiming *radio=timing_for(&key);
+        assert(radio!=live && !radio->probe_failed);
+        radio->probe_failed=short_bit;
+        key.services=LOAD_OUT;
+        usb_baseline=timing_for(&key);
+        assert(usb_baseline!=radio && !usb_baseline->probe_failed);
+        for (unsigned i=0;i<2*sizeof timings/sizeof *timings;++i) {
+            ++key.parameters;
+            GraphTiming *fresh=timing_for(&key);
+            assert(fresh!=live && !fresh->probe_failed && !fresh->budget && !fresh->faults);
+            fresh->probe_failed=short_bit;
+        }
+        assert(!usb_baseline && find_timing(&live->key)==live);
         puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }
