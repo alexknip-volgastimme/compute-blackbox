@@ -997,7 +997,7 @@ static int test_hold_display(void)
         panel_dirty=0;
         keys_at(FOOT_UP,t);
         assert(!!listener.value[LLFX_FOOT_HELD]==(i==1));
-        assert(!!listener.claimed_contacts==(i==1));
+        assert(!!listener.contacts==(i==1));
         keys_at(FOOT_UP,t+299);
         assert(lcd_commands==2*i);
         keys_at(FOOT_UP,t+300);

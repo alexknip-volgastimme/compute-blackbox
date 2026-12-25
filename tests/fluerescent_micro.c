@@ -33,6 +33,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
     micro_process(&s->module, p, audio, frames);
 }
 
+#elif defined(TEST_LIVE_FOOT)
+int fluerescent_running(const void *state)
+{
+    return ((const Micro *)state)->running;
+}
+
 #else
 #include <assert.h>
 #include <stdio.h>

@@ -81,6 +81,11 @@ static unsigned schwarzloch_size;
 #undef llfx_head
 static uint8_t midi_probe_file[3][2048];
 static unsigned midi_probe_size[3];
+#ifdef TEST_LIVE_FOOT
+extern LlfxProcess fluerescent_process;
+static uint8_t fluerescent_file[16384];
+static unsigned fluerescent_size;
+#endif
 #endif
 #ifdef COMPUTE_SPL2_TEST
 static uint8_t dma_probe_code[128];
@@ -95,6 +100,10 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
     if (size==dma_probe_code_size && !memcmp(code,dma_probe_code,size)) return dma_probe_process;
 #endif
 #if COMPUTE_M7
+#ifdef TEST_LIVE_FOOT
+    if (fluerescent_size && size+4==(unsigned)(fluerescent_file+fluerescent_size-fx_payload(fluerescent_file)) &&
+        !memcmp(code,fx_payload(fluerescent_file),size)) return fluerescent_process;
+#endif
     for (unsigned i=0;i<3;++i)
         if (midi_probe_size[i] && size+4==(unsigned)(midi_probe_file[i]+midi_probe_size[i]-fx_payload(midi_probe_file[i])) &&
             !memcmp(code,fx_payload(midi_probe_file[i]),size)) return midi_probe_process;

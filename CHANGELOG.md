@@ -1,8 +1,11 @@
 # COMPUTE changelog
 
-## 0.8.2-dma · experimental
+## 0.8.3
 
-[Opt in on Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.2-dma) · [Recommended 0.8.1](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1)
+- In LIVE, a short RIGHT press navigates on release. At 300 ms a hold engages the assigned LLFX once and keeps the local contact active until release. The hold leaves the scene or preset in place.
+- The release includes the Adaptive DMA fixes and USB diagnostics from 0.8.2-dma. Both Legacy and Modern support in-place LIB5 updates from 0.8.1 and 0.8.2-dma. [Install 0.8.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3)
+
+## 0.8.2-dma · experimental
 
 - In MINIMAL, a synchronous edit that cannot start directly can remeasure smaller eligible buffers. A deferred check survives temporary contention. A continuing overload no longer triggers an immediate repeat of a known unsafe downshift.
 - The USB editor shows DMA Diagnostics and includes the saved rise and latest recovery check in Copy Diagnostics. These records last until power loss or restart.
@@ -10,15 +13,11 @@
 
 ## 0.8.1
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1)
-
 - LLFX UI 3 supports multiple panel placements for one control and switchable choice labels. The Sound Editor shows one widget per field.
 - [QUADRAMASCHINE v1](modules/pedal-effects/quadramaschine/) adds shared detune, GLIDE and per-voice distortion. It uses a new ID. For older presets, install [v14](archive/llfx/quadramaschine/v14/INSTALL.md) separately.
-- DSP ABI 1.4 and LIB5 storage are unchanged. Back up before updating. Remove UI 3 modules before rolling back to [0.8.0-alpha](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.0-alpha). Older firmware cannot load them.
+- DSP ABI 1.4 and LIB5 storage are unchanged. Back up before updating. Remove UI 3 modules before rolling back to archived 0.8.0-alpha. Older firmware cannot load them.
 
 ## 0.7.9
-
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.9)
 
 - Preset recall can reclaim the outgoing graph's memory in a muted transition when both chains do not fit together. An image that exists only in RAM after a deferred update stays reserved for rollback.
 - Bluetooth Diagnostics includes the latest preset recall fault and a snapshot of Master, DMA progress and sampled input and output PCM.
@@ -32,7 +31,7 @@ Withdrawn from public distribution. Replaced by 0.7.9.
 
 ## 0.7.7-memory · Experimental
 
-[Try Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.7-memory) · [Flash, SRAM and audio measurements](docs/evidence/077-memory/README.md)
+[Flash, SRAM and audio measurements](docs/evidence/077-memory/README.md)
 
 - The application uses 11,376 fewer bytes on Legacy and 11,360 fewer on Modern. The panel font now shares repeated rows. The updater reuses 1,536 bytes of transfer memory after audio and Bluetooth stop.
 - The 0.7.6 RF calibration, LLFX ABI 1.4, DSP pools, LIB5 capacity and bootloaders are unchanged. Standard LIB5 updates work in both directions. Leave Clean install and Install basic modules unchecked to preserve existing data.
@@ -40,14 +39,12 @@ Withdrawn from public distribution. Replaced by 0.7.9.
 
 ## 0.7.6
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.6)
-
 - Bluetooth radio startup uses the PLL and TX/RX calibration introduced in 0.7.6-ble. Bluetooth Diagnostics reports the measured values and any factory fallback. [RF calibration and validation](docs/M9-BLE.md#076-ble-rf-calibration)
 - Noise gate Threshold in the Sound Editor uses a slider with AUTO and the threshold in dBFS.
 
 ## 0.7.5
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.5) · [Panel captures](docs/evidence/075/README.md)
+[Panel captures](docs/evidence/075/README.md)
 
 - Outside LIVE, four squares replace the small preset and scene label in the status bar. The active scene uses its LIVE color. CHAIN keeps the large preset number.
 - Holding the open effect's button toggles bypass once. On CHAIN, the longer hold opens **Replace FX**. A red dot marks unsaved edits in the status bar.
@@ -56,7 +53,7 @@ Withdrawn from public distribution. Replaced by 0.7.9.
 
 ## 0.7.4
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.4) · [Panel captures, memory and DMA8](docs/evidence/074/README.md)
+[Panel captures, memory and DMA8](docs/evidence/074/README.md)
 
 - **Recall Scene** defaults to **Always A** on panel, editor and MIDI preset loads. **Last Used** remembers the scene for each preset independently of Keep Last State. Startup recovery still restores the working snapshot.
 - **Live FSW** adds **Presets if Ext** and **Scenes if Ext**. The CHAIN and LIVE status bars show **MIDI** when BLE MIDI is ready in either role. LIVE shows the current short-press action.
@@ -67,7 +64,7 @@ Withdrawn from public distribution. Replaced by 0.7.9.
 
 **Build 0d103ed3526a** clears the previous CHAIN number when using **New empty preset** in Sound Editor. The preset list and search use the VT323 navigation font. To update an earlier 0.7.3 installation, reinstall with **Clean install** and **Install basic modules** off.
 
-[Install Legacy or Modern](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.7.3) · [MIDI guide](docs/MIDI-CONTROL.md) · [Chocolate Editor](docs/CHOCOLATE.md)
+[MIDI guide](docs/MIDI-CONTROL.md) · [Chocolate Editor](docs/CHOCOLATE.md)
 
 - New installations and factory resets use channel 1, Scene Select CC16, Tap Tempo CC17, Scene Previous/Next CC20/21, Preset Previous/Next CC22/23 and Tuner CC24. CC11, CC18 and CC19 are free for local assignments. Existing maps retain disabled commands. **Restore MIDI Defaults** applies the map on demand.
 - **Global Settings → LIVE FSW** defaults to **SCENES**. Choose **PRESETS** for short footswitch presses to follow CHAIN recall and confirmation settings while staying in LIVE. The sound editor can read and save both Default Page and Live FSW.

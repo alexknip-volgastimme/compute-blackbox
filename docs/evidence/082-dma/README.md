@@ -1,6 +1,6 @@
 # COMPUTE 0.8.2-dma · проверка Adaptive DMA
 
-[Установить экспериментальную пару](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.2-dma) · [Рекомендованная 0.8.1](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.1) · [Редактор USB](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html)
+Пара 0.8.2-dma хранится в архиве. Её исправления Adaptive DMA и диагностика вошли в 0.8.3. [Текущий инсталлер](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Редактор USB](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html)
 
 На работающей педали оставьте питание включённым и нажмите **Settings → Diagnostics → Copy Diagnostics** в редакторе. Отдельно посмотреть таблицу можно через **DMA Diagnostics → Read Report**. Копирование в этом режиме захватывает полный отчёт. Для обновления и возврата в рамках LIB5 оставьте выключенными Clean Install и Install basic modules. Сделайте резервную копию перед прошивкой.
 

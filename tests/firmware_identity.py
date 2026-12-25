@@ -82,9 +82,10 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#firmware-details")).to_have_count(0)
         picker = page.locator("#firmware-version")
         expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text([default_version + " · Recommended", "0.8.2-dma · Experimental"])
+        expect(picker.locator("option")).to_have_text([default_version + " · Recommended"])
+        expect(page.locator("#version-control")).to_be_hidden()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
-        if version == "0.8.2-dma":
+        if version in ("0.8.1", "0.8.2-dma"):
             expect(page.locator("#basic-modules")).not_to_be_checked()
         else:
             expect(page.locator("#basic-modules")).to_be_checked()
@@ -92,11 +93,8 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         if layout == "LIB5":
             expect(page.locator("#clean-install")).not_to_be_checked()
             expect(page.locator("#keep-data")).to_be_visible()
-            picker.select_option("0.8.2-dma")
-            expect(page.locator("#pkgver")).to_have_text("COMPUTE 0.8.2-dma")
-            expect(page.locator("#clean-install")).not_to_be_checked()
-            expect(page.locator("#basic-modules")).not_to_be_checked()
-            assert page.url.endswith("?version=0.8.2-dma")
+            expect(page.locator("#install")).to_have_text("Install COMPUTE")
+            expect(page.locator("#install")).to_be_enabled()
         else:
             expect(page.locator("#clean-install")).to_be_checked()
             expect(page.locator("#keep-data")).to_be_hidden()
@@ -114,6 +112,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         check(browser, False, version="0.4.0-rc.1", layout="LIB4")
         check(browser, False, version="0.7.9")
+        check(browser, False, version="0.8.1")
         check(browser, False, version="0.8.2-dma")
         for wireless in (False, True):
             check(browser, True, wireless, version="0.7.15-ble", reject=True)

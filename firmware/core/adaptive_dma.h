@@ -1184,6 +1184,14 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #if COMPUTE_M7
     if (restart) scene_arm=scene_left=0;
     else if (!(services & LOAD_REAMP) && (next->enabled!=fx_live.enabled || transition==DMA_TOPOLOGY)) scene_arm=1;
+    if (reordered || next->enabled!=fx_live.enabled) {
+        ++fx_foot_epoch;
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *old=fx_live.slot[i];
+            if (old && (old->contacts&1) && (old!=next->slot[i] || (next->enabled & (1u<<i))))
+                fx_contact(old,1,0,0);
+        }
+    }
     for (;updates;updates&=updates-1) {
         unsigned i=__builtin_ctz(updates);
         next->slot[i]->value[LLFX_BPM]=master_bpm;
@@ -1350,6 +1358,17 @@ static void fx_expire_dma_replies(FxInstance *inst,const uint8_t *port)
         split_tail_epoch();
 }
 
+static void fx_foot_control_edit(FxInstance *inst,unsigned field,unsigned value)
+{
+    unsigned control=field+1;
+    unsigned routing=inst->foot_cc && control+1>=inst->foot_cc;
+    if (!routing && control!=inst->hold_field && control!=inst->freeze_foot_field &&
+        (!fx_sequence(inst->image) || control!=fx_seq_ref(inst,3))) return;
+    if (value==fx_get(inst,field)) return;
+    ++fx_foot_epoch;
+    fx_contact(inst,routing ? 7 : 1,0,1);
+}
+
 static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,int copy_factory)
 {
     const uint8_t *image=inst->image;
@@ -1361,8 +1380,7 @@ static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,i
         unsigned rc=fx_admit_controls(inst,candidate.value);
         if (rc) return rc;
         fm1_irq_off();
-        if (inst->foot_cc && field+2>=inst->foot_cc && field<image[32] && value!=fx_get(inst,field))
-            fx_contact(inst,7,0,1);
+        if (field<image[32]) fx_foot_control_edit(inst,field,value);
         fx_expire_dma_replies(inst,candidate.value);
         unsigned offset=fx_parameter_offset(image);
         memcpy(inst->value+offset,candidate.value+offset,fx_snapshot_bytes(image));
@@ -1372,8 +1390,7 @@ static unsigned fx_edit_control(FxInstance *inst,unsigned field,unsigned value,i
         return FX_OK;
     }
     fm1_irq_off();
-    if (inst->foot_cc && field+2>=inst->foot_cc && field<image[32] && value!=fx_get(inst,field))
-        fx_contact(inst,7,0,1);
+    if (field<image[32]) fx_foot_control_edit(inst,field,value);
     if (copy_factory) fx_copy_factory(inst);
     if (field<image[32]) {
         fx_put(image,inst->value,field,value);

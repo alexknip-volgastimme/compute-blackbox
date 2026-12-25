@@ -239,8 +239,11 @@ static int test_pitsch_host(const char *path)
     live_mode=1;
     unsigned scene=llp_edit.scene;
     keys_at(FOOT_UP,1000);
+    keys_at(FOOT_UP,1299);
+    assert(!llfx_foot_held(fx_live.slot[0]->value,LLFX_FOOT_UP) && llp_edit.scene==scene);
+    keys_at(FOOT_UP,1300);
     assert(llfx_foot_held(fx_live.slot[0]->value,LLFX_FOOT_UP) && llp_edit.scene==scene);
-    keys_at(0,1300);
+    keys_at(0,1301);
     assert(!llfx_foot_held(fx_live.slot[0]->value,LLFX_FOOT_UP) && llp_edit.scene==scene);
     keys_at(FOOT_UP,1400);
     keys_at(0,1699);

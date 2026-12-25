@@ -153,7 +153,8 @@ wet-host: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
 	$(CC) $(M6_MODEL) -Dllfx_process=ritmik_process -DLLFX_SAMPLE_RATE=48000 -c modules/pedal-effects/ritmik-amp/amp.c -o build/host/ritmik.o
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=reverse_process -c modules/pedal-effects/reverse-delay.c -o build/host/reverse.o
-	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DTEST_REVERSE_TAILS build/host/reverse.o -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -DTEST_LIVE_FOOT -Dllfx_process=fluerescent_process -c tests/fluerescent_micro.c -o build/host/live-foot-micro.o
+	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DTEST_REVERSE_TAILS -DTEST_LIVE_FOOT build/host/reverse.o build/host/live-foot-micro.o -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
 
 wet-test: wet-host
 	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE)
@@ -243,6 +244,7 @@ build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
+	build/host/wet --live-foot web/modules/pedal-effects-v1/fluerescent-micro.llfx
 	build/host/wet --commands web/modules/pedal-effects-v1/optical-vibe.llfx
 	build/host/wet --preset-boot build/modules/KENTAUR.llfx
 	build/host/wet --live-toggle build/modules/KENTAUR.llfx

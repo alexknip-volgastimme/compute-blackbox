@@ -365,7 +365,10 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
         if (create && llp_active!=LLP_TEMP)
             for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
         rc=llp_write(slot,p.scene,&p);
-        if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_track_scene(); }
+        if (!rc) {
+            if ((int)slot!=llp_active) fx_drop_contacts(1);
+            ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_track_scene();
+        }
     }
     return preset_resume(previous,rc);
 }
@@ -1260,6 +1263,7 @@ static unsigned llp_scene(unsigned scene)
         unsigned rc=fx_publish_route(&next,DMA_HOLD);
         if (rc) return rc;
     }
+    fx_drop_contacts(1);
     fm1_irq_off();
     midi_voice_clear(midi_voice_instances);
     fm1_irq_on();

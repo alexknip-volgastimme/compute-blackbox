@@ -48,6 +48,9 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "m7.h"
 #include "midi_commands.h"
 #include "m8_display.h"
+#ifdef TEST_LIVE_FOOT
+#include "live_foot.h"
+#endif
 #include "split_merge.h"
 #include "storage_model.h"
 #include "library_transfer.h"
@@ -387,6 +390,9 @@ int main(int argc, char **argv)
     }
 #endif
 #if COMPUTE_M7
+#ifdef TEST_LIVE_FOOT
+    if (argc==3 && !strcmp(argv[1],"--live-foot")) return test_live_foot(argv[2]);
+#endif
     if (argc==3 && !strcmp(argv[1],"--commands")) return test_commands(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--preset-boot")) return test_preset_boot(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--split-merge")) return split_model(argv[2]);

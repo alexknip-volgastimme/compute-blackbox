@@ -750,24 +750,28 @@ static void panel_lcd_invert(unsigned active)
 enum { PANEL_RECOVERY=1, PANEL_EDITOR_PROMPT };
 #endif
 
-// Single foot actions occur on release, so a chord cannot edit a parameter.
-// Consume chord releases before rearming. HOME + FX retains ROM recovery.
+// Navigation occurs on release. Consume both chord releases before rearming.
+// HOME + FX retains ROM recovery.
 static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
 {
-    static unsigned previous, stable, foot_chord, home_fired, rom_chord;
+    static uint16_t previous, stable;
+    static uint8_t foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
-    static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
-    static uint32_t foot_at;
-    static unsigned tap_entry; // The current press opened TAP or AUTO TAP.
-    static uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode
-    static unsigned drain_keys;
+    static uint16_t held, drain_keys;
+    static uint8_t push_pending, push_page;
+    static struct {
+        uint32_t at, right_at;
+        uint8_t single, long_press, claimed, pending, contact, context, epoch;
+        uint8_t tap_entry; // The current press opened TAP or AUTO TAP.
+        uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode.
+    } foot;
     drain_keys &= keys;
     keys &= ~drain_keys;
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US, AUTO_TAP_HOLD_TICKS=1200000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
-    static unsigned pending_tap, second_tap;
+    static uint8_t pending_tap, second_tap;
     if (page!=SEQUENCE_VIEW && pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
         if (working_screen()) live_mode^=1;
@@ -777,6 +781,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     // Qualify PARA independently so a bouncing shortcut cannot discard its edge.
     unsigned raw=keys, changes=keys^previous;
+    if (raw & changes & ~stable & FOOT_UP) foot.right_at=ticks;
     previous=keys;
     unsigned unsettled=(changes & KEY_PUSH) | (changes & ~KEY_PUSH ? ~(unsigned)KEY_PUSH : 0u);
     keys=(keys & ~unsettled) | (stable & unsettled);
@@ -788,9 +793,22 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     // Release and overlays can return early. A cancelled gesture stays
     // disarmed until the next press, even if a chord loses one contact.
-    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || hold_mode!=1+live_mode) {
-        hold_mode=0;
+    if (keys!=FOOT_UP || tap_mode || page==SEQUENCE_VIEW || foot.hold_mode!=1+live_mode) {
+        foot.hold_mode=0;
         foot_up_invert=0;
+    }
+    unsigned live_nav=0, context=0;
+    if (foot.single==FOOT_UP || foot.contact || (down & FOOT_UP)) {
+        if (live_mode && page!=TUNER)
+            live_nav=page==CONFIRM_VIEW ? 3 : page==PLAY && live_preset_feet() ? 2 : llp_active_for_feet();
+        context=page | (live_mode<<5) | (live_nav<<6);
+        int cancelled=tap_mode || foot.epoch!=fx_foot_epoch || foot.context!=context;
+        if (foot.contact && (cancelled || (up & FOOT_UP))) {
+            fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
+            foot.contact=0;
+        }
+        if (cancelled && foot.single==FOOT_UP)
+            foot.single=foot.pending=foot.long_press=foot.hold_mode=foot_up_invert=0;
     }
 #if COMPUTE_BLE
     if (editor_prompt_buttons(keys,up)) {
@@ -803,8 +821,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     if (!((keys|raw) & KEY_MOD)) mod_used=0;
     if (page==SEQUENCE_VIEW) {
         pending_tap=second_tap=held=mod_replace_preview=0;
-        if (single_foot==FOOT_UP) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
-        single_foot=foot_chord=foot_long=rom_chord=0;
+        foot.single=foot.pending=foot_chord=foot.long_press=rom_chord=0;
         if (down & ~KEY_PUSH) seq_exit();
         else {
             if (down & KEY_PUSH) push_pending=1;
@@ -827,8 +844,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         mod_replace_preview=0;
         if (keys & KEY_MOD) mod_used=1;
         // A chord takes ownership until both contacts are released.
-        if (single_foot==FOOT_UP && !tap_mode) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
-        single_foot=foot_long=tap_entry=0;
+        foot.single=foot.pending=foot.long_press=foot.tap_entry=0;
         if (tap_mode) tempo_mode_toggle();
     }
 #endif
@@ -844,35 +860,35 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         return 0;
     }
 #if COMPUTE_M7
-    if (!tap_mode && single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
+    if (!tap_mode && foot.single==FOOT_DOWN && (raw & FEET)!=FEET && ticks-foot.at>=FOOT_HOLD_TICKS) {
         tempo_mode_toggle();
-        tap_entry=1;
+        foot.tap_entry=1;
         pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
     }
     if (tap_mode) {
         if (down & FOOT_DOWN) {
-            single_foot=FOOT_DOWN;
-            foot_at=ticks;
-            tap_entry=0;
+            foot.single=FOOT_DOWN;
+            foot.at=ticks;
+            foot.tap_entry=0;
         }
-        if (single_foot==FOOT_DOWN && (keys & FOOT_DOWN) &&
-            ticks-foot_at>=AUTO_TAP_HOLD_TICKS && !(auto_tap.mode & AUTO_LISTEN)) {
+        if (foot.single==FOOT_DOWN && (keys & FOOT_DOWN) &&
+            ticks-foot.at>=AUTO_TAP_HOLD_TICKS && !(auto_tap.mode & AUTO_LISTEN)) {
             auto_tap_begin();
-            tap_entry=1;
+            foot.tap_entry=1;
         }
         if (auto_tap.mode & AUTO_LISTEN) auto_tap_service();
         unsigned panel_exit=down & (KEY_HOME|KEY_PUSH|KEY_FX|KEY_AMP|KEY_MOD|KEY_DLY|KEY_REV|KEY_CAB);
         unsigned foot_exit=((down & FOOT_DOWN) && (keys & FOOT_UP)) ||
-            ((up & FOOT_DOWN) && single_foot==FOOT_DOWN && !tap_entry);
+            ((up & FOOT_DOWN) && foot.single==FOOT_DOWN && !foot.tap_entry);
         if (panel_exit || foot_exit) {
-            single_foot=foot_long=tap_entry=0;
+            foot.single=foot.long_press=foot.tap_entry=0;
             tempo_mode_toggle();
             // The overlay owns these contacts through release.
             drain_keys=keys|raw;
             previous=stable=0;
             return 0;
         }
-        if (up & FOOT_DOWN) single_foot=foot_long=tap_entry=0;
+        if (up & FOOT_DOWN) foot.single=foot.long_press=foot.tap_entry=0;
         if (!(auto_tap.mode & AUTO_LISTEN) && (down & FOOT_UP)) tempo_tap(usb_ms);
         return 0;
     }
@@ -892,21 +908,40 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #if COMPUTE_M7
     unsigned released=up & FEET;
     up &= ~FEET;
-    if (single_foot) {
-        if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
-        if (released & single_foot) {
-            fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_RELEASE);
-            if (!foot_long && (live_mode || !foot_claimed || page==CONFIRM_VIEW)) up |= single_foot;
-            single_foot=foot_long=0;
+    if (foot.single) {
+        // The first raw release can qualify a hold while the debouncer still
+        // owns the contact. Later polls cannot lengthen an observed short tap.
+        if (!foot.long_press && ticks-foot.at>=FOOT_HOLD_TICKS &&
+            (foot.single!=FOOT_UP || !live_nav ||
+             ((keys & (raw|changes) & FOOT_UP) && !(raw & FOOT_DOWN)))) {
+            foot.long_press=1;
+            if (foot.pending) {
+                fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+                foot.contact=1;
+                foot.pending=0;
+            }
+        }
+        if (released & foot.single) {
+            if (!foot.long_press && (!foot.claimed || page==CONFIRM_VIEW)) up |= foot.single;
+            foot.single=foot.pending=foot.long_press=0;
         }
     }
     if (!foot_chord && (down & FEET)) {
-        single_foot=down & FEET;
-        foot_at=ticks;
-        if (keys==FOOT_UP) hold_mode=1+live_mode;
-        foot_claimed=single_foot==FOOT_UP && page!=TUNER && fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+        foot.single=down & FEET;
+        foot.at=foot.single==FOOT_UP && live_nav ? foot.right_at : ticks;
+        if (keys==FOOT_UP) foot.hold_mode=1+live_mode;
+        foot.claimed=0;
+        if (foot.single==FOOT_UP) {
+            foot.context=context;
+            foot.epoch=fx_foot_epoch;
+            if (live_nav) foot.pending=1;
+            else if (page!=TUNER) {
+                foot.claimed=fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+                foot.contact=1;
+            }
+        }
     }
-    if (hold_mode && single_foot==FOOT_UP && foot_long && raw==FOOT_UP) foot_up_invert=1;
+    if (foot.hold_mode && foot.single==FOOT_UP && foot.long_press && raw==FOOT_UP) foot_up_invert=1;
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }
