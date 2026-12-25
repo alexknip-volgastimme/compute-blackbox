@@ -399,9 +399,54 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--split-merge")) return split_model(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--live-toggle")) {
         unsigned n=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        // A cold hint is a forecast only. Reusing the same image must
+        // still give a pristine state. A different tempo or clock must
+        // measure again, including when the slot index is unchanged.
+        unsigned bpm=master_bpm,mhz=clock_domain;
+        assert(active_mode<0);
+        for (unsigned attempt=0;attempt<4;++attempt) {
+            unsigned before=calls8+calls16;
+            if (attempt==2) master_bpm=bpm==120 ? 140 : 120;
+            if (attempt==3) clock_domain=396;
+            FxSetup cold={0};
+            assert(!fx_stage(&cold,fx_transfer,n,0,0));
+            assert((calls8+calls16==before)==(attempt==1));
+            FxInstance *inst=cold.slot[0];
+            assert(inst && !inst->budget_frames);
+            for (unsigned i=0;i<fx_state_bytes(inst->image);++i) assert(!inst->state[i]);
+            if (attempt==3) {
+                // A version upgrade may migrate controls before profiling.
+                before=calls8+calls16;
+                fx_put(inst->image,inst->value,0,fx_get(inst,0) ? 0 : 1);
+                fx_profile_sync(inst);
+                assert(calls8+calls16>before);
+            }
+            inst->state[0]=42;
+        }
+        master_bpm=bpm;
+        clock_domain=mhz;
         assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));
         assert(!set_latency(-1,80));
         mode_is(8);
+        {
+            // The higher raw ratio passes with EQ, the shorter window fails.
+            __typeof__(dma_meter) meter=dma_meter;
+            __typeof__(dma_admission) saved=dma_admission;
+            dma_admission=(__typeof__(dma_admission)){.limit=90,.reserve=432};
+            admission_frame=PROBE_WARM_FRAMES+64;
+            dma_meter.previous_service=3150;
+            dma_meter.block_window=4000;
+            adaptive_observe(0,1,0);
+            assert(!dma_admission.excursions);
+            dma_meter.previous_service=2950;
+            dma_meter.block_window=3750;
+            adaptive_observe(0,1,0);
+            assert(dma_admission.excursions==1);
+            assert(dma_admission.peak==2950 && dma_admission.interval==3750);
+            admission_frame=0;
+            dma_meter=meter;
+            dma_admission=saved;
+        }
         run_periods(48);
         assert(!fx_toggle(1));
         run_periods(48);
@@ -548,7 +593,99 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
-        puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
+        // Preset recall parks ALNK first. Even a direct cached decision
+        // has no active_mode to compare against at publication.
+        run_periods(48);
+        GraphTiming *cached=observing;
+        const unsigned short_bit=1u<<DMA48_8;
+        cached->budget=short_bit | (1u<<DMA48_16) | (1u<<DMA48_32) | (1u<<DMA48_64);
+        cached->faults=0;
+        assert(park_preset_audio()==DMA48_8);
+        FxSetup recalled=fx_live;
+        assert(!fx_publish(&recalled));
+        mode_is(128);
+        assert(dma_recovery.pending);
+        run_periods(48);
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!(cached->budget&short_bit) && (cached->budget&(1u<<DMA48_32)));
+        // A service reservation can hold the larger epoch with no live
+        // promotion. Releasing it must give MINIMAL a fresh check.
+        cached->budget &= ~(1u<<DMA48_16); // independent clean stream
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        run_periods(48);
+        assert(set_interface(UAC_AS_IF,1)==0x48);
+        adaptive_service();
+        assert(adaptive_services==LOAD_IN);
+        assert(set_interface(UAC_AS_IF,0)==0x48);
+        adaptive_service();
+        assert(!adaptive_services && dma_recovery.pending);
+        run_periods(48);
+        dma_recovery.peak=1; // nonempty but integer percentage rounds to zero
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        // Force a real muted sweep. One bad pair needs a second full
+        // pass, two bad pairs must prevent an automatic return.
+        for (unsigned spikes=1;spikes<=2;++spikes) {
+            assert(park_preset_audio()==DMA48_8);
+            cached->budget=0xf8;
+            cached->probe_failed=0;
+            probe_spikes=spikes;
+            assert(!fx_publish(&recalled));
+            assert(!probe_spikes);
+            if (spikes==1) {
+                mode_is(8);
+                assert((cached->qualified&short_bit) && !(cached->probe_failed&short_bit));
+            } else {
+                mode_is(16);
+                assert(cached->probe_failed&short_bit);
+                assert(plan_graph_for(&fx_live,0,-1,90,0,DMA_RECOVER).mode!=DMA48_8);
+            }
+        }
+        // A live failure that already bounced back to 16 must remain
+        // guarded across a same-key recall, until real relief arrives.
+        cached->probe_failed=0;
+        dma_recovery.fingerprint=cached->key.parameters;
+        dma_recovery.retry_from=16;
+        dma_recovery.failed_load=55;
+        assert(park_preset_audio()==DMA48_16 && !fx_publish(&recalled));
+        assert(dma_recovery.pending && dma_recovery.retry_from==16);
+        run_periods(48);
+        dma_recovery.peak=period/2;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(16);
+        assert(!strcmp(dma_recovery.blocked,"Load repeated"));
+        dma_recovery.peak=period/4;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS<<dma_recovery.backoff;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        // A service or role change must never borrow a timing veto. Churn
+        // through two full rotations, including the USB baseline slot.
+        GraphTiming *live=observing;
+        GraphKey key=live->key;
+        key.radio=1;
+        GraphTiming *radio=timing_for(&key);
+        assert(radio!=live && !radio->probe_failed);
+        radio->probe_failed=short_bit;
+        key.services=LOAD_OUT;
+        usb_baseline=timing_for(&key);
+        assert(usb_baseline!=radio && !usb_baseline->probe_failed);
+        for (unsigned i=0;i<2*sizeof timings/sizeof *timings;++i) {
+            ++key.parameters;
+            GraphTiming *fresh=timing_for(&key);
+            assert(fresh!=live && !fresh->probe_failed && !fresh->budget && !fresh->faults);
+            fresh->probe_failed=short_bit;
+        }
+        assert(!usb_baseline && find_timing(&live->key)==live);
+        puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }
 #endif

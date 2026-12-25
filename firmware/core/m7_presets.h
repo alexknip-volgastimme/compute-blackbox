@@ -744,6 +744,9 @@ static int llp_ram_error(unsigned rc)
 static __attribute__((noinline,minsize)) void llp_note_failure(int slot,unsigned stage,unsigned rc,
     const FxSetup *next,unsigned requested)
 {
+#if DMA_EVIDENCE
+    ++dma_load_failures;
+#endif
     recall_diagnostic=(__typeof__(recall_diagnostic)){
         .from=llp_active,.to=slot,.stage=stage,.status=rc,.requested=llp_ram_error(rc) ? requested : 0,
     };
@@ -978,6 +981,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
         int changed=remember && (old_slot!=(unsigned)slot || target_scene!=cursor_scene);
         SmartGate previous_gate=gate;
+        __typeof__(tap) previous_tap=tap;
         // A successful explicit reload of the same slot invalidates an
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
@@ -1008,6 +1012,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
             llp_note_failure(slot,3,rc,NULL,0);
             llp_settings(&prior);
             gate=previous_gate;
+            tap=previous_tap;
             for (unsigned i=0;i<FX_SLOTS;++i)
                 if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
             fx_controls_written();
@@ -1051,7 +1056,7 @@ recalled:
     return rc;
 }
 
-static unsigned llp_load(unsigned slot,int create_empty)
+static unsigned llp_load_transaction(unsigned slot,int create_empty)
 {
     int old_mode=store_supported ? park_preset_audio() : -2;
     if (old_mode==-2) {
@@ -1072,6 +1077,36 @@ static unsigned llp_load(unsigned slot,int create_empty)
     if (create_empty) llp_empty_defaults(&preset);
     else preset=llp_bank.preset[slot%LLP_PER_GROUP];
     return llp_recall(slot,&preset,old_mode,1,create_empty);
+}
+
+static __attribute__((noinline,minsize)) unsigned llp_load(unsigned slot,int create_empty)
+{
+#if DMA_EVIDENCE
+    unsigned serial=dma_serial,from=llp_active+1,previous=dma_frames(active_mode);
+    DmaSource source=dma_source();
+    unsigned failures=dma_load_failures;
+#endif
+    unsigned rc=llp_load_transaction(slot,create_empty);
+#if DMA_EVIDENCE
+    int failed=failures!=dma_load_failures;
+    // A cold restore may itself publish a graph. Keep its decision intact
+    // and append a separate transaction result for the rejected target.
+    if (serial==dma_serial || (rc && recall_diagnostic.recovery>=3)) {
+        DmaEvent e={.previous=previous,.actual=dma_frames(active_mode)};
+        dma_log_event(&e,source,NULL);
+    }
+    DmaEntry *r=dma_last();
+    r->from=from;
+    r->to=slot+1;
+    r->status=rc;
+    r->event.actual=dma_frames(active_mode);
+    if (failed) {
+        r->stage=recall_diagnostic.stage | (recall_diagnostic.status<<2);
+        r->rollback=recall_diagnostic.recovery;
+        r->retry=recall_diagnostic.retry_status;
+    }
+#endif
+    return rc;
 }
 
 // Separate infrequent preset operations from the ALNK hot path in the XIP cache.

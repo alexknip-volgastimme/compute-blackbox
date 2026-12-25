@@ -20,6 +20,7 @@ SECTIONS {
            during repaint. Leave vector contents and constant order intact. */
         *m12-unified/*.o(.text.lcd_* .text.lspi_* .text.ft_*)
         *m12-modern/*.o(.text.lcd_* .text.lspi_* .text.ft_*)
+        _audio_xip_begin = .;
         *m12-unified/*.o(.text.isr_alnk0 .text.fm1_alnk0_irq .text.iis_irq_handler
             .text.receive .text.transmit .text.callback .text.dma_callback .text.adaptive_observe
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
@@ -28,6 +29,7 @@ SECTIONS {
             .text.receive .text.transmit .text.callback .text.dma_callback .text.adaptive_observe
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
             .text.m3_slice .text.raw_transfer .text.graph_transfer .text.scale)
+        _audio_xip_end = .;
         *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
             .text.panel_shift .text.foreground_due)
         *m12-modern/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr

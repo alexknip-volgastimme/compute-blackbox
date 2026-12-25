@@ -430,7 +430,15 @@ def check_release(old, current, image):
         raise ValueError(
             f"Stage the candidate manifest and package in {staged.relative_to(current)} for release verification"
         )
-    (entry,) = (e for e in json.loads(manifest.read_bytes())["packages"] if e["file"] == image.name)
+    meta = json.loads(manifest.read_bytes())
+    names = {image.name}
+    # stage_firmware --refresh-build preserves the old bytes, adding
+    # the exact build ID to the new package name.
+    if local.is_file():
+        build = json.loads(local.read_bytes()).get("build", "")
+        if re.fullmatch("[0-9a-f]{12,40}", build) and build == meta.get("build"):
+            names.add(f"{image.stem}-{build}.fwsc")
+    (entry,) = (e for e in meta["packages"] if e["file"] in names)
     if not (staged / entry["file"]).read_bytes() == image.read_bytes():
         raise ValueError(f"Staged {version} differs from the freshly built firmware")
     print("PASS immutable release history and staged firmware match")
