@@ -4,7 +4,7 @@ import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-082";
 import {startCopilot} from "./copilot.js?v=editor-081";
-import { startEditor } from "./editor.js?v=presets-1";
+import { startEditor } from "./editor.js?v=move-1";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";

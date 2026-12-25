@@ -75,7 +75,7 @@ button,summary {cursor:pointer}
 .presets>details[open]>summary::before,.sound-tools details[open]>summary::before {content:"−"}
 .presets>details>summary:hover,.sound-tools summary:hover {color:var(--ink)}
 @media (min-width:701px) {
-  #preset-actions>summary {display:none}
+  #preset-actions>summary,#live-save,.move-effect {display:none}
 }
 .preset-buttons,.preset-files,.preset-name {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .preset-buttons,.preset-files {padding-top:10px;border-top:1px solid var(--line);margin:10px 0}
@@ -293,6 +293,11 @@ footer {padding:10px 0}
  .block-head .block-actions {display:none}
  .block-head.actions-open {grid-template-areas:"back pos pos" "name name toggle" "actions actions actions"}
  .block-head.actions-open .block-actions {display:flex;grid-area:actions;justify-content:flex-end}
+ #editor-view #block .block-actions>* {min-height:44px;padding-inline:4px;flex:1 0 auto}
+ #editor-view #block .move-effect {width:5.5em}
+ @media (max-width:380px) {
+   #editor-view #block .block-actions:has(>:nth-child(4))>* {flex-basis:45%}
+ }
 
  .prm input[type=range] {touch-action:none;min-height:44px}
  .catalog-tools .row {margin:0}
@@ -430,6 +435,7 @@ footer {padding:10px 0}
 #live-chain .insert-fx:hover,#live-chain .append:hover {color:var(--ink)}
 #live-chain .drop {box-shadow:-5px 0 var(--ink)}
 #live-chain .drop.after {box-shadow:5px 0 var(--ink)}
+#live-chain .route-lane.drop {box-shadow:none;outline:1px dashed var(--ink);outline-offset:-2px}
 .node-actions,.balance {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .balance {margin:20px 0 4px;max-width:660px}
 .balance input {flex:1;min-width:120px}
