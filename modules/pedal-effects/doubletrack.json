@@ -1,0 +1,29 @@
+{
+  "id": "0x4454424c",
+  "version": 1,
+  "name": "DOUBLETRACK",
+  "category": "MOD",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "host_controls": true,
+  "raw_input": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "latency_frames": 0,
+  "state_bytes": 5620,
+  "no_jump_tables": true,
+  "metadata": {
+    "stable": {
+      "TIGHT": [0, 8],
+      "DRIFT": [8, 8],
+      "WIDTH": [16, 8],
+      "MIX": [24, 8]
+    }
+  },
+  "parameters": [
+    {"name": "TIGHT", "min": 0, "max": 100, "default": 65, "step": 1, "bits": 8},
+    {"name": "DRIFT", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
+    {"name": "WIDTH", "min": 0, "max": 100, "default": 100, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

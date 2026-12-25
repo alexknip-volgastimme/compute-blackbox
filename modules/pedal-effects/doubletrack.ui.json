@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "primary": ["TIGHT", "DRIFT", "WIDTH", "MIX"],
+  "controls": {
+    "TIGHT": {"widget": "slider"},
+    "DRIFT": {"widget": "slider"},
+    "WIDTH": {"widget": "slider"},
+    "MIX": {"widget": "slider"}
+  }
+}

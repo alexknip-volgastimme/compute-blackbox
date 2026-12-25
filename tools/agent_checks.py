@@ -108,6 +108,7 @@ def select(paths, mode):
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
     probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
     probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
+    probes["tests/doubletrack.c"] = "doubletrack"
     rows = (
         inventory()
         if mode in ("full", "release")
@@ -251,9 +252,9 @@ def module_checks(manifests, rows, check, full_library):
             check(PY, f"tests/{key}.py", pkg)
         if key in HOST_PROBES:
             check(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
-        if key in ("sc-02maschine", "epiano", "env-shaper"):
+        if key in ("sc-02maschine", "epiano", "env-shaper", "doubletrack"):
             exe = ROOT / "build/host" / key
-            flags = ["-DLLFX_HEADROOM=1"] if key in ("epiano", "env-shaper") else []
+            flags = ["-DLLFX_HEADROOM=1"] if key in ("epiano", "env-shaper", "doubletrack") else []
             if key == "epiano":
                 flags.append("-ffp-contract=off")
             if check(
