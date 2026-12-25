@@ -16,6 +16,7 @@ assert.equal(count,22);
 assert.deepEqual(ui.sections.map(s=>s.title),["HARMONY","VOICE A","VOICE B","VOICE C","VOICE D","DISTORTION"]);
 assert.deepEqual(ui.placements,[{field:2,group:0,rank:2}]);
 assert.equal(bytes[meta+10+14*2+2],19);
+assert.deepEqual([2,4,3].map(i=>bytes[meta+10+14*i+2]),[19,20,21]);
 assert.deepEqual(ui.fields.slice(2,5).map(f=>f.group),[6,6,6]);
 assert.equal(manifest.parameters[2].name,"DRIVE");
 for (const k of [10,13,16,19]) {

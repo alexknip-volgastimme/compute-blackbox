@@ -1,4 +1,4 @@
-# QUADRAMASCHINE v2
+# QUADRAMASCHINE v3
 
 Four pitch voices share the mono input at this point in the chain. DRY passes
 the stereo input directly. WET controls the sum of the four panned voices.
@@ -24,7 +24,7 @@ The DSP, saved parameter positions and MIDI assignments are unchanged from v1.
 | Main | WET OFF or −60 to +12 dB, DRY OFF or −60 to 0 dB, DRIVE 0–100%. Both levels start at 0 dB. |
 | HARMONY | MODE starts at CHROMATIC. DIATONIC exposes KEY, SCALE and GLIDE. DETUNE works in both modes. |
 | VOICE A–D | Each voice has its own interval, VOL (−56 to +6 dB) and PAN (L100 to R100 in steps of 10). OFF retains level and pan. A starts at +7 ST and the others at OFF. All start at −3 dB and CENTER. |
-| DISTORTION | DRIVE, SHAPE and FOLD start at 0%. The main DRIVE and this DRIVE share one value and MIDI assignment. Sound Editor shows it once. |
+| DISTORTION | DRIVE, FOLD and SHAPE start at 0%. The main DRIVE and this DRIVE share one value and MIDI assignment. Sound Editor shows it once. |
 
 CHROMATIC shifts by −24 through +24 semitones (ST) without pitch detection.
 DIATONIC shifts by −14 through +14 scale steps (D) in the selected key and

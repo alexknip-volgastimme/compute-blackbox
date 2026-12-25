@@ -94,7 +94,7 @@ def run():
             expect(voices.nth(k).locator(".prm > span")).to_have_text(
                 ["VOICE " + voice, voice + " VOL", voice + " PAN"])
         expect(page.locator("#block fieldset").filter(has_text="DISTORTION").locator(".prm > span")).to_have_text(
-            ["DRIVE", "SHAPE", "FOLD"])
+            ["DRIVE", "FOLD", "SHAPE"])
         # Keep each readout nearer its slider than the next control label.
         page.evaluate("document.fonts.ready")
         for width, columns in [(2048, 4), (920, 2), (1280, 4)]:

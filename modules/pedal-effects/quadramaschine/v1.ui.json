@@ -30,7 +30,7 @@
     },
     {
       "title": "DISTORTION",
-      "fields": ["DRIVE", "SHAPE", "FOLD"]
+      "fields": ["DRIVE", "FOLD", "SHAPE"]
     }
   ],
   "controls": {
