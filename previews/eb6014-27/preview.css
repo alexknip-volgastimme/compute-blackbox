@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.card input[type=file], .card select { max-width: 100%; }
+.card label, .card button, header > div { min-width: 0; overflow-wrap: anywhere; }
+.card input[type=file] { display: block; margin-top: 6px; }
+.card p { margin: 0; }
+details.card > * + * { margin-top: 12px; }
+#status, #device { color: var(--acc); overflow-wrap: anywhere; }
+#status:empty { display: none; }

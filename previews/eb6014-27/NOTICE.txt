@@ -1,0 +1,160 @@
+COMPUTE firmware installer
+Source: https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k
+Installer page, installer.js, pxota.js and pxpkg.js adapted from Pitschmaschine
+at fc2443d3aec6a6c734499fff5af0f26485000a82. M-UPGRADE transport and
+package code derived from OpenPocket and Felucca by Leo Kuroshita /
+Hügelton Instruments and contributors. GPL-3.0-only, see LICENSE.txt.
+
+Firmware source and component licenses: see NOTICE.md and LICENSES in
+the COMPUTE repository. Version 0.1.0 is built from tag task01-m0-m1;
+0.2.0 baseline is built from fec7b4020e1405784518de57f342a3837b52ae4d.
+0.2.1 startup-diag is built from 825cd1a6470067386bc125b0059f9893ecf7c918.
+0.2.2 dma-start is built from a4851f8907aa714c4af8e1bd691274de68ec8811.
+M3 Core Services (m3-core-01) is built from a19f595591982e6421a3e336a6bfb50d9a8d28b7.
+M3 Core Services (m3-core-02) is built from b54329dd86cafccec8b96cad517e8dbd8fa41a98.
+M3 Core Services (m3-core-03) is built from 798ab74e9ab8ae29cdde18c8a09797594e005eb1.
+M3 Core Services (m3-core-04) is built from 0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6.
+M4 Guitar Effect Chain (m4-chain-01) is built from 5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c.
+M4 Parallel Guitar Routing (m4-route-02) is built from 042867e1ff8c4b0514173e73f6032169417fa219.
+The PARA controls and tuner gesture/meter adapt firmware/openpocket.c and
+firmware/ui.h from the pinned Pitschmaschine source above, GPL-3.0-only.
+The pedal displays use raster glyphs derived from Liberation Sans Bold. See
+fonts/Liberation.txt for the notices and SIL OFL 1.1 license.
+VT323 by Peter Hull is distributed under SIL OFL 1.1. See fonts/OFL.txt.
+Font source: https://github.com/google/fonts/tree/main/ofl/vt323
+Silkscreen by the Silkscreen Project Authors is distributed under SIL OFL 1.1.
+See fonts/Silkscreen-OFL.txt and https://github.com/google/fonts/tree/main/ofl/silkscreen
+
+Archived MISTRESS v4 LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
+049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8, and Dataforte's Eclectic Mistress
+(GPL-2.0-or-later), revision ae51ddb642202ca155ca3972e867af46300f8f9f.
+Corresponding port source and attribution are in modules/mistress and NOTICE.md.
+
+M8 editor session and dynamic controls adapted from EttoreBox edcore.js and editor.js (GPL-3.0-only), alexknip-producer/pitschmaschine at 049b8bb.
+
+M8 graphical pedal screens and standalone web editor adapt EttoreBox firmware/ui.h,
+ui_colors.h, ui_text.h and docs/editor.html, editor.css and edsound.js (GPL-3.0-only).
+https://github.com/steponme82/ettorebox/tree/510f765ccc87809f6457d7df11ffeaa6cb87b028
+
+GLITSCHMASCHINE adapts the Clouds LoopingSamplePlayer design.
+Copyright 2014 Emilie Gillet.
+
+Author: Emilie Gillet (emilie.o.gillet@gmail.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+NEBELMASCHINE (NEBEL). This COMPUTE LLFX adapts the
+granular engine by the NEBULA and OpenPocket contributors. GPL-3.0-only.
+License: LICENSE.txt
+Upstream: https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a
+Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v8
+Basic pack v7 source: https://github.com/alexknip-producer/compute-blackbox/tree/14ae0f3
+
+POLYHARM adapts HARMONY from Pitschmaschine and OpenPocket, GPL-3.0-or-later.
+The bundled single-precision logarithm is from OpenPocket X, GPL-3.0-only.
+https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c
+
+NAM A2-Lite and its editor importer incorporate fixed-point kernels and model
+layout from OpenPocket (including work by Vince Speelman), GPL-3.0-only.
+Source: https://github.com/isod89/openpocket/tree/995c84b5df53aace5d83478e66e85b37d0fa4372
+The factory LLFX includes the NeuralAmpModelerCore A2-Lite test capture from
+TONE3000 Embedded. The NAMB v1 format is from TONE3000.
+MIT License
+
+Copyright (c) 2023 Steven Atkinson
+Copyright (c) 2026 TONE3000
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+TONE3000 branding in tone3000.svg is from the official tone-3000/api web example.
+TONE3000 retains its trademark rights. See the upstream example license in LICENSES/TONE3000-API.txt.
+
+The NAM Layer Split hand-off and moving layer boundary adapt EttoreBox v40.5 pxn_lp_a and pxn_lp_b (GPL-3.0). https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c
+
+MIDIMASCHINE adapts bitstream autocorrelation and edge-based pitch detection
+from Cycfi Q by Joel de Guzman. See modules/midimaschine-MIT.txt for the MIT
+notice and the COMPUTE repository for corresponding source.
+
+Stock sound readback in stock-sounds.js adapted from isod89/openpocket
+995c84b, docs/pxfactory.js, GPL-3.0-only. The RAM service builds on the
+MPL-2.0 Felucca / OpenPocket loader. See firmware/loader and LICENSES.
+No M-VAVE firmware or AM4 factory sound files are distributed here.
+
+ROTOVIBE (COMPUTE): stage measurements and circuit analysis from Champ
+Darabundit, Russell Wedelich and Pete Bischoff, “Digital Grey Box Model of
+the Uni-Vibe Effects Pedal”, DAFx-19, 2019 (CC BY 3.0).
+https://ccrma.stanford.edu/~champ/files/DAFx2019_paper_31.pdf
+https://creativecommons.org/licenses/by/3.0/
+The VOLGASTIMME implementation derives its own filter and optical model.
+
+Chocolate Editor — packet codec, configuration layout and test vectors adapted from
+https://github.com/yudaikobayashi/chocolate-midi-editor (7e92ab6)
+https://github.com/matheus3301/chocolate-studio (2b21211)
+Original Chocolate layout, safety limits and packet handling adapted from
+Yudai Kobayashi's public/app.js at 7e92ab62b35a8511ee03f91237c1abc9cf226361.
+Protocol research consulted for interoperability (no code or dumps included):
+https://github.com/cbix/mvave-chocolate-sysex (612e107, FootCtrl_031 USB captures)
+https://github.com/fauconnier-n/chocolate-editor (cad6d19, FootCtrl_030 measurements in docs/PROTOCOL.md)
+Advanced Custom layout also credited by chocolate-midi-editor to
+https://github.com/jonpikereally/ChocoEdit (MIT, Copyright (c) 2026 Jon Pike).
+
+MIT License
+
+Copyright (c) 2026 Yudai Kobayashi
+Copyright (c) 2026 Matheus Monteiro and Chocolate Studio contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+COMPUTE's RF calibration adapts chip/fm1_rf_cal.h from hugelton/felucca-bsp
+033f8279df35af942973964fae01872be12759a1 under Apache-2.0.
+Copyright (c) 2024-2026 Zhuhai Jieli Technology Co., Ltd.
+Copyright (C) 2026 Charles Vestal.
+See third_party/optimist-ble/README.md and Apache-2.0.txt in that directory.
