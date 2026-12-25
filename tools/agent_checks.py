@@ -54,7 +54,7 @@ NATIVE_PROBES = {
 }
 HOST_PROBES = {
     "computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly",
-    "palindrom-dly", "blues-driver",
+    "palindrom-dly", "blues-driver", "hard-gate",
 }
 SPECIAL = {
     "streckwerk": "streckwerk-test",
@@ -108,6 +108,7 @@ def select(paths, mode):
     probes = {"tests/" + n.replace("-", "_") + ".py": n for n in HOST_PROBES}
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
     probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
+    probes["tests/hard_gate_strict.py"] = "hard-gate"
     probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
     probes["tests/doubletrack.c"] = "doubletrack"
     probes["tests/harmonisator.c"] = probes["tests/harmonisator_strict.py"] = "harmonisator"

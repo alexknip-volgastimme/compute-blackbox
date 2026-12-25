@@ -17,6 +17,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1212634161,
+      "version": 1,
+      "name": "HARD GATE",
+      "category": "Comp",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/HARD-GATE.llfx",
+      "sha256": "9891ca15a644a88a37237ab8ea89c93fd57c0a3dc19d6b50df010945862b15c8",
+      "packageBytes": 986,
+      "stateBytes": 48,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1161953538,
       "version": 1,
       "name": "OPTO LA-2",
