@@ -4,19 +4,19 @@
 #include "amp-volume.h"
 #include "eq_svf.h"
 #define INL static inline __attribute__((always_inline))
-#define OUTPUT_LEVEL 3.3243657500e+00f
+#define OUTPUT_LEVEL 3.2550028000e+00f
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "48 kHz required");
 
 enum { GAIN, VOLUME, BASS, MIDDLE, TREBLE, PRESENCE, DEPTH, KNOBS };
 typedef struct {
-    float z[10], charge[2], prev, even[5], odd[3], delay[4];
+    float z[8], charge[2], prev, fir[5], delay[4];
     EqHistory fixed[5], resonance;
     float num[3], den[3], inv, stack[5], presence, feedback, depth;
-    float gain[5], target[5];
+    float gain[7], target[7];
     LlfxVolume volume;
     uint8_t knob[KNOBS], ramp;
 } Amp;
-_Static_assert(sizeof(Amp)==272, "manifest state");
+_Static_assert(sizeof(Amp)==268, "manifest state");
 
 INL float low(float x,float *z,float k)
 {
@@ -26,7 +26,7 @@ INL float low(float x,float *z,float k)
 }
 
 // Biased soft limit. The reciprocal root argument is always >= 1.
-// Same bounded Newton refinement as RECTO, without the final multiply.
+// Two Newton iterations. Apply the same approximation to the bias at rest.
 INL float bend(float x)
 {
     float q=1.f+x*x;
@@ -35,52 +35,64 @@ INL float bend(float x)
     float r=u.f,h=q*.5f;
     r*=1.5f-h*r*r;
     r*=1.5f-h*r*r;
-    r*=1.5f-h*r*r;
     return x*r;
 }
 
-static __attribute__((noinline)) float stages(Amp *s,float x)
+INL float stages(Amp *s,float x)
 {
     const float *g=s->gain;
-    x-=low(x,s->z+1,4.2999248327e-04f);
-    x=low(x,s->z+2,4.1744966590e-01f);
-    x=bend(x*4.8968030269e-01f+(-5.7493402263e-01f))-bend(-5.7493402263e-01f);
-    x-=low(x,s->z+3,g[1]);
-    x=low(x,s->z+4,g[2]);
-    x=bend(x*g[0]+(-7.4399693034e-01f))-bend(-7.4399693034e-01f);
-    s->charge[0]+=2.5000000000e-01f*((x>0.f ? x : 0.f)-s->charge[0]);
-    x+=(-6.0222653579e-01f)*s->charge[0];
-    x-=low(x,s->z+5,2.2689485317e-03f);
-    x=low(x,s->z+6,3.6472215310e-02f);
-    x=bend(x*g[3]+(-2.4369167233e-01f))-bend(-2.4369167233e-01f);
-    s->charge[1]+=2.5619431008e-03f*((x>0.f ? x : 0.f)-s->charge[1]);
-    x+=(-1.1697679246e+00f)*s->charge[1];
-    x-=low(x,s->z+7,2.4899545124e-03f);
-    x=low(x,s->z+8,2.2244745647e-01f);
-    x=bend(x*4.4194753892e-01f+(-2.1030046259e-01f))-bend(-2.1030046259e-01f);
+    x=bend(x*g[0]+(-9.3273494713e-01f))-bend(-9.3273494713e-01f);
+    float a=x>0.f ? x : 0.f;
+    float detected=a<4.7815824841e-01f ? a*a*1.0456789184e+00f : a-2.3907912420e-01f;
+    s->charge[0]+=2.9390621483e-01f*(detected-s->charge[0]);
+    x+=(-8.9874752567e-01f)*s->charge[0];
+    x-=low(x,s->z+4,g[5]);
+    x=low(x,s->z+5,g[6]);
+    x=bend(x*g[3]+(6.0177086198e-02f))-bend(6.0177086198e-02f);
     return x;
+}
+
+// Only the three fixed sections above 500 Hz use direct form II.
+// The bass sections retain the low-frequency precision of the SVF.
+INL float peak(EqHistory *z,float x,float a,float b,float gain)
+{
+    float w=x+a*z->z1+b*z->z2;
+    float y=x+gain*(w-z->z2);
+    z->z2=z->z1; z->z1=w;
+    return y;
 }
 
 INL float circuit(Amp *s,float x)
 {
-    x+=s->gain[4]*low(x,s->z,3.1694368487e-02f);
+    x+=s->gain[4]*low(x,s->z,3.1778770531e-02f);
+    x-=low(x,s->z+1,7.8245758227e-04f);
+    float u=x< -1.f ? -1.f : x>1.f ? 1.f : x;
+    x*=(3.2000000000e-01f+u*(1.4000000000e-01f));
+    x-=low(x,s->z+2,s->gain[1]);
+    x=low(x,s->z+3,s->gain[2]);
     float half=stages(s,(s->prev+x)*.5f);
     s->prev=x;
     float full=stages(s,x);
-    float *a=s->even,*b=s->odd;
-    float v=.005f*(half+a[4])-.05f*(a[0]+a[3])+.295f*(a[1]+a[2])+.5f*b[2];
-    a[4]=a[3]; a[3]=a[2]; a[2]=a[1]; a[1]=a[0]; a[0]=half;
-    b[2]=b[1]; b[1]=b[0]; b[0]=full;
+    // Transposed half-band decimator, one output per input pair.
+    float *a=s->fir;
+    float outer=.005f*half, mid=-.05f*half, inner=.295f*half;
+    float v=a[0]+outer;
+    a[0]=a[1]+mid; a[1]=a[2]+inner; a[2]=a[3]+inner+.5f*full;
+    a[3]=a[4]+mid; a[4]=outer;
+    s->charge[1]+=2.3030476726e-03f*((v>0.f ? v : 0.f)-s->charge[1]);
+    v+=(-1.7000000000e+00f)*s->charge[1];
+    v-=low(v,s->z+6,8.3804896646e-03f);
+    v=low(v,s->z+7,1.8556596662e-01f);
+    v*=(3.5000000000e-01f+v*(6.5438142170e-02f+v*(-5.2000000000e-02f)));
     float y=s->delay[3];
     s->delay[3]=s->delay[2]; s->delay[2]=s->delay[1];
     s->delay[1]=s->delay[0]; s->delay[0]=v;
-    y=eq_section_tick(&(EqSection){2.7009495701e-03f,9.9544819942e-01f,2.6886553863e-03f,1.0000000000e+00f,-1.6902644662e+00f,-1.0000000000e+00f},s->fixed+0,y);
-    y=eq_section_tick(&(EqSection){7.3683149081e-03f,9.9619851126e-01f,7.3403043419e-03f,1.0000000000e+00f,1.7046750199e-01f,0.0000000000e+00f},s->fixed+1,y);
-    y=eq_section_tick(&(EqSection){3.6069093347e-02f,8.0525039056e-01f,2.9044651505e-02f,1.0000000000e+00f,-5.0146599044e+00f,0.0000000000e+00f},s->fixed+2,y);
-    y=eq_section_tick(&(EqSection){2.6979071578e-01f,6.1215257796e-01f,1.6515308218e-01f,1.0000000000e+00f,-8.1330692556e-01f,0.0000000000e+00f},s->fixed+3,y);
-    y=eq_section_tick(&(EqSection){1.1377462535e+00f,1.7438237011e-01f,1.9840288828e-01f,1.0000000000e+00f,-2.1956831689e+00f,0.0000000000e+00f},s->fixed+4,y);
-    y=low(y,s->z+9,7.4657271302e-01f);
-    return y*3.0000000000e-01f;
+    y=eq_section_tick(&(EqSection){3.8031354719e-03f,9.9605378798e-01f,3.7881274929e-03f,1.0000000000e+00f,-1.0379284399e+00f,-1.0000000000e+00f},s->fixed+0,y);
+    y=eq_section_tick(&(EqSection){7.2544121864e-03f,9.9603148160e-01f,7.2256229182e-03f,1.0000000000e+00f,1.6568711303e-01f,0.0000000000e+00f},s->fixed+1,y);
+    y=peak(s->fixed+2,y,1.6050360475e+00f,-6.0976461127e-01f,-1.4200770737e-01f);
+    y=peak(s->fixed+3,y,1.2968707049e+00f,-4.6500847539e-01f,-5.7080662945e-02f);
+    y=peak(s->fixed+4,y,-6.2617347939e-01f,-6.2795228747e-02f,-4.2174214706e-01f);
+    return y*3.7327619921e-01f;
 }
 
 // X88R Crunch C16-18, R30, VR7-9 with unloaded treble wiper.
@@ -128,74 +140,99 @@ INL float tone(Amp *s,float x)
     return x+s->depth*eq_integrate(&s->resonance,x,.00654508f,.994749f,.0065107f,&unused);
 }
 
+static __attribute__((noinline)) void anchor(int index,float *v)
+{
+    if(index<=0) {
+        v[0]=6.1966815066e+00f;
+        v[1]=1.1720946295e-02f;
+        v[2]=1.1091131218e-01f;
+        v[3]=3.8629294486e+00f;
+        v[4]=-8.5973143733e-01f;
+        v[5]=6.5640799560e-04f;
+        v[6]=5.4236170186e-02f;
+    }
+    else if(index<=1) {
+        v[0]=7.0555755269e+00f;
+        v[1]=1.2943190777e-02f;
+        v[2]=1.1457385796e-01f;
+        v[3]=3.9895978687e+00f;
+        v[4]=-8.2125372773e-01f;
+        v[5]=8.3695605711e-04f;
+        v[6]=5.0559473367e-02f;
+    }
+    else if(index<=2) {
+        v[0]=7.5473831942e+00f;
+        v[1]=1.3182097196e-02f;
+        v[2]=1.1490038525e-01f;
+        v[3]=4.0131200458e+00f;
+        v[4]=-8.0340948560e-01f;
+        v[5]=9.9025751047e-04f;
+        v[6]=4.9584043537e-02f;
+    }
+    else if(index<=3) {
+        v[0]=7.9143364233e+00f;
+        v[1]=1.3171734728e-02f;
+        v[2]=1.1702349033e-01f;
+        v[3]=4.0877501934e+00f;
+        v[4]=-7.9351688450e-01f;
+        v[5]=1.0801481128e-03f;
+        v[6]=4.8055614992e-02f;
+    }
+    else if(index<=4) {
+        v[0]=8.1661273912e+00f;
+        v[1]=1.3153316406e-02f;
+        v[2]=1.1991501311e-01f;
+        v[3]=4.1907360363e+00f;
+        v[4]=-7.8474400553e-01f;
+        v[5]=1.1582777749e-03f;
+        v[6]=4.6993391825e-02f;
+    }
+    else if(index<=5) {
+        v[0]=8.7067395411e+00f;
+        v[1]=1.3301063563e-02f;
+        v[2]=1.3521411453e-01f;
+        v[3]=4.8032950912e+00f;
+        v[4]=-7.3365303899e-01f;
+        v[5]=1.5385796437e-03f;
+        v[6]=4.2718705517e-02f;
+    }
+    else if(index<=6) {
+        v[0]=9.0669650696e+00f;
+        v[1]=9.6149757312e-03f;
+        v[2]=2.5283541154e-01f;
+        v[3]=5.0622052955e+00f;
+        v[4]=-7.6754471072e-01f;
+        v[5]=2.0483597058e-03f;
+        v[6]=4.0272556196e-02f;
+    }
+    else if(index<=7) {
+        v[0]=9.4709635094e+00f;
+        v[1]=1.4190391328e-02f;
+        v[2]=1.9097086292e-01f;
+        v[3]=5.0622052955e+00f;
+        v[4]=-6.6541922910e-01f;
+        v[5]=1.5881946607e-03f;
+        v[6]=4.1139573645e-02f;
+    }
+    else {
+        v[0]=9.3229815782e+00f;
+        v[1]=1.0924251880e-02f;
+        v[2]=3.9782269314e-01f;
+        v[3]=5.0622052955e+00f;
+        v[4]=-7.2584630719e-01f;
+        v[5]=1.8726447889e-03f;
+        v[6]=3.8954027666e-02f;
+    }
+}
+
 static __attribute__((noinline)) void gain_setup(Amp *s,int value)
 {
     float *v=s->target;
-    if(value<=30) {
-        float t=(value-20)*.1f;
-        if(t<0.f) t=0.f;
-        v[0]=7.1313223962e+00f+t*(8.6692101034e-01f);
-        v[1]=6.9030527343e-03f+t*(2.7188266579e-04f);
-        v[2]=6.9279726669e-02f+t*(5.5067617760e-04f);
-        v[3]=3.4676219877e+00f+t*(9.1778901730e-02f);
-        v[4]=-7.9457041213e-01f+t*(1.6940583865e-02f);
-    }
-    else if(value<=40) {
-        float t=(value-30)*.1f;
-        v[0]=7.9982434065e+00f+t*(3.8084995752e-01f);
-        v[1]=7.1749354001e-03f+t*(-2.4677374378e-04f);
-        v[2]=6.9830402847e-02f+t*(1.5507859361e-03f);
-        v[3]=3.5594008894e+00f+t*(1.0312169858e-01f);
-        v[4]=-7.7762982827e-01f+t*(-3.2794653021e-03f);
-    }
-    else if(value<=50) {
-        float t=(value-40)*.1f;
-        v[0]=8.3790933640e+00f+t*(3.5385129845e-01f);
-        v[1]=6.9281616564e-03f+t*(-3.1509215004e-04f);
-        v[2]=7.1381188783e-02f+t*(8.6565251777e-04f);
-        v[3]=3.6625225880e+00f+t*(5.4589602532e-02f);
-        v[4]=-7.8090929357e-01f+t*(-5.7521527897e-03f);
-    }
-    else if(value<=60) {
-        float t=(value-50)*.1f;
-        v[0]=8.7329446625e+00f+t*(2.7695199601e-01f);
-        v[1]=6.6130695063e-03f+t*(-1.8548664211e-04f);
-        v[2]=7.2246841301e-02f+t*(2.6340885548e-04f);
-        v[3]=3.7171121905e+00f+t*(4.7447621684e-02f);
-        v[4]=-7.8666144636e-01f+t*(-2.3646075374e-03f);
-    }
-    else if(value<=70) {
-        float t=(value-60)*.1f;
-        v[0]=9.0098966585e+00f+t*(6.5535949950e-01f);
-        v[1]=6.4275828642e-03f+t*(-1.3775742689e-03f);
-        v[2]=7.2510250156e-02f+t*(6.9380514363e-03f);
-        v[3]=3.7645598122e+00f+t*(3.2920568480e-01f);
-        v[4]=-7.8902605389e-01f+t*(-2.6556881596e-02f);
-    }
-    else if(value<=80) {
-        float t=(value-70)*.1f;
-        v[0]=9.6652561580e+00f+t*(-1.4699947275e-01f);
-        v[1]=5.0500085953e-03f+t*(-1.4630525564e-03f);
-        v[2]=7.9448301593e-02f+t*(1.4964943804e-01f);
-        v[3]=4.0937654970e+00f+t*(5.4413266544e-01f);
-        v[4]=-8.1558293549e-01f+t*(-2.7589024690e-02f);
-    }
-    else if(value<=90) {
-        float t=(value-80)*.1f;
-        v[0]=9.5182566852e+00f+t*(2.4856616207e-01f);
-        v[1]=3.5869560389e-03f+t*(1.7771228258e-03f);
-        v[2]=2.2909773963e-01f+t*(-9.0678835602e-02f);
-        v[3]=4.6378981625e+00f+t*(2.3843635946e-01f);
-        v[4]=-8.4317196018e-01f+t*(1.0075434394e-01f);
-    }
-    else {
-        float t=(value-90)*.1f;
-        v[0]=9.7668228473e+00f+t*(-7.8842567012e-02f);
-        v[1]=5.3640788647e-03f+t*(1.2590084829e-03f);
-        v[2]=1.3841890403e-01f+t*(1.3985851683e-01f);
-        v[3]=4.8763345219e+00f+t*(4.4499112968e-02f);
-        v[4]=-7.4241761624e-01f+t*(6.4996927146e-02f);
-    }
+    int n=value<20 ? 0 : value-20;
+    int i=n==80 ? 7 : n/10;
+    float t=(n-i*10)*.1f, end[7];
+    anchor(i,v); anchor(i+1,end);
+    for(unsigned j=0;j<7;j++) v[j]+=t*(end[j]-v[j]);
     if(value<20) v[0]+=(value-20)*.20f;
     v[0]=eq_exp2(v[0]);
     v[3]=eq_exp2(v[3]);
@@ -204,6 +241,9 @@ static __attribute__((noinline)) void gain_setup(Amp *s,int value)
 INL void controls(Amp *s,const uint8_t *p)
 {
     unsigned cold=!s->volume.phase, dirty=cold ? 127u : 0u;
+    const uint8_t *k=s->knob;
+    if(!cold && k[0]==p[0] && k[1]==p[1] && k[2]==p[2] && k[3]==p[3] &&
+       k[4]==p[4] && k[5]==p[5] && k[6]==p[6]) return;
     for(unsigned i=0;i<KNOBS;i++) {
         int d=(p[i]>100 ? 100 : p[i])-s->knob[i];
         if(!d) continue;
@@ -211,10 +251,9 @@ INL void controls(Amp *s,const uint8_t *p)
         s->knob[i]+=d;
         dirty|=1u<<i;
     }
-    const uint8_t *k=s->knob;
     if(dirty&1) {
         gain_setup(s,k[GAIN]);
-        if(cold) for(unsigned i=0;i<5;i++) s->gain[i]=s->target[i];
+        if(cold) for(unsigned i=0;i<7;i++) s->gain[i]=s->target[i];
         else s->ramp=64;
     }
     if(dirty&2) amp_volume_set(&s->volume,k[VOLUME],OUTPUT_LEVEL);
@@ -234,7 +273,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             __asm__ volatile("" ::: "memory");
             if(s->ramp) {
                 float a=--s->ramp ? .125f : 1.f;
-                for(unsigned j=0;j<5;j++) s->gain[j]+=a*(s->target[j]-s->gain[j]);
+                for(unsigned j=0;j<7;j++) s->gain[j]+=a*(s->target[j]-s->gain[j]);
             }
             float x=llfx_mono(pcm)*(1.f/LLFX_FS);
             float y=tone(s,circuit(s,x));

@@ -1,6 +1,6 @@
 {
   "id": "0x43383841",
-  "version": 1,
+  "version": 2,
   "name": "CRUNCH 88 AMP",
   "category": "AMP",
   "abi_minor": 4,
@@ -8,7 +8,7 @@
   "no_jump_tables": true,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 272,
+  "state_bytes": 268,
   "latency_frames": 7,
   "parameters": [
     {
