@@ -6,7 +6,7 @@ typedef struct {
     uint32_t image[FX_SLOTS]; // validated file CRC of each active slot
 #if COMPUTE_M7
     uint16_t enabled, mhz;
-    uint8_t split, eq_reserved;
+    uint8_t split:1, radio:7, eq_reserved;
     uint16_t services;
 #else
     unsigned enabled, split, services;
@@ -115,6 +115,9 @@ static __attribute__((noinline,minsize)) unsigned requested_services(void)
 
 #if COMPUTE_M7
 static unsigned split_ir_revision(void);
+#if COMPUTE_UNIFIED && COMPUTE_BLE
+static unsigned dma_radio_mode(void);
+#endif
 #endif
 
 static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph, unsigned services)
@@ -122,6 +125,9 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
     GraphKey key = {.services = services};
 #if COMPUTE_M7
     key.mhz=clock_domain;
+#if COMPUTE_UNIFIED && COMPUTE_BLE
+    key.radio=dma_radio_mode();
+#endif
     key.parameters=auto_tap.mode & AUTO_LISTEN;
     key.eq_reserved=master_eq_reserved();
 #endif
@@ -303,12 +309,13 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     d.event.declared=declared;
     d.event.effective=minimum_frames;
 #endif
-    if (fixed>=0 && modes[fixed].frames<declared)
-        return (DmaDecision){.mode=-1,.hard_refusal=1,.reason=minimum_error};
-    if (declared>8 && services&(LOAD_IN|LOAD_OUT) && fixed<0) {
-        int usb_mode=active_mode>=0 ? active_mode : last_stream_mode;
-        if (usb_mode>=0 && modes[usb_mode].frames<declared)
-            return (DmaDecision){.mode=-1,.hard_refusal=1,.reason=minimum_error};
+    int locked=fixed>=0 ? fixed : services&(LOAD_IN|LOAD_OUT) ?
+        (active_mode>=0 ? active_mode : last_stream_mode) : -1;
+    if (locked>=0 && modes[locked].frames<declared) {
+        d.mode=-1;
+        d.hard_refusal=1;
+        d.reason=minimum_error;
+        return d;
     }
     FxInstance *nam=nam_requested(graph);
     if (nam) {
@@ -368,8 +375,12 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
         pinned = active_mode >= 0 ? active_mode : last_stream_mode;
 #if COMPUTE_M7
-    if (latency_override==LATENCY_SAFE && pinned>=0 && modes[pinned].frames<16)
-        return (DmaDecision){.mode=-1,.hard_refusal=1,.reason="USB DMA below SAFE"};
+    if (latency_override==LATENCY_SAFE && pinned>=0 && modes[pinned].frames<16) {
+        d.mode=-1;
+        d.hard_refusal=1;
+        d.reason="USB DMA below SAFE";
+        return d;
+    }
 #endif
     unsigned measured_slots=0;
     for (unsigned slot=0;slot<FX_SLOTS;++slot) {
@@ -728,7 +739,9 @@ enum { PROBE_IDLE, PROBE_NO_SCRATCH, PROBE_RESOURCES, PROBE_START,
 enum { PROBE_WARM_FRAMES=12000, PROBE_TEST_FRAMES=6144 };
 static struct {
     unsigned attempts, frames, peak, interval, faults, blocks, result, estimate, selected;
-    uint8_t compatible, per_mode[MODE_COUNT];
+    uint8_t compatible, per_mode[MODE_COUNT], limit;
+    uint16_t reserve;
+    volatile uint8_t excursions;
 } dma_admission;
 #endif
 
@@ -754,7 +767,7 @@ void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
         (void)timed;
         (void)window;
 #endif
-        if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
+        if (fault || fixed_mode < 0) observing->clean[active_mode] = 0;
         if (attributable) {
             if (fault) observing->faults |= bit;
             else if (fixed_mode < 0) observing->budget |= bit;
@@ -770,8 +783,12 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
     unsigned service=dma_meter.previous_service, window=dma_meter.block_window;
 #if COMPUTE_M7
     if (admission_frame) {
-        if (paired && admission_frame>PROBE_WARM_FRAMES+2*dma.mode->frames)
+        if (paired && dma_admission.limit && admission_frame>PROBE_WARM_FRAMES+2*dma.mode->frames) {
             worst_pair(&dma_admission.peak,&dma_admission.interval,service,window);
+            if (window && service && dma_admission.excursions<2 &&
+                (service>window || service+dma_admission.reserve>window*dma_admission.limit/100))
+                ++dma_admission.excursions;
+        }
         return;
     }
 #endif
@@ -948,13 +965,18 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #if DMA_EVIDENCE
     unsigned request=dma_frames(fixed>=0 ? fixed : d.mode);
     unsigned cold_faults=0;
+    DmaSource source=dma_source();
+    int origin=previous<0 ? parked_mode : previous;
 #endif
 #if COMPUTE_M7
     // The current period prevents speculative downshifts during edits.
     // A failed synchronous edit can still qualify a smaller period while
     // muted, even when every size above the temporary floor has a veto.
     // Re-plan with all actual restrictions and never take a direct start.
-    int ascending=0;
+    // A parked synchronous recall has no live period to preserve. Qualify
+    // in increasing order and stop after the first validated pair of banks.
+    int ascending=previous<0 && fixed<0 && !cab && !candidates && !wet.owner &&
+        !wet_requested(next) && !sync_tail_plan(next);
     if (d.mode<0 && !d.hard_refusal && transition==DMA_TOPOLOGY && fixed<0 && floor>8 &&
         !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) && !tuning && !nam && !cab &&
         !candidates && !wet.owner && !wet_requested(next) && !sync_tail_plan(next)) {
@@ -972,8 +994,9 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
         if (rc) {
 #if DMA_EVIDENCE
-            if (d.event.trial) dma_record(&d.event,&d.key,transition,previous,request,-1,floor,
-                                         d.probe_modes,d.event.trial,0);
+            dma_record(&d.event,&d.key,transition,origin,request,-1,floor,
+                       d.probe_modes,d.event.trial,0,source);
+            dma_last()->status=rc;
 #endif
             return rc;
         }
@@ -1015,6 +1038,10 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
             fm1_irq_on();
             dma_recovery.requested=0;
             adaptive_notice(d.reason);
+#if DMA_EVIDENCE
+            dma_record(&d.event,&d.key,transition,origin,request,-1,floor,d.probe_modes,0,0,source);
+            dma_last()->status=FX_MODE;
+#endif
             return FX_MODE;
         }
     }
@@ -1149,8 +1176,8 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // A peak in raw ticks belongs to one graph and one DMA period.
         dma_recovery.peak=0;
         dma_recovery.since=fm1_ticks();
-        if (record!=observing) dma_recovery.backoff=0;
     }
+    if (record!=observing || fixed>=0) dma_recovery.backoff=dma_recovery.retry_from=0;
     observing = record;
     if (d.reason==peak_warning) record->clean[d.mode]=0;
 #if COMPUTE_WET
@@ -1216,7 +1243,23 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         resume_mode = -1;
         store_audio_restarted = 1;
     }
-    if (fixed>=0 || transition==DMA_EDIT) dma_recovery.pending=dma_recovery.retry_from=dma_recovery.backoff=0;
+    if (fixed>=0 || transition==DMA_EDIT) dma_recovery.pending=dma_recovery.backoff=0;
+#if COMPUTE_M7
+    // A parked recall has previous==-1. Its direct choice may still be
+    // constrained by live pressure on a previous visit to this exact key.
+    // Releasing the last USB pin also needs a check without a DMA restart.
+    unsigned smaller=0;
+    for (unsigned j=1;j<=5 && latency_modes[j]!=d.mode;++j) smaller|=1u<<latency_modes[j];
+    if (fixed<0 && modes[d.mode].frames>modes[minimal_floor_mode()].frames &&
+        !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+        ((transition==DMA_EDIT && previous<0 &&
+          ((record->budget|record->faults) & d.probe_modes & smaller & ~record->probe_failed)) ||
+         (transition==DMA_SERVICES && (old_services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))))) {
+        dma_recovery.pending=1;
+        dma_recovery.since=fm1_ticks();
+        dma_recovery.peak=dma_recovery.backoff=0;
+    }
+#endif
     if (restart) {
         record->clean[d.mode]=0;
         if (d.mode==DMA48_8) dma_recovery.pending=0;
@@ -1228,7 +1271,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
             (probed || transition==DMA_HOLD || transition==DMA_TOGGLE || transition==DMA_TOPOLOGY) &&
             modes[d.mode].frames>modes[previous].frames;
         if (startup_pressure || pressure || promoted) {
-            if (previous<0 || dma_recovery.retry_from!=modes[d.mode].frames)
+            if (dma_recovery.retry_from!=modes[d.mode].frames)
                 dma_recovery.backoff=dma_recovery.retry_from=0;
             dma_recovery.pending=1;
             dma_recovery.since=fm1_ticks();
@@ -1254,15 +1297,14 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     fm1_irq_on();
 
 #if DMA_EVIDENCE
-    if (restart && (pressure || startup_pressure || probed ||
-                    (previous>=0 && modes[d.mode].frames>modes[previous].frames))) {
+    if (restart || source.key!=dma_current_key() || transition==DMA_EDIT) {
         for (unsigned j=1;j<=5;++j) {
             unsigned mode=latency_modes[j];
             if (cold_faults&(1u<<mode)) d.event.row[j-1].reason=EV_COLD_FAULT;
             if (!probed && mode==d.mode) d.event.row[j-1].reason=EV_DIRECT;
         }
-        dma_record(&d.event,&d.key,transition,previous,request,d.mode,floor,d.probe_modes,
-                   probed ? PROBE_ACCEPTED : 0,startup_pressure);
+        dma_record(&d.event,&d.key,transition,origin,request,d.mode,floor,d.probe_modes,
+                   probed ? PROBE_ACCEPTED : 0,startup_pressure,source);
     }
 #endif
     // Foreground bookkeeping is not consumed by ALNK or TIMER5.
@@ -1302,6 +1344,11 @@ rollback:
     if (previous >= 0 && !store_resume_audio(previous)) failure = audio_stop_reason;
     adaptive_busy = 0;
     adaptive_notice(failure);
+#if DMA_EVIDENCE
+    dma_record(&d.event,&d.key,transition,origin,request,-1,floor,d.probe_modes,PROBE_START,0,source);
+    dma_last()->status=FX_MODE;
+    dma_last()->rollback=active_mode>=0 ? 1 : 5;
+#endif
     return FX_MODE;
 }
 
@@ -1470,6 +1517,9 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
 #if COMPUTE_M7
     // A fade to OFF keeps the transition reserve until the last active bank
     // retires. Switch timing history once, without restarting audio.
+#if COMPUTE_UNIFIED && COMPUTE_BLE
+    if (observing && observing->key.radio!=dma_radio_mode()) budget_changed|=1;
+#endif
     if (observing && observing->key.eq_reserved!=!!master_eq_reserved())
         budget_changed|=1;
 #endif
@@ -1499,7 +1549,7 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
 #endif
             if (dma_recovery.pending && observing!=sample) {
                 dma_recovery.since=fm1_ticks();
-                dma_recovery.peak=dma_recovery.backoff=0;
+                dma_recovery.peak=dma_recovery.backoff=dma_recovery.retry_from=0;
             }
             observing=sample;
             budget_changed=0;
@@ -1524,13 +1574,14 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
             unsigned peak=dma_recovery.peak;
             dma_recovery.peak=0;
             fm1_irq_on();
-            unsigned load=100*peak/modes[active_mode].period_ticks;
+            unsigned period=modes[active_mode].period_ticks;
+            unsigned load=peak>=period ? 100 : 100*peak/period;
             if (observing->key.parameters!=dma_recovery.fingerprint ||
                 dma_recovery.retry_from!=modes[active_mode].frames) dma_recovery.retry_from=0;
 #if DMA_EVIDENCE
             dma_check.peak=peak;
 #endif
-            if (!load) DMA_BLOCK(4,"Low headroom");
+            if (!peak) DMA_BLOCK(4,"Low headroom");
             else if (load>MINIMAL_DSP_LIMIT-5) DMA_BLOCK(5,"Low headroom");
             else if (dma_recovery.retry_from && load+10>=dma_recovery.failed_load) DMA_BLOCK(6,"Load repeated");
             else {
@@ -1599,6 +1650,18 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     fm1_irq_on();
     int pressure_only=pressure && services==adaptive_services;
     if (pressure_only) {
+#if DMA_EVIDENCE
+        if (active_mode>=0 && (fixed_mode>=0 || (services&(LOAD_IN|LOAD_OUT)) || active_mode==DMA48_128)) {
+            DmaEvent *last=&dma_last()->event;
+            if (!dma_serial || last->key!=dma_current_key() || last->trigger!=DMA_PRESSURE ||
+                last->promoted!=(pressure<<1) || last->actual!=dma_frames(active_mode)) {
+                DmaEvent e={.promoted=pressure<<1,.trigger=DMA_PRESSURE,.key=dma_current_key(),
+                    .previous=dma_frames(active_mode),.actual=dma_frames(active_mode),
+                    .services=services,.mhz=clock_domain,.radio=dma_radio_mode(),.slots=fx_live.enabled};
+                dma_log_event(&e,dma_source(),observing);
+            }
+        }
+#endif
         if (fixed_mode>=0 || (services & (LOAD_IN|LOAD_OUT))) {
             adaptive_notice(pressure & DMA_FAULT_PENDING ? "DMA faults" : peak_warning);
             return;
@@ -1610,7 +1673,7 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         }
     }
 #if DMA_EVIDENCE
-    unsigned serial=dma_event.serial;
+    unsigned serial=dma_event.serial, log_before=dma_serial;
 #endif
     if (commit_latency(&fx_live, &guitar_route, fixed_mode, dsp_limit,
                        pressure_only ? DMA_PRESSURE : DMA_SERVICES)) {
@@ -1618,6 +1681,9 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         // the restored graph. A new burst can arm a fresh request. Only
         // an outstanding service change requires a timed retry.
         if (pressure_only) {
+#if DMA_EVIDENCE
+            if (log_before!=dma_serial) dma_last()->event.promoted|=pressure<<1;
+#endif
 #if COMPUTE_M7
             // No larger safe epoch. Retain the original NAM fail-safe
             // instead of running indefinitely on the failed smaller one.
@@ -1649,6 +1715,7 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
     }
 #endif
 #if DMA_EVIDENCE
+    if (log_before!=dma_serial) dma_last()->event.promoted|=pressure<<1;
     if (serial!=dma_event.serial) dma_event.promoted|=pressure<<1;
 #endif
 }

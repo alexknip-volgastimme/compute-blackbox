@@ -548,7 +548,81 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
-        puts("PASS live bypass, cold and veto guards, failed sweep suppression and cached DMA128 recovery");
+        // Preset recall parks ALNK first. Even a direct cached decision
+        // has no active_mode to compare against at publication.
+        run_periods(48);
+        GraphTiming *cached=observing;
+        const unsigned short_bit=1u<<DMA48_8;
+        cached->budget=short_bit | (1u<<DMA48_16) | (1u<<DMA48_32) | (1u<<DMA48_64);
+        cached->faults=0;
+        assert(park_preset_audio()==DMA48_8);
+        FxSetup recalled=fx_live;
+        assert(!fx_publish(&recalled));
+        mode_is(128);
+        assert(dma_recovery.pending);
+        run_periods(48);
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        assert(!(cached->budget&short_bit) && (cached->budget&(1u<<DMA48_32)));
+        // A service reservation can hold the larger epoch with no live
+        // promotion. Releasing it must give MINIMAL a fresh check.
+        cached->budget &= ~(1u<<DMA48_16); // independent clean stream
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        run_periods(48);
+        assert(set_interface(UAC_AS_IF,1)==0x48);
+        adaptive_service();
+        assert(adaptive_services==LOAD_IN);
+        assert(set_interface(UAC_AS_IF,0)==0x48);
+        adaptive_service();
+        assert(!adaptive_services && dma_recovery.pending);
+        run_periods(48);
+        dma_recovery.peak=1; // nonempty but integer percentage rounds to zero
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        // Force a real muted sweep. One bad pair needs a second full
+        // pass, two bad pairs must prevent an automatic return.
+        for (unsigned spikes=1;spikes<=2;++spikes) {
+            assert(park_preset_audio()==DMA48_8);
+            cached->budget=0xf8;
+            cached->probe_failed=0;
+            probe_spikes=spikes;
+            assert(!fx_publish(&recalled));
+            assert(!probe_spikes);
+            if (spikes==1) {
+                mode_is(8);
+                assert((cached->qualified&short_bit) && !(cached->probe_failed&short_bit));
+            } else {
+                mode_is(16);
+                assert(cached->probe_failed&short_bit);
+                assert(plan_graph_for(&fx_live,0,-1,90,0,DMA_RECOVER).mode!=DMA48_8);
+            }
+        }
+        // A live failure that already bounced back to 16 must remain
+        // guarded across a same-key recall, until real relief arrives.
+        cached->probe_failed=0;
+        dma_recovery.fingerprint=cached->key.parameters;
+        dma_recovery.retry_from=16;
+        dma_recovery.failed_load=55;
+        assert(park_preset_audio()==DMA48_16 && !fx_publish(&recalled));
+        assert(dma_recovery.pending && dma_recovery.retry_from==16);
+        run_periods(48);
+        dma_recovery.peak=period/2;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(16);
+        assert(!strcmp(dma_recovery.blocked,"Load repeated"));
+        dma_recovery.peak=period/4;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS<<dma_recovery.backoff;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
+        puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }
 #endif

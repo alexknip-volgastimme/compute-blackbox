@@ -12,6 +12,9 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
 #if FX_HARDWARE_FFT
     unsigned fft_failed=wet_fft_failed;
 #endif
+    dma_admission.limit=limit;
+    dma_admission.reserve=reserve;
+    dma_admission.excursions=0;
     dma_admission.frames=modes[mode].frames;
     dma_admission.blocks=dma_admission.peak=dma_admission.interval=0;
     dma_admission.result=PROBE_START;
@@ -50,6 +53,8 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
         unsigned frames=admission_frame-1;
         if (frames>=PROBE_WARM_FRAMES)
             dma_admission.blocks=(frames-PROBE_WARM_FRAMES)/modes[mode].frames;
+        // Freeze the exact measured window before the next edge.
+        dma_admission.limit=0;
         fm1_irq_on();
         if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval &&
             dma_admission.peak+reserve<=
@@ -220,6 +225,7 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     ascending |= test_nam;
     unsigned j=ascending ? 1 : last;
     int probing=1;
+    int confirm=previous<0 && ascending && !test_nam && !test_wet && !cab && limit==100;
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
 restore:
@@ -313,8 +319,20 @@ restore:
                 history->faults &= ~bit;
                 history->budget &= ~bit;
             } else if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
-            else if (dma_admission.result==PROBE_OVER_BUDGET) history->budget|=bit;
-            else {
+            else if (dma_admission.result==PROBE_OVER_BUDGET) {
+                history->budget|=bit;
+                // One isolated excursion in an already muted synchronous
+                // recall can get one full confirmation. Never retry a bank
+                // fault, a worker, a live transition or a sustained excess.
+                if (confirm && dma_admission.excursions==1 && dma_admission.interval) {
+                    confirm=0;
+                    --j;
+#if DMA_EVIDENCE
+                    dma_record(&decision->event,&decision->key,DMA_EDIT,parked_mode,
+                               dma_frames(mode),-1,0,decision->probe_modes,PROBE_OVER_BUDGET,0,dma_source());
+#endif
+                }
+            } else {
                 // A failed worker/driver is not evidence about another size.
                 j=passed=0;
             }

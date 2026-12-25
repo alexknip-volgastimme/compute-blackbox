@@ -1532,6 +1532,23 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 #endif
     if (fx_profile_pitch(fresh)) return;
     const uint8_t *image = fresh->image;
+#if COMPUTE_M7
+    // Reuse only the cold factory estimate for an identical binary and
+    // tempo at the same clock. Never cache DSP state, a live measurement,
+    // a graph qualification or a decision. Normalization happens below.
+    typedef struct { uint32_t crc; uint16_t mhz, bpm, t8, t16; } Hint;
+    static Hint hints[8];
+    static unsigned cursor;
+    unsigned bpm=fresh->value[LLFX_BPM];
+    for (unsigned i=0;active_mode<0 && i<8;++i) {
+        const Hint *h=hints+i;
+        if (h->crc==fresh->crc && h->bpm==bpm && h->mhz==clock_domain) {
+            fresh->ticks8=h->t8;
+            fresh->ticks16=h->t16;
+            return;
+        }
+    }
+#endif
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
         // This prepared instance is unpublished until admission succeeds.
         memset(fresh->state, 0, fx_state_bytes(image));
@@ -1540,7 +1557,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         // The host and the safety margin are already in the graph budget.
         // Do not turn a cheap call into a 20 us minimum at DMA8.
         unsigned peak = 0;
-        // Use the saved controls and a continuous, pitched input. Exercise
+        // Use the initial controls and a continuous, pitched input. Exercise
         // delayed analysis windows without charging unrelated parameter extremes.
         for (unsigned at=0;at<8192;at+=frames) {
             int32_t signal[EFFECT_FRAMES * SLOTS];
@@ -1558,6 +1575,9 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         if (frames == 8) fresh->ticks8 = peak;
         else fresh->ticks16 = peak;
     }
+#if COMPUTE_M7
+    if (active_mode<0) hints[cursor++ & 7]=(Hint){fresh->crc,clock_domain,bpm,fresh->ticks8,fresh->ticks16};
+#endif
 }
 #endif
 
