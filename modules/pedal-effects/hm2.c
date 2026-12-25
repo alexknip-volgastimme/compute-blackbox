@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// HM2 v1: two loaded transistor stages, diode feedback, series Ge and shunt Si,
+// HM2 v2: two loaded transistor stages, diode feedback, series Ge and shunt Si,
 // then the three-gyrator color circuit. Audio nodes work in volts from bias.
 #include "calibration.h"
 #include "volume.h"
@@ -34,125 +34,88 @@ extern const float *hm2_bank(void);
 #define HM2_GYR_2_A2 9.618777939e-01f
 #define HM2_LOW_TAPER 1.512415482e-01f, 3.024830964e-01f, 5.357729736e-01f, 7.690628507e-01f, 8.845314254e-01f
 #define HM2_HIGH_TAPER 1.009905500e-01f, 2.019810999e-01f, 4.864926551e-01f, 7.710042102e-01f, 8.855021051e-01f
-#define HM2_LEVEL_TAPER 3.870035852e-02f, 1.050438303e-01f, 1.796802360e-01f, 2.764311323e-01f, 6.239385193e-01f
-#define HM2_DIST_0 -2.666956757e-06f, 9.512837101e-05f, 0.000000000e+00f, 0.000000000e+00f
-#define HM2_DIST_20 4.624455408e-07f, -1.579684773e-05f, 6.047867314e-04f, 1.671569434e-02f
-#define HM2_DIST_40 4.467998074e-06f, -3.938258677e-05f, 5.278474712e-04f, 2.619225421e-02f
-#define HM2_DIST_50 -4.541758286e-05f, 1.120515938e-03f, 1.080595158e-03f, 3.200046832e-02f
-#define HM2_DIST_60 -6.143683746e-07f, 2.692050514e-04f, 9.865639063e-03f, 1.094404309e-01f
-#define HM2_DIST_80 -5.918475398e-06f, 5.997388403e-04f, 1.989659907e-02f, 4.095202857e-01f
-#define HM2_INPUT_HPF 9.109756788e+01f
-#define HM2_INTER_HPF 1.093565126e+02f
-#define HM2_FIRST_LPF 3.464137207e+03f
-#define HM2_SECOND_LPF 4.515506897e+03f
+#define HM2_LEVEL_TAPER 4.013114271e-02f, 1.089273874e-01f, 1.863231626e-01f, 2.866510194e-01f, 6.508962826e-01f
+#define HM2_DIST_0 -2.472700903e-06f, 8.948675519e-05f, 0.000000000e+00f, 0.000000000e+00f
+#define HM2_DIST_20 4.328360081e-07f, -1.448838238e-05f, 6.122291240e-04f, 1.601309485e-02f
+#define HM2_DIST_40 4.637149066e-06f, -4.083073185e-05f, 5.520970386e-04f, 2.592501245e-02f
+#define HM2_DIST_50 -4.495728702e-05f, 1.111310111e-03f, 1.126627121e-03f, 3.200005871e-02f
+#define HM2_DIST_60 -6.143686346e-07f, 2.692051653e-04f, 9.865643237e-03f, 1.094400540e-01f
+#define HM2_DIST_80 -5.918477902e-06f, 5.997390941e-04f, 1.989660749e-02f, 4.095200358e-01f
+#define HM2_INPUT_HPF 1.699998879e+02f
+#define HM2_INTER_HPF 6.496245028e+01f
+#define HM2_FIRST_LPF 2.913883420e+03f
+#define HM2_SECOND_LPF 8.330757225e+03f
 #define HM2_FIRST_RE 7.700000000e+01f
 #define HM2_SECOND_RE 1.700000000e+02f
-#define HM2_FIRST_GAIN 1.479999421e+00f
-#define HM2_SECOND_GAIN 6.633219397e-01f
-#define HM2_FIRST_POSITIVE 3.150000000e+00f
-#define HM2_FIRST_NEGATIVE 4.549999993e+00f
+#define HM2_FIRST_GAIN 1.599648081e+00f
+#define HM2_SECOND_GAIN 6.281332924e-01f
+#define HM2_FIRST_POSITIVE 3.150009318e+00f
+#define HM2_FIRST_NEGATIVE 4.549988709e+00f
 #define HM2_SECOND_POSITIVE 4.300000000e+00f
 #define HM2_SECOND_NEGATIVE 2.800000000e+00f
 #define HM2_FB_DIODE 4.900000000e-01f
-#define HM2_FB_SOFTNESS 3.000000247e-01f
-#define HM2_CLIP_LPF 1.649855633e+04f
-#define HM2_CLIP_HPF 1.226874724e+01f
-#define HM2_EQ_HPF 4.193015712e+00f
-#define HM2_OUT_HPF 8.861891251e+00f
-#define HM2_OUT_RAIL 4.189202637e+00f
-#define HM2_OUTPUT_SCALE 4.515945894e-01f
+#define HM2_FB_SOFTNESS 3.000000000e-01f
+#define HM2_CLIP_LPF 1.650000000e+04f
+#define HM2_CLIP_HPF 1.646054788e+01f
+#define HM2_EQ_HPF 7.395775377e+00f
+#define HM2_OUT_HPF 1.049996497e+01f
+#define HM2_OUT_RAIL 4.200000000e+00f
+#define HM2_OUTPUT_SCALE 4.487404634e-01f
+#define HM2_CUTOFF 3.680631994e-01f
+#define HM2_BIAS 1.399893935e+00f
+#define HM2_UNLOADED 7.799996698e-01f
+#define HM2_LOAD_HALF 5.711392461e+02f
+#define HM2_RECOVERY 4.500000000e+00f
 #ifndef HM2_SKIP_GE
-static const float hm2_diodes[257] HM2_BANK_DATA = {
-    0.000000000e+00f, 8.265769027e-03f, 1.657439192e-02f, 2.496474019e-02f, 3.346867293e-02f, 4.210949609e-02f,
-    5.090189315e-02f, 5.985291309e-02f, 6.896348506e-02f, 7.823001998e-02f, 8.764582917e-02f, 9.720224200e-02f,
-    1.068894056e-01f, 1.166967970e-01f, 1.266134950e-01f, 1.366282537e-01f, 1.467294089e-01f, 1.569046331e-01f,
-    1.671405443e-01f, 1.774221637e-01f, 1.877322132e-01f, 1.980502517e-01f, 2.083516713e-01f, 2.186066203e-01f,
-    2.287789957e-01f, 2.388257568e-01f, 2.486969169e-01f, 2.583366319e-01f, 2.676857129e-01f, 2.766855750e-01f,
-    2.852831286e-01f, 2.934356191e-01f, 3.011142482e-01f, 3.083057289e-01f, 3.150116150e-01f, 3.212459073e-01f,
-    3.270317802e-01f, 3.323982289e-01f, 3.373771671e-01f, 3.420012073e-01f, 3.463021332e-01f, 3.503099547e-01f,
-    3.540524056e-01f, 3.575547444e-01f, 3.608397521e-01f, 3.639278458e-01f, 3.668372529e-01f, 3.695842130e-01f,
-    3.721831833e-01f, 3.746470364e-01f, 3.769872435e-01f, 3.792140410e-01f, 3.813365786e-01f, 3.833630502e-01f,
-    3.853008084e-01f, 3.871564666e-01f, 3.889359850e-01f, 3.906447479e-01f, 3.922876298e-01f, 3.938690539e-01f,
-    3.953930425e-01f, 3.968632606e-01f, 3.982830555e-01f, 3.996554894e-01f, 4.009833705e-01f, 4.022692781e-01f,
-    4.035155856e-01f, 4.047244814e-01f, 4.058979865e-01f, 4.070379707e-01f, 4.081461664e-01f, 4.092241809e-01f,
-    4.102735085e-01f, 4.112955403e-01f, 4.122915728e-01f, 4.132628156e-01f, 4.142104002e-01f, 4.151353849e-01f,
-    4.160387613e-01f, 4.169214600e-01f, 4.177843545e-01f, 4.186282667e-01f, 4.194539698e-01f, 4.202621923e-01f,
-    4.210536218e-01f, 4.218289073e-01f, 4.225886619e-01f, 4.233334657e-01f, 4.240638680e-01f, 4.247803896e-01f,
-    4.254835240e-01f, 4.261737395e-01f, 4.268514815e-01f, 4.275171735e-01f, 4.281712176e-01f, 4.288139975e-01f,
-    4.294458785e-01f, 4.300672087e-01f, 4.306783207e-01f, 4.312795316e-01f, 4.318711445e-01f, 4.324534492e-01f,
-    4.330267230e-01f, 4.335912311e-01f, 4.341472274e-01f, 4.346949559e-01f, 4.352346495e-01f, 4.357665322e-01f,
-    4.362908191e-01f, 4.368077161e-01f, 4.373174220e-01f, 4.378201271e-01f, 4.383160147e-01f, 4.388052610e-01f,
-    4.392880359e-01f, 4.397645026e-01f, 4.402348186e-01f, 4.406991358e-01f, 4.411576005e-01f, 4.416103536e-01f,
-    4.420575317e-01f, 4.424992661e-01f, 4.429356836e-01f, 4.433669072e-01f, 4.437930550e-01f, 4.442142422e-01f,
-    4.446305792e-01f, 4.450421735e-01f, 4.454491289e-01f, 4.458515459e-01f, 4.462495217e-01f, 4.466431505e-01f,
-    4.470325242e-01f, 4.474177308e-01f, 4.477988562e-01f, 4.481759841e-01f, 4.485491951e-01f, 4.489185676e-01f,
-    4.492841779e-01f, 4.496460996e-01f, 4.500044048e-01f, 4.503591632e-01f, 4.507104427e-01f, 4.510583092e-01f,
-    4.514028266e-01f, 4.517440574e-01f, 4.520820620e-01f, 4.524168997e-01f, 4.527486278e-01f, 4.530773022e-01f,
-    4.534029773e-01f, 4.537257060e-01f, 4.540455401e-01f, 4.543625299e-01f, 4.546767244e-01f, 4.549881712e-01f,
-    4.552969170e-01f, 4.556030076e-01f, 4.559064867e-01f, 4.562073977e-01f, 4.565057833e-01f, 4.568016840e-01f,
-    4.570951402e-01f, 4.573861911e-01f, 4.576748753e-01f, 4.579612297e-01f, 4.582452913e-01f, 4.585270955e-01f,
-    4.588066771e-01f, 4.590840706e-01f, 4.593593091e-01f, 4.596324250e-01f, 4.599034503e-01f, 4.601724163e-01f,
-    4.604393534e-01f, 4.607042911e-01f, 4.609672589e-01f, 4.612282851e-01f, 4.614873979e-01f, 4.617446243e-01f,
-    4.619999913e-01f, 4.622535253e-01f, 4.625052515e-01f, 4.627551952e-01f, 4.630033810e-01f, 4.632498332e-01f,
-    4.634945755e-01f, 4.637376304e-01f, 4.639790213e-01f, 4.642187703e-01f, 4.644568990e-01f, 4.646934288e-01f,
-    4.649283808e-01f, 4.651617756e-01f, 4.653936330e-01f, 4.656239733e-01f, 4.658528155e-01f, 4.660801789e-01f,
-    4.663060821e-01f, 4.665305432e-01f, 4.667535805e-01f, 4.669752115e-01f, 4.671954537e-01f, 4.674143241e-01f,
-    4.676318391e-01f, 4.678480156e-01f, 4.680628692e-01f, 4.682764163e-01f, 4.684886719e-01f, 4.686996517e-01f,
-    4.689093706e-01f, 4.691178432e-01f, 4.693250841e-01f, 4.695311078e-01f, 4.697359280e-01f, 4.699395584e-01f,
-    4.701420128e-01f, 4.703433044e-01f, 4.705434464e-01f, 4.707424514e-01f, 4.709403320e-01f, 4.711371012e-01f,
-    4.713327709e-01f, 4.715273530e-01f, 4.717208595e-01f, 4.719133022e-01f, 4.721046922e-01f, 4.722950413e-01f,
-    4.724843601e-01f, 4.726726598e-01f, 4.728599513e-01f, 4.730462449e-01f, 4.732315511e-01f, 4.734158803e-01f,
-    4.735992426e-01f, 4.737816477e-01f, 4.739631059e-01f, 4.741436263e-01f, 4.743232188e-01f, 4.745018926e-01f,
-    4.746796571e-01f, 4.748565211e-01f, 4.750324938e-01f, 4.752075839e-01f, 4.753818001e-01f, 4.755551511e-01f,
-    4.757276453e-01f, 4.758992909e-01f, 4.760700961e-01f, 4.762400690e-01f, 4.764092179e-01f, 4.765775503e-01f,
-    4.767450738e-01f, 4.769117966e-01f, 4.770777257e-01f, 4.772428687e-01f, 4.774072332e-01f,
+static const float hm2_diodes[130] HM2_BANK_DATA = {
+    0.000000000e+00f, 1.527934894e-02f, 3.102452686e-02f, 4.752703524e-02f, 6.487350581e-02f, 8.301788932e-02f,
+    1.018578721e-01f, 1.212782454e-01f, 1.411665738e-01f, 1.614126681e-01f, 1.818980539e-01f, 2.024767624e-01f,
+    2.229472872e-01f, 2.430203135e-01f, 2.623019781e-01f, 2.803309681e-01f, 2.966916976e-01f, 3.111483468e-01f,
+    3.236960884e-01f, 3.345037596e-01f, 3.438174104e-01f, 3.518883827e-01f, 3.589389814e-01f, 3.651531269e-01f,
+    3.706785089e-01f, 3.756324534e-01f, 3.801081010e-01f, 3.841797329e-01f, 3.879070197e-01f, 3.913383026e-01f,
+    3.945130922e-01f, 3.974639669e-01f, 4.002180205e-01f, 4.027979682e-01f, 4.052230014e-01f, 4.075094514e-01f,
+    4.096713105e-01f, 4.117206418e-01f, 4.136679069e-01f, 4.155222293e-01f, 4.172916060e-01f, 4.189830801e-01f,
+    4.206028838e-01f, 4.221565536e-01f, 4.236490292e-01f, 4.250847331e-01f, 4.264676388e-01f, 4.278013293e-01f,
+    4.290890439e-01f, 4.303337216e-01f, 4.315380350e-01f, 4.327044220e-01f, 4.338351112e-01f, 4.349321452e-01f,
+    4.359973999e-01f, 4.370326026e-01f, 4.380393462e-01f, 4.390191034e-01f, 4.399732376e-01f, 4.409030132e-01f,
+    4.418096057e-01f, 4.426941093e-01f, 4.435575431e-01f, 4.444008599e-01f, 4.452249490e-01f, 4.460306444e-01f,
+    4.468187272e-01f, 4.475899310e-01f, 4.483449449e-01f, 4.490844175e-01f, 4.498089604e-01f, 4.505191493e-01f,
+    4.512155288e-01f, 4.518986129e-01f, 4.525688878e-01f, 4.532268149e-01f, 4.538728300e-01f, 4.545073478e-01f,
+    4.551307611e-01f, 4.557434443e-01f, 4.563457522e-01f, 4.569380233e-01f, 4.575205800e-01f, 4.580937295e-01f,
+    4.586577642e-01f, 4.592129645e-01f, 4.597595976e-01f, 4.602979183e-01f, 4.608281712e-01f, 4.613505903e-01f,
+    4.618653996e-01f, 4.623728133e-01f, 4.628730371e-01f, 4.633662686e-01f, 4.638526972e-01f, 4.643325045e-01f,
+    4.648058658e-01f, 4.652729490e-01f, 4.657339155e-01f, 4.661889210e-01f, 4.666381154e-01f, 4.670816424e-01f,
+    4.675196415e-01f, 4.679522467e-01f, 4.683795866e-01f, 4.688017865e-01f, 4.692189667e-01f, 4.696312431e-01f,
+    4.700387282e-01f, 4.704415303e-01f, 4.708397546e-01f, 4.712335019e-01f, 4.716228711e-01f, 4.720079565e-01f,
+    4.723888504e-01f, 4.727656416e-01f, 4.731384168e-01f, 4.735072589e-01f, 4.738722496e-01f, 4.742334670e-01f,
+    4.745909875e-01f, 4.749448850e-01f, 4.752952311e-01f, 4.756420959e-01f, 4.759855467e-01f, 4.763256492e-01f,
+    4.766624674e-01f, 4.769960634e-01f, 4.773264973e-01f, 4.773264973e-01f,
 };
 #endif
 #ifdef HM2_SKIP_GE
-static const float hm2_diodes[257] HM2_BANK_DATA = {
-    0.000000000e+00f, 1.207245126e-02f, 2.414472260e-02f, 3.621661121e-02f, 4.828786560e-02f, 6.035815361e-02f,
-    7.242702043e-02f, 8.449383082e-02f, 9.655768923e-02f, 1.086173272e-01f, 1.206709453e-01f, 1.327159906e-01f,
-    1.447488457e-01f, 1.567643958e-01f, 1.687554338e-01f, 1.807118547e-01f, 1.926195910e-01f, 2.044592534e-01f,
-    2.162044891e-01f, 2.278201708e-01f, 2.392607062e-01f, 2.504690212e-01f, 2.613770344e-01f, 2.719085287e-01f,
-    2.819849498e-01f, 2.915336488e-01f, 3.004967680e-01f, 3.088381751e-01f, 3.165463568e-01f, 3.236328182e-01f,
-    3.301272021e-01f, 3.360710913e-01f, 3.415121723e-01f, 3.464996717e-01f, 3.510812796e-01f, 3.553013581e-01f,
-    3.592000986e-01f, 3.628132966e-01f, 3.661724922e-01f, 3.693053009e-01f, 3.722358213e-01f, 3.749850597e-01f,
-    3.775713326e-01f, 3.800106328e-01f, 3.823169534e-01f, 3.845025682e-01f, 3.865782741e-01f, 3.885535976e-01f,
-    3.904369691e-01f, 3.922358744e-01f, 3.939569794e-01f, 3.956062397e-01f, 3.971889911e-01f, 3.987100289e-01f,
-    4.001736746e-01f, 4.015838338e-01f, 4.029440447e-01f, 4.042575219e-01f, 4.055271924e-01f, 4.067557280e-01f,
-    4.079455729e-01f, 4.090989681e-01f, 4.102179727e-01f, 4.113044816e-01f, 4.123602436e-01f, 4.133868740e-01f,
-    4.143858684e-01f, 4.153586138e-01f, 4.163063980e-01f, 4.172304195e-01f, 4.181317949e-01f, 4.190115660e-01f,
-    4.198707062e-01f, 4.207101263e-01f, 4.215306799e-01f, 4.223331671e-01f, 4.231183400e-01f, 4.238869055e-01f,
-    4.246395294e-01f, 4.253768387e-01f, 4.260994251e-01f, 4.268078472e-01f, 4.275026339e-01f, 4.281842845e-01f,
-    4.288532728e-01f, 4.295100475e-01f, 4.301550343e-01f, 4.307886377e-01f, 4.314112418e-01f, 4.320232124e-01f,
-    4.326248971e-01f, 4.332166276e-01f, 4.337987195e-01f, 4.343714745e-01f, 4.349351804e-01f, 4.354901115e-01f,
-    4.360365310e-01f, 4.365746899e-01f, 4.371048288e-01f, 4.376271778e-01f, 4.381419575e-01f, 4.386493798e-01f,
-    4.391496476e-01f, 4.396429554e-01f, 4.401294902e-01f, 4.406094322e-01f, 4.410829536e-01f, 4.415502207e-01f,
-    4.420113937e-01f, 4.424666261e-01f, 4.429160663e-01f, 4.433598568e-01f, 4.437981356e-01f, 4.442310353e-01f,
-    4.446586842e-01f, 4.450812055e-01f, 4.454987188e-01f, 4.459113394e-01f, 4.463191786e-01f, 4.467223441e-01f,
-    4.471209400e-01f, 4.475150668e-01f, 4.479048225e-01f, 4.482903011e-01f, 4.486715939e-01f, 4.490487893e-01f,
-    4.494219735e-01f, 4.497912292e-01f, 4.501566371e-01f, 4.505182753e-01f, 4.508762198e-01f, 4.512305440e-01f,
-    4.515813192e-01f, 4.519286152e-01f, 4.522724989e-01f, 4.526130360e-01f, 4.529502901e-01f, 4.532843226e-01f,
-    4.536151943e-01f, 4.539429633e-01f, 4.542676861e-01f, 4.545894187e-01f, 4.549082144e-01f, 4.552241260e-01f,
-    4.555372043e-01f, 4.558474993e-01f, 4.561550590e-01f, 4.564599307e-01f, 4.567621608e-01f, 4.570617935e-01f,
-    4.573588729e-01f, 4.576534416e-01f, 4.579455409e-01f, 4.582352116e-01f, 4.585224934e-01f, 4.588074245e-01f,
-    4.590900427e-01f, 4.593703853e-01f, 4.596484875e-01f, 4.599243851e-01f, 4.601981117e-01f, 4.604697014e-01f,
-    4.607391866e-01f, 4.610065996e-01f, 4.612719711e-01f, 4.615353324e-01f, 4.617967129e-01f, 4.620561419e-01f,
-    4.623136482e-01f, 4.625692597e-01f, 4.628230039e-01f, 4.630749073e-01f, 4.633249965e-01f, 4.635732969e-01f,
-    4.638198338e-01f, 4.640646317e-01f, 4.643077146e-01f, 4.645491067e-01f, 4.647888303e-01f, 4.650269087e-01f,
-    4.652633638e-01f, 4.654982175e-01f, 4.657314912e-01f, 4.659632057e-01f, 4.661933816e-01f, 4.664220387e-01f,
-    4.666491969e-01f, 4.668748759e-01f, 4.670990942e-01f, 4.673218705e-01f, 4.675432231e-01f, 4.677631700e-01f,
-    4.679817286e-01f, 4.681989165e-01f, 4.684147501e-01f, 4.686292465e-01f, 4.688424218e-01f, 4.690542921e-01f,
-    4.692648732e-01f, 4.694741805e-01f, 4.696822289e-01f, 4.698890339e-01f, 4.700946097e-01f, 4.702989707e-01f,
-    4.705021313e-01f, 4.707041053e-01f, 4.709049064e-01f, 4.711045480e-01f, 4.713030431e-01f, 4.715004050e-01f,
-    4.716966463e-01f, 4.718917796e-01f, 4.720858174e-01f, 4.722787713e-01f, 4.724706538e-01f, 4.726614765e-01f,
-    4.728512507e-01f, 4.730399881e-01f, 4.732276996e-01f, 4.734143965e-01f, 4.736000894e-01f, 4.737847891e-01f,
-    4.739685060e-01f, 4.741512503e-01f, 4.743330324e-01f, 4.745138622e-01f, 4.746937494e-01f, 4.748727040e-01f,
-    4.750507354e-01f, 4.752278529e-01f, 4.754040659e-01f, 4.755793837e-01f, 4.757538150e-01f, 4.759273686e-01f,
-    4.761000535e-01f, 4.762718781e-01f, 4.764428510e-01f, 4.766129804e-01f, 4.767822745e-01f, 4.769507417e-01f,
-    4.771183896e-01f, 4.772852265e-01f, 4.774512596e-01f, 4.776164970e-01f, 4.777809462e-01f, 4.779446142e-01f,
-    4.781075091e-01f, 4.782696374e-01f, 4.784310065e-01f, 4.785916236e-01f, 4.787514956e-01f, 4.789106291e-01f,
-    4.790690310e-01f, 4.792267076e-01f, 4.793836662e-01f, 4.795399125e-01f, 4.796954534e-01f,
+static const float hm2_diodes[130] HM2_BANK_DATA = {
+    0.000000000e+00f, 2.414472407e-02f, 4.828786931e-02f, 7.242702835e-02f, 9.655770550e-02f, 1.206709784e-01f,
+    1.447489129e-01f, 1.687555693e-01f, 1.926198623e-01f, 2.162050232e-01f, 2.392617269e-01f, 2.613788865e-01f,
+    2.819880579e-01f, 3.005014889e-01f, 3.165528219e-01f, 3.301353003e-01f, 3.415216596e-01f, 3.510918892e-01f,
+    3.592115971e-01f, 3.661846937e-01f, 3.722485824e-01f, 3.775845444e-01f, 3.823305330e-01f, 3.865921579e-01f,
+    3.904511071e-01f, 3.939713325e-01f, 3.972035280e-01f, 4.001883703e-01f, 4.029588786e-01f, 4.055421474e-01f,
+    4.079606348e-01f, 4.102331295e-01f, 4.123754854e-01f, 4.144011867e-01f, 4.163217853e-01f, 4.181472448e-01f,
+    4.198862131e-01f, 4.215462388e-01f, 4.231339468e-01f, 4.246551803e-01f, 4.261151167e-01f, 4.275183632e-01f,
+    4.288690371e-01f, 4.301708312e-01f, 4.314270691e-01f, 4.326407529e-01f, 4.338146021e-01f, 4.349510878e-01f,
+    4.360524620e-01f, 4.371207816e-01f, 4.381579316e-01f, 4.391656412e-01f, 4.401455027e-01f, 4.410989837e-01f,
+    4.420274406e-01f, 4.429321293e-01f, 4.438142140e-01f, 4.446747770e-01f, 4.455148255e-01f, 4.463352984e-01f,
+    4.471370723e-01f, 4.479209670e-01f, 4.486877498e-01f, 4.494381406e-01f, 4.501728149e-01f, 4.508924078e-01f,
+    4.515975170e-01f, 4.522887062e-01f, 4.529665062e-01f, 4.536314193e-01f, 4.542839195e-01f, 4.549244560e-01f,
+    4.555534538e-01f, 4.561713160e-01f, 4.567784249e-01f, 4.573751442e-01f, 4.579618190e-01f, 4.585387780e-01f,
+    4.591063339e-01f, 4.596647850e-01f, 4.602144152e-01f, 4.607554959e-01f, 4.612882860e-01f, 4.618130332e-01f,
+    4.623299738e-01f, 4.628393346e-01f, 4.633413322e-01f, 4.638361743e-01f, 4.643240600e-01f, 4.648051803e-01f,
+    4.652797183e-01f, 4.657478501e-01f, 4.662097445e-01f, 4.666655642e-01f, 4.671154654e-01f, 4.675595983e-01f,
+    4.679981078e-01f, 4.684311330e-01f, 4.688588082e-01f, 4.692812631e-01f, 4.696986225e-01f, 4.701110065e-01f,
+    4.705185314e-01f, 4.709213098e-01f, 4.713194497e-01f, 4.717130560e-01f, 4.721022301e-01f, 4.724870695e-01f,
+    4.728676692e-01f, 4.732441209e-01f, 4.736165135e-01f, 4.739849326e-01f, 4.743494618e-01f, 4.747101815e-01f,
+    4.750671700e-01f, 4.754205033e-01f, 4.757702545e-01f, 4.761164956e-01f, 4.764592954e-01f, 4.767987212e-01f,
+    4.771348386e-01f, 4.774677107e-01f, 4.777973994e-01f, 4.781239646e-01f, 4.784474642e-01f, 4.787679551e-01f,
+    4.790854926e-01f, 4.794001296e-01f, 4.797119192e-01f, 4.797119192e-01f,
 };
 #endif
 // END HM2 CALIBRATION
@@ -168,11 +131,12 @@ static inline const float *hm2_bank(void) { return hm2_diodes; }
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "48 kHz required");
 
 typedef struct {
-    float q1_in, q1_out, q2_in, q2_out, feedback, coupling, clip, eq_in;
+    float rectified, q1_in, q1_out, q2_in, q2_out, feedback, coupling, clip, eq_in;
 } Drive;
 
 typedef struct {
-    float first_gain, first_top, second_gain, feedback_gain, feedback_pole;
+    float first_gain, first_top, feedback_gain, feedback_pole;
+    float bias_threshold, bias_pole;
     float low, high, low_load, high_load, low_inv, high_inv, tone_inv;
 } Controls;
 
@@ -183,7 +147,7 @@ typedef struct {
     float output;
     LlfxVolume level, dry_mix;
     unsigned key, transition;
-    float dist, low, high;
+    float dist;
     float next_dist, next_low, next_high;
 #if HM2_OS == 2
     float in[7], odd[7], even[3];
@@ -252,7 +216,9 @@ INLINE void configure(Controls *c, float dist, float low, float high)
     float collector = 10000.f*load/(10000.f+load);
     c->first_gain = HM2_FIRST_GAIN*common_emitter_gain(collector, HM2_FIRST_RE);
     c->first_top = HM2_FIRST_POSITIVE*collector*.0001f;
-    c->second_gain = HM2_SECOND_GAIN*common_emitter_gain(8700.f, HM2_SECOND_RE);
+    c->bias_threshold = HM2_CUTOFF*c->first_top/c->first_gain;
+    float loading = collector/(collector+HM2_LOAD_HALF);
+    c->bias_pole = pole(HM2_INPUT_HPF*(1.f-HM2_UNLOADED*(1.f-loading)), LLFX_SAMPLE_RATE);
     float feedback_resistor = 47000.f+250000.f*(1.f-dist);
     c->feedback_gain = 220000.f/feedback_resistor;
     c->feedback_pole = pole(3386275.f/feedback_resistor, DRIVE_RATE);
@@ -269,34 +235,37 @@ INLINE void configure(Controls *c, float dist, float low, float high)
 
 INLINE float soft_rail(float u, float positive, float negative, float fraction)
 {
-    float a = __builtin_fabsf(u);
-    float limit = u >= 0.f ? positive : negative;
-    float knee = fraction*limit;
-    if (a <= knee) return u;
-    float d = a-knee, room = limit-knee;
-    a = knee+room*d/(room+d);
-    return u >= 0.f ? a : -a;
+    // Separate knees keep the unclipped path short and fold the fixed
+    // limits into immediates. Equivalent to knee + room*d/(room+d).
+    if (u > positive*fraction) {
+        float head = positive*(1.f-fraction);
+        return positive-head*head/(u+positive*(1.f-2.f*fraction));
+    }
+    if (u < -negative*fraction) {
+        float head = negative*(1.f-fraction);
+        return head*head/(negative*(1.f-2.f*fraction)-u)-negative;
+    }
+    return u;
 }
 
 INLINE float junctions(float x, const float *diodes)
 {
-    float i = __builtin_fabsf(x)*64.f;
+    float i = __builtin_fabsf(x)*32.f;
     // The op-amp limits the signal. Account for the coupling capacitor's
     // stored DC as well, so the table is safe even on an asymmetric burst.
-    i = i < 256.f ? i : 256.f;
+    i = i < 128.f ? i : 128.f;
     unsigned j = (unsigned)i;
     float y = diodes[j];
-    if (j < 256) y += (i-j)*(diodes[j+1]-y);
+    y += (i-j)*(diodes[j+1]-y);
     return x >= 0.f ? y : -y;
 }
 
 INLINE float nonlinear(Drive *s, const Controls *c, float x, const float *diodes)
 {
-    x -= lp(x, &s->q1_in, pole(HM2_INPUT_HPF, DRIVE_RATE));
-    x = lp(-c->first_gain*x, &s->q1_out, pole(HM2_FIRST_LPF, DRIVE_RATE));
     x = soft_rail(x, c->first_top, HM2_FIRST_NEGATIVE, .45f);
     x -= lp(x, &s->q2_in, pole(HM2_INTER_HPF, DRIVE_RATE));
-    x = lp(-c->second_gain*x, &s->q2_out, pole(HM2_SECOND_LPF, DRIVE_RATE));
+    const float second_gain = HM2_SECOND_GAIN*common_emitter_gain(8700.f, HM2_SECOND_RE);
+    x = lp(-second_gain*x, &s->q2_out, pole(HM2_SECOND_LPF, DRIVE_RATE));
     x = soft_rail(x, HM2_SECOND_POSITIVE, HM2_SECOND_NEGATIVE, .42f);
 
     // One forward junction on the negative swing, two on the positive.
@@ -311,7 +280,7 @@ INLINE float nonlinear(Drive *s, const Controls *c, float x, const float *diodes
     // reduced to an effective pole at the shunt node.
     x = junctions(x, diodes);
     x = lp(x, &s->clip, pole(HM2_CLIP_LPF, DRIVE_RATE));
-    return x-lp(x, &s->eq_in, pole(HM2_EQ_HPF, DRIVE_RATE));
+    return x;
 }
 
 INLINE void gyr_tick(float *s, float v, float i, float b1, float b2, float a1, float a2)
@@ -352,17 +321,25 @@ INLINE float halfway(float *h, float x)
 
 INLINE float distort(HM2 *s, float x, const float *diodes)
 {
+    // Q6: the input coupling pole depends on the collector load. Track
+    // the bias shift from missing base current on negative excursions.
+    const Controls *c = &s->control;
+    float u = x-lp(x, &s->drive.q1_in, c->bias_pole);
+    float excess = u+c->bias_threshold;
+    s->drive.rectified += (6.28318530718f*HM2_RECOVERY/LLFX_SAMPLE_RATE)*
+                          ((excess < 0.f ? excess : 0.f)-s->drive.rectified);
+    x = lp(-c->first_gain*(u+HM2_BIAS*s->drive.rectified),
+           &s->drive.q1_out, pole(HM2_FIRST_LPF, LLFX_SAMPLE_RATE));
 #if HM2_OS == 2
     float full = s->in[3], mid = halfway(s->in, x);
     float a = nonlinear(&s->drive, &s->control, full, diodes);
-    __asm__ volatile("" ::: "memory");
     float b = nonlinear(&s->drive, &s->control, mid, diodes);
     float y = .5f*(s->even[2]+halfway(s->odd, b));
     s->even[2]=s->even[1]; s->even[1]=s->even[0]; s->even[0]=a;
-    return y;
 #else
-    return nonlinear(&s->drive, &s->control, x, diodes);
+    float y = nonlinear(&s->drive, &s->control, x, diodes);
 #endif
+    return y-lp(y, &s->drive.eq_in, pole(HM2_EQ_HPF, LLFX_SAMPLE_RATE));
 }
 
 INLINE void level_set(LlfxVolume *level, unsigned p)
@@ -389,10 +366,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->next_high = curve(p[2], HM2_HIGH_TAPER);
         s->next_dist = dist_position(p[3]);
         if (!s->key) {
-            s->low = s->next_low;
-            s->high = s->next_high;
             s->dist = s->next_dist;
-            configure(&s->control, s->dist, s->low, s->high);
+            configure(&s->control, s->dist, s->next_low, s->next_high);
         } else {
             s->transition = 64;
         }
@@ -407,10 +382,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             // call size. Loading follows the physical wiper throughout.
             if (!(s->transition & 7u)) {
                 float remaining = 8.f/s->transition;
-                s->low += remaining*(s->next_low-s->low);
-                s->high += remaining*(s->next_high-s->high);
+                float low = s->control.low + remaining*(s->next_low-s->control.low);
+                float high = s->control.high + remaining*(s->next_high-s->control.high);
                 s->dist += remaining*(s->next_dist-s->dist);
-                configure(&s->control, s->dist, s->low, s->high);
+                configure(&s->control, s->dist, low, high);
             }
             --s->transition;
         }
@@ -427,7 +402,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->index = i == 12 ? 0 : i+2;
 #endif
         int32_t w = llfx_volts_to_pcm(wet);
-        pcm[0] = llfx_audio_sample(w+dry*left);
-        pcm[1] = llfx_audio_sample(w+dry*right);
+        if (dry == 0.f) {
+            pcm[0] = pcm[1] = w;
+        } else {
+            pcm[0] = llfx_audio_sample(w+dry*left);
+            pcm[1] = llfx_audio_sample(w+dry*right);
+        }
     }
 }
