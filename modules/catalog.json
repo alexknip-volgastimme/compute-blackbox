@@ -376,6 +376,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1127757889,
+      "version": 1,
+      "name": "CRUNCH 88 AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/CRUNCH-88-AMP.llfx",
+      "sha256": "dc56ae429d1e3c44fee68c6ba06f475de75b3a4e47c761788547b5a5f88f9e79",
+      "packageBytes": 5338,
+      "stateBytes": 272,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1247169841,
       "version": 4,
       "name": "JVM AMP",
