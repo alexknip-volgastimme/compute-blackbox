@@ -50,7 +50,7 @@ System CI builds both LIB5 profiles on each side, compares performance by profil
 
 The [module catalog](../web/modules/catalog.json) defines the active library. Test its module IDs against Make's source and target paths, including Legacy entries. The broad Make build goals also expose experimental and archived sources for explicit work. Use `make ettorebox-archive-test` for archived amp DSP or build a named package for older LLFX investigations. Historical binaries can remain inputs to compatibility tests.
 
-The extended gain check uses the current LIB5 Legacy build. It compares recorded levels only when the package identity and bytes match the measurements in the historical CSV. All active packages are rendered and checked for execution, PCM output and clipping. The older M9 build targets its original Flash slot.
+The extended gain check uses the current LIB5 Legacy build. It compares recorded levels when the package identity and bytes match the original nominal sweep. For the phase-sensitive references, COMPUMULATOR aligns the capture using the number of silent frames already processed by the slot. All active packages are rendered and checked for execution, PCM output and clipping. The older M9 build targets its original Flash slot.
 
 Selected builds write under `build/`. Firmware checks follow the newly produced manifest to the matching FWSC and app BIN. Keep the ELF from that build beside the package, or provide a matching `--elf` to COMPUMULATOR. For a clean repeat use a fresh Git worktree. The runner forces only the selected module recipes for byte comparisons, and subsequent Make tests reuse those artifacts when their dependencies are unchanged.
 

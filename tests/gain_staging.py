@@ -19,6 +19,13 @@ import ir
 
 FS = 1 << 23
 REFERENCE_COMMIT = "291f30e131f19d4033da7863ce0b218d5c36afbe"
+# Silent frames actually processed before the original nominal capture.
+# Starting at the same wall time changes the grain/LFO phase after a boot change.
+REFERENCE_PREROLL = {
+    1380275780: 50728,  # REVERSE DELAY
+    1161956106: 50728,  # BARITONE
+    1161956108: 50632,  # TAPE FLUTE
+}
 
 
 def rms(x):
@@ -81,7 +88,7 @@ def main():
     master_settle = 0
     preroll = {}
 
-    def capture(label, names, input_file=wave, dma=8, **settings):
+    def capture(label, names, input_file=wave, dma=8, warmup_ms=None, **settings):
         script = {
             "dma": dma,
             "modules": [str(paths[n]) for n in names],
@@ -101,6 +108,7 @@ def main():
         config = out / (label + ".json")
         config.write_text(json.dumps(script))
         folder = out / label
+        warmup = ["--warmup-ms", str(warmup_ms)] if warmup_ms is not None else []
         with (out / (label + ".log")).open("w") as log:
             status = subprocess.run(
                 [
@@ -116,6 +124,7 @@ def main():
                     input_file,
                     "--out",
                     folder,
+                    *warmup,
                 ],
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -144,12 +153,18 @@ def main():
             path = paths[name]
             assert hashlib.sha256(path.read_bytes()).hexdigest() == m["sha256"], name
             config = {"dma": "minimal", "overclock": "on"} if m["id"] == 1312902468 else {}
+            reference = references.get((m["id"], m["sha256"]))
+            silent_frames = REFERENCE_PREROLL.get(m["id"]) if reference is not None else None
+            if silent_frames is not None:
+                # Boot first, then let COMPUMULATOR wait on the slot frame counter.
+                config.update(warmup_ms=1100, slot0_warmup_frames=silent_frames)
             audio, report = capture(path.stem, [name], **config)
+            if silent_frames is not None:
+                assert report["before"]["slot0.budget_frames"] == silent_frames, name
             peak = max(map(abs, audio))
             gain = db(rms(audio) / dry_rms)
             rails = sum(x in (-FS, FS - 1) for x in audio)
             assert peak > 0, name
-            reference = references.get((m["id"], m["sha256"]))
             if reference is not None:
                 assert abs(gain - reference) < 0.6, (
                     name,
