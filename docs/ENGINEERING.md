@@ -43,11 +43,14 @@ Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang 
 | Optimization under fixed firmware, input and DMA | `python3 tools/agent_checks.py --dsp --paths modules/pedal-effects/stereotool/stereotool.c` |
 | All regression groups | `python3 tools/agent_checks.py full` |
 | Pre-publication checks on an explicit build profile | `python3 tools/agent_checks.py release --profile m12-unified` |
+| Extended catalog level and route measurements | `make gain-staging-test` |
 | Infrastructure drift and review candidates | `python3 tools/agent_audit.py --report` |
 
 System CI builds both LIB5 profiles on each side, compares performance by profile, and exercises NOR dump, cold NAM admission and cold USB negotiation. Legacy is the default profile for the longer topology and recovery scenarios. The old diagnostic `m12-nor-dump` targets a smaller, pre-LIB5 slot. When the layout or build scheme changes, check the workflow defaults, profile list in the runner, package staging, linker map and `tests/agent_checks.py` together.
 
 The [module catalog](../web/modules/catalog.json) defines the active library. Test its module IDs against Make's source and target paths, including Legacy entries. The broad Make build goals also expose experimental and archived sources for explicit work. Use `make ettorebox-archive-test` for archived amp DSP or build a named package for older LLFX investigations. Historical binaries can remain inputs to compatibility tests.
+
+The extended gain check uses the current LIB5 Legacy build. It compares recorded levels only when the package identity and bytes match the measurements in the historical CSV. All active packages are rendered and checked for execution, PCM output and clipping. The older M9 build targets its original Flash slot.
 
 Selected builds write under `build/`. Firmware checks follow the newly produced manifest to the matching FWSC and app BIN. Keep the ELF from that build beside the package, or provide a matching `--elf` to COMPUMULATOR. For a clean repeat use a fresh Git worktree. The runner forces only the selected module recipes for byte comparisons, and subsequent Make tests reuse those artifacts when their dependencies are unchanged.
 

@@ -19,6 +19,7 @@ import ir
 
 FS = 1 << 23
 REFERENCE = ROOT / "docs/evidence/llfx-gain.csv"
+REFERENCE_COMMIT = "8b3a58e5860dbe62035c1cb2f035edbfaabe0d7b"
 
 
 def rms(x):
@@ -42,6 +43,32 @@ def stimulus():
     return [round(x * scale) for x in signal for _ in range(2)]
 
 
+def reference_gains():
+    # A row belongs to the package measured in that row's revision. Later
+    # edits to other rows can leave an older measurement in the same CSV.
+    history = subprocess.check_output(
+        ["git", "blame", "--line-porcelain", REFERENCE_COMMIT, "--", REFERENCE.relative_to(ROOT)],
+        cwd=ROOT, text=True)
+    commits, lines = [], []
+    for line in history.splitlines():
+        if line.startswith("\t"):
+            commits.append(commit)
+            lines.append(line[1:])
+        elif len(line.split()) >= 3 and len(line.split()[0]) == 40:
+            commit = line.split()[0]
+    catalogs = {}
+    gains = {}
+    for commit, row in zip(commits[1:], csv.DictReader(lines), strict=True):
+        if commit not in catalogs:
+            modules = json.loads(subprocess.check_output(
+                ["git", "show", f"{commit}:web/modules/catalog.json"], cwd=ROOT, text=True))["modules"]
+            catalogs[commit] = {m["name"]: m for m in modules}
+        module = catalogs[commit].get(row["name"])
+        if module is not None:
+            gains[module["id"], module["sha256"]] = float(row["default_gain_db"])
+    return gains
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path, help="FWSC beside matching ELF")
@@ -61,9 +88,12 @@ def main():
     library = args.library.resolve()
     catalog = json.loads((library / "catalog.json").read_text())["modules"]
     paths = {m["name"]: library / m["file"] for m in catalog}
+    names_by_id = {m["id"]: m["name"] for m in catalog}
     wave = out / "nominal.wav"
     samples = pcm.read(args.di) if args.di else stimulus()
     pcm.wav(wave, samples)
+    master_settle = 0
+    preroll = {}
 
     def capture(label, names, input_file=wave, dma=8, **settings):
         script = {
@@ -75,6 +105,13 @@ def main():
         }
         if "CAB IR" in names:
             script.setdefault("ir", str(paths["CAB IR"].parent / "ir/Atlanta.llir"))
+        if master_settle:
+            if input_file not in preroll:
+                padded = input_file.with_name(input_file.stem + "-master.wav")
+                pcm.wav(padded, [0] * (2 * master_settle) + list(pcm.read(input_file)))
+                preroll[input_file] = padded
+            input_file = preroll[input_file]
+            script["events"] = [{"frame": 0, "master_adc": 1023}]
         config = out / (label + ".json")
         config.write_text(json.dumps(script))
         folder = out / label
@@ -109,32 +146,29 @@ def main():
         ), label
         if dma != "minimal":
             assert report["last_dma_frames"] == dma, label
-        return pcm.read(folder / "output.wav"), report
+        return pcm.read(folder / "output.wav")[2 * master_settle:], report
 
     if args.only != "routes":
-        references = {}
-        if REFERENCE.exists() and not args.di:
-            with REFERENCE.open() as f:
-                references = {
-                    r["name"]: float(r["default_gain_db"]) for r in csv.DictReader(f)
-                }
-            assert set(references) == set(paths), "refresh catalog level references"
+        dry, _ = capture("catalog-dry", [])
+        dry_rms = rms(dry)
+        references = reference_gains() if not args.di else {}
 
         def measure(m):
             name = m["name"]
             path = paths[name]
             assert hashlib.sha256(path.read_bytes()).hexdigest() == m["sha256"], name
-            config = {"dma": "minimal", "overclock": "on"} if name == "NAM" else {}
+            config = {"dma": "minimal", "overclock": "on"} if m["id"] == 1312902468 else {}
             audio, report = capture(path.stem, [name], **config)
             peak = max(map(abs, audio))
-            gain = db(rms(audio) / rms(samples))
+            gain = db(rms(audio) / dry_rms)
             rails = sum(x in (-FS, FS - 1) for x in audio)
             assert peak > 0, name
-            if name in references:
-                assert abs(gain - references[name]) < 0.6, (
+            reference = references.get((m["id"], m["sha256"]))
+            if reference is not None:
+                assert abs(gain - reference) < 0.6, (
                     name,
                     gain,
-                    references[name],
+                    reference,
                 )
             return (
                 name,
@@ -152,7 +186,14 @@ def main():
             ]
             if args.module and set(args.module) != {m["name"] for m in selected}:
                 parser.error("unknown module name")
-            rows = list(pool.map(measure, selected))
+            pending = [(m["name"], pool.submit(measure, m)) for m in selected]
+            failures, rows = [], []
+            for name, result in pending:
+                try:
+                    rows.append(result.result())
+                except (AssertionError, KeyError, RuntimeError, ValueError, OSError) as error:
+                    print(f"FAIL {name}: {error}", flush=True)
+                    failures.append(name)
         with (out / "levels.csv").open("w") as f:
             writer = csv.writer(f)
             writer.writerow(
@@ -169,10 +210,14 @@ def main():
             writer.writerows(rows)
         clipped = [(r[0], r[3]) for r in rows if r[3]]
         assert not clipped, clipped
+        assert not failures, failures
         print(f"{len(rows)} catalog modules rendered", flush=True)
 
     if args.only == "catalog":
         return
+    # The current firmware boots with the Master knob at its midpoint.
+    # Set unity and let the gain ramp settle before the route probes.
+    master_settle = 16000
     # Unequal stereo, odd PCM values and opposite polarity expose both mono
     # collapse and low-bit loss. Keep a quiet tail around the DMA pipeline.
     signal = [0] * 256
@@ -197,7 +242,7 @@ def main():
         )
         assert audio == ref, name
     for label, names, settings in [
-        ("bypass", ["TWIN", "CAB OPEN"], {"scenes": [0] * 4, "require_execution": []}),
+        ("bypass", [names_by_id[0x424d5341], "CAB OPEN"], {"scenes": [0] * 4, "require_execution": []}),
         ("parallel-unity", ["GRAPHIC 5", "GRAPHIC 10"], {"parallel": True}),
         ("dry-chorus", ["CE CHORUS"], {"parameters": {"0": {"MIX": 0}}}),
         ("dry-crusher", ["BITCRUSHER"], {"parameters": {"0": {"MIX": 0}}}),
