@@ -2,7 +2,8 @@
 
 Start with the [engineering index](docs/ENGINEERING.md). Pick the repository skill whose description matches the request. Read the linked source or test for the subsystem you change. For dev presets use the existing [dev-preset skill](.agents/skills/compute-dev-preset/SKILL.md).
 
-- Keep feedback fast for one LLFX or an editor adjustment. Run `python3 tools/agent_checks.py --plan` to see the checks for the working tree, then run the same command without `--plan`.
+- Use `python3 tools/agent_checks.py --plan` on the real diff, then run it without `--plan`. Use `quick` for host and workflow checks or `--paths` to exercise one LLFX. Use `--dsp` for before/after audio and load on identical firmware. [Check selection](docs/ENGINEERING.md#running-checks)
+- Use the system checks for shared SDK, firmware, storage and device protocol changes. Run `full` for broad maintenance and `release` for an explicitly staged release. The active LLFX catalog covers both COMPUTE and Legacy. Run archived DSP checks explicitly and retain preset and package compatibility coverage.
 - For a firmware successor, resolve the recommended installer pair to its input commit. Compare both histories from their merge base, including experimental branches. Carry verified core fixes and regressions into the main development line alongside later independent changes. Record omissions and reasons.
 - Protect continuous audio, real-time deadlines, latency, SRAM and Flash headroom. Prefer bounded DSP work, existing components and measured CPU0/CPU1 costs. A larger DMA needs evidence from the same workload.
 - Preserve sound through technical optimization. Compare the old and new render under identical conditions. Label static, host, COMPUMULATOR and physical evidence. Leave musical acceptance and outstanding pedal measurements explicit.

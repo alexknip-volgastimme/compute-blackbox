@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the JieLi toolchain (clang 4.0.1 pi32v2 + ld), where build.sh looks for it (~/.jieli/toolchain).
 # The download is pinned: the file's SHA-256 is checked, and nothing is installed if it differs.
-# The toolchain is JieLi's, not ours: it is never committed, only downloaded from JieLi's own server (see docs/BUILDING.md).
+# Download the pinned JieLi archive. See docs/ENGINEERING.md for build commands.
 #   JIELI_DEST=/dir   install elsewhere (default ~/.jieli); the Dockerfile uses this
 set -e
 TC_URL="https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20260730.1.tar.xz"
@@ -20,15 +20,18 @@ GOT="$(sha256sum "$TMP" 2>/dev/null | cut -d' ' -f1)"
 [ -n "$GOT" ] || GOT="$(shasum -a 256 "$TMP" | cut -d' ' -f1)"
 if [ "$GOT" != "$TC_SHA256" ]; then
   echo "FAILED: checksum mismatch."; echo "  expected $TC_SHA256"; echo "  got      $GOT"
-  echo "  JieLi may have replaced the file: see docs/BUILDING.md before updating the pin."; exit 1
+  echo "  Verify the published JieLi archive before updating the pin."; exit 1
 fi
 tar -xJf "$TMP" -C "$DEST"
-TC="$(ls -d "$DEST"/jieli-linux-toolchains-* 2>/dev/null | sort | tail -1)"
-[ -n "$TC" ] || { echo "FAILED: nothing extracted."; exit 1; }
-ln -sfn "$(basename "$TC")" "$DEST/toolchain"
+TC="${TC_URL##*/}"
+TC="${TC%.tar.xz}"
+for tool in pi32v2/bin/clang pi32v2/bin/ld common/bin/objcopy; do
+  [ -x "$DEST/$TC/$tool" ] || { echo "FAILED: missing $tool in $TC"; exit 1; }
+done
+ln -sfn "$TC" "$DEST/toolchain"
 echo "== Check =="
 echo "JIELI_TOOLCHAIN=$DEST/toolchain"
 [ -x "$DEST/toolchain/pi32v2/bin/clang" ] && echo "  clang   : OK" || echo "  clang   : MISSING (failed)"
 [ -x "$DEST/toolchain/pi32v2/bin/ld" ]    && echo "  ld      : OK" || echo "  ld      : MISSING"
 [ -x "$DEST/toolchain/common/bin/objcopy" ] && echo "  objcopy : OK" || echo "  objcopy : MISSING"
-echo "Done. You can run make build (or node tools/op.mjs build)."
+echo "Run sh tools/build.sh m12-unified or sh tools/build.sh m12-modern."

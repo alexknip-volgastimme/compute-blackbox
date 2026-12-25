@@ -49,7 +49,7 @@ jobs:
         id: plan
         run: |
           mkdir -p build/agent-checks
-          python3 tools/agent_checks.py "$SUITE" --base "$BASE" --plan | tee build/agent-checks/plan.json
+          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" --plan | tee build/agent-checks/plan.json
           jq -r '"native="+((.modules != [] or (.groups | index("system") != null))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
           jq -r '"cab_ir="+((.modules | index("modules/pedal-effects/cab-ir/module.json") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
         shell: bash
@@ -72,7 +72,7 @@ jobs:
       - name: Prepare browser model
         if: steps.plan.outputs.browser == 'true'
         run: |
-          python3 -m pip install playwright
+          python3 -m pip install playwright==1.62.0
           python3 -m playwright install chromium --with-deps
       - name: Run selected checks
         if: env.SUITE != 'audit'
