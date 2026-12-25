@@ -10,15 +10,14 @@ from dma_admission_compumulator import MODULES, ROOT
 
 POLY = {
     "DRIVE": 90,
-    "SUB": 69,
-    "OCT UP": 78,
+    "LOWER": 69,
+    "UPPER": 78,
     "Q": 40,
     "FLATTEN": 97,
     "ATTACK": 0,
     "RELEASE": 600,
     "DRIFT": 100,
     "DRIFT RATE": 56,
-    "DRIFT PHASE": 0,
     "DRY": 0,
     "WET": 49,
 }
@@ -38,15 +37,24 @@ def main():
     )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    library = args.library.resolve()
+    parameters = PARAMS
+    poly = (library / "poly24.llfx").read_bytes()
+    names = {poly[68 + 24*i:80 + 24*i].split(b"\0", 1)[0] for i in range(poly[32])}
+    if {b"SUB", b"OCT UP", b"DRIFT PHASE"} <= names:
+        # Older measurements can still be replayed with their original library.
+        original = {key: value for key, value in POLY.items() if key not in {"LOWER", "UPPER"}}
+        original.update({"SUB": POLY["LOWER"], "OCT UP": POLY["UPPER"], "DRIFT PHASE": 0})
+        parameters = {**PARAMS, "poly24": original}
 
     def run(case):
         chain, dma = case
         name = ("-".join(chain) or "thru") + "-" + str(dma)
         spec = dict(
-            modules=[str(args.library.resolve() / (fx + ".llfx")) for fx in chain],
+            modules=[str(library / (fx + ".llfx")) for fx in chain],
             dma=dma,
             dsp_limit=80,
-            parameters={str(i): PARAMS[fx] for i, fx in enumerate(chain)},
+            parameters={str(i): parameters[fx] for i, fx in enumerate(chain)},
             events=[
                 dict(
                     frame=128,
