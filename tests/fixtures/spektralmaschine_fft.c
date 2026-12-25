@@ -37,7 +37,9 @@ uint16_t returned_envelope[128];
 void process_with_fft(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     uint8_t params[LLFX_AUX_PORT_BYTES]={0};
-    memcpy(params,p,LLFX_PROCESS_BYTES);
+    // Include the extended control snapshot as well as the original host
+    // context. The fixture supplies LLFX_WET_PORT_OFFSET bytes on the host.
+    memcpy(params,p,LLFX_WET_PORT_OFFSET);
     LlfxWetPort services={returned_envelope,state,reference_fft};
     const LlfxWetPort *port=&services;
     memcpy(params+LLFX_WET_PORT_OFFSET,&port,sizeof port);

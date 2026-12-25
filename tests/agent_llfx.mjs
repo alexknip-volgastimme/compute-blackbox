@@ -21,7 +21,10 @@ const labels = new Map();
 for (const file of await readdir(source, {recursive: true})) {
   if (!file.endsWith(".json")) continue;
   const spec = JSON.parse(await readFile(new URL(file, source)));
-  if (spec.id && spec.parameters) labels.set(Number(spec.id), spec);
+  if (!spec.id || !spec.parameters) continue;
+  const id = Number(spec.id);
+  assert(!labels.has(id), `Duplicate source ID in ${file}`);
+  labels.set(id, spec);
 }
 
 for (const row of modules) {
@@ -49,8 +52,10 @@ for (const row of modules) {
   const [lcd, tag] = bytes.subarray(40, 60).toString("utf8").split("\0");
   const spec = labels.get(row.id);
   assert.equal(row.name, libraryName(row.name), row.file);
-  if (spec) assert.equal(row.name, libraryName(spec.name), row.file);
-  assert.equal(lcd.toUpperCase(), (spec?.lcd_name ?? row.name).toUpperCase(), row.file);
+  assert(spec, `Missing source for ${row.file}`);
+  assert.equal(row.version, spec.version, row.file);
+  assert.equal(row.name, libraryName(spec.name), row.file);
+  assert.equal(lcd.toUpperCase(), (spec.lcd_name ?? row.name).toUpperCase(), row.file);
   assert.equal(row.category, categoryName(tag), row.file);
   assert.equal(row.panelButton, panelButton(tag), row.file);
 }
