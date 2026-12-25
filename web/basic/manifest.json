@@ -99,12 +99,12 @@
     },
     {
       "id": 1162625348,
-      "version": 3,
+      "version": 4,
       "name": "MISTRESS",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "elady.llfx",
-      "sha256": "d389ec7618518e8993852b7316d724f94f04f2aedfc3ba7700d84df221be9496",
+      "sha256": "c6ea92d300c9117bd840df289ef7fc5ba207f91f903a329da30148cf1907652c",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -123,24 +123,24 @@
     },
     {
       "id": 1346917202,
-      "version": 7,
+      "version": 8,
       "name": "PHASER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "phaser.llfx",
-      "sha256": "b0731d64e01c5a0ff07eeaf1cf16b95dd643b1733f47e2d7bb6727f792f94bc4",
+      "sha256": "ecf786cbcc0999ef1923b93055de19046453706ca2e5cd23dd4e7064fc2892f7",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
     },
     {
       "id": 1179405895,
-      "version": 6,
+      "version": 7,
       "name": "FLANGER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "flanger.llfx",
-      "sha256": "d1b5856a0177e97f7f55db1b1fbc5fb005c23923c23473c119a892d7efd01a9e",
+      "sha256": "453c94a4abe63cb5e996a373733a8c7466b86a3f91f207c676be7d29d284380e",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
@@ -159,12 +159,12 @@
     },
     {
       "id": 1380535879,
-      "version": 3,
+      "version": 4,
       "name": "RING MOD",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "ring-mod.llfx",
-      "sha256": "c08e8b096b2b85cd50b46387c28143a7685c7c1fa82b68b1a45487a486b89e8f",
+      "sha256": "ce4f919beaee6f5893653aa926d2e802bd41d2574d0911b7024762fe0bf7c662",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -183,12 +183,12 @@
     },
     {
       "id": 1128809806,
-      "version": 8,
+      "version": 9,
       "name": "CHORUS ENSEMBLE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-ensemble.llfx",
-      "sha256": "64f7515a240f06ac4f44981a46908caec5d57f4effab0e2a3513477d76c007a5",
+      "sha256": "501cc66fcc87bc01dca7d4236d3e88ea64d94af489d5119c5874fed1484cee06",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -243,12 +243,12 @@
     },
     {
       "id": 1345467441,
-      "version": 16,
+      "version": 17,
       "name": "POLY24",
       "category": "Synth",
       "panelButton": "FX",
       "file": "poly24.llfx",
-      "sha256": "7ff15593c3f51ddefd4652f42361b3faeeb2cce8bad1a8fdee412ddafa66e39c",
+      "sha256": "00812fa5ee9478dfc5db9486085aed04c11b8cc441ac6ef547dab96a1a6a90ba",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -399,12 +399,12 @@
     },
     {
       "id": 1128415812,
-      "version": 2,
+      "version": 3,
       "name": "CHORUS BBD",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-bbd.llfx",
-      "sha256": "499f42c73b2905884a0b221e9f961334724fe0b5a17f8c4d8c3b9906d824143f",
+      "sha256": "595da6cdf91c9b88f29f680a16518438957c74e4424d71dd163d21297f6b201c",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

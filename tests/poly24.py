@@ -25,7 +25,7 @@ def params(factory=False,**kw):
         for j in range(field["bits"]):
             if (value>>j)&1:p[44+(n+j)//8]|=1<<((n+j)%8)
         n+=field["bits"]
-    if kw.get("sync_hz"):struct.pack_into("<f",p,28,kw["sync_hz"])
+    p[17]=kw.get("bpm",120)
     return p
 def raw_port(p,raw):
     C.c_void_p.from_buffer(p,RAW_OFFSET).value=C.addressof(raw) if raw is not None else None
@@ -317,7 +317,8 @@ def verify(fn,full=True):
     assert amp(run(fn,params(),x))>0
     assert run(fn,params(drift=80),x)!=run(fn,params(),x)
     assert run(fn,params(filter=2,cutoff=35),x)!=run(fn,params(),x)
-    assert run(fn,params(filter=2,lfo_depth=100,lfo_sync=3,sync_hz=4),x)!=run(fn,params(filter=2),x)
+    synced=dict(filter=2,lfo_depth=100,lfo_sync=1,lfo_rate_div=4)
+    assert run(fn,params(**synced),x)!=run(fn,params(**synced,bpm=180),x)
     if full:
         x=tone(24000)+[0]*48000
         a=run(fn,params(release=2000),x)
@@ -386,7 +387,8 @@ def compare_pcm(fn,count=None,references=None):
                         'filter':k%5,'drift_wave':k%4,'lfo_wave':k%6,
                         'spread':k%101,'decouple':k%101,'env_mode':(k//3)%2,'width':k%101,'resynth_gain':k%37,'takeover':k%202,'fundamental':100 if k%3 else 0,'unstable':k%101,
                         'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
-                        'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
+                        'flatten':100 if k%2 else 0,'cutoff':k%101,
+                        'lfo_sync':k%2,'lfo_rate_div':4,'bpm':105})
                 p[16]=int(case=='edit' and i==8192)
                 block=Block(*signal[2*i:2*(i+dma)])
                 physical=Block(*signal[2*i:2*(i+dma)])
@@ -411,7 +413,7 @@ if __name__=="__main__":
         work=Path(tmp);lib=work/"host.so"
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
             "-ffp-contract=off","-shared","-fPIC","-DLLFX_HEADROOM=1","-DLLFX_SAMPLE_RATE=48000",
-            "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
+            "-DLLFX_SNAPSHOT_BYTES=32","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
         host=C.CDLL(str(lib)).llfx_process
         verify(host)
         defaults={p["name"].lower().replace(" ","_"):p["default"] for p in SPEC["parameters"]}
@@ -422,7 +424,7 @@ if __name__=="__main__":
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
-            assert blob[6]==4 and blob[33]==3 and blob[4]&64
+            assert blob[6]==4 and blob[33]==2 and blob[4]&64
             size,code,entry=struct.unpack_from("<HHH",blob,26)
             size|=int.from_bytes(blob[38:40],"little")<<16
             assert size==CAP

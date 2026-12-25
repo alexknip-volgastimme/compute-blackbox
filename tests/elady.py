@@ -2,7 +2,6 @@
 """Streaming and acoustic anchors for the released MISTRESS (ELAD)."""
 from pathlib import Path
 import random
-import struct
 import sys
 import tempfile
 from latency_modules import Params, call, module
@@ -56,7 +55,7 @@ def verify():
     assert render(p, pulse[32:], state=s) == render(p, noise[:32]+pulse[32:])[32:]
     for i in range(400):
         p = settings(i%101, i*7%101, 100, 100, 50, (i//70)%2, i*5%101, i*3%101)
-        struct.pack_into('<f', p, 28, 12.5)
+        p[8], p[9], p[17] = 1, 11, 125  # 1/16T
         call(fn, s, p, noise[i:i+32])
     tail = render(settings(color=100), [0]*96000, state=s)
     assert max(map(abs, tail[-1024:])) < 100

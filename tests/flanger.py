@@ -5,7 +5,6 @@ import math
 import os
 from pathlib import Path
 import random
-import struct
 import subprocess
 import sys
 import tempfile
@@ -89,8 +88,8 @@ def verify(fn,State):
     for i in range(0,len(x),32):
         p=params(rate=100,manual=1+(i//32)%100,depth=(i//32)%101,
                  feedback=(i//32)%201,damp=(i//32)%101,polarity=(i//64)&1,
-                 wave=(i//128)%5,stereo=(i//256)&1,drift=10,sync=8,width=(i//32)%101)
-        struct.pack_into("<f",p,28,5.25)
+                 wave=(i//128)%5,stereo=(i//256)&1,drift=10,sync=1,width=(i//32)%101)
+        p[14],p[17]=10,105  # 1/8T
         assert render(fn,s,p,x[i:i+32],8)==render(fn,t,p,x[i:i+32],16)
     assert bytes(s)==bytes(t)
     s=State()

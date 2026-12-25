@@ -312,6 +312,7 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--latency-override")) return test_latency_override(argv[2]);
     if (argc==2 && !strcmp(argv[1],"--hold-display")) return test_hold_display();
     if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
+    if (argc==4 && !strcmp(argv[1],"--tempo-migration")) return test_tempo_migration(argv[2],argv[3]);
     if (argc>=3 && !strcmp(argv[1],"--effect-menu")) return test_effect_menu(argc-2,argv+2);
     if (argc==4 && !strcmp(argv[1],"--chain-screens")) return test_chain_screens(argv+2);
 #endif

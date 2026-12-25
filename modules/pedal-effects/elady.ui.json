@@ -1,7 +1,27 @@
 {
   "version": 2,
   "primary": [
-    "RATE", "RANGE", "COLOR",
-    {"title":"MORE", "fields":["MIX","VOLUME","MODE","MANUAL","STEREO"]}
-  ]
+    "RATE",
+    "RATE DIV",
+    "RANGE",
+    "COLOR",
+    {
+      "title": "MORE",
+      "fields": [
+        "MIX",
+        "VOLUME",
+        "MODE",
+        "MANUAL",
+        "STEREO"
+      ]
+    }
+  ],
+  "setup": {
+    "sync": "SYNC"
+  },
+  "controls": {
+    "RATE": {
+      "widget": "slider"
+    }
+  }
 }

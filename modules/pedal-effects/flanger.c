@@ -208,7 +208,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->channels=0; s->phase=s->drift_phase=0.f;
     }
     configure(s,p);
-    float hz=llfx_sync_hz(p,s->rate_hz);
+    float hz=p[12] ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(p,112,5)) : s->rate_hz;
     if(hz>60.f) hz=60.f;
     float inc=hz*(TICK/48000.f);
     float width_target=s->channels==2 ? 0.f : .01f*bounded(p[13],100);

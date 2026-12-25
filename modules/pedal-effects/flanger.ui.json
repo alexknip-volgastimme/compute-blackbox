@@ -2,6 +2,7 @@
   "version": 2,
   "primary": [
     "RATE",
+    "RATE DIV",
     "DEPTH",
     "MANUAL",
     "FEEDBACK",
@@ -43,6 +44,12 @@
     },
     "WIDTH": {
       "widget": "slider"
+    },
+    "RATE": {
+      "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "SYNC"
   }
 }

@@ -670,7 +670,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         z[sizeof(*s)/4-1]=0;
     }
     const uint8_t *v=llfx_parameter_data(p);configure(s,v);
-    float hz=s->ldepth>0.f && (s->filter||s->filter_req)?clip(llfx_sync_hz(p,s->lrate),.001f,60.f):0.f;
+    float hz=s->ldepth>0.f && (s->filter||s->filter_req)?clip((P_LFO_SYNC(v) ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(v,232,5)) : s->lrate),.001f,60.f):0.f;
     const int bank_path=s->bank_path;
     const int32_t *raw=llfx_raw_input(p);
     for(unsigned i=0;i<frames;++i,pcm+=2) {

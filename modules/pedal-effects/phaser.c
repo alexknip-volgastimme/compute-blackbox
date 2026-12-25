@@ -63,7 +63,10 @@ INLINE void configure(Phaser *s,const uint8_t *p)
     if(stages<4) stages=4;
     unsigned channels=1u+(p[8]&1u);
     unsigned structural=first || stages!=s->stages || channels!=s->channels;
-    float feedback=((int)bounded(p[3],200)-100)*.0112f;
+    int amount=(int)p[3]-100;
+    if(amount<-86) amount=-86;
+    if(amount>86) amount=86;
+    float feedback=amount*.0112f;
     if(structural) {
         reset_channel(&s->ch[0]);
         reset_channel(&s->ch[1]);
@@ -132,7 +135,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->stages=0; s->phase=s->drift_phase=0.f;
     }
     configure(s,p);
-    float hz=llfx_sync_hz(p,s->rate_hz);
+    float hz=p[12] ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(p,104,5)) : s->rate_hz;
     if(hz>60.f) hz=60.f;
     float inc=hz*(TICK/48000.f);
     unsigned channels=s->channels, stages=s->stages;

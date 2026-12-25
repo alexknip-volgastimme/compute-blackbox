@@ -347,12 +347,12 @@ try {
   await apply(edit.map,[1]);
   console.log("PASS LLP5 inverse range, toggle and independent foot CC through backup and restore");
   // Clock-aware LLP4 (stable Y and positional X). NEBEL SIZE VAR crosses bit 127.
-  // POLY24 also exercises fields entirely in the extension page.
+  // The archived positional POLY24 package precedes the stable Sync layout.
   for (const [file,fields] of [
     ["nebelmaschine", [["RHYTHM",17],["SIZE VAR",87]]],
-    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0]]]
+    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0],["LFO SYNC",4]]]
   ]) {
-    const image=await bytes("modules/pedal-effects-v1/"+file+".llfx");
+    const image=await bytes(file==="poly24" ? "../archive/llfx/poly24/poly24-v16.llfx" : "modules/pedal-effects-v1/"+file+".llfx");
     assert.equal(image[33],3);
     assert(image[4]&64);
     const {id}=checkModule(image);
@@ -380,6 +380,34 @@ try {
     await apply(edit.load,[0]);
     assert.deepEqual((await slot()).params.map(p=>p.value),expected,file);
     console.log("PASS Clock LLP4 extension page",file);
+    if(file==="poly24") {
+      const newImage=await bytes("modules/pedal-effects-v1/poly24.llfx");
+      assert.equal(newImage[33],2);
+      const sync=original.params.findIndex(p=>p.name==="LFO SYNC");
+      const rate=original.params.findIndex(p=>p.name==="LFO RATE");
+      await apply(edit.map,[0,0,sync,18,0,0,0,0,0]);
+      const microName=new Uint8Array(16);
+      microName.set(new TextEncoder().encode("Old clock"));
+      await action(3,0,microName);
+      const [,microIndex]=(await microList(link,0,await revision())).find(([label])=>label==="Old clock");
+      await upload(link,newImage,1,false,true);
+      const migrated=expected.slice();
+      migrated[sync]=1;
+      migrated.push(4);
+      assert.deepEqual((await slot()).params.map(p=>p.value),migrated);
+      assert.equal((await midi()).maps[0].field,sync);
+      await apply(edit.load,[0]);
+      assert.deepEqual((await slot()).params.map(p=>p.value),migrated);
+      await apply(edit.save,[0]);
+      assert.equal((await readPreset(link,1,(await presetBank(link)).generation))[40+22],"Y".charCodeAt(0));
+      await apply(edit.param,[0,sync,0,0]);
+      assert.equal((await slot()).params[rate].value,expected[rate]);
+      await action(2,microIndex);
+      assert.deepEqual((await slot()).params.map(p=>p.value),migrated);
+      await apply(edit.load,[0]);
+      assert.deepEqual((await slot()).params.map(p=>p.value),migrated);
+      console.log("PASS POLY24 live upgrade, positional X recall and stable Y save/reload");
+    }
   }
   const stimm=await bytes("modules/pedal-effects-v1/sc-02maschine.llfx");
   const stimmId=checkModule(stimm).id;

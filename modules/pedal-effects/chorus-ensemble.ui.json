@@ -2,6 +2,7 @@
   "version": 2,
   "primary": [
     "RATE",
+    "RATE DIV",
     "DEPTH",
     "WAVE",
     "MIX",
@@ -34,6 +35,12 @@
         "MODE",
         0
       ]
+    },
+    "RATE": {
+      "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "SYNC"
   }
 }

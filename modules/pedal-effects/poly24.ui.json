@@ -57,6 +57,7 @@
       "title": "LFO",
       "fields": [
         "LFO RATE",
+        "LFO RATE DIV",
         "LFO DEPTH",
         "LFO WAVE"
       ]
@@ -90,6 +91,15 @@
     },
     "RESYNTH GAIN": {
       "widget": "slider"
+    },
+    "DRIFT RATE": {
+      "widget": "slider"
+    },
+    "LFO RATE": {
+      "widget": "slider"
     }
+  },
+  "setup": {
+    "sync": "LFO SYNC"
   }
 }

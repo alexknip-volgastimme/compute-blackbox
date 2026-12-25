@@ -68,7 +68,7 @@ INLINE void glide(Tap *t, float phase, float base, float span, unsigned cold)
 
 INLINE void update(Mistress *s, const uint8_t *p, unsigned cold)
 {
-    float hz=llfx_sync_hz(p,.045f*exp2_control(.07994982f*p[0]));
+    float hz=p[8] ? llfx_tempo_hz(llfx_master_bpm(p),llfx_bits(p,72,5)) : .045f*exp2_control(.07994982f*p[0]);
     hz=hz>50.f ? 50.f : hz;
     s->hz=cold ? hz : s->hz+.025f*(hz-s->hz);
     s->phase=wrap1(s->phase+s->hz*(TICK/48000.f));

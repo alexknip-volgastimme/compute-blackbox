@@ -855,7 +855,6 @@ def verify_preset_export(browser):
                            ("CON", "_CON.llp"), ("", "COMPUTE-00.llp")]:
         pedal = PresetPedal(name)
         page, errors = connect(browser, False, pedal)
-        page.get_by_text("Manage presets", exact=True).click()
         page.locator("#live-name").fill("Unsaved name")
         with page.expect_download() as downloaded:
             page.locator("#live-export").click()

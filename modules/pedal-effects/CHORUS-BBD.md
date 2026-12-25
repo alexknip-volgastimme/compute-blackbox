@@ -12,7 +12,7 @@ multiply just these three values by ten. There is no automatic conversion.
 
 | Panel | Range | Default | Action |
 | --- | --- | --- | --- |
-| Rate | 0.50–6.65 Hz | 1.03 Hz | Exponential. The host Sync control is under Setup. |
+| Rate | 0.50–6.65 Hz | 1.03 Hz | Exponential. With SETUP → SYNC ON, Rate selects a note division. |
 | Depth | 0–100 | 70 | Zero holds the line still. Increasing depth also shifts the mean delay. |
 | Manual | 0–100 | 42 | Continuous base delay from 0.20 ms through 9.09 ms at centre to 35.26 ms. |
 | Mix | 0–100 | 50 | Dry through wet, with a gain correction around the centre. |
