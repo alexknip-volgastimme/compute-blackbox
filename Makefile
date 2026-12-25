@@ -484,10 +484,14 @@ abi14-test: m8-test ritmik-test
 
 ETTORE_SRC := modules/ettorebox
 ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(filter-out %.ui.json,$(wildcard $(ETTORE_SRC)/*.json)))
-.PHONY: output-volume-test
-output-volume-test: m8
+.PHONY: output-volume-test m12-unified
+m12-unified:
+	sh tools/build.sh m12-unified
+	python3 tests/package.py build/m12-unified
+
+output-volume-test: m12-unified
 	python3 tests/output_volume.py
-	python3 tests/nam.py "$$(python3 tools/build_artifacts.py $(M8_DIR))" --gain-only
+	python3 tests/nam.py "$$(python3 tools/build_artifacts.py build/m12-unified)" --gain-only
 
 .PHONY: ettorebox ettorebox-test ettorebox-archive-test
 pedal-effects: ettorebox
@@ -510,8 +514,7 @@ endif
 compumulator:
 	tools/compumulator.sh build
 
-compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
-	sh tools/build.sh m12-unified
+compumulator-test: m8 m12-unified build/modules/pedal-effects/polyharm.llfx
 	python3 tests/compumulator.py $(M8_DIR) build/m12-unified
 
 .PHONY: compumulator-flash-test
@@ -571,8 +574,8 @@ web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules
 	node modules/nam/build.mjs $< $@
 
 .PHONY: nam-test
-nam-test: nam m8
-	python3 tests/nam.py "$$(python3 tools/build_artifacts.py $(M8_DIR))"
+nam-test: m12-unified
+	python3 tests/nam.py "$$(python3 tools/build_artifacts.py build/m12-unified)"
 
 QUAD_SRC := $(PEDAL_FX)/quadramaschine
 pedal-effects: build/modules/pedal-effects/quadramaschine.llfx
@@ -615,8 +618,8 @@ build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(Z
 	python3 sdk/llfx/build.py $< $(ZERFALL_SRC)/zerfallmaschine.c $@
 
 .PHONY: gain-staging-test
-gain-staging-test: m9-ble
-	python3 tests/gain_staging.py "$$(python3 tools/build_artifacts.py "$$(sh tools/build.sh m9-ble-dir)")" "$$(mktemp -d)/capture"
+gain-staging-test: m12-unified
+	python3 tests/gain_staging.py "$$(python3 tools/build_artifacts.py build/m12-unified)" "$$(mktemp -d)/capture"
 
 STRECKWERK_SRC := modules/pedal-effects/streckwerk
 STRECKWERK_LLFX := build/modules/pedal-effects/STRECKWERK.llfx

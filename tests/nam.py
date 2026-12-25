@@ -110,7 +110,9 @@ def main():
                        {"frame": 5900, "cc": 24, "value": 0},
                        {"frame": 6400, "cc": 24, "value": 127},
                        {"frame": 7100, "cc": 22, "value": 0},
-                       {"frame": 8200, "expect": {"fx_live.enabled": 0}}]}
+                       {"frame": 7000, "expect": {"fx_live.enabled": 1}},
+                       {"frame": 8200, "expect": {"fx_live.enabled": 0}},
+                       {"frame": 9000, "expect": {"fx_live.enabled": 0}}]}
         out, report = run(folder, firmware, bank, dma, extra)
         assert report["before"]["fx_live.enabled"] == 1
         delay = report["last_dma_frames"] * 2 + 8
@@ -126,10 +128,10 @@ def main():
             assert all(v == 0 for v in y[6150:6350]), "Output Level"
             assert all(v == codec_sample(2**21) for v in y[6750:7000]), "Output Level boost"
             assert y[8300:9000] == [codec_sample(audio[(i-delay+8)%len(audio)]) for i in range(8300,9000)], "bypass PCM"
-            blocks = [json.loads(line) for line in (out/"blocks.jsonl").read_text().splitlines()]
-            def peak(a,b):
-                return max(row["previous_irq_ticks"] for row in blocks if a < row["end"] < b)
-            assert peak(8300,9000) < .15*peak(200,2800), "inference still running in bypass"
+            active, bypass_begin, bypass_end = [
+                event["state"]["nam_lane.jobs"] for event in report["events"] if "state" in event]
+            assert active > report["before"]["nam_lane.jobs"], "NAM inference did not start"
+            assert bypass_begin == bypass_end, "inference still running in bypass"
     if not args.gain_only:
         live_add(folder, firmware)
     print(f"COMPUMULATOR reports: {folder}")

@@ -241,7 +241,10 @@ def module_checks(manifests, rows, check, full_library):
         if "/eq/" in m:
             tests.add("equalizers-test")
         if "/ettorebox/" in m:
-            tests.add("ettorebox-test")
+            if full_library:
+                tests.add("ettorebox-test")
+            else:
+                check(PY, "tests/ettorebox.py", "--module", m)
         if not full_library and flat_pedal_effect(m):
             check(PY, "tests/pedal_effects.py", m)
         if key in NATIVE_PROBES:

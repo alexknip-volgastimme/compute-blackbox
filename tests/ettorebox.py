@@ -1,4 +1,5 @@
 """Rebuild/compare published LLFX, then exercise isolated DSP states and DMA boundaries."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -15,7 +16,8 @@ from llfx_inventory import active_inventory, catalog, inventory
 def check(spec_path, built, reference, work):
     stem = spec_path.stem
     spec = json.loads(spec_path.read_text())
-    assert built.read_bytes() == reference.read_bytes(), str(reference)
+    if reference is not None:
+        assert built.read_bytes() == reference.read_bytes(), str(reference)
     wet = spec.get("async_wet", {}).get("block_frames", 0)
     exe = Path(work) / stem
     subprocess.run([
@@ -33,22 +35,34 @@ def check(spec_path, built, reference, work):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--archived", action="store_true")
+    mode.add_argument("--module")
+    args = parser.parse_args()
     rows = inventory()
     active = active_inventory(rows=rows)
     by_id = {row["id"]: row for row in catalog()}
-    archived = sys.argv[1:] == ["--archived"]
     cases = []
     for manifest, (_, target) in sorted(rows.items()):
-        if not manifest.startswith("modules/ettorebox/") or (manifest in active) == archived:
+        if not manifest.startswith("modules/ettorebox/"):
+            continue
+        if args.module and manifest != args.module:
+            continue
+        if not args.module and (manifest in active) == args.archived:
             continue
         path, built = root / manifest, root / target
-        if archived:
+        if args.module:
+            reference = None
+        elif args.archived:
             reference = root / "archive/llfx/legacy-amps" / built.name
         else:
             module_id = int(json.loads(path.read_bytes())["id"], 0)
             reference = root / "web/modules" / by_id[module_id]["file"]
         cases.append((path, built, reference))
+    if not cases:
+        parser.error("no matching EttoreBox modules")
     subprocess.run(["make", *(str(built.relative_to(root)) for _, built, _ in cases)], cwd=root, check=True)
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda case: check(*case, work), cases))
-    print(f"PASS {len(cases)} {'archived' if archived else 'published'} EttoreBox DSP modules")
+    print(f"PASS {len(cases)} EttoreBox DSP modules")
