@@ -1606,6 +1606,21 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1179795789,
+      "version": 1,
+      "name": "FRAMERATE",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/framerate.llfx",
+      "sha256": "b739482333de96266a2933f4486f6424a658b3e063cfc55110c5510a379207d0",
+      "origin": "COMPUTE",
+      "packageBytes": 2444,
+      "stateBytes": 38488,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
+    },
+    {
       "id": 1196181844,
       "version": 10,
       "name": "GLITSCHMASCHINE",
