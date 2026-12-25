@@ -55,7 +55,7 @@ const archivedTrials=["0.7.15-ble","0.7.14-ble","0.7.13-ble","0.7.12-ble","0.7.1
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.8.3");
+assert.equal(defaultBuild,"0.8.3-fix");
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
@@ -477,7 +477,7 @@ for (const version of [20,21,22,23,555,972,973,974,975]) {
   assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
-for (const previous of [previousRelease,previousPublic,"0.8.1","0.8.2-dma"]) for (const isModern of [true,false]) {
+for (const previous of [previousRelease,previousPublic,"0.8.1","0.8.2-dma","0.8.3"]) for (const isModern of [true,false]) {
   const pkg=await loadBuild(previous,isModern);
   assert.equal(pkg.layout,"LIB5");
   assert.equal(pkg.product,isModern ? modern.product : current.product);
@@ -492,7 +492,7 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
 for (const [query, expected] of new Map([
   ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, defaultBuild], ["?version="+previousBuild, defaultBuild],
   ["?version="+previousRelease,defaultBuild],
-  ["?version=0.8.1",defaultBuild], ["?version=0.8.2-dma",defaultBuild],
+  ["?version=0.8.1",defaultBuild], ["?version=0.8.2-dma",defaultBuild], ["?version=0.8.3",defaultBuild],
   ...archivedTrials.map(version=>["?version="+version, defaultBuild]),
   ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
   ["?version="+rollbackVersion,defaultBuild],

@@ -310,6 +310,11 @@ DemoPedal.prototype.exchange = function(header,data) {{
     }""")
     expect(gain).to_have_value("12")
     expect(page.locator("#block [aria-busy]")).to_have_count(0)
+    # BLE queues the slider edit after the local input event. Wait for the write.
+    for _ in range(60):
+        if writes()[-1] == [3, 12]:
+            break
+        page.wait_for_timeout(20)
     assert writes()[-1] == [3, 12] and not errors, (writes(), errors)
     page.close()
     print("PASS FLÜRESCENT MICRO v3 momentary pulses, rearming, rapid clicks and parameter edit", transport)
@@ -855,7 +860,9 @@ def verify_preset_export(browser):
                            ("CON", "_CON.llp"), ("", "COMPUTE-00.llp")]:
         pedal = PresetPedal(name)
         page, errors = connect(browser, False, pedal)
-        page.get_by_text("Manage presets", exact=True).click()
+        if name == "Studio Clean":
+            page.set_viewport_size({"width": 390, "height": 850})
+            page.get_by_text("Manage presets", exact=True).click()
         page.locator("#live-name").fill("Unsaved name")
         with page.expect_download() as downloaded:
             page.locator("#live-export").click()

@@ -189,7 +189,7 @@ def run():
         page.locator("#tab-library").click()
         expect(page.locator("#library-online")).to_contain_text("SCHWARZLOCH")
         page.locator("#tab-sound").click()
-        page.locator("#live-save").click()
+        page.locator("#preset-save").click()
         expect(page.locator("#live-status")).not_to_contain_text("*")
         # Exercise the actual popup, callback, import dialog, converter and demo storage
         # using a synthetic API response, not real TONE3000 credentials or models.

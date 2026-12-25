@@ -22,13 +22,13 @@ Choose from 125 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Current development release
 
-**COMPUTE 0.8.3** is the current firmware for Legacy and Modern. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install COMPUTE 0.8.3](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw) · [Changelog](CHANGELOG.md)
+**COMPUTE 0.8.3-fix** is the current firmware for Legacy and Modern. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install COMPUTE 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. The installer selects the Legacy or Modern package automatically. [Archived firmware](web/firmware-archive.js)
 
-0.8.3 includes the Adaptive DMA recovery and diagnostics from 0.8.2-dma. If the buffer jumps, keep the pedal powered, connect Sound Editor over USB and choose **Settings → Diagnostics → Copy Diagnostics**. The report keeps the last rise separately from the current graph. [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Adaptive DMA measurements](docs/evidence/082-dma/README.md)
+0.8.3-fix includes the Adaptive DMA recovery and diagnostics from 0.8.2-dma. If the buffer jumps, keep the pedal powered, connect Sound Editor over USB and choose **Settings → Diagnostics → Copy Diagnostics**. The report keeps the last rise separately from the current graph. [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Adaptive DMA measurements](docs/evidence/082-dma/README.md)
 
-**Back up before updating.** To keep presets, settings and the installed library, leave **Clean install** and **Install basic modules** off. The installer uses these defaults for 0.8.1, 0.8.2-dma and earlier builds of 0.8.3. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments.
+**Back up before updating.** To keep presets, settings and the installed library, leave **Clean install** and **Install basic modules** off. The installer uses these defaults for 0.8.1, 0.8.2-dma and both builds of 0.8.3. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments.
 
 The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation.
 

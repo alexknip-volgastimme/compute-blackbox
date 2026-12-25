@@ -2,6 +2,21 @@
 
 This is a build-specific historical engineering log, not the current feature list or a hardware support matrix. For the present M8 platform, start with the [project overview](../README.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md). Preserve earlier findings with their original firmware IDs; passing a software or emulator test does not qualify the physical pedal.
 
+## LIVE footswitch debounce · 0.8.3-fix
+
+The released 0.8.3 inputs (`2b8e515ab9f3`) are an ancestor of main. The later MT2 library changes, including its withdrawal, are preserved. No engine fixes were omitted. In the host model a scene recall after the first raw RIGHT sample but before debounce allowed FLÜRESCENT MICRO v3 to receive a press in the new scene. [The regression](../tests/live_foot.h) also exercises a single low sample and a temporary page change during debounce.
+
+Compared with the archived [0.8.3 pair](../web/firmware/0.8.3/manifest.json), [build a8054e876676](../web/firmware/0.8.3-fix/manifest.json) saves 64 bytes of XIP and 16 bytes of static SRAM per profile. LIB5, the LLFX pools and the loaders retain their layouts.
+
+Strict COMPUMULATOR runs used 360 MHz, FIXED16 and the same 12,000-frame input on each side. PCM matched exactly in all four comparisons. Changes in CPU0 IRQ duty are in percentage points.
+
+| Chain | Legacy | Modern | Peak IRQ, both profiles |
+| --- | ---: | ---: | --- |
+| Empty | +0.0040 | +0.0050 | 7.82 → 6.57 µs |
+| FLÜRESCENT MICRO v3 at defaults | −0.0138 | −0.0082 | 11.83 → 11.83 µs |
+
+The empty-chain duty increases exceed the default zero-growth check. CPU1 scheduled time decreased in all four captures. No deadlines were missed in those captures. Separately, both profiles selected DMA16 after the deliberate DMA8 overload in the [smaller-fault scenario](../tests/dma_admission_compumulator.py). The thresholds and bank ownership checks are unchanged. Physical footswitch and audio checks remain open.
+
 ## Legacy migration on hardware · 2026-12-15
 
 The operator completed COMPUTE 0.4.0 → stock V20 (120 factory sounds matched M-EFCS, 122.7 s) → OpenPocket → COMPUTE 0.4.0 on one physical Black Box. The COMPUTE installer completed the OpenPocket migration with an unknown installed-version display. Direct COMPUTE → OpenPocket using the third-party installer was unavailable and is not a supported COMPUTE exit route. Exact alpha suffix and OpenPocket version were not separately recorded in the operator report. [Canonical physical evidence and remaining Modern gates](RESTORE-STOCK.md#аппаратные-переходы--2026-12-15).
