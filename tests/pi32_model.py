@@ -176,10 +176,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             dest, width, base, step = byte_pre.groups()
             loc = operand(f'{width}[{base}]')
             return f'{base} += {step}; {dest} = (uint16_t){loc};'
-        post = re.fullmatch(r'\[(r\d+)\+\+=(\d+)\] = (r\d+)', ins)
+        post = re.fullmatch(r'([bh]?)\[(r\d+)\+\+=(-?\d+|r\d+)\] = (r\d+)', ins)
         if post:
-            base, step, src = post.groups()
-            return f'mem[{base}/4] = {src}; {base} += {step};'
+            width, base, step, src = post.groups()
+            return f'{operand(f"{width}[{base}]")} = {src}; {base} += {step};'
         if ins.startswith('goto '):
             return 'goto pc_' + re.fullmatch(r'goto -?\d+ <.* : ([a-f0-9]+) >', ins)[1] + ';'
         branch = re.fullmatch(rf'if([sf]?) \(({arg}) (u?[<>=!]=?|==) ({arg})\) (.*)', ins)

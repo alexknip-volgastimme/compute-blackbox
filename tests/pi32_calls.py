@@ -1,4 +1,4 @@
-"""Exercise nested local calls, saved registers and both return paths."""
+"""Exercise nested local calls, return paths and indexed stores."""
 
 import ctypes
 import os
@@ -38,4 +38,31 @@ unsigned llfx_process(unsigned *state, const unsigned char *p, int *pcm, unsigne
         pcm = (ctypes.c_int32 * 16)()
         assert process(ctypes.byref(state), params, pcm, 8) == 27
         assert state.value == 61 and pcm[0] == 183
+
+        work = work / "addressing"
+        work.mkdir()
+        source = work / "stores.S"
+        source.write_text("""
+.text
+.global llfx_process
+.type llfx_process,@function
+llfx_process:
+    r3 = 3
+    r4 = 0x10ab
+    b[r2++=r3] = r4
+    r4 = 0x10cd
+    b[r2++=r3] = r4
+    b[r2] = r3
+    rts
+.size llfx_process, .-llfx_process
+""")
+        obj = work / "stores.o"
+        subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3",
+                        "-c", source, "-o", obj], check=True)
+        code, entry = native_text(obj.read_bytes())
+        process = translate(code, entry, work, state_bytes=4).process
+        pcm[0] = pcm[1] = 0x11223344
+        process(ctypes.byref(state), params, pcm, 8)
+        assert bytes(pcm)[:8] == bytes([0xab, 0x33, 0x22, 0xcd, 0x44, 0x33, 3, 0x11])
     print("PASS nested PI32 calls and returns preserve caller state")
+    print("PASS PI32 byte stores write at the old address and add the register stride")
