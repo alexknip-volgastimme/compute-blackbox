@@ -1,4 +1,4 @@
-# HARMONIK FUZZ v5
+# HARMONIK FUZZ v6
 
 A mono drive based on Alex Knip’s four-knob pedal. The two input controls shape the spectrum and level driving an asymmetric nonlinear stage with charge memory. The output tone network precedes the wet volume control. The model omits the intermittent self-oscillation found at high FAT on the original.
 
@@ -7,7 +7,7 @@ A mono drive based on Alex Knip’s four-knob pedal. The two input controls shap
 | HARMONICS | 60 | 0–100 | Drive and high-frequency emphasis. Minimum still passes signal. |
 | FAT | 50 | 0–100 | Low frequencies before clipping. Higher settings also change the attack. |
 | TONE | 50 | 0–100 | Treble balance and output level. |
-| VOLUME | 90 | 0–100 | Wet level. |
+| VOLUME | 50 | 0–100 | Wet level. |
 | DRY MIX | 0 | 0–200 | Adds each original channel after VOLUME. 100 is unity and 200 is +6.02 dB. |
 | PULSE | 50 | 0–100 | Turn left for a wider, near-square wave and right for a narrower negative pulse. 50 preserves v4. |
 
@@ -35,6 +35,8 @@ The [profiling report](https://github.com/alexknip-volgastimme/drive-profiler/bl
 
 ## Cost and compatibility
 
-COMPUMULATOR strict on Legacy 0.8.1 at 360 MHz and DMA8 measured CPU0 IRQ duty of 16.02% with v4 and 16.03% with v5 on the default SDK chord. CPU1 has no effect worker. The package is 6414 bytes and the state occupies 312 bytes. The SDK uses a 1.62 V peak reference. The default SDK chord measures −1.23 dB at the module boundary.
+COMPUMULATOR strict on Legacy 0.8.1 at 360 MHz and DMA8 measured CPU0 IRQ duty of 16.02% with v4 and 16.03% with v5 on the default SDK chord. CPU1 has no effect worker. The package is 6414 bytes and the state occupies 312 bytes. The SDK uses a 1.62 V peak reference. The SDK chord measured −1.23 dB at the module boundary with the v5 factory settings.
+
+Version 6 lowers the factory VOLUME from 90 to 50. The existing taper gives 5.73 dB less wet output at the new factory setting. Saved presets recall their original VOLUME and DRY MIX values with the same DSP.
 
 Version 5 retains ID `0x484B4631`, ABI, existing parameter coordinates, ranges, defaults and latency. It appends PULSE at byte 5. Earlier HARMONIK FUZZ presets load with PULSE 50. Keep [PERCOLATOR v2](../../../archive/llfx/percolator/) installed for presets using that older effect.
