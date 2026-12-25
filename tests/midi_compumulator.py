@@ -51,6 +51,8 @@ def run(case, root, firmware):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: midi_compumulator.py <fresh Black Box FWSC>")
     package = Path(sys.argv[1])
     with tempfile.TemporaryDirectory(prefix="compute-midi-") as directory:
         root = Path(directory)

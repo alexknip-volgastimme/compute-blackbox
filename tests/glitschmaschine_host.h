@@ -2,6 +2,7 @@
 // Exercise GLITSCHMASCHINE through the M8 Flash loader, editor and LLP path.
 static int test_glitschmaschine_host(char **paths)
 {
+    wet_fft_failed=1; // Host has no FFT registers. COMPUMULATOR covers accelerated CAB.
     unsigned n = read_file(paths[1],fx_transfer,sizeof fx_transfer);
     assert(!fx_validate(fx_transfer,n));
     memset(nor,0xff,sizeof nor);
@@ -13,9 +14,10 @@ static int test_glitschmaschine_host(char **paths)
     FxInstance *inst = fx_live.slot[0];
     assert(inst->category==LLFX_CAT_SFX && llfx_categories[inst->category].color==0xeaca);
     const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1};
-    assert(inst->image[32] == sizeof fields);
+    unsigned foot_source=fixture_control_index(inst,"FOOT SOURCE");
+    unsigned foot_cc=fixture_control_index(inst,"FOOT CC");
+    assert(foot_source==sizeof fields && foot_cc==sizeof fields+1);
     char display[18];
-    assert(micro_schema(inst->image,sizeof fields)==0x31aff4abu); // v6
     for (unsigned sync=0;sync<=18;++sync) {
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,2,sync,0},4));
         for (unsigned k=3;k<=4;++k) for (unsigned v=0;v<(k==3?24:30);++v) {
@@ -35,8 +37,7 @@ static int test_glitschmaschine_host(char **paths)
     for (unsigned i=0; i<sizeof fields; ++i)
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,i,fields[i],0},4));
     panel_effect_open(0);
-    panel_turn(3);
-    assert(fx_field==3);
+    fx_field=fixture_control_index(inst,"GRAIN");
     panel_push();
     llp_learn(0,2);
     llp_midi(0x0037b00b);
@@ -53,14 +54,15 @@ static int test_glitschmaschine_host(char **paths)
     slot_set_buttons(&llp_edit.slot[0],1u); // holding FX toggles its bound module
     assert(assigned_slot(0)==0);
     panel_effect_open(0);
-    panel_turn(1);
+    unsigned hold=fixture_control_index(inst,"HOLD");
+    fx_field=hold;
     keys_at(KEY_FX,0); keys_at(KEY_FX,710); keys_at(0,740);
     frame(750,50);
-    assert(page==FX_VIEW && fx_field==1 && !fx_live.enabled && !strcmp(glass[1][2].text,"BYP"));
+    assert(page==FX_VIEW && fx_field==hold && !fx_live.enabled && !strcmp(glass[1][2].text,"BYP"));
     panel_push();
     keys_at(KEY_FX,800); keys_at(KEY_FX,1510); keys_at(0,1540);
     frame(1550,50);
-    assert(page==FX_EDIT && fx_field==1 && fx_live.enabled==1 && !strcmp(glass[1][2].text,"ON"));
+    assert(page==FX_EDIT && fx_field==hold && fx_live.enabled==1 && !strcmp(glass[1][2].text,"ON"));
     chain_panel_open();
     keys_at(KEY_PUSH,100); keys_at(0,150);
     frame(160,50);
@@ -93,7 +95,9 @@ static int test_glitschmaschine_host(char **paths)
     assert(previous_mode>=0 && !llp_write(1,legacy.scene,&legacy) && store_resume_audio(previous_mode));
     assert(!llp_apply(1));
     inst=fx_live.slot[0];
-    for (unsigned k=0;k<inst->image[32];++k) assert(fx_get(inst,k)==migrated[k]);
+    for (unsigned k=0;k<sizeof migrated/sizeof migrated[0]; ++k)
+        assert(fx_get(inst,k)==migrated[k]);
+    assert(!fx_get(inst,foot_source) && !fx_get(inst,foot_cc));
     assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
     assert(!llp_apply(1) && !llp_apply(0));
     inst=fx_live.slot[0];

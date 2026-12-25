@@ -5,12 +5,15 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-root = Path("modules")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from llfx_inventory import active_inventory
+
 with tempfile.TemporaryDirectory() as temp:
-    for path in sorted(root.rglob("*.json")):
-        spec = json.loads(path.read_text())
+    for manifest, (source, _) in sorted(active_inventory().items()):
+        spec = json.loads(Path(manifest).read_text())
         if spec.get("category") not in ("DRV", "DRIVE", "AMP"):
             continue
         controls = spec["parameters"]
@@ -20,9 +23,6 @@ with tempfile.TemporaryDirectory() as temp:
             continue
         levels = [i for i,p in enumerate(controls) if p["name"].upper() in ("LEVEL", "VOLUME")]
         assert len(levels) == 1, spec["name"]
-        source = path.with_suffix(".c")
-        if path.stem == "module":
-            source = {"KENTAUR": path.parent/"kentaur.c", "RITMIK AMP": path.parent/"amp.c"}.get(spec["name"], path.parent/(path.parent.name+".c"))
         lib = Path(temp)/(spec["name"]+".so")
         subprocess.run([os.environ.get("CC","cc"), "-O2", "-shared", "-fPIC", "-Isdk/llfx",
                         "-DLLFX_SAMPLE_RATE=48000", str(source), "-o", str(lib)], check=True)
@@ -43,25 +43,26 @@ with tempfile.TemporaryDirectory() as temp:
             for level in (50,0,100):
                 p[levels[0]*width]=level
                 peak=0
-                # A DC blocker after Level can retain a transient (1.46 Hz
-                # takes about 109 ms per time constant). From identical state,
-                # compare driven and silent input at the original 1024-frame
-                # boundary, then require the transient to reach digital zero.
+                # Feedback and DC blockers can retain the history produced
+                # while a smoothed knob moves to zero. Allow the control to
+                # settle for 256 DMA8 blocks (43 ms), then require no new signal
+                # and a tail that decays to digital zero.
+                settled = 256
                 if level==0:
-                    silent_state = type(state).from_buffer_copy(state)
                     last_peak = None
-                blocks = 24 * 256 if level==0 else 256  # At most 1.024 s at DMA8.
+                blocks = 24 * 256 if level==0 else 2 * settled
                 for n in range(blocks):
+                    if level==0 and n==settled:
+                        silent_state = type(state).from_buffer_copy(state)
                     block=(ct.c_int32*16)(*[v for i in range(8) for v in
                         (int(240000*math.sin(.071*(8*n+i))),int(140000*math.cos(.057*(8*n+i))))])
                     process(state,p,block,8)
-                    if level==0:
+                    if level==0 and n>=settled:
                         silence=(ct.c_int32*16)()
                         process(silent_state,p,silence,8)
-                        if n>=128:
-                            assert block[:]==silence[:],(spec["name"],blend,"signal leak",n)
-                    if n>=128: peak=max(peak,max(map(abs,block)))
-                    if level==0 and (n+1)%256==0:
+                        assert block[:]==silence[:],(spec["name"],blend,"signal leak",n)
+                    if n>=settled: peak=max(peak,max(map(abs,block)))
+                    if level==0 and n>=settled and (n+1)%256==0:
                         if last_peak is not None:
                             assert peak<=last_peak,(spec["name"],blend,"rising tail",n)
                         if peak==0 or n+1==blocks: break

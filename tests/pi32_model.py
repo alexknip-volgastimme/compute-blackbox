@@ -10,6 +10,10 @@ import re
 import subprocess
 
 
+class PcRelativeData(ValueError):
+    """This entry reads its own code image and needs the instruction interpreter."""
+
+
 def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, count_instructions=False, raw_input=False, raw_input_offset=76):
     if entry >= 16 and code.startswith(b"LLFX-LATENCY-R0\x01"):
         code, entry = code[16:], entry-16
@@ -25,11 +29,11 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
     raw_at = pcm_at + max_frames*8
     stack_end = raw_at + (max_frames*8 if raw_input else 0) + 1024
     save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return r0;'
-    output = ['#include <stdint.h>', '#include <string.h>',
+    output = ['#include <stdint.h>', '#include <string.h>', '#include <stdlib.h>',
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
               'uint32_t process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
-              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
+              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, rets=UINT32_MAX, return_pc, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     if raw_input:
@@ -54,21 +58,22 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
     def statement(ins):
         if ins == "nop": return ";"
-        # Clang chooses the saved register range per entry. The register
-        # context of the caller is outside this model, but the stack frame
-        # must include every saved register plus the return address.
-        push = re.fullmatch(r'\[--sp\] = \{rets, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\}', ins)
+        if ins == '[--sp] = rets':
+            return 'sp -= 4; mem[sp/4] = rets;'
+        if ins == 'pc = [sp++]':
+            return 'return_pc = mem[sp/4]; sp += 4; goto return_to_caller;'
+        push = re.fullmatch(r'\[--sp\] = \{rets, (.+)\}', ins)
         if push:
-            high = int(push[1])
-            low = int(push[2] or push[1])
-            if high < low:
-                raise ValueError(ins)
-            return f'sp -= {4 * (high - low + 2)};'
-        pop = re.fullmatch(r'\{pc, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\} = \[sp\+\+\]', ins)
-        if pop and int(pop[1]) < int(pop[2] or pop[1]):
-            raise ValueError(ins)
-        if ins == 'rts' or pop:
-            return save
+            regs = saved_registers(push)
+            return ' '.join(f'sp -= 4; mem[sp/4] = {reg};' for reg in ['rets', *reversed(regs)])
+        pop = re.fullmatch(r'\{pc, (.+)\} = \[sp\+\+\]', ins)
+        if pop:
+            regs = saved_registers(pop)
+            return ' '.join(f'{reg} = mem[sp/4]; sp += 4;' for reg in [*regs, 'return_pc']) + ' goto return_to_caller;'
+        if ins == 'rts':
+            return 'return_pc = rets; goto return_to_caller;'
+        if re.fullmatch(r'r\d+ = rets', ins):
+            raise PcRelativeData(ins)
         part = re.fullmatch(r'(r\d+) = (r\d+)\.(b0|l) \(([su])\)', ins)
         if part:
             dest, source, width, sign = part.groups()
@@ -87,9 +92,9 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             rhs = (f'(int32_t){source} < 0 ? 0u-{source} : {source}' if kind == 'abs'
                    else f'{source} ? __builtin_clz({source}) : 32')
             return f'{dest} = {rhs};'
-        bit = re.fullmatch(r'(r\d+) = (r\d+) ([&|^]) \(1 << (r\d+)\)', ins)
+        bit = re.fullmatch(r'(r\d+) = (r\d+) ([&|^]) (~?)\(1 << (r\d+)\)', ins)
         if bit:
-            return f'{bit[1]} = {bit[2]} {bit[3]} (1u << ({bit[4]} & 31));'
+            return f'{bit[1]} = {bit[2]} {bit[3]} {bit[4]}(1u << ({bit[5]} & 31));'
         insert = re.fullmatch(r'(r\d+) <= insert\((r\d+), p:(\d+), l:(\d+)\)', ins)
         if insert:
             dest, source, pos, width = insert.groups()
@@ -171,10 +176,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             dest, width, base, step = byte_pre.groups()
             loc = operand(f'{width}[{base}]')
             return f'{base} += {step}; {dest} = (uint16_t){loc};'
-        post = re.fullmatch(r'\[(r\d+)\+\+=(\d+)\] = (r\d+)', ins)
+        post = re.fullmatch(r'([bh]?)\[(r\d+)\+\+=(-?\d+|r\d+)\] = (r\d+)', ins)
         if post:
-            base, step, src = post.groups()
-            return f'mem[{base}/4] = {src}; {base} += {step};'
+            width, base, step, src = post.groups()
+            return f'{operand(f"{width}[{base}]")} = {src}; {base} += {step};'
         if ins.startswith('goto '):
             return 'goto pc_' + re.fullmatch(r'goto -?\d+ <.* : ([a-f0-9]+) >', ins)[1] + ';'
         branch = re.fullmatch(rf'if([sf]?) \(({arg}) (u?[<>=!]=?|==) ({arg})\) (.*)', ins)
@@ -223,7 +228,22 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             rhs = operand(rhs)
             if unsigned_half: rhs = f'(uint16_t){rhs}'
         return f'{operand(lhs)} {op} {rhs};'
+    def saved_registers(match):
+        registers = []
+        for item in match[1].split(', '):
+            part = re.fullmatch(r'r(1[0-5]|[0-9])(?:-r(1[0-5]|[0-9]))?', item)
+            if not part:
+                raise ValueError(match[0])
+            high, low = int(part[1]), int(part[2] or part[1])
+            if high < low:
+                raise ValueError(match[0])
+            registers.extend(range(high, low-1, -1))
+        if registers != sorted(set(registers), reverse=True):
+            raise ValueError(match[0])
+        return [f'r{reg}' for reg in reversed(registers)]
+
     decoded = bytearray()
+    return_sites = []
     parallel = None
     for line in dis.splitlines():
         boundary = line.strip().split(' <module')[0]
@@ -236,6 +256,17 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         addr, raw, ins = m.groups()
         assert int(addr,16) == len(decoded)
         decoded.extend(bytes.fromhex(raw))
+        local_call = re.fullmatch(r'call (-?\d+) <[^>]+ : ([0-9a-f]+) >', ins.strip())
+        if local_call:
+            # The signed displacement is relative to the next instruction.
+            target = len(decoded) + int(local_call[1])
+            if target != int(local_call[2], 16) or not 0 <= target < len(code) or target % 2:
+                raise ValueError(f'Invalid local call at {addr}: {ins}')
+            if target == len(decoded):
+                raise PcRelativeData(f'Call to next instruction at {addr}: {ins}')
+            return_sites.append(len(decoded))
+            output.append(f'pc_{addr}: rets = {len(decoded)}; goto pc_{target:x};')
+            continue
         ins = re.sub(r' # <module[^>]*>', ' #', ins)
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
@@ -265,8 +296,12 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             output.extend(parallel)
             parallel = None
     assert decoded == code and parallel is None
+    output += ['return_to_caller: switch (return_pc) {',
+               f'case UINT32_MAX: {save}',
+               *(f'case {site}: goto pc_{site:x};' for site in return_sites),
+               'default: abort();', '}']
     if count_instructions:
-        output.insert(2, 'unsigned instruction_count;')
+        output.insert(3, 'unsigned instruction_count;')
         output = [re.sub(r'^(pc_[0-9a-f]+: )', r'\1++instruction_count; ', line)
                   for line in output]
     (work/"model.c").write_text('\n'.join(output + ['}']))

@@ -6,9 +6,13 @@ import math
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 
 from latency_modules import call, module
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from llfx_inventory import active_inventory
 
 RATE = 48000
 Params = ct.c_uint8 * 16
@@ -196,19 +200,23 @@ def fade(effect, fields, defaults):
 
 
 def main():
+    rows = {Path(path): (source, target)
+            for path, (source, target) in active_inventory().items()
+            if Path(path).parent == Path("modules/pedal-effects/eq")
+            and Path(path).stem != "three-band-eq"}
+    if rows:
+        subprocess.run(["make", *(target for _, target in rows.values())], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for manifest in sorted(Path("modules/pedal-effects/eq").glob("*.json")):
+        for manifest, (source, target) in sorted(rows.items()):
             slug, spec = manifest.stem, json.loads(manifest.read_text())
-            if "parameters" not in spec or slug == "three-band-eq":
-                continue
             fields = spec["parameters"]
             defaults = [field["default"] for field in fields]
-            image = Path("build/modules/pedal-effects")/(slug+".llfx")
+            image = Path(target)
             data = image.read_bytes()
             assert data[6] == 4 and data[35:38] == bytes(3)
             assert int.from_bytes(data[20:24], "little") == RATE
-            source = manifest.with_suffix(".c").resolve()
+            source = Path(source).resolve()
             native = work/(slug+".so")
             subprocess.run(["cc", "-O2", "-ffp-contract=off", "-shared", "-fPIC",
                             "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-Isdk/llfx", "-x", "c", "-", "-o", native],

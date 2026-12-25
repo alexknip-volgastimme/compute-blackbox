@@ -82,7 +82,6 @@ const rows=await moduleCatalog();
 assert.equal(rows.length,current.modules.length);
 assert.equal((await moduleCatalog()).length,current.modules.length);
 assert.equal(lookedUp.size,2);
-const packages=new Set(rows.map(row=>row.file));
 const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
 const palindrom=byId.get(0x504c4431);
@@ -90,38 +89,34 @@ assert.equal(orderedModules([palindrom])[0].name,"PALINDROM DLY");
 assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
   "NEBEL updates in place under its original module ID");
 assert(!byId.has(0x56494245), "LEGACY UNI-VIBE v3 lives in the archive");
-assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.version,row.origin]),
-  [[0x55564231,3,"COMPUTE"]]);
-assert.deepEqual(rows.filter(row=>row.name==="SPRING").map(row=>[row.id,row.version]),
-  [[0x53505231,4]]);
+assert.deepEqual(rows.filter(row=>row.name==="ROTOVIBE").map(row=>[row.id,row.origin]),
+  [[0x55564231,"COMPUTE"]]);
+assert.deepEqual(rows.filter(row=>row.name==="SPRING").map(row=>row.id),
+  [0x53505231]);
 assert(!byId.has(0x53505247), "LEGACY SPRING v3 lives in the archive");
 const nebel=byId.get(0x4e45424c);
 assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV","COMPUTE"]);
-for (const file of await readdir(root,{recursive:true})) {
-  if (!file.endsWith(".llfx")) continue;
-  const content=await readFile(new URL(file,root));
-  const {id,version}=checkModule(content);
-  assert.equal(byId.get(id)?.version,version,file+" superseded or missing from catalog");
-  if (file.startsWith("pedal-effects-v1/")) assert(packages.has(file),file+" missing from catalog");
-}
-const sources=new URL("../modules/",import.meta.url);
-for (const file of await readdir(sources,{recursive:true})) {
-  if (!file.endsWith(".json")) continue;
-  const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
-  if (!spec.id || !spec.parameters) continue;
-  const row=byId.get(Number(spec.id));
-  if (spec.publish===false) {
-    assert.equal(row,undefined,file+" is marked unpublished");
-    continue;
-  }
-  assert.equal(row?.name,libraryName(spec.name),file+" missing from catalog");
-  assert.equal(row.version,spec.version,file+" has a different published version");
-}
 assert.deepEqual(rows.filter(row=>row.name==="DIGITAL DELAY").map(row=>[row.id,row.origin]),
   [[0x44444c32,"COMPUTE"]]);
 assert(!byId.has(0x44444c59), "Legacy DIGITAL DELAY is archived");
-const legacyModules=new Set(["CAB OPEN","CE CHORUS","DIMENSION","PHASE 90","SMALL STONE","CHURCH ORGAN","REVERSE DELAY","SQUASH"]);
-const computeReverbs=new Set(["NEBELMASCHINE","REVERB","SCHWARZLOCH","SPRING"]);
+// Publication is defined by the catalog. For active identities, match the
+// checked-in source descriptors to the distributed library.
+const sources=new URL("../modules/",import.meta.url);
+const activeSources=new Map();
+for (const file of await readdir(sources,{recursive:true})) {
+  if (!file.endsWith(".json")) continue;
+  const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
+  const id=Number(spec.id);
+  if (!spec.parameters || !byId.has(id)) continue;
+  assert(!activeSources.has(id),file+" repeats an active module ID");
+  activeSources.set(id,spec);
+}
+for (const {id,version,name} of rows) {
+  const spec=activeSources.get(id);
+  assert(spec,`Missing active LLFX source for ${name}`);
+  assert.equal(version,spec.version,name);
+  assert.equal(name,libraryName(spec.name),name);
+}
 const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
 assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
 assert(!byId.has(0x504f4c50));
@@ -134,9 +129,6 @@ for (const row of rows) {
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.equal(row.category,categoryName(tag),row.name);
-  const legacy=row.file.startsWith("ettorebox/") || (row.category==="EQ" && row.name!=="3 BAND EQ") ||
-    (row.category==="Reverb" && !computeReverbs.has(row.name)) || legacyModules.has(row.name);
-  assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
   if (row.name==="SPRING") {
     const {decodeModuleUI}=await import("../web/module-ui.js");

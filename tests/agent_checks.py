@@ -45,7 +45,7 @@ class Selection(unittest.TestCase):
             work = Path(tmp)
             # Copy the graph required by GNU Make including secondary prerequisites.
             subprocess.run(
-                ["git", "clone", "-q", "--local", str(root), str(work)], check=True
+                ["git", "clone", "-q", "--local", "--no-hardlinks", str(root), str(work)], check=True
             )
             p = work / "modules/pedal-effects"
             for ext in ("json", "c"):
@@ -171,9 +171,14 @@ class Selection(unittest.TestCase):
             for tag in ("base", "head"):
                 (out / tag).mkdir()
                 report = dict.fromkeys(runner.agent_limits.TIMING, 0) | {
-                    "output_sha256": tag
+                    "output_sha256": tag,
+                    "provenance": dict.fromkeys(("emulator_sha256", "patch_sha256", "usb_sie_ns"), "same"),
+                    "mode": "strict", "rate": 48000, "requested_dma": 16, "frames": 16,
+                    "capture_clock_mhz": 360, "clock_mhz": 360, "ticks_per_second": 360000000,
+                    "pll2_transitions": [], "diagnostics": [], "minimum_slack_us": 100,
                 }
                 (out / tag / "report.json").write_text(json.dumps(report))
+                (out / tag / "blocks.jsonl").write_text('{"rate":48000,"frames":16,"end":16}\n')
             with (
                 patch.object(runner, "build_firmware"),
                 patch.object(
@@ -190,6 +195,11 @@ class Selection(unittest.TestCase):
                 saved = json.loads((out / "timing-limits.json").read_text())
                 self.assertEqual(saved["soundChangeReason"], args.allow_sound_change)
                 self.assertFalse(saved["samePCM"])
+                trace = out / "head/blocks.jsonl"
+                trace.write_text('{"rate":48000,"frames":8,"end":8}\n')
+                with self.assertRaisesRegex(ValueError, "DMA trace"):
+                    runner.compare_audio(root, None, None, [module], args, out)
+                trace.write_text('{"rate":48000,"frames":16,"end":16}\n')
                 report["last_dma_frames"] = 32
                 (out / "head/report.json").write_text(json.dumps(report))
                 with self.assertRaisesRegex(ValueError, "last_dma_frames"):
@@ -215,6 +225,55 @@ class Selection(unittest.TestCase):
             runner.compatible(old, stable)
         with self.assertRaises(ValueError):
             runner.compatible(old, {**old, "id": "0x102"})
+
+    def test_active_catalog_routes_legacy_and_retired_sources(self):
+        catalog = json.loads((root / "web/modules/catalog.json").read_bytes())["modules"]
+        rows = runner.inventory()
+        active = runner.active_inventory(rows=rows)
+        ids = {int(json.loads((root / path).read_bytes())["id"], 0) for path in active}
+        self.assertEqual(ids, {row["id"] for row in catalog})
+        self.assertIn("modules/ettorebox/m77-od.json", active)
+        for path in ("pv51", "pv53", "fraktur", "opamp-muff", "triangle-muff"):
+            manifest = f"modules/pedal-effects/{path}.json"
+            self.assertIn(manifest, rows)
+            self.assertNotIn(manifest, active)
+
+    def test_firmware_artifacts_follow_manifest_after_version_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for profile in ("m8-dma-recover-01", "Modern"):
+                directory = Path(tmp) / profile
+                directory.mkdir()
+                for version in ("0.8.2-dma", "0.8.3-rc.1"):
+                    fwsc = f"COMPUTE-{version}-{profile}-BlackBox.fwsc"
+                    app = f"COMPUTE-{version}.bin"
+                    for file in (fwsc, app):
+                        (directory / file).touch()
+                    entry = {"model": "BlackBox", "file": fwsc}
+                    manifest = {"version": 72, "label": f"COMPUTE {version} {profile}",
+                                "packages": [entry]}
+                    if profile == "Modern":
+                        manifest["version"] = version
+                        entry["profile"] = profile
+                    (directory / "manifest.json").write_text(json.dumps(manifest))
+                    self.assertEqual(runner.current_build(directory),
+                                     (directory / fwsc, directory / app))
+                self.assertEqual(len(list(directory.glob("*.fwsc"))), 2)
+
+    def test_quick_continues_after_audit_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(runner, "ROOT", Path(tmp)),
+                patch.object(runner, "run") as run,
+                patch("builtins.print"),
+            ):
+                run.side_effect = [subprocess.CalledProcessError(1, ["audit"]), None, None, None]
+                with self.assertRaises(SystemExit):
+                    runner.verify({"groups": ["quick"], "modules": []}, SimpleNamespace(), "base")
+                self.assertEqual(run.call_args.args, ("make", "m9-ble-test", "CC=gcc"))
+            log, = Path(tmp).glob("build/agent-checks/*/failures.json")
+            failure, = json.loads(log.read_bytes())
+            self.assertEqual(failure["command"][-1], "tools/agent_audit.py")
+            self.assertEqual(failure["exitCode"], 1)
 
 
 if __name__ == "__main__":

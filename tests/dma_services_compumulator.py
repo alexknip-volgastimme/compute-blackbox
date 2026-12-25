@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 
 from dma_admission_compumulator import MODULES, ROOT
+from dma_recovery_matrix import PARAMS
 import master_eq_compumulator as eq
 
 
@@ -46,12 +47,7 @@ def usb_scenes():
     return {
         "dma": 32, "dsp_limit": 80, "usb_attach_ms": 2200,
         "modules": [str(MODULES / name) for name in modules], "require_execution": modules,
-        "parameters": {
-            "0": {"DRIVE": 90, "Q": 40, "FLATTEN": 97, "ATTACK": 0, "RELEASE": 600,
-                  "DRIFT": 100, "DRIFT RATE": 56, "DRY": 0, "WET": 49, "LOWER": 69, "UPPER": 78},
-            "1": {"16'": 50, "THRESHOLD": 25},
-            "2": {"SPREAD": 2, "WIDTH": 0, "FEEDBACK": 28},
-        },
+        "parameters": {str(i): PARAMS[Path(name).stem] for i, name in enumerate(modules)},
         "scenes": [7, 5, 7, 5],
         "events": [
             {"frame": 128, "expect": {"fx_live.enabled": 7}},

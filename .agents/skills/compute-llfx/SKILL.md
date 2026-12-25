@@ -5,7 +5,7 @@ description: Develop or revise a COMPUTE LLFX, a control, DSP algorithm, envelop
 
 # LLFX development
 
-Find the effect in [the module catalog](../../../web/modules/catalog.json) and read its source manifest, implementation and any UI sidecar. For optional CPU1 analysis or synthesis read the [SPL2 contract and tests](../../../docs/LLFX-SPL2.md). Start new DSP work with [the reuse index](../../../docs/DSP-INDEX.md). Check the closest existing effect and its license, state size, sample rate, worker ownership and tests.
+Resolve the effect by ID using [the active module catalog](../../../web/modules/catalog.json), then read its source manifest, implementation and UI sidecar. Legacy entries in that catalog are active. For archived DSP, build the selected source explicitly and keep existing package and preset compatibility tests. For new DSP check [the reuse index](../../../docs/DSP-INDEX.md) and [the SPL2 contract](../../../docs/LLFX-SPL2.md) if it uses CPU1.
 
 Preserve the published module ID, stable snapshot coordinates, MIDI assignments and existing presets. Read [control layouts](../../../sdk/llfx/CONTROLS.md) when changing descriptors and [gain staging](../../../sdk/llfx/GAIN-STAGING.md) for level changes. Declare choices, layout, state and migration in the SDK metadata. Build the affected module and exercise its changed controls, transitions, bypass and tails. For a new ID, verify uniqueness against both sources and released catalog.
 

@@ -59,7 +59,8 @@ m5-dev:
 m5-dma-bench: m5-dev
 	set -e; for frames in 32 64; do sh tools/build.sh m5 $$frames; python3 tests/package.py build/m5-dma$$frames-01; done
 
-kentaur:
+kentaur: build/modules/KENTAUR.llfx
+build/modules/KENTAUR.llfx: modules/kentaur/module.json modules/kentaur/kentaur.c sdk/llfx/llfx.h sdk/llfx/build.py $(wildcard modules/kentaur/*.h)
 	python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 
 .PHONY: m5-accept
@@ -106,7 +107,8 @@ m6-accept: m6-dev m5-accept
 	node tests/installer.mjs
 
 .PHONY: adaptive adaptive-test mistress digital-delay
-mistress:
+mistress: build/modules/MISTRESS.llfx
+build/modules/MISTRESS.llfx: modules/mistress/module.json modules/mistress/mistress.c sdk/llfx/llfx.h sdk/llfx/build.py $(wildcard modules/mistress/*.h)
 	python3 sdk/llfx/build.py modules/mistress/module.json modules/mistress/mistress.c build/modules/MISTRESS.llfx
 
 digital-delay wet-delay: tempo-delay
@@ -190,7 +192,8 @@ m8: tempo-delay
 	python3 tests/package.py $(M8_DIR)
 
 .PHONY: tempo-delay
-tempo-delay:
+tempo-delay: build/modules/DIGITAL-DELAY-TEMPO.llfx
+build/modules/DIGITAL-DELAY-TEMPO.llfx: modules/digital-delay/tempo.json modules/digital-delay/delay.c sdk/llfx/llfx.h sdk/llfx/build.py $(wildcard modules/digital-delay/*.h)
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
 m8-test: unified-store-test
@@ -231,7 +234,7 @@ m8-test: $(MIDI_FIXTURES)
 
 .PHONY: midi-emu-test
 midi-emu-test: m8 $(MIDI_FIXTURES)
-	python3 tests/midi_compumulator.py $(wildcard $(M8_DIR)/*.fwsc)
+	python3 tests/midi_compumulator.py "$$(python3 tools/build_artifacts.py $(M8_DIR))"
 
 build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/midi/probe.c sdk/llfx/build.py sdk/llfx/midi.h sdk/llfx/llfx.h
 	mkdir -p $(@D)
@@ -257,7 +260,8 @@ PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(filter-out %.ui.json,$(wildcard $(PEDAL_FX)/*.json)))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects nebelmaschine-test schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
+pedal-effects-test: nebelmaschine-test schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
+	python3 tests/pi32_calls.py
 	python3 tests/pedal_effects.py
 
 pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
@@ -349,7 +353,7 @@ $(EQ_LLFX): build/modules/pedal-effects/%.llfx: $(EQ_SRC)/%.json $(EQ_SRC)/%.c $
 
 build/modules/pedal-effects/three-band-eq.llfx: $(EQ_SRC)/three-band-eq.ui.json
 
-equalizers-test: equalizers
+equalizers-test: build/modules/pedal-effects/three-band-eq.llfx
 	python3 tests/equalizers.py
 	python3 tests/three_band_eq.py
 
@@ -418,10 +422,17 @@ cabinet-test: cabinet
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 tests/cabinet.c -lm -o build/host/cabinet
 	build/host/cabinet
 
-cab-ir:
-	python3 sdk/llfx/build.py modules/pedal-effects/cab-ir/module.json modules/pedal-effects/cab-ir/head.c build/modules/cab/CAB-IR.llfx
-	set -e; slot=0; for ir in Atlanta 212modern 1960A 1960V Recto SVT; do \
-	    python3 sdk/llfx/ir.py --slot $$slot modules/pedal-effects/cab-ir/irs/$$ir.wav build/modules/cab/$$ir.llir; \
+CAB_IR_SRC := $(PEDAL_FX)/cab-ir
+CAB_IR_NAMES := Atlanta 212modern 1960A 1960V Recto SVT
+CAB_IR_BANK := $(addprefix build/modules/cab/,$(addsuffix .llir,$(CAB_IR_NAMES)))
+cab-ir: build/modules/cab/CAB-IR.llfx $(CAB_IR_BANK)
+
+build/modules/cab/CAB-IR.llfx: $(CAB_IR_SRC)/module.json $(CAB_IR_SRC)/head.c $(wildcard $(CAB_IR_SRC)/*.h $(CAB_IR_SRC)/*.json $(CAB_IR_SRC)/*.c) sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/wet.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+$(CAB_IR_BANK) &: $(addprefix $(CAB_IR_SRC)/irs/,$(addsuffix .wav,$(CAB_IR_NAMES))) sdk/llfx/ir.py Makefile
+	set -e; slot=0; for ir in $(CAB_IR_NAMES); do \
+	    python3 sdk/llfx/ir.py --slot $$slot $(CAB_IR_SRC)/irs/$$ir.wav build/modules/cab/$$ir.llir; \
 	    slot=$$((slot + 1)); \
 	done
 
@@ -473,20 +484,27 @@ abi14-test: m8-test ritmik-test
 
 ETTORE_SRC := modules/ettorebox
 ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(filter-out %.ui.json,$(wildcard $(ETTORE_SRC)/*.json)))
-.PHONY: output-volume-test
-output-volume-test: m8
-	python3 tests/output_volume.py
-	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc --gain-only
+.PHONY: output-volume-test m12-unified
+m12-unified:
+	sh tools/build.sh m12-unified
+	python3 tests/package.py build/m12-unified
 
-.PHONY: ettorebox ettorebox-test
+output-volume-test: m12-unified
+	python3 tests/output_volume.py
+	python3 tests/nam.py "$$(python3 tools/build_artifacts.py build/m12-unified)" --gain-only
+
+.PHONY: ettorebox ettorebox-test ettorebox-archive-test
 pedal-effects: ettorebox
 ettorebox: $(ETTORE_PACKAGES)
 
 build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcard $(ETTORE_SRC)/*.h) sdk/llfx/volume.h modules/digital-delay/side.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-ettorebox-test: ettorebox
+ettorebox-test:
 	python3 tests/ettorebox.py
+
+ettorebox-archive-test:
+	python3 tests/ettorebox.py --archived
 
 ifeq ($(WITH_COMPUMULATOR),1)
 check: compumulator-test
@@ -496,16 +514,15 @@ endif
 compumulator:
 	tools/compumulator.sh build
 
-compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
-	sh tools/build.sh m12-unified
+compumulator-test: m8 m12-unified build/modules/pedal-effects/polyharm.llfx
 	python3 tests/compumulator.py $(M8_DIR) build/m12-unified
 
 .PHONY: compumulator-flash-test
 compumulator-flash-test: m8
-	python3 tests/compumulator_flash.py $(M8_DIR)/*-BlackBox.fwsc
+	python3 tests/compumulator_flash.py "$$(python3 tools/build_artifacts.py $(M8_DIR))"
 
 compumulator-example: m8
-	tools/compumulator.sh run --mode strict --firmware $(M8_DIR)/*-BlackBox.fwsc \
+	tools/compumulator.sh run --mode strict --firmware "$$(python3 tools/build_artifacts.py $(M8_DIR))" \
 	    --module build/modules/DIGITAL-DELAY-TEMPO.llfx --scenario tools/compumulator/scenarios/wet.json
 
 ORANGE_SRC := $(PEDAL_FX)/orange-squeezer
@@ -557,8 +574,8 @@ web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules
 	node modules/nam/build.mjs $< $@
 
 .PHONY: nam-test
-nam-test: nam m8
-	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc
+nam-test: m12-unified
+	python3 tests/nam.py "$$(python3 tools/build_artifacts.py build/m12-unified)"
 
 QUAD_SRC := $(PEDAL_FX)/quadramaschine
 pedal-effects: build/modules/pedal-effects/quadramaschine.llfx
@@ -601,8 +618,8 @@ build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(Z
 	python3 sdk/llfx/build.py $< $(ZERFALL_SRC)/zerfallmaschine.c $@
 
 .PHONY: gain-staging-test
-gain-staging-test: m9-ble
-	python3 tests/gain_staging.py "$$(sh tools/build.sh m9-ble-dir)"/*.fwsc "$$(mktemp -d)/capture"
+gain-staging-test: m12-unified
+	python3 tests/gain_staging.py "$$(python3 tools/build_artifacts.py build/m12-unified)" "$$(mktemp -d)/capture"
 
 STRECKWERK_SRC := modules/pedal-effects/streckwerk
 STRECKWERK_LLFX := build/modules/pedal-effects/STRECKWERK.llfx
@@ -656,8 +673,8 @@ spl2-test: m7-test
 	$(CC) $(M6_MODEL) -Dllfx_process=dma_probe_process -c tests/fixtures/minimum-dma/pass.c -o build/host/dma-probe.o
 	python3 sdk/llfx/build.py tests/fixtures/spl2/module.json tests/fixtures/spl2/head.c build/host/spl2.llfx
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
-	build/host/spl2 --spl2 build/host/spl2.llfx $$(find web/modules -name '*.llfx')
-	build/host/spl2 --effect-menu $$(find web/modules -name '*.llfx')
+	python3 tools/llfx_inventory.py build/host/spl2 --spl2 build/host/spl2.llfx
+	python3 tools/llfx_inventory.py build/host/spl2 --effect-menu
 	python3 sdk/llfx/build.py tests/fixtures/ui-refs/module.json tests/fixtures/minimum-dma/pass.c build/host/ui-refs.llfx
 	build/host/spl2 --effect-menu build/host/ui-refs.llfx
 	build/host/spl2 --ui-storage build/host/ui-refs.llfx

@@ -5,16 +5,18 @@ import math
 import os
 from pathlib import Path
 import random
+from shutil import copyfile
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
 from latency_modules import call
-from pi32_model import translate
+from pi32_model import PcRelativeData, translate
 
-SOURCES = Path("modules/pedal-effects")
-PACKAGES = Path("build/modules/pedal-effects")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from llfx_inventory import active_inventory, flat_pedal_effect, inventory
 
 
 def controls(spec, field):
@@ -286,15 +288,19 @@ def interpreted(code, entry, work, state_bytes, fft):
     (work/"text.bin").write_bytes(code)
     (work/"lib.rs").write_text(Path(__file__).with_name("pi32_entry.rs").read_text() +
         f"\nconst ENTRY:u32={entry}; const STATE_BYTES:usize={state_bytes};\n")
-    subprocess.run(["cargo","build","--offline","--release"],cwd=work,check=True)
-    fn = ct.CDLL(str(work/"target/release/libllfx_entry.so")).process
+    target = work.parent / "pi32-target"
+    subprocess.run(["cargo", "build", "--offline", "--release", "--target-dir", target],
+                   cwd=work, check=True)
+    library = work / "libllfx_entry.so"
+    copyfile(target / "release/libllfx_entry.so", library)
+    fn = ct.CDLL(str(library)).process
     fn.restype = None
     return lambda state, params, samples, frames: fn(state, params, samples, frames, fft)
 
 
-def check(path, work):
+def check(path, work, source, package):
     spec = json.loads(path.read_text())
-    blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
+    blob = Path(package).read_bytes()
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = spec["async_wet"]["block_frames"] if wet else 16
@@ -304,7 +310,6 @@ def check(path, work):
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     assert blob[35] == wet and blob[60:62] == (bytes([frames, spec["async_wet"]["return_blocks"]]) if wet else bytes(2))
-    source = path.with_suffix(".c")
     services = ["tests/fixtures/spektralmaschine_fft.c","-lm"] if spec.get("real_fft2048") else []
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
                     "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
@@ -314,16 +319,21 @@ def check(path, work):
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
-    native = (interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
-              if services or path.stem in ("blues-driver", "fluerescent-micro")
-              else translate(code, entry, work, state_bytes, 128, frames).process)
+    if services or path.stem in ("blues-driver", "fluerescent-micro"):
+        native = interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
+    else:
+        try:
+            native = translate(code, entry, work, state_bytes, 128, frames).process
+        except PcRelativeData:
+            native = interpreted(code, entry, work, state_bytes, None)
     State = ct.c_uint8 * state_bytes
-    ref, actual, short = State(), State(), State()
+    ref, actual, short, short_ref = State(), State(), State(), State()
     rng = random.Random(249)
     p = controls(spec, "default")
     energy = 0
     # Two full max reverse grains, multiple ring wraps, control changes, and
-    # full-scale stereo input. 8 and 16 must yield identical PCM and history.
+    # full-scale stereo input. Verify both callback sizes, including effects
+    # whose control smoothing intentionally depends on the callback rate.
     blocks = 6800 if path.stem == "reverse-delay" else 1200
     for k in range(blocks):
         if k == blocks//3:
@@ -345,7 +355,11 @@ def check(path, work):
         assert diff <= 2, (path.stem, k, diff, y[:4], expected[:4])
         if not wet:
             split = call(native, short, p, data[:16]) + call(native, short, p, data[16:])
-            assert split == y, (path.stem, k, "DMA8/16")
+            split_ref = call(reference, short_ref, p, data[:16]) + call(reference, short_ref, p, data[16:])
+            diff = max(abs(a-b) for a, b in zip(split, split_ref))
+            assert diff <= 2, (path.stem, k, "DMA8 C parity", diff)
+            if split_ref == expected:
+                assert split == y, (path.stem, k, "DMA8/16")
         energy += sum(abs(v) for v in y)
     assert energy > 0, path.stem
     if wet:
@@ -371,7 +385,7 @@ def check(path, work):
             if path.stem != "spektralmaschine" or k >= 100:
                 tail_energy += sum(abs(x) for x in tail)
         assert tail_energy > 0, (path.stem, "missing wet return")
-    else:
+    elif bytes(ref) == bytes(short_ref):
         assert bytes(actual) == bytes(short), path.stem
     if path.stem == "muff-pro-6":
         muff_pro_response(native, State, spec)
@@ -390,10 +404,23 @@ def check(path, work):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:]:
+        rows = inventory()
+        paths = sys.argv[1:]
+    else:
+        rows = active_inventory()
+        paths = [path for path in sorted(rows) if flat_pedal_effect(path)]
+        targets = [rows[path][1] for path in paths]
+        subprocess.run(["make", *targets], check=True)
+    failures = []
     with tempfile.TemporaryDirectory() as temp:
-        for path in sorted(SOURCES.glob("*.json")):
-            if path.name.endswith(".ui.json"):
-                continue
+        for manifest in paths:
+            path = Path(manifest)
             work = Path(temp)/path.stem
             work.mkdir()
-            check(path, work)
+            try:
+                check(path, work, *rows[manifest])
+            except (AssertionError, KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
+                failures.append(f"{path}: {error}")
+    if failures:
+        raise SystemExit("\n".join(failures))

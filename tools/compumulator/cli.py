@@ -62,7 +62,6 @@ def capture(args):
     firmware = args.firmware.read_bytes()
     markers = firmware[47:960:48]
     product = bytes((b-i-1) & 255 for i, b in enumerate(markers) if b != 125)
-    exe = binary(modern=product == b"BlackBox_975")
     script = json.loads(args.scenario.read_text()) if args.scenario else {}
     base = args.scenario.resolve().parent if args.scenario else Path.cwd()
     modules = [p.resolve() for p in args.module] or [
@@ -73,8 +72,16 @@ def capture(args):
     if dma is not None and dma not in (*PROFILES, "minimal"):
         raise ValueError(f"expected minimal or DMA in {PROFILES}")
     elf = args.elf
-    if elf is None and (args.firmware.parent / "compute.elf").is_file():
-        elf = args.firmware.parent / "compute.elf"
+    if elf is None:
+        sibling = args.firmware.parent / "compute.elf"
+        manifest = args.firmware.parent / "manifest.json"
+        if sibling.is_file() and manifest.is_file():
+            packages = json.loads(manifest.read_bytes())["packages"]
+            if not any(row["file"] == args.firmware.name and
+                       row["sha256"] == sha256(firmware).hexdigest() for row in packages):
+                raise ValueError(f"{args.firmware}: local ELF belongs to a different build; use a matching --elf")
+            elf = sibling
+    exe = binary(modern=product == b"BlackBox_975")
     funcs, watches, memory, stacks = [], {}, [], []
     samples = pcm.read(args.input) if args.input else pcm.probe()
     samples.extend(array("i", [0]) * (2 * scenario.integer(script.get("tail_frames", 0), 0, 48000 * 600)))

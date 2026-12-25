@@ -1,22 +1,23 @@
 """Rebuild/compare published LLFX, then exercise isolated DSP states and DMA boundaries."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import os
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-modules = root / "modules/ettorebox"
+sys.path.insert(0, str(root / "tools"))
+from llfx_inventory import active_inventory, catalog, inventory
 
 
-def check(spec_path, work):
+def check(spec_path, built, reference, work):
     stem = spec_path.stem
     spec = json.loads(spec_path.read_text())
-    package = stem + ".llfx"
-    folder = "web/modules/ettorebox" if spec.get("publish", True) else "archive/llfx/legacy-amps"
-    assert (root / "build/modules/ettorebox" / package).read_bytes() == (
-        root / folder / package).read_bytes(), package
+    if reference is not None:
+        assert built.read_bytes() == reference.read_bytes(), str(reference)
     wet = spec.get("async_wet", {}).get("block_frames", 0)
     exe = Path(work) / stem
     subprocess.run([
@@ -34,15 +35,34 @@ def check(spec_path, work):
 
 
 if __name__ == "__main__":
-    # Match ETTORE_PACKAGES. A .ui.json file belongs to its module and
-    # must never be treated as another executable (e.g. pad.ui.llfx).
-    sidecars = set(modules.glob("*.ui.json"))
-    specs = sorted(set(modules.glob("*.json")) - sidecars)
-    for ui in sidecars:
-        assert ui.with_suffix("").with_suffix(".json") in specs, ui
-    published = (root / "web/modules/ettorebox").glob("*.llfx")
-    active = {p.stem for p in specs if json.loads(p.read_text()).get("publish", True)}
-    assert active == {p.stem for p in published}
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--archived", action="store_true")
+    mode.add_argument("--module")
+    args = parser.parse_args()
+    rows = inventory()
+    active = active_inventory(rows=rows)
+    by_id = {row["id"]: row for row in catalog()}
+    cases = []
+    for manifest, (_, target) in sorted(rows.items()):
+        if not manifest.startswith("modules/ettorebox/"):
+            continue
+        if args.module and manifest != args.module:
+            continue
+        if not args.module and (manifest in active) == args.archived:
+            continue
+        path, built = root / manifest, root / target
+        if args.module:
+            reference = None
+        elif args.archived:
+            reference = root / "archive/llfx/legacy-amps" / built.name
+        else:
+            module_id = int(json.loads(path.read_bytes())["id"], 0)
+            reference = root / "web/modules" / by_id[module_id]["file"]
+        cases.append((path, built, reference))
+    if not cases:
+        parser.error("no matching EttoreBox modules")
+    subprocess.run(["make", *(str(built.relative_to(root)) for _, built, _ in cases)], cwd=root, check=True)
     with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda p: check(p, work), specs))
-    print(f"PASS {len(active)} published and {len(specs)-len(active)} archived EttoreBox DSP modules")
+        list(pool.map(lambda case: check(*case, work), cases))
+    print(f"PASS {len(cases)} EttoreBox DSP modules")
