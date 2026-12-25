@@ -750,6 +750,16 @@ static void panel_lcd_invert(unsigned active)
 enum { PANEL_RECOVERY=1, PANEL_EDITOR_PROMPT };
 #endif
 
+#if COMPUTE_M7
+static unsigned panel_live_navigation(void)
+{
+    if (!live_mode || page==TUNER) return 0;
+    if (page==CONFIRM_VIEW) return 3;
+    if (page==PLAY && live_preset_feet()) return 2;
+    return llp_active_for_feet();
+}
+#endif
+
 // Navigation occurs on release. Consume both chord releases before rearming.
 // HOME + FX retains ROM recovery.
 static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
@@ -798,8 +808,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     }
     unsigned live_nav=0;
     if ((raw|keys|up) & FOOT_UP) {
-        if (live_mode && page!=TUNER)
-            live_nav=page==CONFIRM_VIEW ? 3 : page==PLAY && live_preset_feet() ? 2 : llp_active_for_feet();
+        live_nav=panel_live_navigation();
         unsigned context=(page+1) | (live_mode<<5) | (live_nav<<6);
         // Bind the target at the same raw edge that starts the hold clock.
         // A recall during debounce must not arm a different scene or effect.
@@ -813,7 +822,10 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
             fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
             foot.contact=0;
         }
-        if (cancelled && !tap_mode) down &= ~FOOT_UP;
+        if (cancelled && !tap_mode) {
+            foot.context=0xff; // Latch cancellation until a confirmed release.
+            down &= ~FOOT_UP;
+        }
         if (cancelled && foot.single==FOOT_UP)
             foot.single=foot.long_press=foot.hold_mode=foot_up_invert=0;
     }

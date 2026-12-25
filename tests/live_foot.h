@@ -137,6 +137,16 @@ static int test_live_foot(const char *file)
     keys_at(0,++now);
     assert(llp_edit.scene==(scene+1)%4);
 
+    // A temporary page change during debounce must also stay cancelled.
+    panel_buttons(FOOT_UP,(now+=100)*1000u*FM1_TICKS_PER_US);
+    page=SETTINGS;
+    panel_buttons(FOOT_UP|KEY_MOD,(++now)*1000u*FM1_TICKS_PER_US);
+    panel_home();
+    keys_at(FOOT_UP,now+=5);
+    keys_at(0,now+=90);
+    assert(llp_edit.scene==(scene+1)%4);
+    micro_foot(inst,presses,0,0);
+
     live_mode=0;
     keys_at(FOOT_UP,now+=100);
     micro_foot(inst,++presses,1,1);
