@@ -16,20 +16,23 @@ static const uint8_t *fx_payload(const uint8_t *image);
 #ifdef TEST_AMP_CHAIN
 extern LlfxProcess ritmik_process;
 static uint8_t amp_file[8192];
-static unsigned amp_size, spike_on_dma8, probe_spikes;
+static unsigned amp_size, spike_on_dma8;
+#endif
+#if COMPUTE_M7
+static unsigned probe_spikes;
 #endif
 static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, unsigned n)
 {
     assert(n == 8 || n == 16);
     if (n == 8) ++calls8;
     else ++calls16;
-#ifdef TEST_AMP_CHAIN
 #if COMPUTE_M7
     if (active_mode==DMA48_8 && admission_frame>12200 && probe_spikes) {
         clock_ticks+=3550;
         --probe_spikes;
     }
 #endif
+#ifdef TEST_AMP_CHAIN
     if (n == 8 && active_mode == DMA48_8 && spike_on_dma8) {
         clock_ticks += spike_on_dma8;
         spike_on_dma8 = 0;

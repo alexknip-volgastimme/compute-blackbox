@@ -399,6 +399,25 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--split-merge")) return split_model(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--live-toggle")) {
         unsigned n=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        // A cold hint is a forecast only. Reusing the same image must
+        // still give a pristine state. A different tempo or clock must
+        // measure again, including when the slot index is unchanged.
+        unsigned bpm=master_bpm,mhz=clock_domain;
+        assert(active_mode<0);
+        for (unsigned attempt=0;attempt<4;++attempt) {
+            unsigned before=calls8+calls16;
+            if (attempt==2) master_bpm=bpm==120 ? 140 : 120;
+            if (attempt==3) clock_domain=396;
+            FxSetup cold={0};
+            assert(!fx_stage(&cold,fx_transfer,n,0,0));
+            assert((calls8+calls16==before)==(attempt==1));
+            FxInstance *inst=cold.slot[0];
+            assert(inst && !inst->budget_frames);
+            for (unsigned i=0;i<fx_state_bytes(inst->image);++i) assert(!inst->state[i]);
+            inst->state[0]=42;
+        }
+        master_bpm=bpm;
+        clock_domain=mhz;
         assert(!fx_install(fx_transfer,n,0,0) && !fx_install(fx_transfer,n,1,0));
         assert(!set_latency(-1,80));
         mode_is(8);
