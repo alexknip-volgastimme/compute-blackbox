@@ -39,12 +39,12 @@
     },
     {
       "id": 1095582769,
-      "version": 1,
+      "version": 2,
       "name": "AMPERE DISTORTION",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "AMPERE-DISTORTION-v1.llfx",
-      "sha256": "ba27cc07519e0e46f4af59f0c85404ab2e845858cfb5eda1b6e36cfa808dee18",
+      "file": "AMPERE-DISTORTION-v2.llfx",
+      "sha256": "90104e6b013d8b8ddfdba546c1e84da35ccf6d085b6bb5c07a2488d2e056fe85",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -460,12 +460,12 @@
     },
     {
       "id": 1111765553,
-      "version": 3,
+      "version": 4,
       "name": "BLUES DRIVER",
       "category": "Drive",
       "panelButton": "FX",
-      "file": "BLUES-DRIVER-v3.llfx",
-      "sha256": "7dbe88484ffbf3ba4a3706d8fba6e745b118a47284edc9a6b02df3dfe627c68c",
+      "file": "BLUES-DRIVER-v4.llfx",
+      "sha256": "ae7c75655235a6c22a5ec47429b895dc964ac33aa0f4824c3e8f12a5a9c4743d",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -484,12 +484,12 @@
     },
     {
       "id": 1212892721,
-      "version": 5,
+      "version": 6,
       "name": "HARMONIK FUZZ",
       "category": "Drive",
       "panelButton": "FX",
       "file": "harmonik-fuzz.llfx",
-      "sha256": "95eb2e588b44d9a1d45a8f2b3353e66caf145e74cc5b220b29070f5e88b96a8c",
+      "sha256": "b58e46c15f1a29d5009a54560035e67ab3267e0aafb4c46ba7e63589ee2ab6f1",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"

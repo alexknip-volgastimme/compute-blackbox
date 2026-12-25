@@ -77,6 +77,19 @@ static float travel(const Bd2Tables *t, unsigned p)
     return t->taper[p <= 100 ? p : 100] * (1.f / 65535.f);
 }
 
+static float level_travel(const Bd2Tables *t, unsigned p)
+{
+    if (p >= 100)
+        return travel(t, 100);
+    // Warp the control before the audio taper: 0 -> 0, 50 -> 38, 100 -> 100.
+    // Interpolate the original track instead of rounding its position.
+    unsigned position = p * (5200u + 48u*p);
+    unsigned index = position / 10000u;
+    float fraction = (position % 10000u) * .0001f;
+    float lower = t->taper[index];
+    return (lower + fraction*(t->taper[index + 1] - lower)) * (1.f / 65535.f);
+}
+
 static void configure_feedback(Feedback *c, const Bd2Tables *t, float gain, unsigned stage)
 {
     float r = stage ? 33000.f : 22000.f;
@@ -320,7 +333,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             configure_feedback(&s->feedback[1], t, gain, 1);
         }
         if (changed & 0xffff00u)
-            configure_tone(&s->tone, clip(.01f*p[1], 0.f, 1.f), travel(t, p[2]));
+            configure_tone(&s->tone, clip(.01f*p[1], 0.f, 1.f), level_travel(t, p[2]));
         s->key = key;
     }
 

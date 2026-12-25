@@ -538,8 +538,8 @@ build/modules/pedal-effects/harmonik-fuzz.llfx: $(HARMONIK_SRC)/module.json $(HA
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 AMPERE_SRC := $(PEDAL_FX)/ampere-distortion
-pedal-effects: build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx
-build/modules/pedal-effects/AMPERE-DISTORTION-v1.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere-distortion.c $(AMPERE_SRC)/core.h $(AMPERE_SRC)/calibrated.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/calibration.h $(AMPERE_SRC)/module.ui.json
+pedal-effects: build/modules/pedal-effects/AMPERE-DISTORTION-v2.llfx
+build/modules/pedal-effects/AMPERE-DISTORTION-v2.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere-distortion.c $(AMPERE_SRC)/core.h $(AMPERE_SRC)/calibrated.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/calibration.h $(AMPERE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 BEHSWERK_SRC := $(PEDAL_FX)/behswerk

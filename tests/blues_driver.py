@@ -43,14 +43,14 @@ def main():
     if len(sys.argv) > 1:
         image = Path(sys.argv[1]).read_bytes()
         assert image[:4] == b"LLFX" and image[6] == 4 and image[32:36] == bytes((3,1,129,0))
-        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),3)
+        assert struct.unpack_from("<II",image,12) == (int(spec["id"],16),4)
         assert struct.unpack_from("<H",image,26)[0] == spec["state_bytes"]
         assert struct.unpack_from("<H",image,36)[0] == spec["latency_frames"]
     assert spec["state_bytes"] <= 512 and spec["latency_frames"] == 7
     assert spec["audio_headroom"] and "split" not in spec
-    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",3)
+    assert (spec["name"],spec["category"],spec["version"]) == ("BLUES DRIVER","DRV",4)
     assert [p["name"] for p in spec["parameters"]] == ["Gain","Tone","Level"]
-    assert spec["parameters"][0]["default"] == 35 and spec["parameters"][1]["default"] == 50
+    assert [p["default"] for p in spec["parameters"]] == [35, 50, 50]
     for p in spec["parameters"]:
         assert (p["bits"],p["min"],p["max"],p["step"]) == (8,0,100,1)
     ui = json.loads(MODULE.with_suffix(".ui.json").read_text())
@@ -110,14 +110,15 @@ int valid_calibration(void)
                 assert abs(value - reference) < .1, (hz, tone, value, reference)
 
         # Pin v2 compression, asymmetry and odd harmonics through overload.
-        # Level 38 keeps IC1B below its rails. Measure the last 100 ms.
+        # Level 50 maps to the previous electrical Level 38, below the IC1B rails.
+        # Measure the last 100 ms.
         for gain, hz, peak, reference in (
                 (35, 1000, .12, (.837, -31.248, -17.021, -38.295)),
                 (35, 1000, .40, (-8.832, -29.349, -12.379, -18.043)),
                 (100, 100, .40, (-5.159, -29.239, -10.963, -16.150))):
             w = 2*pi*hz/FS
             x = [round(peak*sin(w*n)*CODEC_FS/1.62) for n in range(9600)]
-            y = render(process, size, x, [(0, len(x), (gain,50,38))], 8)[4800:]
+            y = render(process, size, x, [(0, len(x), (gain,50,50))], 8)[4800:]
             response = 10*log10(sum(v*v for v in y)/sum(v*v for v in x[4800:]))
             def amplitude(k):
                 return abs(sum(v*complex(cos(k*w*n), sin(k*w*n)) for n,v in enumerate(y)))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Ampere Distortion v1. Mono pedal. Input and output keep the physical polarity.
+// Ampere Distortion. Mono pedal. Input and output keep the physical polarity.
 #include "calibration.h"
 #include "calibrated.h"
 #define REAL float

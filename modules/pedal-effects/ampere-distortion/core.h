@@ -61,7 +61,8 @@ INLINE void configure(Coef *c, REAL gain, REAL bass, REAL tone, REAL volume)
     c->ht=1.f/LOAD;
     // R10, 100k pot and UCX instrument input (470k), including cable pole.
     REAL v=100.f*volume, z=v*(110.f-v)/110.f;
-    c->vol=OUT*(1.f+TG*(tone-.5f)+TCURVE*tone*tone*tone*tone)*v/(110.f*(1.f+z/470.f));
+    // Apply the -3 dB library trim after the circuit, at control rate.
+    c->vol=(OUT*.70794578f)*(1.f+TG*(tone-.5f)+TCURVE*tone*tone*tone*tone)*v/(110.f*(1.f+z/470.f));
     c->lp=1.f/(1.f+z*CABLE/5.208333333f);
     c->out=OH;
 }

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x42443231",
-  "version": 3,
+  "version": 4,
   "name": "BLUES DRIVER",
   "category": "DRV",
   "abi_minor": 4,
@@ -10,6 +10,6 @@
   "parameters": [
     {"name":"Gain","bits":8,"min":0,"max":100,"default":35,"step":1},
     {"name":"Tone","bits":8,"min":0,"max":100,"default":50,"step":1},
-    {"name":"Level","bits":8,"min":0,"max":100,"default":38,"step":1}
+    {"name":"Level","bits":8,"min":0,"max":100,"default":50,"step":1}
   ]
 }

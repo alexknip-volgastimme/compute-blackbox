@@ -23,7 +23,7 @@ assert (
     == "8f58ef898ce0450ebcf1bcff49624d1b5cb3475595ee6303cc477f9e7ce55a87"
 )
 assert struct.unpack_from("<II", original, 12) == (0x50455243, 2)
-assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 5)
+assert struct.unpack_from("<II", package.read_bytes(), 12) == (0x484B4631, 6)
 source = Path("modules/pedal-effects/harmonik-fuzz")
 spec = json.loads((source / "module.json").read_text())
 assert spec["latency_frames"] == 7
@@ -34,7 +34,7 @@ assert [
     ("HARMONICS", 8, 0, 100, 60, 1),
     ("FAT", 8, 0, 100, 50, 1),
     ("TONE", 8, 0, 100, 50, 1),
-    ("VOLUME", 8, 0, 100, 90, 1),
+    ("VOLUME", 8, 0, 100, 50, 1),
     ("DRY MIX", 8, 0, 200, 0, 1),
     ("PULSE", 8, 0, 100, 50, 1),
 ]
