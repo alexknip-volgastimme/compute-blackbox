@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN", "VOLUME",
+    {
+      "title": "MORE",
+      "editor": "MORE",
+      "fields": ["BASS", "MIDDLE", "TREBLE", "PRESENCE", "RESONANCE", "BOOST"]
+    }
+  ]
+}

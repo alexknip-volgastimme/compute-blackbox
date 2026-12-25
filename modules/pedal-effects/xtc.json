@@ -1,0 +1,83 @@
+{
+  "id": "0x58544341",
+  "version": 1,
+  "name": "XTC AMP",
+  "category": "AMP",
+  "abi_minor": 4,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 216,
+  "latency_frames": 4,
+  "parameters": [
+    {
+      "name": "GAIN",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BASS",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MIDDLE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "TREBLE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "PRESENCE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 70,
+      "step": 1
+    },
+    {
+      "name": "RESONANCE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BOOST",
+      "min": 0,
+      "max": 1,
+      "bits": 8,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    }
+  ]
+}

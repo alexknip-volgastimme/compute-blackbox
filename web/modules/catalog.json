@@ -376,6 +376,22 @@
       "minFirmware": "0.4.6"
     },
     {
+      "id": 1481917249,
+      "version": 1,
+      "name": "XTC AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/XTC-AMP.llfx",
+      "sha256": "18c90dd2d7b6ac2144bfea5b665984b3d9fe165198b06026b5b09df5554369dd",
+      "packageBytes": 3992,
+      "stateBytes": 216,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5",
+      "description": "Inspired by the Blue channel of the Bogner Ecstasy 101B."
+    },
+    {
       "id": 1347826994,
       "version": 4,
       "name": "PV52 AMP",
