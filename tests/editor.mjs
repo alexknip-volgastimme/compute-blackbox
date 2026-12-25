@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
-import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
+import {readdir,readFile} from "node:fs/promises";
+import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails, libraryName} from "../web/module-library.js";
 
 import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 import {midiPage} from "../web/llfx.js";
@@ -99,6 +99,24 @@ assert.deepEqual([nebel.category,nebel.panelButton,nebel.origin],["Reverb","REV"
 assert.deepEqual(rows.filter(row=>row.name==="DIGITAL DELAY").map(row=>[row.id,row.origin]),
   [[0x44444c32,"COMPUTE"]]);
 assert(!byId.has(0x44444c59), "Legacy DIGITAL DELAY is archived");
+// Publication is defined by the catalog. For active identities, match the
+// checked-in source descriptors to the distributed library.
+const sources=new URL("../modules/",import.meta.url);
+const activeSources=new Map();
+for (const file of await readdir(sources,{recursive:true})) {
+  if (!file.endsWith(".json")) continue;
+  const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
+  const id=Number(spec.id);
+  if (!spec.parameters || !byId.has(id)) continue;
+  assert(!activeSources.has(id),file+" repeats an active module ID");
+  activeSources.set(id,spec);
+}
+for (const {id,version,name} of rows) {
+  const spec=activeSources.get(id);
+  assert(spec,`Missing active LLFX source for ${name}`);
+  assert.equal(version,spec.version,name);
+  assert.equal(name,libraryName(spec.name),name);
+}
 const archivedPitch=await readFile(new URL("../../archive/llfx/poly-pitch/poly-pitch-v5.llfx",root));
 assert.throws(()=>checkModule(archivedPitch,true,true,true,true,true,true,false),/Pitch display/);
 assert(!byId.has(0x504f4c50));

@@ -58,11 +58,15 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
     def statement(ins):
         if ins == "nop": return ";"
-        push = re.fullmatch(r'\[--sp\] = \{rets(?:, r(1[0-5]|[0-9])(?:-r(1[0-5]|[0-9]))?)?\}', ins)
+        if ins == '[--sp] = rets':
+            return 'sp -= 4; mem[sp/4] = rets;'
+        if ins == 'pc = [sp++]':
+            return 'return_pc = mem[sp/4]; sp += 4; goto return_to_caller;'
+        push = re.fullmatch(r'\[--sp\] = \{rets, (.+)\}', ins)
         if push:
             regs = saved_registers(push)
             return ' '.join(f'sp -= 4; mem[sp/4] = {reg};' for reg in ['rets', *reversed(regs)])
-        pop = re.fullmatch(r'\{pc(?:, r(1[0-5]|[0-9])(?:-r(1[0-5]|[0-9]))?)?\} = \[sp\+\+\]', ins)
+        pop = re.fullmatch(r'\{pc, (.+)\} = \[sp\+\+\]', ins)
         if pop:
             regs = saved_registers(pop)
             return ' '.join(f'{reg} = mem[sp/4]; sp += 4;' for reg in [*regs, 'return_pc']) + ' goto return_to_caller;'
@@ -86,8 +90,6 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             rhs = (f'(int32_t){source} < 0 ? 0u-{source} : {source}' if kind == 'abs'
                    else f'{source} ? __builtin_clz({source}) : 32')
             return f'{dest} = {rhs};'
-        if re.fullmatch(r'r\d+ = rets', ins):
-            raise PcRelativeData(ins)
         bit = re.fullmatch(r'(r\d+) = (r\d+) ([&|^]) (~?)\(1 << (r\d+)\)', ins)
         if bit:
             return f'{bit[1]} = {bit[2]} {bit[3]} {bit[4]}(1u << ({bit[5]} & 31));'
@@ -225,12 +227,18 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             if unsigned_half: rhs = f'(uint16_t){rhs}'
         return f'{operand(lhs)} {op} {rhs};'
     def saved_registers(match):
-        if match[1] is None:
-            return []
-        high, low = int(match[1]), int(match[2] or match[1])
-        if high < low:
+        registers = []
+        for item in match[1].split(', '):
+            part = re.fullmatch(r'r(1[0-5]|[0-9])(?:-r(1[0-5]|[0-9]))?', item)
+            if not part:
+                raise ValueError(match[0])
+            high, low = int(part[1]), int(part[2] or part[1])
+            if high < low:
+                raise ValueError(match[0])
+            registers.extend(range(high, low-1, -1))
+        if registers != sorted(set(registers), reverse=True):
             raise ValueError(match[0])
-        return [f'r{reg}' for reg in range(low, high+1)]
+        return [f'r{reg}' for reg in reversed(registers)]
 
     decoded = bytearray()
     return_sites = []
@@ -252,6 +260,8 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             target = len(decoded) + int(local_call[1])
             if target != int(local_call[2], 16) or not 0 <= target < len(code) or target % 2:
                 raise ValueError(f'Invalid local call at {addr}: {ins}')
+            if target == len(decoded):
+                raise PcRelativeData(f'Call to next instruction at {addr}: {ins}')
             return_sites.append(len(decoded))
             output.append(f'pc_{addr}: rets = {len(decoded)}; goto pc_{target:x};')
             continue

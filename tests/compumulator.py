@@ -21,9 +21,9 @@ def package(path):
     )
 
 
-FW = package(Path(sys.argv[1]))
+FW = (Path(sys.argv[2]) if sys.argv[1] == "--cold-cab-only" else package(Path(sys.argv[1])))
 # The current CAB-IR requires the unified loader's split hardware FFT service.
-CAB_FW = package(Path(sys.argv[2])) if len(sys.argv) > 2 else FW
+CAB_FW = package(Path(sys.argv[2])) if len(sys.argv) > 2 and sys.argv[1] != "--cold-cab-only" else FW
 WET = ROOT / "tools/compumulator/scenarios/wet.json"
 DELAY = ROOT / "build/modules/DIGITAL-DELAY-TEMPO.llfx"
 
@@ -87,6 +87,44 @@ def auto_tap_test(dest):
     assert max(map(abs,left[61500:64500])) > 1000
     assert max(map(abs,left[65000:94000])) < 256
     assert max(map(abs,pcm.read(out / "usb.wav")[2*67000:2*69500])) > 1000
+
+
+def cold_cab(firmware, dest):
+    spec = dsp_scenario("full-harm", 8)
+    scenario = dest / "cold-cab.json"
+    scenario.write_text(json.dumps(dict(spec, usb_playback_open_ms=1000)))
+    options = ("--scenario", scenario, "--mode", "strict", "--usb-playback",
+               "--usb-capture", "--mhz", 360)
+    cold = run(dest / "cold-cab", *options, status=1, firmware=firmware)
+    assert [d["reason"] for d in cold["diagnostics"]] == [
+        "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
+    assert cold["usb"]["rate"] == cold["usb"]["packets"] == cold["usb"]["out_lost"] == 0
+    assert cold["usb"]["out_packets"] == 250
+    for phase in ("before", "after"):
+        state = cold[phase]
+        assert not state["usb_audio.capture.enabled"]
+        assert state["usb_audio.playback.enabled"] and state["usb_audio.playback.rate"] == 48000
+        # The warning describes the latest DMA decision. Successful OUT
+        # admission supersedes the earlier refused IN request.
+        assert state["adaptive_services"] == 8 and not state["adaptive_warning"]
+    assert cold["after"]["fx_live.enabled"] == 63 and cold["after"]["spl.long_on"] == 1
+    assert cold["last_dma_frames"] == cold["peak_dma_frames"] == 8
+    assert cold["minimum_slack_us"] > 0 and cold["peak_pcm24"] > 1000
+
+    # After the same graph has been admitted, negotiation succeeds in both
+    # directions and the host receives a complete capture window.
+    scenario.write_text(json.dumps(dict(spec, usb_attach_ms=1100)))
+    recovered = run(dest / "cab-sram", *options, "--warmup-ms", 2200, firmware=firmware)
+    state = recovered["after"]
+    assert state["fx_live.enabled"] == 63 and state["spl.long_on"] == 1
+    assert state["adaptive_services"] == 12 and not state["adaptive_warning"]
+    for stream in ("capture", "playback"):
+        assert state[f"usb_audio.{stream}.enabled"] and state[f"usb_audio.{stream}.rate"] == 48000
+    assert recovered["last_dma_frames"] == recovered["peak_dma_frames"] == 8
+    assert recovered["minimum_slack_us"] > 0 and recovered["peak_pcm24"] > 1000
+    assert recovered["usb"]["packets"] == recovered["usb"]["out_packets"] == 250
+    print("PASS early USB IN refusal, independent OUT and delayed duplex recovery")
+    return recovered
 
 
 def main():
@@ -216,24 +254,8 @@ def main():
         # POLYHARM formerly pushed this preset past the executable arena.
         six = dsp_scenario("full-harm", 8)
         immediate(six, 48000)
-        # Request IN at enumeration and open OUT independently at one second.
-        # Keep the refused IN request observable as a failed audio test.
-        heavy.write_text(json.dumps(dict(six, usb_playback_open_ms=1000)))
-        usb_args = ("--scenario", heavy, "--mode", "strict", "--usb-playback", "--usb-capture", "--mhz", 360)
-        cold = cab_run(dest / "cold-cab", *usb_args, status=1)
-        assert [d["reason"] for d in cold["diagnostics"]] == [
-            "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
-        assert cold["after"]["adaptive_warning"] and not cold["after"]["usb_audio.capture.enabled"]
-        assert cold["usb"]["out_packets"] == 250 and cold["usb"]["packets"] == 0
-        # Plug in after the guest has profiled the graph; allow enumeration
-        # to finish before capturing the full 250 ms duplex window.
-        six["usb_attach_ms"] = 1100
-        heavy.write_text(json.dumps(six))
-        r = cab_run(dest / "cab-sram", *usb_args, "--warmup-ms", 2200)
+        r = cold_cab(CAB_FW, dest)
         after = r["after"]
-        assert after["fx_live.enabled"] == 63 and after["spl.long_on"] == 1
-        assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
-        assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
         images = {m["image_address"]: m for m in r["module_ranges"]}
         leases = [(after["spl.buffers"], 33112), (after["spl.work"], 11264),
                   (after["spl.state"], after["spl.state_size"])]
@@ -259,4 +281,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1] == "--cold-cab-only":
+        out = Path(sys.argv[3])
+        out.mkdir(parents=True, exist_ok=True)
+        cold_cab(FW, out)
+    else:
+        main()
