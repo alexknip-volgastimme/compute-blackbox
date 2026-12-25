@@ -118,6 +118,25 @@ static int test_live_foot(const char *file)
     keys_at(0,++now);
     micro_foot(inst,presses,0,0);
 
+    // A recall between the raw edge and debounce must disarm the gesture too.
+    panel_buttons(FOOT_UP,(now+=100)*1000u*FM1_TICKS_PER_US);
+    assert(!llp_scene(scene));
+    keys_at(FOOT_UP,now+=5);
+    keys_at(FOOT_UP,now+=310);
+    micro_foot(inst,presses,0,0);
+    keys_at(0,++now);
+    assert(llp_edit.scene==scene);
+
+    // A single low sample is contact bounce, not a new gesture.
+    panel_buttons(FOOT_UP,(now+=100)*1000u*FM1_TICKS_PER_US);
+    assert(!llp_scene((scene+1)%4));
+    panel_buttons(0,(++now)*1000u*FM1_TICKS_PER_US);
+    keys_at(FOOT_UP,now+=5);
+    keys_at(FOOT_UP,now+=310);
+    micro_foot(inst,presses,0,0);
+    keys_at(0,++now);
+    assert(llp_edit.scene==(scene+1)%4);
+
     live_mode=0;
     keys_at(FOOT_UP,now+=100);
     micro_foot(inst,++presses,1,1);
