@@ -50,18 +50,6 @@
       "minFirmware": "0.4.5"
     },
     {
-      "id": 1263292238,
-      "version": 7,
-      "name": "KENTAUR",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "KENTAUR.llfx",
-      "sha256": "20777604b4c0491ff31d061dea05dd14ff2578034a39ac9c9b70ac4a6f637e3c",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
       "id": 1297434166,
       "version": 6,
       "name": "MUFF PRO",
@@ -237,18 +225,6 @@
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
       "sha256": "efb7e2b75cb4d5395b0ad20a5eeb83a0ac72de93325fdeb412ef98fd69362771",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.4.6"
-    },
-    {
-      "id": 1330792271,
-      "version": 6,
-      "name": "ORGANOID",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "organoid.llfx",
-      "sha256": "21d9f61f434c9155ae88579a6fb2e22512382bc93e03be6949e3362987e0b377",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6"
@@ -446,16 +422,6 @@
       "minFirmware": "0.7.0-midi"
     },
     {
-      "id": 1212238924,
-      "version": 3,
-      "name": "HALL",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "hall.llfx",
-      "sha256": "c7c25611442de0bf2c0cbd1eba5b66fa0812083da51c1d88d4ff3e6f479d31e1",
-      "origin": "LEGACY"
-    },
-    {
       "id": 1179405635,
       "version": 3,
       "name": "FLÜRESCENT MICRO",
@@ -491,6 +457,126 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1111765553,
+      "version": 3,
+      "name": "BLUES DRIVER",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "BLUES-DRIVER-v3.llfx",
+      "sha256": "7dbe88484ffbf3ba4a3706d8fba6e745b118a47284edc9a6b02df3dfe627c68c",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1347830834,
+      "version": 1,
+      "name": "PV52 DISTORTION",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "PV52-DISTORTION.llfx",
+      "sha256": "48895592c55a395846925b242025313d87173960fb9ac08b66539a68217e64fa",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1212892721,
+      "version": 5,
+      "name": "HARMONIK FUZZ",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "harmonik-fuzz.llfx",
+      "sha256": "95eb2e588b44d9a1d45a8f2b3353e66caf145e74cc5b220b29070f5e88b96a8c",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1112363841,
+      "version": 2,
+      "name": "RECTO AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "RECTO-AMP.llfx",
+      "sha256": "b72d92f844852a25cc3e5a1036397b43e3b542c290dc05a2addf2ae881cf00b3",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1111836755,
+      "version": 3,
+      "name": "BASS DRIVER",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "behswerk.llfx",
+      "sha256": "2e4a6ee261b9424e84e90e0304ac74f07f7301fb1505983432b2168d41fe4b92",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1364018993,
+      "version": 3,
+      "name": "QUADRAMASCHINE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "quadramaschine.llfx",
+      "sha256": "245604d13107888d30a99afef83e63b7b4b8fd27d9d75f721f1dfdc24fd54ab5",
+      "origin": "COMPUTE",
+      "uiVersion": 3,
+      "minFirmware": "0.8.1"
+    },
+    {
+      "id": 1313102129,
+      "version": 3,
+      "name": "NIETZSCHE DLY",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "nietzsche-dly.llfx",
+      "sha256": "5c54b25a0b0ae8325be179a1d89c323c0bea7fd540304c26b513708becd5c559",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1347175473,
+      "version": 2,
+      "name": "PALINDROM DLY",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "palindrom-dly.llfx",
+      "sha256": "0fb114fef1afa8b66ae47499818509199c6d94f2631ae092e82b50354df1f6c8",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1397772849,
+      "version": 4,
+      "name": "SPRING",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "spring-v4.llfx",
+      "sha256": "36c8ecf3a4826d217a2e331bfe5dd40242905b0270cbc5679c21ef8291341584",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
+    },
+    {
+      "id": 1380274260,
+      "version": 3,
+      "name": "REPEAT",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "repeat.llfx",
+      "sha256": "1d93bca3c3aa64f676d601af73e34891006adae6f918a355ea9d0025ee139c33",
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.7.0-midi"
     }
   ]
 }

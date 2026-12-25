@@ -18,7 +18,7 @@ const catalog = json("web/modules/catalog.json");
 const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
 assert.equal(selection.format, 1);
-assert.equal(selection.modules.length, 41, "Basic Pack requires 41 approved IDs");
+assert.equal(selection.modules.length, 48, "Basic Pack requires 48 approved IDs");
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
 assert.equal(byId.size, catalog.modules.length);
 assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.modules.length);
@@ -45,6 +45,7 @@ expected.set("web/modules/controls.json", "{\n" + controls.join(",\n") + "\n}\n"
 const modules = selection.modules.map(({id}) => {
   const row = byId.get(id);
   assert(row, `Basic Pack module ${id} is not in the active catalog`);
+  assert.equal(row.origin, "COMPUTE", `Basic Pack requires a native module: ${row.name}`);
   const file = basename(row.file);
   assert(file.endsWith(".llfx"), row.file);
   const image = read("web/modules/" + row.file);

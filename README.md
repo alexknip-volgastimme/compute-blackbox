@@ -16,7 +16,7 @@ Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for gu
 
 Choose from 125 independently installable LLFX modules. Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
 
-**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 41 effects to build with.
+**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 48 effects to build with.
 
 [**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
 
@@ -127,7 +127,7 @@ Set **Global Settings → Default Page → Live** and **Live FSW → Presets**. 
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has 123 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 41 selected modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) has 127 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 48 native COMPUTE modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
 
 ### Circuit Profiling
 

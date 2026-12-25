@@ -16,12 +16,12 @@ globalThis.fetch=async path=>new Response(await bytes(path));
 const kit=await basicFiles();
 const rollback=await basicFiles("0.5.2-dma3");
 assert.deepEqual(rollback.map(e=>e.id),kit.map(e=>e.id));
-assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,8);
-assert.equal(kit.length,41);
+assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,9);
+assert.equal(kit.length,48);
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
 for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","MASS DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
-  "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","HALL","FLÜRESCENT MICRO","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
-for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN"]) assert(!kit.some(e=>e.name===name));
+  "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","FLÜRESCENT MICRO","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
+for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
 const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
@@ -61,8 +61,8 @@ try {
   namHeader.setUint32(newer.length-4,crc32(newer.subarray(0,-4)),true);
   await upload(link,newer,1,false,true);
   await uploadImpulse(link,ir,{destinationSlot:7});
-  const kentaur=kit.find(m=>m.name==="KENTAUR");
-  await upload(link,kentaur.bytes,1,false,true);
+  const packFx=kit.find(m=>m.name==="ORANGE SQUEEZER");
+  await upload(link,packFx.bytes,1,false,true);
   const original=await snapshot();
   assert.equal(original.format,2);
   assert.equal(original.layout,"LIB5");
@@ -93,7 +93,7 @@ try {
   // Keep an unknown parameter layout in a structurally valid backup.
   const presetFile=original.files.find(f=>f.kind==="preset");
   const incompatible=presetFile.bytes.slice(), view=new DataView(incompatible.buffer);
-  view.setUint32(40+3*24,kentaur.id,true);
+  view.setUint32(40+3*24,packFx.id,true);
   function sealPreset(file) {
     let crc=0;
     for (const byte of file.subarray(4,-4)) {
@@ -140,6 +140,7 @@ try {
   await prepareRestore(link,original,status);
   await restore(link,original,status);
   assert.deepEqual(signature(await snapshot()),signature(original));
+  const kentaur={bytes:await bytes("modules/pedal-effects-v1/KENTAUR.llfx")};
   // Legacy module without a factory bank: use the public editor protocol,
   // then remove every user record and restore the packed bank offline.
   await upload(link,kentaur.bytes,1,false);

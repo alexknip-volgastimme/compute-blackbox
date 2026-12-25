@@ -18,10 +18,6 @@
       "name": "AMPERE DISTORTION"
     },
     {
-      "id": 1263292238,
-      "name": "KENTAUR"
-    },
-    {
       "id": 1297434166,
       "name": "MUFF PRO"
     },
@@ -80,10 +76,6 @@
     {
       "id": 1396918362,
       "name": "SCHWARZLOCH"
-    },
-    {
-      "id": 1330792271,
-      "name": "ORGANOID"
     },
     {
       "id": 1396912178,
@@ -150,10 +142,6 @@
       "name": "ROTOVIBE"
     },
     {
-      "id": 1212238924,
-      "name": "HALL"
-    },
-    {
       "id": 1179405635,
       "name": "FLÜRESCENT MICRO"
     },
@@ -164,6 +152,46 @@
     {
       "id": 1380275761,
       "name": "REVERB"
+    },
+    {
+      "id": 1111765553,
+      "name": "BLUES DRIVER"
+    },
+    {
+      "id": 1347830834,
+      "name": "PV52 DISTORTION"
+    },
+    {
+      "id": 1212892721,
+      "name": "HARMONIK FUZZ"
+    },
+    {
+      "id": 1112363841,
+      "name": "RECTO AMP"
+    },
+    {
+      "id": 1111836755,
+      "name": "BASS DRIVER"
+    },
+    {
+      "id": 1364018993,
+      "name": "QUADRAMASCHINE"
+    },
+    {
+      "id": 1313102129,
+      "name": "NIETZSCHE DLY"
+    },
+    {
+      "id": 1347175473,
+      "name": "PALINDROM DLY"
+    },
+    {
+      "id": 1397772849,
+      "name": "SPRING"
+    },
+    {
+      "id": 1380274260,
+      "name": "REPEAT"
     }
   ]
 }
