@@ -869,11 +869,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         }
         path.append(tiles[occupied++]);
       }
-      if ((part===1 || part===2) && !path.childElementCount)
+      const empty=!path.childElementCount;
+      if ((part===1 || part===2) && empty)
         path.append(h("span",{className:"dry",textContent:"DRY"}));
       const add=room(s) ? h("button",{className:"append",textContent:"+",ariaLabel:"Add to "+name,
         onclick:()=>openAdd(s,insert+part)}) : h("span",{className:"append move-end",textContent:"↳"});
-      dropTarget(add,insert+part);
+      dropTarget(empty ? path : add,insert+part);
       path.append(add);
       return path;
     }
@@ -1402,7 +1403,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       group.append(h("summary",{textContent:"Micro Preset"}),pick,actions,importFile);
       widgets.unshift(group);
     }
-    const move=to=>moveSlot(i,to);
+    const move=h("select",{className:"move-effect",ariaLabel:"Move "+name});
+    const targets=[["Move…",""]];
+    if (i>0) targets.push(["Move earlier",i-1]);
+    if (i<15) targets.push(["Move later",i+1]);
+    if (routed) routeSections.forEach((part,index)=>targets.push(["Move to "+part,insert+index]));
+    options(move,targets,"");
+    move.options[0].disabled=true;
+    move.onchange=()=>{
+      const to=move.value;
+      move.value="";
+      if (to!=="") moveSlot(i,Number(to));
+    };
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
       h("button",{className:"close-effect",type:"button",textContent:"← Chain",ariaLabel:"Back to signal chain",onclick:()=>{
         document.body.classList.remove("inspecting");
@@ -1415,10 +1427,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("div",{className:"block-actions"},
-        h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
-        h("button",{textContent:"→",title:"Move later",disabled:i>=15,onclick:()=>move(i+1)}),
-        ...(routed ? routeSections.map((part,index)=>h("button",{textContent:"→ "+part,
-          title:"Move to "+part,onclick:()=>moveSlot(i,insert+index)})) : []),
+        move,
         ...(routed && room(s) ? [h("button",{textContent:"Insert before",onclick:()=>openAdd(s,before+i)})] : []),
         h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)}),
         h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
