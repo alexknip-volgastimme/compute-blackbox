@@ -1,0 +1,4 @@
+{
+  "version": 2,
+  "primary": ["LEVEL", "LOW", "HIGH", "MID", "MID FREQ", "DIST", "DRY MIX"]
+}
