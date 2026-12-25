@@ -290,6 +290,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1297363505,
+      "version": 1,
+      "name": "MT2",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/mt2.llfx",
+      "sha256": "2665bdc0206e6bbf239d02eca0c5c9a9eb1604f159d842c8951071a3b1ed45ce",
+      "origin": "COMPUTE",
+      "packageBytes": 5530,
+      "stateBytes": 352,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1414480945,
       "version": 3,
       "name": "TOMMY OD",
