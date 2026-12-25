@@ -259,5 +259,22 @@ class Selection(unittest.TestCase):
                                      (directory / fwsc, directory / app))
                 self.assertEqual(len(list(directory.glob("*.fwsc"))), 2)
 
+    def test_quick_continues_after_audit_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(runner, "ROOT", Path(tmp)),
+                patch.object(runner, "run") as run,
+                patch("builtins.print"),
+            ):
+                run.side_effect = [subprocess.CalledProcessError(1, ["audit"]), None, None, None]
+                with self.assertRaises(SystemExit):
+                    runner.verify({"groups": ["quick"], "modules": []}, SimpleNamespace(), "base")
+                self.assertEqual(run.call_args.args, ("make", "m9-ble-test", "CC=gcc"))
+            log, = Path(tmp).glob("build/agent-checks/*/failures.json")
+            failure, = json.loads(log.read_bytes())
+            self.assertEqual(failure["command"][-1], "tools/agent_audit.py")
+            self.assertEqual(failure["exitCode"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
