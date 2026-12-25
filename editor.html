@@ -6,15 +6,20 @@
 <meta name="tone3000-client-id" content="t3k_pub_Hpmv7SQtF0MEC_uyNpcs6p5Zh_EHkb6G">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0b">
+<link rel="icon" href="./icons/compute.ico">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./icons/compute.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/compute-180.png">
+<link rel="manifest" href="./editor.webmanifest">
 <script type="importmap">
 {"imports":{"./llfx.js?v=editor-081":"./llfx.js?v=dma-082"}}
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
-<link rel="stylesheet" href="compute.css?v=terminal">
+<link rel="stylesheet" href="compute.css?v=install-1">
 
 <link rel="stylesheet" href="editor.css?v=move-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
+<script defer src="install-web-app.js?v=1"></script>
 </head>
 <body><main class="wrap" id="editor-view">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
@@ -250,7 +255,8 @@
   </section>
   <div class="row" hidden><button id="dev-preset" class="alt" type="button" disabled>Dev Preset (alpha)</button><output id="dev-preset-status" role="status"></output></div>
   <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
-    <a href="NOTICE.txt">Licenses and credits</a></footer>
+    <a href="NOTICE.txt">Licenses and credits</a>
+    <button type="button" id="install-web-app" hidden>Install web app</button></footer>
 </main>
 <main id="copilot" aria-label="COMPUTE Copilot" hidden>
   <header class="cp-bar">

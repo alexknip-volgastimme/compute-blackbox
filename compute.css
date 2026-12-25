@@ -24,3 +24,16 @@
   --bar: #302e24;
   --code: var(--compute-black);
 }
+
+/* Match the other footer links while keeping native button semantics. */
+footer button#install-web-app {
+  background: none;
+  border: 0;
+  color: var(--acc);
+  font: inherit;
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
