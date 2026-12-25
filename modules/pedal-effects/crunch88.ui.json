@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN",
+    "VOLUME",
+    "BASS",
+    "MIDDLE",
+    "TREBLE",
+    "PRESENCE",
+    "DEPTH"
+  ]
+}

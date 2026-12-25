@@ -1,0 +1,71 @@
+{
+  "id": "0x43383841",
+  "version": 1,
+  "name": "CRUNCH 88 AMP",
+  "category": "AMP",
+  "abi_minor": 4,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 272,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "GAIN",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BASS",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MIDDLE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "TREBLE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "PRESENCE",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "DEPTH",
+      "min": 0,
+      "max": 100,
+      "bits": 8,
+      "default": 50,
+      "step": 1
+    }
+  ]
+}
