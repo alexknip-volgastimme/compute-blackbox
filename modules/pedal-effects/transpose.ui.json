@@ -4,8 +4,14 @@
     "SHIFT",
     "ATTACK",
     "VOLUME",
-    "MIX",
-    "DETUNE"
+    {
+      "title": "MORE",
+      "fields": [
+        "MODE",
+        "MIX",
+        "DETUNE"
+      ]
+    }
   ],
   "controls": {
     "SHIFT": {

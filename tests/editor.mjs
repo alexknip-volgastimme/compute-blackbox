@@ -163,7 +163,20 @@ for (const row of rows) {
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     const count=bytes[32], end=68+24*count+v.getUint32(64,true);
     const ui=decodeModuleUI(bytes.subarray(end-2-v.getUint16(end-4,true),end-4),count);
-    assert.deepEqual(ui.fields.map(f=>f.widget),row.name==="POLYPITCH" ? [3,0,0] : [1,1,1,1,1]);
+    assert.deepEqual(ui.fields.map(f=>f.widget),row.name==="POLYPITCH" ? [3,0,0] : [1,1,1,1,1,0]);
+    if (row.name==="TRANSPOSE") {
+      const old=await readFile(new URL("../archive/llfx/transpose/transpose-v1.llfx",import.meta.url));
+      assert.deepEqual(checkModule(old),{id:row.id,version:1});
+      for (let i=0;i<5;i++) {
+        const at=68+i*24;
+        assert.deepEqual([...bytes.subarray(at,at+22)],[...old.subarray(at,at+22)]);
+      }
+      assert.equal(bytes[68+5*24+20],40);
+      assert.deepEqual(ui.sections.map(s=>s.panel),["MORE"]);
+      assert.deepEqual(ui.fields.map(f=>f.group),[0,0,0,1,1,1]);
+      const meta=end-v.getUint16(end-2,true);
+      assert.deepEqual(ui.fields.map((_,i)=>bytes[meta+10+14*i+2]),[0,1,2,4,5,3]);
+    }
   }
   if (row===nebel) {
     // The granular engine keeps its original controls without a Tails switch.
@@ -300,7 +313,7 @@ for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["TRANSPOSE",
     const p=slot.params[0];
     assert.deepEqual([p.min,p.max,p.step,p.value,p.semitones],[0,48,1,24,true]);
   } else if (name==="TRANSPOSE") {
-    assert.deepEqual(slot.params.map(p=>p.choices[p.value]),["-2 st","50%","0 dB","100%","0 ct"]);
+    assert.deepEqual(slot.params.map(p=>p.choices[p.value]),["-2 st","50%","0 dB","100%","0 ct","GUITAR"]);
     spec.parameters.forEach((p,i)=>assert.deepEqual(slot.params[i].choices,p.choices));
   }
   else {

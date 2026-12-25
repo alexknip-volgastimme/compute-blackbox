@@ -1,13 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x54524e53",
-  "version": 1,
+  "version": 2,
   "name": "TRANSPOSE",
   "category": "PIT",
   "abi_minor": 4,
   "raw_input": true,
   "state_bytes": 16812,
-  "latency_frames": 3,
+  "latency_frames": 576,
   "parameters": [
     {
       "name": "SHIFT",
@@ -504,6 +504,18 @@
         "+98 ct",
         "+99 ct",
         "+100 ct"
+      ]
+    },
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "GUITAR",
+        "BASS"
       ]
     }
   ]

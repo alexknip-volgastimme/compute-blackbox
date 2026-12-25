@@ -125,11 +125,12 @@ static void detune(void)
 static void sustain(void)
 {
     // Compare the wet fundamental and original on bass, guitar and the upward octave.
-    const double notes[]={30.87,41.2,110.,440.};
+    const double notes[]={30.87,41.2,61.74,73.42,82.41,110.,220.,440.};
     const int shifts[]={-12,-7,-5,-2,-1,1,2,7,12};
-    for (unsigned n=0;n<4;++n) for (unsigned j=0;j<9;++j) {
+    for (int mode=0;mode<=1;++mode) for (unsigned n=mode ? 0 : 2;n<8;++n)
+    for (unsigned j=0;j<9;++j) {
         Transpose s={0};
-        uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={12+shifts[j],100,12,100,100};
+        uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={12+shifts[j],100,12,100,100,mode};
         double w=notes[n]*6.283185307179586/48000, out=w*exp2(shifts[j]/12.);
         double re=0,im=0,dry_re=0,dry_im=0;
         for (int t=0;t<96000;t+=8) {
@@ -147,8 +148,97 @@ static void sustain(void)
     }
 }
 
+static void signal8(int32_t *pcm, int t)
+{
+    for (int i=0; i<8; ++i) {
+        double a=6.283185307179586*(t+i)/48000.;
+        pcm[2*i]=pcm[2*i+1]=(int)(1100000*sin(82.41*a)+580000*sin(123.47*a)+370000*sin(220*a));
+    }
+}
+
+static void continuous(void)
+{
+    // Branch every 20 ms from a continuous three-tone input. Count
+    // reactions within 16 and 22 ms without resetting the reference voice.
+    int within22=0;
+    for (int down=1; down<=7; ++down) {
+        Transpose s={0};
+        uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={12-down,0,12,100,100};
+        int within16=0;
+        for (int t=0; t<4800+100*960; t+=8) {
+            if (t>=4800 && t%960==0) {
+                Transpose live=s, muted=s;
+                int lag=0;
+                for (; lag<1056; lag+=8) {
+                    int32_t x[16], z[16]={0};
+                    signal8(x,t+lag);
+                    llfx_process(&live,p,x,8);
+                    llfx_process(&muted,p,z,8);
+                    int i=0;
+                    while (i<8 && abs(x[2*i]-z[2*i])<=167772) ++i;
+                    if (i<8) { lag+=i; break; }
+                }
+                within16+=lag<768;
+                within22+=lag<1056;
+            }
+            int32_t x[16];
+            signal8(x,t);
+            llfx_process(&s,p,x,8);
+        }
+        assert(within16>=51); // median per interval
+    }
+    assert(within22>=630); // P90 over all 700 probes
+}
+
+static void transitions(void)
+{
+    Transpose s={0};
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={10,0,12,100,100};
+    int last=0;
+    for (int t=0; t<48000; t+=8) {
+        if (t==8000 || t==16000 || t==16024 || t==18000) p[MODE]^=1;
+        if (t==20000) p[SHIFT]=0;
+        if (t==24000) p[SHIFT]=12;
+        if (t==28000) p[SHIFT]=19;
+        if (t==36000) p[SHIFT]=7;
+        int32_t x[16], dry[16];
+        signal8(x,t);
+        memcpy(dry,x,sizeof x);
+        llfx_process(&s,p,x,8);
+        if (t>=24064 && t<28000) assert(!memcmp(x,dry,sizeof x));
+        for (int i=0; i<16; i+=2) {
+            assert(abs(x[i]-last)<160000);
+            last=x[i];
+        }
+    }
+}
+
+static void short_mute(void)
+{
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={10,0,12,100,100};
+    int fast=0, deferred=0;
+    Transpose s={0};
+    for (int t=0; t<48000; t+=8) {
+        int32_t x[16];
+        signal8(x,t);
+        llfx_process(&s,p,x,8);
+        if (t>=4800 && t%480==0) {
+            Transpose z=s;
+            silence(&z,p,75); // 12.5 ms
+            int ringing=z.settled<48;
+            int32_t hit[16]={1800000,1800000};
+            llfx_process(&z,p,hit,8);
+            if (z.starting) {
+                assert(!ringing && hit[6]>0);
+                ++fast;
+            } else if (ringing) ++deferred;
+        }
+    }
+    assert(fast && deferred);
+}
+
 int main(void)
 {
-    intervals(); endpoints(); bursts(); detune(); sustain();
-    puts("PASS TRANSPOSE grid, dry, gain, RAW mute, onsets, re-enable and bass/guitar pitch");
+    intervals(); endpoints(); bursts(); detune(); sustain(); continuous(); transitions(); short_mute();
+    puts("PASS TRANSPOSE grid, dry, gain, RAW mute, onsets, re-enable, pitch, continuous response, edits and short mutes");
 }
