@@ -79,6 +79,7 @@ button,summary {cursor:pointer}
 }
 .preset-buttons,.preset-files,.preset-name {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .preset-buttons,.preset-files {padding-top:10px;border-top:1px solid var(--line);margin:10px 0}
+.preset-files {grid-template-columns:9fr 11fr}
 #live-new {grid-column:1/-1}
 #preset-actions button {font:600 .88rem/1.2 var(--control-font);min-width:0;padding:6px 3px;min-height:36px}
 #preset-actions>label,#preset-color legend {color:var(--dim);font-size:.87rem;padding:0}
