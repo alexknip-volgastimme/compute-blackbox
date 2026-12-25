@@ -304,6 +304,7 @@ fn main_run() -> Result<()> {
     let usb_underruns = m.soc.usb.audio_underruns;
     let usb_out = m.soc.usb.playback_packets;
     let usb_lost = m.soc.usb.playback_lost;
+    let counter_start_tick = m.soc.periph.cycles;
     m.soc.usb.audio.clear();
     let b = &mut m.soc.periph.blackbox;
     let capture_clock = b.clock.mhz();
@@ -483,7 +484,7 @@ fn main_run() -> Result<()> {
     let end_tick = m.soc.periph.cycles;
     let b = &m.soc.periph.blackbox;
     let scale = 1e6 / hz as f64;
-    let span = end_tick.saturating_sub(start_tick).max(1) as f64;
+    let span = end_tick.saturating_sub(counter_start_tick).max(1) as f64;
     let pcm: Vec<u8> = b
         .output
         .iter()
@@ -521,6 +522,7 @@ fn main_run() -> Result<()> {
         "overwritten_blocks":b.overruns-over,"masked_blocks":b.masked_overruns-masked,"dma_gap_frames":b.gap_frames,
         "cpu0_irq_percent":100.0*(b.irq_time-irq_ticks) as f64/span,
         "cpu1_scheduled_percent":100.0*(b.core1_ticks_run-c1_run) as f64/span,
+        "counter_start_tick":counter_start_tick,
         "instructions":[m.cpu.insn_count-instructions[0],m.cpu1.as_ref().map_or(0,|c|c.insn_count)-instructions[1]],
         "final_pc":[m.cpu.pc,m.cpu1.as_ref().map(|c|c.pc)],"ticks_per_second":hz,"capture_ticks":end_tick.saturating_sub(start_tick),
         "sampled_stack_peak_bytes":stack_use,"epochs":epochs,"module_ranges":ranges,"before":before,"after":after,

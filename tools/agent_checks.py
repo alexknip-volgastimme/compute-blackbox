@@ -1,6 +1,7 @@
 """Select existing offline COMPUTE checks. Run from any directory."""
 
 import argparse
+from itertools import zip_longest
 import json
 import os
 import re
@@ -11,19 +12,13 @@ import tempfile
 from pathlib import Path
 
 import agent_limits
+from build_artifacts import current_build
+from llfx_inventory import active_inventory, flat_pedal_effect, inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 LIB5_PROFILES = ("m12-unified", "m12-modern")
 PROFILE = LIB5_PROFILES[0]
-MODULE_GOALS = [
-    "pedal-effects",
-    "streckwerk",
-    "kentaur",
-    "mistress",
-    "tempo-delay",
-    "nam",
-]
 EDITOR = [
     "editor",
     "demo_editor",
@@ -33,7 +28,15 @@ EDITOR = [
     "quadramaschine_tables",
     "telemetry",
     "bluetooth_report",
+    "storage",
+    "ui_refs",
+    "minimum_dma",
 ]
+BROWSER = (
+    "editor_events_browser", "usb_incremental_browser", "demo_editor_browser",
+    "chocolate_browser", "sequence_browser", "rom_browser", "firmware_identity",
+    "effect_menu_browser", "wireless_library_browser", "telemetry_browser",
+)
 NATIVE_PROBES = {
     "chorus-bbd",
     "elady",
@@ -69,6 +72,9 @@ SPECIAL = {
     "transpose": "transpose-test",
     "polyharm": "pitch-test",
     "poly-octave": "pitch-test",
+    "platform": "platform-test",
+    "bass-operator": "bass-operator-test",
+    "pitschlock": "pitschlock-test",
 }
 SYSTEM_HOST = ["test", "abi14-test", "spl2-test", "wireless-library-test", "sequence-host-test"]
 SYSTEM_MODEL = [
@@ -81,17 +87,6 @@ SYSTEM_MODEL = [
 
 def output(*cmd, cwd=ROOT):
     return subprocess.check_output(cmd, cwd=cwd, text=True)
-
-
-def inventory(cwd=ROOT):
-    # Make is authoritative for nonmatching manifest/source/output names and case.
-    rows = {}
-    for line in output("make", "-Bn", *MODULE_GOALS, cwd=cwd).splitlines():
-        if line.startswith("python3 sdk/llfx/build.py "):
-            _, _, manifest, source, target, *_ = shlex.split(line)
-            if manifest.startswith("modules/"):
-                rows[manifest] = (source, target)
-    return rows
 
 
 def changed(base):
@@ -126,10 +121,9 @@ def select(paths, mode):
             groups.add("audit")
         elif name in ("tools/agent_limits.json", "tools/agent_limits.py"):
             groups.add("full")
-        elif name in ("tests/usb_incremental_browser.py", "tests/demo_editor_browser.py",
-                      "tests/editor_events_browser.py", "tests/chocolate_browser.py"):
+        elif name in {f"tests/{test}.py" for test in BROWSER}:
             groups.add("browser")
-        elif name in ("tests/demo_editor.mjs", "tests/chocolate.mjs"):
+        elif name in {f"tests/{test}.mjs" for test in EDITOR}:
             groups.add("editor")
         elif name == "tests/agent_llfx.mjs":
             groups.add("llfx-catalog")
@@ -137,6 +131,8 @@ def select(paths, mode):
             ("tools/agent_", "tests/agent_", ".github/workflows/agent-checks")
         ):
             groups.add("workflow")
+        elif name == "tools/llfx_inventory.py":
+            groups.add("full")
         elif name in probes:
             owned = {
                 m
@@ -186,9 +182,9 @@ def select(paths, mode):
                 if (
                     p.suffix == ".json"
                     and not name.endswith(".ui.json")
-                    and p.is_file()
+                    and (ROOT / p).is_file()
                 ):
-                    spec = json.loads(p.read_bytes())
+                    spec = json.loads((ROOT / p).read_bytes())
                     if "parameters" in spec and "id" in spec and name not in rows:
                         raise ValueError(
                             f"{name}: register the new LLFX in the Make module goals"
@@ -217,7 +213,7 @@ def select(paths, mode):
     if mode == "release":
         groups.update(("release", "distributed"))
     if "all-modules" in groups:
-        modules.update(rows or inventory())
+        modules = set(active_inventory(ROOT, rows or inventory()))
     return {"groups": sorted(groups), "modules": sorted(modules)}
 
 
@@ -234,7 +230,7 @@ def run(*cmd, cwd=ROOT):
     subprocess.run(cmd, cwd=cwd, check=True)
 
 
-def module_checks(manifests, rows, check):
+def module_checks(manifests, rows, check, full_library):
     tests = set()
     for m in manifests:
         pkg = rows[m][1]
@@ -245,6 +241,8 @@ def module_checks(manifests, rows, check):
             tests.add("equalizers-test")
         if "/ettorebox/" in m:
             tests.add("ettorebox-test")
+        if not full_library and flat_pedal_effect(m):
+            check(PY, "tests/pedal_effects.py", m)
         if key in NATIVE_PROBES:
             check(PY, f"tests/{key}.py", pkg)
         if key in HOST_PROBES:
@@ -270,8 +268,7 @@ def module_checks(manifests, rows, check):
                 exe,
             ):
                 check(exe)
-    if tests:
-        check("make", "-k", *sorted(tests))
+    return tests
 
 
 def build_firmware(cwd, profile):
@@ -281,6 +278,8 @@ def build_firmware(cwd, profile):
     if len(packages) != 1:
         raise ValueError("Expected one freshly built Black Box package")
     fw = cwd / packages[0]
+    if current_build(fw.parent)[0] != fw:
+        raise ValueError(f"Build output and manifest disagree: {fw}")
     run(PY, "tests/package.py", fw.parent.relative_to(cwd), cwd=cwd)
     return fw
 
@@ -295,14 +294,17 @@ def snapshot(cwd, manifests, system, profile):
     for manifest in manifests:
         if manifest not in rows:
             continue
-        src, pkg = rows[manifest]
-        run(PY, "sdk/llfx/build.py", manifest, src, pkg, cwd=cwd)
-        if manifest == "modules/nam/module.json":
-            engine, pkg = pkg, "build/modules/NAM-DUAL.llfx"
-            run("node", "modules/nam/build.mjs", engine, pkg, cwd=cwd)
+        _, pkg = rows[manifest]
         selected[manifest] = pkg
     metrics = {}
     if selected:
+        # Rebuild only selected targets. This makes the comparison independent
+        # of old toolchains or any missing implicit include in a Make rule.
+        run("make", "-Bk", *selected.values(), cwd=cwd)
+        nam = "modules/nam/module.json"
+        if nam in selected:
+            engine, selected[nam] = selected[nam], "build/modules/NAM-DUAL.llfx"
+            run("node", "modules/nam/build.mjs", engine, selected[nam], cwd=cwd)
         values = json.loads(
             output(
                 "node",
@@ -315,10 +317,7 @@ def snapshot(cwd, manifests, system, profile):
         metrics = {manifest: values[pkg] for manifest, pkg in selected.items()}
     fw = build_firmware(cwd, profile) if system else None
     if fw:
-        # Multiple releases may have been built in the same profile directory.
-        version = json.loads((fw.parent / "manifest.json").read_bytes())["version"]
-        app = (fw.parent / f"COMPUTE-{version}.bin" if isinstance(version, str)
-               else next(fw.parent.glob("COMPUTE-*.bin")))
+        _, app = current_build(fw.parent)
         size = app.stat().st_size
         linkmap = (fw.parent / "compute.map").read_text()
         slot = int(re.search(r"^XIP\s+0x\w+\s+(0x\w+)\s", linkmap, re.MULTILINE)[1], 16)
@@ -455,6 +454,7 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
     for key in ("last_dma_frames", "peak_dma_frames"):
         if reports[0].get(key) != reports[1].get(key):
             raise ValueError(f"{key} differs, repeat at a common FIXED size before comparing load")
+    validate_timing_pair(reports, renders)
     checks = agent_limits.timing_checks(*reports, args.limits)
     same_pcm = reports[0]["output_sha256"] == reports[1]["output_sha256"]
     if exact:
@@ -484,6 +484,30 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
         )
 
 
+def validate_timing_pair(reports, renders):
+    a, b = reports
+    for key in ("emulator_sha256", "patch_sha256", "usb_sie_ns"):
+        if a["provenance"][key] != b["provenance"][key]:
+            raise ValueError(f"{key} differs between performance captures")
+    for key in ("mode", "rate", "requested_dma", "frames", "capture_clock_mhz", "clock_mhz", "ticks_per_second"):
+        if a[key] != b[key]:
+            raise ValueError(f"{key} differs between performance captures")
+    if [mhz for _, mhz in a["pll2_transitions"]] != [mhz for _, mhz in b["pll2_transitions"]]:
+        raise ValueError("CPU clock transitions differ between performance captures")
+    for report in reports:
+        if report["diagnostics"] or report["minimum_slack_us"] is None or report["minimum_slack_us"] <= 0:
+            raise ValueError("Strict comparison needs two valid captures with positive IRQ slack")
+
+    def dma_trace(path):
+        with path.with_name("blocks.jsonl").open() as trace:
+            for line in trace:
+                block = json.loads(line)
+                yield block["rate"], block["frames"], block["end"]
+
+    if any(x != y for x, y in zip_longest(*(dma_trace(path) for path in renders))):
+        raise ValueError("DMA trace differs, repeat at a common FIXED size before comparing load")
+
+
 def verify(plan, args, base):
     groups, manifests = set(plan["groups"]), plan["modules"]
     system = "system" in groups
@@ -492,147 +516,153 @@ def verify(plan, args, base):
     out = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     print("Evidence:", out, flush=True)
     (ROOT / "build/host").mkdir(exist_ok=True)
-    if groups & {"audit", "workflow", "quick"}:
-        run(PY, "tools/agent_audit.py")
-    if groups & {"workflow", "quick"}:
-        run(PY, "tests/agent_checks.py")
-    if "quick" in groups:
-        run("make", "test")
-        run("make", "m9-ble-test", "CC=gcc")
     failures = []
 
     def gate(fn, *arguments):
         try:
-            fn(*arguments)
-        except (ValueError, subprocess.CalledProcessError) as error:
+            return fn(*arguments)
+        except (ValueError, AssertionError, OSError, subprocess.CalledProcessError) as error:
             print(f"FAIL {fn.__name__}: {error}", flush=True)
             failures.append({"check": fn.__name__, "error": str(error)})
-
-    if system or manifests:
-        after, fw = snapshot(ROOT, manifests, system, args.profile)
-        with tempfile.TemporaryDirectory(prefix="compute-base-") as tmp:
-            old = Path(tmp)
-            run("git", "clone", "--quiet", "--local", "--no-checkout", str(ROOT), old)
-            run("git", "checkout", "--quiet", "--detach", base, cwd=old)
-            before, base_fw = snapshot(
-                old, manifests, system, args.base_profile or args.profile
-            )
-            # Exercise both real slots without rebuilding the module inventory.
-            images = [fw] if system else []
-            if system and args.profile in LIB5_PROFILES:
-                other, = (p for p in LIB5_PROFILES if p != args.profile)
-                extra, companion = snapshot(ROOT, [], True, other)
-                prior, _ = snapshot(old, [], True, other)
-                before[other], after[other] = prior["firmware"], extra["firmware"]
-                images.append(companion)
-            delta = {
-                k: {
-                    n: v - before[k][n]
-                    for n, v in row.items()
-                    if n in before.get(k, {})
-                }
-                for k, row in after.items()
-            }
-            report = {
-                "evidence": "static build bytes",
-                "profile": args.profile,
-                "baseProfile": args.base_profile or args.profile,
-                "base": base,
-                "head": output("git", "rev-parse", "HEAD").strip(),
-                "workingTreeChanged": bool(output("git", "status", "--porcelain")),
-                "before": before,
-                "after": after,
-                "delta": delta,
-            }
-            (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
-            diffs = {key: row for key, row in delta.items() if any(row.values())}
-            print(
-                f"Compared {len(delta)} components; changed sizes in bytes: {diffs}",
-                flush=True,
-            )
-            gate(
-                agent_limits.require_checks,
-                out / "memory-limits.json",
-                agent_limits.memory_checks(before, after, args.limits),
-            )
-            if "release" in groups:
-                for image in images:
-                    gate(check_release, old, ROOT, image)
-            if manifests:
-                gate(check_identities, old, manifests)
-            if system or args.dsp:
-                gate(compare_audio, old, fw, base_fw, manifests, args, out)
+            return None
 
     def check(*cmd):
-        # Preserve existing exit codes while collecting independent diagnostics.
         try:
             run(*cmd)
-        except subprocess.CalledProcessError as error:
-            failures.append(
-                {"command": list(map(str, cmd)), "exitCode": error.returncode}
-            )
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"FAIL {shlex.join(map(str, cmd))}: {error}", flush=True)
+            failure = {"command": list(map(str, cmd)), "error": str(error)}
+            if isinstance(error, subprocess.CalledProcessError):
+                failure["exitCode"] = error.returncode
+            failures.append(failure)
             return False
         return True
 
+    if groups & {"audit", "workflow", "quick"}:
+        check(PY, "tools/agent_audit.py")
+    if groups & {"workflow", "quick"}:
+        check(PY, "tests/agent_checks.py")
+    if "quick" in groups:
+        check("make", "test")
+        check("make", "m9-ble-test", "CC=gcc")
+
+    before, after, images = {}, {}, {}
+    profiles = [args.profile] if system else []
+    if system and args.profile in LIB5_PROFILES:
+        profiles.extend(p for p in LIB5_PROFILES if p != args.profile)
+    for profile in profiles:
+        result = gate(snapshot, ROOT, [], True, profile)
+        if result is not None:
+            data, images[profile] = result
+            after[profile] = data["firmware"]
+
+    modules_built = None
+    if manifests:
+        modules_built = gate(snapshot, ROOT, manifests, False, args.profile)
+        if modules_built is not None:
+            after.update(modules_built[0])
+
+    if system or manifests:
+        with tempfile.TemporaryDirectory(prefix="compute-base-", dir=parent) as tmp:
+            old = Path(tmp)
+            if check("git", "clone", "--quiet", "--local", "--no-hardlinks",
+                     "--no-checkout", str(ROOT), old) and check(
+                         "git", "-C", old, "checkout", "--quiet", "--detach", base
+                     ):
+                for profile in profiles:
+                    base_profile = (args.base_profile or profile) if profile == args.profile else profile
+                    result = gate(snapshot, old, [], True, base_profile)
+                    if result is not None:
+                        data, base_fw = result
+                        before[profile] = data["firmware"]
+                        if profile in images:
+                            target = out if profile == args.profile else out / profile
+                            target.mkdir(exist_ok=True)
+                            gate(compare_audio, old, images[profile], base_fw, [], args, target)
+                if manifests:
+                    old_modules = gate(snapshot, old, manifests, False, args.profile)
+                    if old_modules is not None:
+                        before.update(old_modules[0])
+                    gate(check_identities, old, manifests)
+                    if args.dsp and modules_built is not None and old_modules is not None:
+                        gate(compare_audio, old, None, None, manifests, args, out)
+                if "release" in groups:
+                    for image in images.values():
+                        gate(check_release, old, ROOT, image)
+        delta = {
+            k: {n: v - before[k][n] for n, v in row.items() if n in before.get(k, {})}
+            for k, row in after.items()
+        }
+        report = {
+            "evidence": "static build bytes",
+            "profile": args.profile,
+            "baseProfile": args.base_profile or args.profile,
+            "base": base,
+            "head": output("git", "rev-parse", "HEAD").strip(),
+            "workingTreeChanged": bool(output("git", "status", "--porcelain")),
+            "before": before,
+            "after": after,
+            "delta": delta,
+        }
+        (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
+        diffs = {key: row for key, row in delta.items() if any(row.values())}
+        print(f"Compared {len(before.keys() & after.keys())} components; changed sizes in bytes: {diffs}", flush=True)
+        gate(agent_limits.require_checks, out / "memory-limits.json",
+             agent_limits.memory_checks(before, after, args.limits))
+
+    make_tests = set()
     if manifests:
         check(PY, "sdk/llfx/categories.py", "--check")
-        module_checks(manifests, inventory(), check)
+        make_tests.update(module_checks(manifests, inventory(), check, "all-modules" in groups))
     if "all-modules" in groups:
-        check("make", "-k", "pedal-effects-test", "output-volume-test", "cab-host-test")
+        make_tests.update(("pedal-effects-test", "output-volume-test", "cab-host-test"))
+    if system:
+        check("make", "-k", "m9-ble-test", "CC=gcc")
+        make_tests.update(SYSTEM_HOST)
+    if "midi" in groups:
+        make_tests.add("midi-emu-test")
+    if "release" in groups:
+        make_tests.update(("installer-check", "compumulator-test"))
+    if make_tests:
+        check("make", "-k", *sorted(make_tests))
     if "editor" in groups:
         for name in EDITOR:
             check("node", f"tests/{name}.mjs")
     if "browser" in groups:
-        for name in (
-            "editor_events_browser",
-            "usb_incremental_browser",
-            "demo_editor_browser",
-            "chocolate_browser",
-            "sequence_browser",
-            "rom_browser",
-        ):
+        for name in BROWSER:
             check(PY, f"tests/{name}.py")
     if "installer" in groups:
         check("node", "tests/installer.mjs")
+        check("node", "tests/firmware_update.mjs")
         check(PY, "tests/rom_recovery.py")
     if groups & {"workflow", "llfx-catalog"}:
         check("node", "tests/agent_llfx.mjs")
     if groups & {"workflow", "distributed"}:
         check("node", "tests/agent_packages.mjs")
     if system:
-        check("make", "-k", "m9-ble-test", "CC=gcc")
-        check("make", "-k", *SYSTEM_HOST)
+        fw = images.get(args.profile)
         if args.profile in (*LIB5_PROFILES, "m12-nor-dump", "m12-restore"):
             if check(
                 "cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"
             ):
                 check("node", "tests/nor_dump.mjs", out / "nor-model")
-            for image in images:
+            for image in images.values():
                 check(PY, "tests/nor_dump_compumulator.py", image, out / ("nor-" + image.parent.name))
                 if image.parent.name in LIB5_PROFILES:
                     check(PY, "tests/dma_fixed_nam_compumulator.py", image,
                           out / ("cold-" + image.parent.name), "--cold-only")
-        for name in SYSTEM_MODEL:
-            check(PY, f"tests/{name}.py", fw, out / name)
-        check(
-            PY,
-            "tests/dma_recovery_live.py",
-            fw,
-            "docs/bench-assets/pulses-48k.wav",
-            out / "recovery",
-            "--case",
-            "sustained",
-        )
-    if "midi" in groups:
-        check("make", "midi-emu-test")
-    if "release" in groups:
-        check("make", "-k", "installer-check", "compumulator-test")
-        try:
-            bypass_reference(fw, out / "hygiene")
-        except subprocess.CalledProcessError as error:
-            failures.append(
-                {"command": list(map(str, error.cmd)), "exitCode": error.returncode}
+                    if "release" not in groups:
+                        check(PY, "tests/compumulator.py", "--cold-cab-only", image,
+                              out / ("usb-" + image.parent.name))
+        if fw:
+            for name in SYSTEM_MODEL:
+                check(PY, f"tests/{name}.py", fw, out / name)
+            check(
+                PY, "tests/dma_recovery_live.py", fw, "docs/bench-assets/pulses-48k.wav",
+                out / "recovery", "--case", "sustained",
             )
+            if "release" in groups:
+                gate(bypass_reference, fw, out / "hygiene")
     if failures:
         (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
         raise SystemExit(
