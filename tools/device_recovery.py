@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -366,6 +367,92 @@ def apply(dev, chip, operation):
     print("Verified all 1 MiB, including protected areas")
 
 
+# Only an original, direct LIB5/LIB6 archive verified before USB attachment
+# can authorize a native replay. Live firmware can be partially erased.
+NATIVE_CHIPS = (0x856014, 0xEF4014, 0xC84014, 0xC22014)
+NATIVE_PRESERVE = frozenset((0x9A, 0xA3, 0xA5, *range(0xBA, 0xBF), 0xDF, 0xE6, 0xEE, 0xEF))
+
+
+@dataclass(frozen=True)
+class NativePlan:
+    target: bytes
+    sectors: tuple
+    start: int
+
+    def holds(self, address, length):
+        base = address - address % BLOCK
+        return (0 < length <= BLOCK and address + length <= base + BLOCK and
+                self.start <= base < 0xFD000 and base // BLOCK not in NATIVE_PRESERVE and
+                base in self.sectors)
+
+
+def native_backup(data):
+    backup, saved_id = unpack(data)
+    check(saved_id in NATIVE_CHIPS and not active_update(backup), "Unsupported NOR or pending service")
+    check(backup[OTA[0]:OTA[1]] == b"\xff" * (OTA[1]-OTA[0]), "Not a direct idle capture")
+    result = subprocess.run(["node", str(Path(__file__).with_name("native_backup.mjs"))],
+                            input=data, capture_output=True, timeout=60)
+    check(not result.returncode and result.stdout == b"verified",
+          "Cannot verify native backup, installed package or library against this checkout")
+    return backup, saved_id
+
+
+def native_plan(current, backup, chip_id, saved_id):
+    check(saved_id == chip_id and chip_id in NATIVE_CHIPS and len(current) == len(backup) == SIZE,
+          "Snapshot size or JEDEC mismatch")
+    _, start, _ = descriptor(decode(backup[96:128]), b"app_dir_head")
+    check(start in (0x4000, 0x6000) and current[:start] == backup[:start], "SPL/config mismatch")
+    check(not active_update(backup) and backup[OTA[0]:OTA[1]] == b"\xff" * (OTA[1]-OTA[0]),
+          "Not a direct idle capture")
+    pending = active_update(current)
+    if pending:
+        check(pending == 0xE4F00 and struct.unpack_from("<I", current, pending+72)[0] == OTA[0],
+              "Foreign OTA staging")
+        stage = subprocess.run(["node", str(Path(__file__).with_name("native_backup.mjs")),
+                                "stage", str(int(start == 0x6000))],
+                               input=current[OTA[0]:OTA[1]], capture_output=True, timeout=30)
+        check(not stage.returncode and stage.stdout == b"verified", "Unknown active RAM service")
+    changed = [a for a in range(0, SIZE, BLOCK) if current[a:a+BLOCK] != backup[a:a+BLOCK]]
+    check(all(current[a:a+4] != b"\x55\xaa\xaa\x55" for a in changed),
+          "Possible live RF journal in a sector scheduled for replacement")
+    # Invalidate the app even if only user data changed. After this barrier
+    # retire OTA, restore data, then directories and application body.
+    if changed and start not in changed:
+        changed.append(start)
+    changed.sort(key=lambda a: (0 if a == 0xE4000 else 4 if a == start else
+                                3 if a < 0x54000 else 2 if a in (0xBF000, 0xC0000) else 1, -a))
+    op = NativePlan(backup, tuple(changed), start)
+    check(all(op.holds(a, BLOCK) for a in changed), "Protected sector differs from the original capture")
+    return op
+
+
+def apply_native(dev, chip, op):
+    """Only for a verified direct backup. Re-enter ROM after interruption."""
+    start = op.start
+    check(op.sectors and op.sectors[-1] == start and op.holds(start, BLOCK), "Missing publication barrier")
+    dev.window = op
+    try:
+        dev.erase_sector(start)
+        check(dev.read_range(start, BLOCK, chip.io) == b"\xff" * BLOCK, "Cannot invalidate app head")
+        for index, address in enumerate(op.sectors[:-1], 1):
+            check(op.holds(address, BLOCK), "Native sector outside approved plan")
+            dev.write_sector(address, op.target[address:address+BLOCK])
+            print(f"Verified {index}/{len(op.sectors)}", flush=True)
+        for offset in range(start + usb.IO, start + BLOCK, usb.IO):
+            dev.flash_write(offset, op.target[offset:offset+usb.IO])
+        # WL82 uses 512-byte writes. Stage all but the two physical CRC
+        # bytes, then repeat the same chunk with only those bits changed.
+        dev.flash_write(start, b"\xff\xff" + op.target[start+2:start+usb.IO])
+        image = dev.read_range(0, SIZE, chip.io)
+        check(image == op.target[:start] + b"\xff\xff" + op.target[start+2:],
+              "NOR differs before application publication")
+        dev.flash_write(start, op.target[start:start+usb.IO])
+        check(dev.read_range(0, SIZE, chip.io) == op.target, "Incomplete native restore. Re-enter ROM.")
+    finally:
+        dev.window = None
+    print("Application published and all 256 sectors verified")
+
+
 def probe_layout(current, backup, chip_id, saved_id):
     """Read-only bench comparison. Never authorize a write or infer cold ROM entry."""
     check(saved_id == chip_id and len(current) == len(backup) == SIZE, "Snapshot size or JEDEC mismatch")
@@ -383,7 +470,7 @@ def probe_layout(current, backup, chip_id, saved_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["probe-layout", "inspect", "backup", "preflight", "restore", "legacy", "factory", "check"])
+    parser.add_argument("action", choices=["native-restore", "probe-layout", "inspect", "backup", "preflight", "restore", "legacy", "factory", "check"])
     parser.add_argument("file", nargs="?", type=Path, help="Device backup, raw BIN or factory FWSC")
     parser.add_argument("--sha256", help="Original SHA-256 for raw BIN")
     parser.add_argument("--loader", type=Path, default=Path("wl82loader.bin"))
@@ -397,11 +484,14 @@ def main():
     backup = official = bank = saved_id = None
     if args.action != "factory" and (args.assets or args.firmware_only):
         parser.error("Bank selection is for factory only")
-    if args.write and args.action not in ("restore", "legacy", "factory"):
+    if args.write and args.action not in ("native-restore", "restore", "legacy", "factory"):
         parser.error("This action is read-only")
     if args.stock_proof and args.action not in ("inspect", "restore"):
         parser.error("Stock proof is for inspect or restore only")
-    if args.action == "probe-layout":
+    if args.action == "native-restore":
+        check(args.file and args.file.stat().st_size == SIZE+44, "Select a direct .compute-device archive")
+        backup, saved_id = native_backup(args.file.read_bytes())
+    elif args.action == "probe-layout":
         check(args.file and args.file.stat().st_size == SIZE+44, "Select a direct .compute-device archive")
         backup, saved_id = unpack(args.file.read_bytes())
     elif args.action in ("inspect", "restore", "legacy", "preflight"):
@@ -468,17 +558,23 @@ def main():
                 dev.run_app()
             return
         check(saved_id in (None, chip.flash_id), "JEDEC mismatch")
-        operation = plan(current, backup=backup, official=official, bank=bank)
+        if args.action == "native-restore":
+            operation = native_plan(current, backup, chip.flash_id, saved_id)
+        else:
+            operation = plan(current, backup=backup, official=official, bank=bank)
         print(f"{len(operation.sectors)} differing sectors")
         if operation.sectors:
             print("Erase + verify (4 KiB each):", " ".join(f"{a:05x}" for a in operation.sectors))
         if args.write and operation.sectors:
             save_verified(args.folder, current, chip.flash_id)
             dev.keepalive()
-            apply(dev, chip, operation)
+            if args.action == "native-restore":
+                apply_native(dev, chip, operation)
+            else:
+                apply(dev, chip, operation)
         elif not args.write:
             print("Dry run only. Re-enter ROM with --write to apply.")
-        if args.write or (layout and not active_update(current)):
+        if args.write or (args.action != "native-restore" and layout and not active_update(current)):
             dev.run_app()
     finally:
         msc.close()
