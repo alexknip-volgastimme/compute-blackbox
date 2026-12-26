@@ -514,7 +514,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
     require(known,"Unknown source firmware. No changes were made.");
     return known[0];
   }
-  for(const version of ["0.8.8","0.8.6-lib6","0.8.7-switching"]) {
+  for(const version of ["0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"]) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
