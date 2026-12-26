@@ -3,7 +3,11 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef TEST_CAB2
+#include "../modules/pedal-effects/cab2/cab2.c"
+#else
 #include "../modules/pedal-effects/cabinet/cabinet.c"
+#endif
 
 enum { N=4096 };
 static int32_t dry[2*N], test[2*N], wide[2*N];

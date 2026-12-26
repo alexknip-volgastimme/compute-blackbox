@@ -410,7 +410,7 @@ glitschmaschine-host-test: m8-test glitschmaschine cab-ir
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
 .PHONY: cab cab-test cab-ir
-cab: cab-open cab-ir cabinet
+cab: cab-open cab-ir cabinet cab2
 
 CABINET_SRC := $(PEDAL_FX)/cabinet
 .PHONY: cabinet cabinet-test
@@ -423,6 +423,20 @@ cabinet-test: cabinet
 	mkdir -p build/host
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 tests/cabinet.c -lm -o build/host/cabinet
 	build/host/cabinet
+
+CAB2_SRC := $(PEDAL_FX)/cab2
+.PHONY: cab2 cab2-test
+cab2: build/modules/cab/CAB2.llfx
+
+build/modules/cab/CAB2.llfx: $(CAB2_SRC)/module.json $(CAB2_SRC)/cab2.c $(CAB2_SRC)/module.ui.json $(CAB2_SRC)/bank.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+cab2-test: cab2
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -DTEST_CAB2 tests/cabinet.c -lm -o build/host/cab2-controls
+	build/host/cab2-controls
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 tests/cab2.c -lm -o build/host/cab2
+	build/host/cab2
 
 CAB_IR_SRC := $(PEDAL_FX)/cab-ir
 CAB_IR_NAMES := Atlanta 212modern 1960A 1960V Recto SVT
@@ -450,7 +464,7 @@ cab-open-test: cab-open ritmik-amp build/modules/pedal-effects/poly-pitch-st.llf
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/cab_recording.c modules/pedal-effects/cab-open/cab.c -o build/host/cab-recording
 	build/host/cab-recording
 
-cab-test: cab-ir cab-open-test cabinet-test
+cab-test: cab-ir cab-open-test cabinet-test cab2-test
 	python3 tests/cab.py
 	node tests/cab_transport.mjs
 
