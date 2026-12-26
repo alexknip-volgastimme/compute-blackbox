@@ -236,8 +236,10 @@ static unsigned store_free_sectors(const StoreDirectory *d)
 #if COMPUTE_LIB6
 // This NOLOAD object is never a source of persistent state. CPU0 owns it.
 // Also discard a tentative winner when the second read or a label fails.
+static void bank_invalidate(void);
 static STORE_COLD void store_invalidate(void)
 {
+    bank_invalidate();
     store_ready=0;
     directory_bank=-1;
     memset(&library,0,sizeof library);
@@ -516,7 +518,7 @@ static STORE_COLD unsigned store_commit(StoreDirectory *next)
     if (store_erase(addr) || store_program(addr+256,body+256,sizeof *next-256) ||
         store_verify(addr+256,body+256,sizeof *next-256) ||
         store_program(addr,body,256) || store_verify(addr,body,256)) {
-        store_ready=0;
+        store_invalidate();
         return FX_IO;
     }
 #else

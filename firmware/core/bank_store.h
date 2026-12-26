@@ -88,7 +88,7 @@ static unsigned bank_focus(unsigned b)
 
 static unsigned llp_mount(void)
 {
-    llp_ready=0;
+    bank_invalidate();
     unsigned ticks[BANK_COUNT][LLP_SLOTS+1];
     if ((!store_ready && store_mount()) || journal_mount(ticks)) return FX_IO;
     memset(bank_pages,0,sizeof bank_pages);
@@ -142,7 +142,9 @@ static unsigned llp_mount(void)
             }
         }
     }
-    return bank_focus(bank_active);
+    unsigned rc=bank_focus(bank_active);
+    if (!rc) journal_good=1;
+    return rc;
 }
 
 static unsigned llp_cache(unsigned slot)

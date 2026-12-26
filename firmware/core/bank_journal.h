@@ -27,6 +27,12 @@ static uint8_t journal_side, journal_row, work_row, bank_active;
 static unsigned work_sequence;
 static int journal_good;
 
+static void bank_invalidate(void)
+{
+    llp_ready=journal_good=0;
+    llp_cached=-1;
+}
+
 static int bank_index(unsigned uid)
 {
     if (uid) for (unsigned i=0;i<BANK_COUNT;++i) if (library.bank[i].uid==uid) return i;
@@ -120,7 +126,6 @@ static unsigned journal_mount(unsigned ticks[BANK_COUNT][LLP_SLOTS+1])
     bank_active=b<0 ? 0 : b;
     LlpWorking w;
     if (llp_work_mount(&w)) return FX_IO;
-    journal_good=1;
     return FX_OK;
 }
 
@@ -141,7 +146,7 @@ static unsigned journal_rotate(const LlpWorking *w)
 
 static unsigned llp_work_write(LlpWorking *w)
 {
-    if (!journal_good || !llp_valid(&w->preset) || work_sequence==UINT32_MAX) return FX_IO;
+    if (!store_ready || !llp_ready || !journal_good || !llp_valid(&w->preset) || work_sequence==UINT32_MAX) return FX_IO;
     w->magic=LLP_WORK_MAGIC;
     w->uid=library.bank[bank_active].uid;
     w->sequence=++work_sequence;
@@ -153,7 +158,7 @@ static unsigned llp_work_write(LlpWorking *w)
 
 static unsigned bank_select(unsigned slot,unsigned scene)
 {
-    if (!journal_good || llp_generation>=UINT32_MAX-1) return FX_IO;
+    if (!store_ready || !llp_ready || !journal_good || llp_generation>=UINT32_MAX-1) return FX_IO;
     BankDelta d={llp_generation+1,library.bank[bank_active].uid,slot*4+scene,0};
     d.crc=bank_crc(&d,sizeof d);
     journal_select(bank_active,slot,scene,d.tick);

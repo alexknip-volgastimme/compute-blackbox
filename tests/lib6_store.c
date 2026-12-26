@@ -154,6 +154,33 @@ static void read_cost(unsigned slot, unsigned calls, unsigned bytes)
     reads6=bytes6=0;
     assert(!llp_cache(slot) && reads6==calls && bytes6==bytes);
 }
+static void failed_checkpoint(LlpPreset p)
+{
+    provision();
+    assert(!bank_replace(7,&p,7));
+    LlpWorking w={.origin=7,.preset=p,.dirty=1,.bank=llp_sound_epoch()},saved;
+    assert(!llp_work_write(&w));
+    cut_at=mutations+1;
+    assert(bank_edit(BANK_CREATE,1,(const uint8_t *)"bad",3,0)==FX_IO);
+    cut_at=0;
+    unsigned before=mutations;
+    fail_read_after=2;
+    assert(store_mount()==FX_IO);
+    unavailable();
+    assert(!llp_ready && !journal_good && llp_cached==-1);
+    assert(llp_work_write(&w)==FX_IO && bank_select(7,1)==FX_IO);
+    assert(!store_mount());
+    assert(llp_work_write(&w)==FX_IO && bank_select(7,1)==FX_IO);
+    assert(!llp_mount());
+    reads6=0;
+    assert(!llp_mount());
+    fail_read_after=reads6;
+    assert(llp_mount() && !llp_ready && !journal_good);
+    assert(llp_work_write(&w)==FX_IO && bank_select(7,1)==FX_IO);
+    reboot();
+    assert(before==mutations && !llp_work_mount(&saved) && !memcmp(&saved,&w,sizeof w));
+    puts("PASS failed directory commit, remount and final bank page keep the previous working checkpoint");
+}
 static void imports_and_power(LlpPreset p)
 {
     provision();
@@ -592,6 +619,7 @@ int main(int argc,char **argv)
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }
     assert(store_free_sectors(&library)==147);
     objects();
+    failed_checkpoint(p);
     imports_and_power(p);
     stress(p);
     mixed(p);
