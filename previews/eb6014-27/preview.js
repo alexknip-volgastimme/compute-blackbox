@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {identifyStock,selectedLink} from "./stock-midi.js";
 import {installedLabel,readFirmwareInfo} from "./firmware-info.js";
-import {backupDevice,verifiedArchive} from "./recovery.js";
-import {analyze} from "./diagnose.js";
+import {backupDevice} from "./recovery.js";
+import {analyze,diagnosticVersion} from "./diagnose.js?v=27.2";
 import {nativeFactory,lib5Factory,lib5Stock,officialImage,firmwareURL,serviceImage} from "./stock-plan.js";
 import {factoryBank,editorURL} from "./stock-assets.js";
 import {verifyFactorySounds} from "./stock-sounds.js";
@@ -10,6 +10,7 @@ import {sha256hex} from "./pxpkg.js";
 
 const $=id=>document.getElementById(id);
 const log=s=>{ $("log").textContent+=s+"\n"; };
+const logHeader="EB6014 diagnostics · "+diagnosticVersion+" · read-only";
 const status=s=>{ $("status").textContent=s; };
 const services=new Map();
 let selected,busy=false;
@@ -30,9 +31,16 @@ function action(id,fn) {
     controls();
     const name=$(id).textContent;
     status(name+"…");
+    if(id==="check") $("log").textContent=logHeader+"\n";
     log("› "+name);
-    try { await fn(); status(name+" complete"); }
-    catch(e) { log("Stopped · "+e.message); status(e.message); }
+    try {
+      await fn();
+      if(id==="check") log("Result · recognized backup (diagnostics only)");
+      status(name+" complete");
+    } catch(e) {
+      log((id==="check" ? "Result · refused · " : "Stopped · ")+e.message);
+      status(e.message);
+    }
     finally { busy=false; controls(); }
   };
 }
@@ -62,14 +70,13 @@ async function detect(manual=false) {
   }
   selected=dev;
   $("device").textContent=installedLabel(dev)+" · "+dev.id.text;
-  log($("device").textContent);
+  log("USB MIDI · "+(dev.id.text==="BlackBox_020" ? "Stock V20" : "identity received"));
   log("JEDEC requires a NOR capture. No service started.");
 }
 action("detect",()=>detect());
 action("pair",()=>detect(true));
 action("check",async()=>{
   const bytes=new Uint8Array(await file("archive",0x100000+44).arrayBuffer());
-  await verifiedArchive(bytes);
   await analyze(bytes,log);
 });
 action("resources",async()=>{
@@ -105,4 +112,4 @@ action("sounds",async()=>{
 });
 $("copy").onclick=()=>navigator.clipboard.writeText($("log").textContent)
   .then(()=>status("Log copied"),()=>status("Select the log text to copy it."));
-log("EB6014 · Legacy · diagnostic only");
+log(logHeader);
