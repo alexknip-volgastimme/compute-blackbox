@@ -15,7 +15,7 @@ import {planPacking} from "./packing.js";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
 const prepareCab=async (...args)=>(await import("./cab-wav.js")).prepareCab(...args);
-const localModule=async (...args)=>(await import("./nam.js?v=editor-081")).localModule(...args);
+const localModule=async (...args)=>(await import("./nam.js?v=nam-import-1")).localModule(...args);
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -381,7 +381,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
-        "Replacing this NAM engine can break its Micro Presets. NAM v5 increases Input Gain above 50. To keep them, cancel and make a full backup first. Use Installer → Advanced → Upgrade NAM in backup… before replacing the module. Continue anyway?"
+        "Replacing this NAM engine may make its Micro Presets incompatible. Continue?"
       )) throw Error("NAM replacement cancelled.");
     }
     return sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);

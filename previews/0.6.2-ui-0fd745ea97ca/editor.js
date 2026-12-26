@@ -11,7 +11,7 @@ import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,cat
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
-import {localModule} from "./nam.js?v=nam-5";
+import {localModule} from "./nam.js?v=nam-import-1";
 import {startMemory} from "./memory.js?v=usage-6";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -265,7 +265,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
-        "Replacing this NAM engine can break its Micro Presets. NAM v5 increases Input Gain above 50. To keep them, cancel and make a full backup first. Use Library → Upgrade NAM in backup… before replacing the module. Continue anyway?"
+        "Replacing this NAM engine may make its Micro Presets incompatible. Continue?"
       )) throw Error("NAM replacement cancelled.");
     }
     return sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
@@ -1944,24 +1944,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       status("Checking GitHub and installed modules…");
       return updateInstalled(link,await refresh(),device,status,sendModule);
     });
-  };
-  $("nam-upgrade").onclick=()=>$("nam-backup").click();
-  $("nam-backup").onchange=async event=>{
-    const file=event.target.files[0];
-    if (!file) return;
-    event.target.value="";
-    const result=$("nam-upgrade-result");
-    result.hidden=false;
-    result.textContent="Checking backup and NAM engines…";
-    $("nam-upgrade").disabled=true;
-    try {
-      const {upgradeNamBackup}=await import("./nam-backup.js?v=nam-5");
-      const {copy,count}=await upgradeNamBackup(file);
-      saveFile(copy,file.name.replace(/\.compute-backup$/i,"")+"-NAM-v5.compute-backup");
-      result.textContent=`Updated ${count} NAM bank(s) in the downloaded copy. Keep the original. Restore in the installer replaces all pedal data.`;
-    } catch (error) {
-      result.textContent=error.message;
-    } finally { $("nam-upgrade").disabled=false; }
   };
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
