@@ -440,11 +440,11 @@ def apply_native(dev, chip, op):
             print(f"Verified {index}/{len(op.sectors)}", flush=True)
         for offset in range(start + usb.IO, start + BLOCK, usb.IO):
             dev.flash_write(offset, op.target[offset:offset+usb.IO])
-        # WL82 uses 512-byte writes. Stage all but the two physical CRC
-        # bytes, then repeat the same chunk with only those bits changed.
-        dev.flash_write(start, b"\xff\xff" + op.target[start+2:start+usb.IO])
+        # WL82 transfers two 256-byte pages per write. Keep both erased
+        # through verification, then issue one command. This is NOT atomic:
+        # after a cut in that command independent ROM access may be needed.
         image = dev.read_range(0, SIZE, chip.io)
-        check(image == op.target[:start] + b"\xff\xff" + op.target[start+2:],
+        check(image == op.target[:start] + b"\xff" * usb.IO + op.target[start+usb.IO:],
               "NOR differs before application publication")
         dev.flash_write(start, op.target[start:start+usb.IO])
         check(dev.read_range(0, SIZE, chip.io) == op.target, "Incomplete native restore. Re-enter ROM.")

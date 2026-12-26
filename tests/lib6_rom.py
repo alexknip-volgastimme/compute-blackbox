@@ -14,23 +14,32 @@ class NativeNor(Nor):
     def __init__(self, source, start):
         super().__init__(source)
         self.start = start
-        self.erase_cut = self.publish_cut = None
+        self.erase_cut = self.publish_cut = self.lost_ack = None
+        self.programmed = set()
 
     def execute(self, cmd, out, count, timeout):
         op, addr, length = struct.unpack_from(">HIH", cmd)
         if op == usb.ERASE_SECTOR and self.erase_cut == addr:
             self.data[addr : addr + 2031] = b"\xff" * 2031
             raise usb.DeviceGone("torn erase")
-        if op == usb.WRITE_FLASH and addr == self.start and out[:2] != b"\xff\xff":
+        if op == usb.ERASE_SECTOR:
+            self.programmed.difference_update(range(addr, addr + r.BLOCK, 256))
+        if op == usb.WRITE_FLASH:
             assert length == len(out) == usb.IO and r.u16(cmd, 9) == r.crc(out)
-            assert self.data[addr : addr + 2] == b"\xff\xff"
-            assert self.data[addr + 2 : addr + usb.IO] == out[2:]
-            n = self.publish_cut if self.publish_cut is not None else usb.IO
-            self.data[addr : addr + n] = out[:n]
-            if self.publish_cut is not None:
+            assert not addr % 256
+            pages = range(addr, addr + length, 256)
+            assert self.programmed.isdisjoint(pages), "page programmed twice"
+            self.programmed.update(pages)
+            if addr == self.start and self.publish_cut is not None:
+                assert self.data[addr : addr + length] == b"\xff" * length
+                n = self.publish_cut
+                self.data[addr : addr + n] = out[:n]
                 raise usb.DeviceGone("torn publication")
-            return b""
-        return super().execute(cmd, out, count, timeout)
+        result = super().execute(cmd, out, count, timeout)
+        if self.lost_ack == (op, addr):
+            self.lost_ack = None
+            raise usb.ScsiError("ack lost after successful command")
+        return result
 
     def writable(self, addr):
         return (
@@ -98,17 +107,25 @@ class Emergency(unittest.TestCase):
                     for a in (0xE4000, 0xA4000, 0xBF000, 0x54000, start + 0x800, start)
                 ]
                 + [("erase_cut", a) for a in (start, 0xE4000, 0xA4000)]
-                + [("publish_cut", n) for n in (1, 2, 31, 32, 320, 511)]
+                + [("publish_cut", n) for n in (1, 2, 31, 32, 255, 256, 257, 320, 511)]
+                + [("lost_ack", (cmd, a)) for cmd, a in (
+                    (usb.ERASE_SECTOR, start), (usb.WRITE_FLASH, start + usb.IO),
+                    (usb.WRITE_FLASH, start), (usb.WRITE_FLASH, 0x54000)
+                )]
             )
             for call, cut in probes:
                 bus = NativeNor(dirty, start)
                 dev = usb.Uboot(bus)
                 setattr(bus, call, cut)
-                with self.assertRaises(usb.DeviceGone):
+                with self.assertRaises(usb.ScsiError if call == "lost_ack" else usb.DeviceGone):
                     r.apply_native(dev, CHIP, op)
                 self.assertIsNone(dev.window)
                 if call == "publish_cut":
-                    self.assertEqual(bus.data[start + 2 :], good[start + 2 :])
+                    self.assertEqual(bus.data[: start + cut], good[: start + cut])
+                    self.assertEqual(bus.data[start + cut : start + usb.IO], b"\xff" * (usb.IO - cut))
+                    self.assertEqual(bus.data[start + usb.IO :], good[start + usb.IO :])
+                elif call == "lost_ack" and cut == (usb.WRITE_FLASH, start):
+                    self.assertEqual(bus.data, good)
                 else:
                     self.assertEqual(bus.data[start : start + 2], b"\xff\xff")
                 setattr(bus, call, None)
@@ -129,7 +146,7 @@ class Emergency(unittest.TestCase):
             mode,
             profile,
             len(op.sectors),
-            "writable sectors, 15 cuts, torn migration recovery",
+            "writable sectors,", len(probes), "faults, torn migration recovery",
         )
 
 
