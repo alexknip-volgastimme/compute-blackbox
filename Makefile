@@ -694,3 +694,14 @@ spl2-test: m7-test
 	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/conditional.json tests/fixtures/minimum-dma/pass.c build/host/dma-conditional.llfx
 	build/host/spl2 --minimum-dma build/host/dma-static.llfx build/host/dma-conditional.llfx
 	node tests/minimum_dma.mjs
+
+.PHONY: lib6-store-test
+lib6-store-test:
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/store-mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/store-wet-delay.o
+	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -O1 -DCOMPUTE_LIB6=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/store-mistress.o build/host/store-wet-delay.o tests/lib6_store.c -lm -o build/host/lib6-store
+	build/host/lib6-store

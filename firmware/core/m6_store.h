@@ -48,7 +48,7 @@ typedef struct {
     uint8_t owner[STORE_SECTORS]; // Zero, one-based full-page owner, or STORE_SHARED.
 #if COMPUTE_LIB6
     uint16_t reserved;
-    uint32_t schema, next_uid, reserved_words[2];
+    uint32_t schema, next_uid, watermark, reserved_word;
     BankInfo bank[BANK_COUNT];
 #endif
     uint32_t checksum;
@@ -148,7 +148,7 @@ static STORE_COLD int store_valid(const StoreDirectory *d)
 {
 #if COMPUTE_LIB6
     if (!d->revision || d->revision>STORE_REV_MAX || d->schema!=LIB6_SCHEMA || d->reserved ||
-        d->reserved_words[0] || d->reserved_words[1] || d->bank[0].uid!=1 ||
+        d->watermark==UINT32_MAX || d->reserved_word || d->bank[0].uid!=1 ||
         d->bank[0].length!=7 || memcmp(d->bank[0].name,"DEFAULT",7)) return 0;
     unsigned required=1, owned=0;
     for (unsigned i=0;i<BANK_COUNT;++i) {

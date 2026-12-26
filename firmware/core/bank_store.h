@@ -89,11 +89,12 @@ static unsigned bank_focus(unsigned b)
 static unsigned llp_mount(void)
 {
     llp_ready=0;
-    if ((!store_ready && store_mount()) || journal_mount()) return FX_IO;
+    unsigned ticks[BANK_COUNT][40];
+    if ((!store_ready && store_mount()) || journal_mount(ticks)) return FX_IO;
     memset(bank_pages,0,sizeof bank_pages);
     memset(bank_counts,0,sizeof bank_counts);
     bank_spare=0;
-    llp_generation=journal.tick;
+    llp_generation=journal.tick>library.watermark ? journal.tick : library.watermark;
     for (unsigned s=2;s<STORE_SECTORS;++s) {
         if (library.owner[s]!=STORE_PRESET_BANK) continue;
         BankHeader h;
@@ -112,7 +113,7 @@ static unsigned llp_mount(void)
         bank_spare=spare;
     }
     if (!bank_spare) return FX_DAMAGED;
-    unsigned last=journal.tick;
+
     for (unsigned b=0;b<BANK_COUNT;++b) {
         uint8_t seen[5]={0};
         for (unsigned g=0;g<8;++g) {
@@ -127,7 +128,7 @@ static unsigned llp_mount(void)
                 unsigned k=h.item[i].slot;
                 if (seen[k/8]&(1u<<(k%8))) return FX_DAMAGED;
                 seen[k/8]|=1u<<(k%8);
-                if (t>last && k==h.changed) journal.cursor[b].valid[k/8]&=~(1u<<(k%8));
+                if (t>ticks[b][k]) journal.cursor[b].valid[k/8]&=~(1u<<(k%8));
             }
             if (t>journal.tick && h.changed<40) {
                 bank_active=b;
@@ -173,6 +174,7 @@ static __attribute__((noinline)) unsigned bank_membership(unsigned b,unsigned g,
     if (drop) next.owner[drop]=0;
     if (add) next.bank[b].mask|=1u<<g;
     else next.bank[b].mask&=~(1u<<g);
+    next.watermark=llp_generation+1;
     ++next.revision;
     return store_commit(&next);
 }
@@ -193,6 +195,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         const LlpPreset *p=replacement;
         if (i!=change) {
             if (bank_record(src,&before,i,&data)) return FX_DAMAGED;
+            data.scene=llp_last_scene(slot);
             p=&data;
         }
         bank_describe(h,n++,slot,p);
@@ -245,6 +248,7 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
             if (rc) return rc;
             bank_pages[b][g]=0;
             --bank_counts[b];
+            ++llp_generation;
             return bank_focus(b);
         }
     } else {

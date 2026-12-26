@@ -120,7 +120,11 @@ typedef struct {
     uint8_t used, scene[LLP_PER_GROUP], color[LLP_PER_GROUP];
     char name[LLP_PER_GROUP][FX_SLOTS+1];
 } LlpGroup;
+#if COMPUTE_LIB6
+static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".noinit")));
+#else
 static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".fx_states")));
+#endif
 static int llp_cached = -1, llp_ready;
 static unsigned llp_selected = LLP_SLOTS, llp_generation;
 _Static_assert(LLP_HI - LLP_LO == 2*LLP_GROUPS*M6_SECTOR && LLP_HI <= 0xa3000,

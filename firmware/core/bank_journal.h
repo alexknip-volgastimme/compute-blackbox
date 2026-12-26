@@ -80,7 +80,7 @@ static unsigned llp_work_mount(LlpWorking *latest)
     return FX_OK;
 }
 
-static unsigned journal_mount(void)
+static unsigned journal_mount(unsigned ticks[BANK_COUNT][40])
 {
     journal_good=0;
     journal=(BankSnapshot){.magic=J_MAGIC,.active=1,.tick=1};
@@ -92,6 +92,8 @@ static unsigned journal_mount(void)
         if (snap.serial==journal.serial) return FX_DAMAGED;
         if (snap.serial>journal.serial) { journal=snap; journal_side=i; }
     }
+    for (unsigned i=0;i<BANK_COUNT;++i)
+        for (unsigned k=0;k<40;++k) ticks[i][k]=journal.tick;
     if (journal.serial) for (unsigned i=0;i<J_ROWS;++i) {
         BankDelta d;
         if (llp_read(journal_base()+256+i*16,&d,sizeof d)) return FX_IO;
@@ -99,7 +101,10 @@ static unsigned journal_mount(void)
         journal_row=i+1;
         if (d.crc!=bank_crc(&d,sizeof d) || d.tick<=journal.tick || d.position>160) continue;
         int b=bank_index(d.uid);
-        if (b>=0) journal_select(b,d.position/4,d.position%4,d.tick);
+        if (b>=0) {
+            journal_select(b,d.position/4,d.position%4,d.tick);
+            if (d.position<160) ticks[b][d.position/4]=d.tick;
+        }
         else journal.tick=d.tick;
     }
     int b=bank_index(journal.active);
