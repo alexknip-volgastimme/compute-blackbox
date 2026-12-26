@@ -14,9 +14,17 @@ const experiments = [
   release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];
 export const defaultVersion = builds[0].version;
-// Keep recovery and diagnostic images out of the public picker.
+// The public installer can recommend an existing package independently of the LIB5 tools.
 export function installerChoices() {
-  return [builds[0], ...experiments.filter(entry=>["0.8.4-dma","0.8.5-lib6-proxy","0.8.6-lib6"].includes(entry.version))];
+  return [
+    {version:"0.8.6-lib6", label:"Recommended"},
+    {version:defaultVersion, label:"LIB5 Legacy"},
+  ];
+}
+export function installerLinkChoice(version) {
+  if (version==="0.8.4-dma" || version==="0.8.5-lib6-proxy")
+    return {version, label:"Experimental"};
+  return installerChoices().find(entry=>entry.version===version);
 }
 
 async function getBytes(url) {

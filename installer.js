@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-6e296734c042";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-25908118650d";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-93bb96dde9a5";
+import {loadBuild,defaultVersion,installerChoices,installerLinkChoice} from "./catalog.js?v=dist-99735d265039";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-93bb96dde9a5";
+import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-99735d265039";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -73,7 +73,8 @@ function render() {
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
   const installed=device?.firmwareInfo;
   const crossing=transition(device,build);
-  if(crossing) cleanRequested=false;
+  const canReset=build?.layout!=="LIB6" || installed?.layout==="LIB6";
+  if (crossing || !canReset) cleanRequested=false;
   $("migration-note").hidden=!crossing;
   $("keep-data").hidden = !build || legacyLink || installed?.layout!=="LIB5" ||
     build.layout!=="LIB5" || (installed.version===build.version && installed.build===build.build);
@@ -87,7 +88,6 @@ function render() {
   $("devinfo").hidden = !id;
   $("install").hidden = !!loader;
   const clean=(factory6(device,build) || cleanRequired(device,build)) && !loader;
-  const canReset=build?.layout!=="LIB6" || installed?.layout==="LIB6";
   $("mode-label").hidden=!!loader || legacyLink || clean || crossing || !canReset;
   $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean || crossing || !canReset;
   $("clean-install").checked=clean || cleanRequested;
@@ -473,14 +473,21 @@ const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-
 const choices=installerChoices();
 const picker=$("firmware-version");
 $("version-control").hidden=legacyLink || choices.length<2;
-picker.replaceChildren(...choices.map(({version})=>new Option(
-  version+" · "+(version===defaultVersion ? "Recommended" : "Experimental"),version)));
-let selectedVersion=choices.find(row=>row.version===linkedVersion)?.version ?? defaultVersion;
+const linkedChoice=installerLinkChoice(linkedVersion);
+let selectedVersion=linkedChoice?.version ?? choices[0].version;
+picker.replaceChildren(...choices.map(({version,label})=>new Option(version+" · "+label,version)));
+let linkedOption;
+if (linkedChoice && !choices.some(row=>row.version===selectedVersion)) {
+  linkedOption=new Option(linkedChoice.version+" · "+linkedChoice.label,linkedChoice.version);
+  linkedOption.hidden=true;
+  linkedOption.disabled=true;
+  picker.append(linkedOption);
+}
 picker.value=selectedVersion;
-if (selectedVersion!==defaultVersion || linkedVersion===defaultVersion) $("basic-modules").checked=false;
 picker.onchange=()=>{
   if (writing || probing || legacyLink || !choices.some(row=>row.version===picker.value)) return;
   selectedVersion=picker.value;
+  linkedOption?.remove();
   $("basic-modules").checked=false;
   cleanRequested=false;
   const url=new URL(window.location.href);
