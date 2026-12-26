@@ -39,10 +39,12 @@ function layout(raw) {
     return {kind:"unknown", info:"Unknown or interrupted firmware. Use a known good backup for recovery."};
   const contents = text.decode(app.subarray(0,end));
   if (!contents.includes("OP-PRODUCT:")) return {kind:"stock", info:"Possible stock firmware. Verify with official FWSC."};
-  const identity = contents.match(/COMPUTE\|([^|\0]+)\|(?:Legacy|Modern)\|(LIB[45])\|[0-9.]+\|[a-f0-9]{12,40}\0/);
+  const identity = contents.match(/COMPUTE\|([^|\0]+)\|(?:Legacy|Modern)\|(LIB[456])\|[0-9.]+\|[a-f0-9]{12,40}\0/);
   const build = identity?.[1] ?? contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
   const slot = dir.getUint32(40,true);
   const modern=start===0x6000, packed=identity?.[2]==="LIB5";
+  if (identity?.[2]==="LIB6" && slot===(modern?0x4d740:0x4f740) && contents.includes(modern?"UFS8":"UFS7"))
+    return {kind:"unified",layout:"LIB6",info:"COMPUTE LIB6 · "+(modern?"Modern":"Legacy")+" · "+build};
   const marker=packed ? (modern ? "UFS6" : "UFS5") : (modern ? "UFS4" : "UFS3");
   if (slot===(modern ? 0x41740 : 0x43740) && contents.includes(marker))
     return {kind:"unified",layout:identity?.[2] ?? "LIB4",info:"COMPUTE "+(identity?.[2] ?? "LIB4")+" · "+(start===0x6000?"Modern":"Legacy")+" · "+(build || "unknown build")};

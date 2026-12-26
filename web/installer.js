@@ -2,7 +2,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
-import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
+import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
 import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-895a6066f1a6";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
@@ -44,15 +44,18 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
+const transition=(selected,pkg)=>!!selected && !!pkg && (lib6Writers.includes(selected.id?.text) ||
+  (pkg.layout==="LIB6" && /^BlackBox_97[45]$/.test(selected.id?.text)) ||
+  (pkg.layout==="LIB5" && /^BlackBox_97[67]$/.test(selected.id?.text)));
 const cleanRequired=(selected,pkg)=>!!selected && !!pkg &&
-  (pkg.layout==="LIB5" ? selected.firmwareInfo?.layout!=="LIB5" : selected.firmwareInfo?.layout==="LIB5");
+  !transition(selected,pkg) && (pkg.layout==="LIB5" ? selected.firmwareInfo?.layout!=="LIB5" : selected.firmwareInfo?.layout==="LIB5");
 const migration=(selected,pkg)=>{
   const id=selected?.id;
-  return ["LIB4","LIB5"].includes(pkg?.layout) && (migrationServices.includes(id?.text) ||
+  return transition(selected,pkg) || ["LIB4","LIB5"].includes(pkg?.layout) && (migrationServices.includes(id?.text) ||
     (id && (id.model==="BlackBox" || id.model==="") &&
      (id.text!==pkg.product || cleanRequested || cleanRequired(selected,pkg))));
 };
-const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
+const hasStore = id => ["BlackBox_971", "BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975","BlackBox_976","BlackBox_977"].includes(id?.text);
 const session=pedalSession(log, ()=>{
   if (writing || probing) return;
   device=null; $("state").textContent="Check USB connection"; render();
@@ -67,27 +70,30 @@ function render() {
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
   const installed=device?.firmwareInfo;
+  const crossing=transition(device,build);
+  if(crossing) cleanRequested=false;
+  $("migration-note").hidden=!crossing;
   $("keep-data").hidden = !build || legacyLink || installed?.layout!=="LIB5" ||
     build.layout!=="LIB5" || (installed.version===build.version && installed.build===build.build);
   $("firmware-version").disabled=legacyLink || writing || probing;
-  if (legacyLink) $("basic-modules").checked=false;
-  $("basic-modules").disabled = legacyLink || writing || !build;
+  if (legacyLink || crossing) $("basic-modules").checked=false;
+  $("basic-modules").disabled = legacyLink || crossing || writing || !build;
   for (const action of ["backup","restore","clear"])
-    $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975"].includes(id?.text);
+    $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975","BlackBox_976","BlackBox_977"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = !id;
   $("install").hidden = !!loader;
   const clean=cleanRequired(device,build) && !loader;
-  $("mode-label").hidden=!!loader || legacyLink || clean;
-  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean;
+  $("mode-label").hidden=!!loader || legacyLink || clean || crossing || build?.layout==="LIB6";
+  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean || crossing || build?.layout==="LIB6";
   $("clean-install").checked=clean || cleanRequested;
   $("install").textContent=$("clean-install").checked ? "Clean Install" : "Install COMPUTE";
   $("clean-install-note").hidden=!(clean || cleanRequested || (loader && migration(device,build)));
   $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(device,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader || layoutServices.includes(id?.text);
   $("resume").disabled = writing || probing || !build || !loader || !(migration(device,build) || matchingLoader(id, build?.product));
-  $("resume-with-backup").hidden=!migrationServices.includes(id?.text) || !build;
+  $("resume-with-backup").hidden=crossing || !migrationServices.includes(id?.text) || !build;
   $("resume-with-backup").disabled=$("resume").disabled;
   if (device) $("d-fw").textContent=installedLabel(device);
 }
@@ -120,14 +126,14 @@ async function connect(manual) {
     updater=await session.open();
     device=await usePedal(async()=>{
       const selected=await midi.identifyStock($,updater,manual);
-      if (["BlackBox_974","BlackBox_975"].includes(selected?.id.text)) {
+      if (["BlackBox_974","BlackBox_975","BlackBox_976","BlackBox_977"].includes(selected?.id.text)) {
         const link=await midi.selectedLink(selected);
         try { selected.firmwareInfo=await readFirmwareInfo(link); }
         finally { link.close(); }
       }
       return selected;
     });
-    if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
+    if (!legacyLink && (!build || modernHint(device?.id)!==(["BlackBox_975","BlackBox_977"].includes(build.product)))) await loadManifest();
     const installed=device?.firmwareInfo;
     if (installed?.layout==="LIB5" && build?.version===defaultVersion &&
         (["0.8.1","0.8.2-dma","0.8.3","0.8.4-dma","0.8.5-lib6-proxy"].includes(installed.version) ||
@@ -159,7 +165,7 @@ async function install(resume,withBackup=false) {
   $("state").textContent = "Updating";
   firmwareProgress("start");
   try {
-    const folder=withBackup ? await chooseBackupFolder(true) : null;
+    const folder=transition(selected,build) ? await chooseBackupFolder(resume) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);

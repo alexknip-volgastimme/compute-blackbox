@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {checkPreset as validateRow} from "../web/lib6.js";
 import assert from "node:assert/strict";
 import {readFileSync as read,writeFileSync as write,existsSync} from "node:fs";
 import {execFileSync} from "node:child_process";
@@ -50,6 +51,10 @@ assert.deepEqual(prior.banks[0].positions,positions);
 assert.deepEqual(prior.work.preset,positions[6]);
 assert.equal(prior.banks[0].selected,35);
 for(const [k,o] of files) assert.deepEqual(prior.files.get(k).file,o.file);
+for(const [off,v] of [[429,255],[425,255],[430,7],[435,2]]) {
+  const damaged=positions[1].slice();damaged[off]=v;
+  assert.throws(()=>validateRow(damaged));
+}
 const other={name:"LIVE 2",uid:3,index:4,selected:5,positions:positions.map((p,i)=>i%5===0?p:null)};
 const more=encodeLibrary(target,{...current,banks:[...current.banks,other]},"LIB6");
 assert.equal(more.free,39);checkC(more.target);
@@ -65,4 +70,5 @@ broken[191*4096]^=1;readLibrary(broken,"LIB6");broken[192*4096]^=1;
 assert.throws(()=>readLibrary(broken,"LIB6"));
 const damaged=target.slice();damaged[4096*pages6[current.owners.indexOf(254)]+170]^=1;
 assert.throws(()=>readLibrary(damaged,"LIB6"));
+write("build/host/lib6.nor",target);
 console.log("PASS LIB5 ↔ LIB6, 48 Basic, 40 presets, working, protected, sparse, full, selected bank, bad CRC");

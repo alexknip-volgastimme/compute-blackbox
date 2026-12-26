@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Reuse the stock NOR, OTA wire, fault injection and restart model.
 #define COMPUTE_BACKUP 1
+#if COMPUTE_DUAL
+unsigned compute_modern=MODEL_PROFILE;
+#endif
 #define main stock_model_main
 #include "stock.c"
 #undef main
@@ -18,6 +21,15 @@ int main(int argc,char **argv)
     assert(argc==5);
     assert(load(argv[1],nor,sizeof nor)==sizeof nor);
     limit=load(argv[2],host,sizeof host);
+#if COMPUTE_SERVICE_LIB6
+    memcpy(seed,nor,sizeof nor);
+    calls=requests=0;
+    assert(!ota_session());
+    unsigned stages=calls;
+    for (unsigned i=1;i<=stages;++i) stage_fault(i,0);
+    memcpy(nor,seed,sizeof nor);
+    calls=requests=cut=drop=0;
+#endif
     assert(!ota_session());
     memcpy(seed,nor,sizeof nor);
     limit=load(argv[3],host,sizeof host);
@@ -31,10 +43,32 @@ int main(int argc,char **argv)
     host[LDR_APP_LO+0x100]^=1;
     assert(run(0,0)<0 && !calls);
     host[LDR_APP_LO+0x100]^=1;
-    assert(!run(0,0));
+    int rc=run(0,0);
+    if(rc) fprintf(stderr,"Writer refused %d after %u calls and %u reads\n",rc,calls,requests);
+    assert(!rc);
     unsigned total=calls, reads=requests;
     assert(total>10 && reads>3000);
 #if COMPUTE_SERVICE_V3
+#if COMPUTE_SERVICE_LIB6
+    for (unsigned i=1;i<=total;i+=getenv("ALL_CUTS") || i<5 || i>=total-22 ? 1 : 113) {
+        memcpy(nor,seed,sizeof nor);
+        assert(run(i,0)==-99);
+        if (pending(nor+OTA_RES)) {
+            int rc=run(0,0);
+            if(rc) fprintf(stderr,"Resume cut %u of %u returned %d after %u calls\n",i,total,rc,calls);
+            assert(!rc);
+        }
+        assert(!memcmp(nor,result,OTA_AREA));
+        assert(!memcmp(nor+OTA_AREA+OTA_AREA_LEN,result+OTA_AREA+OTA_AREA_LEN,
+                       sizeof nor-OTA_AREA-OTA_AREA_LEN));
+    }
+    for (unsigned i=1;i<reads;i+=357) {
+        memcpy(nor,seed,sizeof nor);
+        assert(run(0,i)<0 && pending(nor+OTA_RES));
+        assert(!run(0,0));
+    }
+    printf("Stages %u, %s power cuts and packet loss, ",stages,getenv("ALL_CUTS") ? "all" : "sampled");
+#endif
     if (getenv("UNIFIED_CUT")) {
         memcpy(nor,seed,sizeof nor);
         assert(run(6,0)==-99 && pending(nor+OTA_RES));

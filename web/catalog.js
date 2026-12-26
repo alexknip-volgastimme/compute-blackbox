@@ -41,7 +41,7 @@ export async function loadBuild(version, modern=false) {
   const profile = modern ? "Modern" : "Legacy";
   const entry = build.paired ? packages.find(p => p.profile === profile) : packages[0];
   if (build.paired && (meta.product !== "COMPUTE" || meta.version !== version ||
-      packages.length !== 2 || entry?.protocolId !== (modern ? "BlackBox_975" : "BlackBox_974")))
+      packages.length !== 2 || entry?.protocolId !== "BlackBox_"+((entry?.layout==="LIB6" ? 976 : 974)+Number(modern))))
     throw Error("Inconsistent firmware profile");
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
   return { ...pkg, label, displayLabel: build.modern || version===archivedModern ? "COMPUTE · Previous experimental build" : build.displayLabel ?? label, sha256: entry.sha256,

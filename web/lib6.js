@@ -29,14 +29,29 @@ const newest=(a,b)=>!a || ((b.tick-a.tick)|0)>0 ? b : a;
 export function checkPreset(p) {
   check(p?.length===736 && p[424]<4 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
     !(p[432]&64) && p[433]<128 && get(p,732)<=255 && p[428]<=1);
+  // Keep the offline migration / LLB validator in sync with llp_valid.
+  const mix=p[425]>>1,parallel=p[425]&1,pre=p[426]>>3,mid=p[430]>>3,end=p[431]>>3;
+  check(mix ? parallel && mix<=101 && pre<=mid && mid<=end && end<=16 && pre!==end : !(pre|mid|end));
+  check(p[429]<26 && (p[430]&7)<5 && (p[431]&7)<5);
+  check(p[435]<=1 ? p[434]<=1 : p[435]>=30 && p[435]<=250 && p[434]<192);
   let live=0;
   for(let i=0;i<16;++i) {
-    const n=p[53+i*24];
+    const off=32+24*i,id=get(p,off),count=p[off+20],n=p[off+21],tag=p[off+22],binding=p[off+23];
+    const packed=[80,78,87,83,81,88,89].includes(tag) && (binding===52 || (binding&192)===128);
+    const extra=tag===88 || tag===89 ? 16 : tag===87 || tag===81 ? 8 : 0;
+    check(!extra || id && packed && (tag!==89 || count));
+    check(!p.subarray(444+i*16+extra,460+i*16).some(Boolean));
     check(!n || n>=32 && n<=126);
-    if(get(p,32+i*24)) live|=1<<i;
+    check(count<=(extra===16 ? 255 : packed ? 128 : 8) && !(parallel && !mix && i>=2 && id));
+    if(id) live|=1<<i;
   }
   for(let i=0;i<4;++i) check(!(half(p,416+2*i)&~live));
-  for(let i=0;i<32;i+=4) if(p[i]) check(p[i]<=2 && p[i+1]<=127 && p[i+2]<16);
+  for(let i=0;i<32;i+=4) {
+    if(!p[i]) {check(!(p[732]>>(i/4)&1));continue;}
+    check(p[i]<=2 && p[i+1]<=127 && p[i+2]<16);
+    const tag=p[54+24*p[i+2]];
+    check(tag===88 || tag===89 || p[i+3]<(p[i]===2 ? 192 : 129));
+  }
   return p;
 }
 function legacyGroup(raw,g,side) {
@@ -167,7 +182,7 @@ function read6(raw,store) {
   const {dir,owners}=store;
   const banks=[], winners=new Map();
   let required=1,tick=get(dir,3052);
-  check(!half(dir,3042) && !get(dir,3056) && tick<0xffffffff);
+  check(!half(dir,3042) && get(dir,3056)<=tick && tick<0xffffffff);
   for(let i=0;i<8;++i) {
     const a=3060+i*40, uid=get(dir,a), m=dir[a+4], len=dir[a+5];
     if(!uid) {check(!m && !len);continue;}
@@ -197,6 +212,7 @@ function read6(raw,store) {
     check(!snapshot || get(p,4)!==get(snapshot,4));
     if(!snapshot || get(snapshot,4)<get(p,4)) {snapshot=p;side=sec(raw,s);}
   }
+  if(snapshot && get(snapshot,8)<get(dir,3056)) snapshot=side=null;
   if(snapshot) {
     selectedTick=get(snapshot,8);
     active=banks.find(b=>b.uid===get(snapshot,12))?.uid ?? 1;
@@ -232,7 +248,7 @@ function read6(raw,store) {
     tick=Math.max(tick,last);
     for(let i=0;i<3;++i) {
       const a=1536+i*768,row=side.subarray(a,a+760);
-      if(get(row,0)!==0x36574c4c || !sealed(row) || get(row,8)!==tick || get(row,12)!==active) continue;
+      if(get(row,0)!==0x36574c4c || !sealed(row) || get(row,8)!==selectedTick || get(row,12)!==active) continue;
       check(row[16]<=40 && row[17]<=1);
       work={tick:get(row,4),origin:row[16],dirty:row[17],preset:checkPreset(row.slice(20,-4))};
     }

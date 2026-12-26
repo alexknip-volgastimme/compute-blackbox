@@ -4,6 +4,11 @@ import {verifiedArchive} from "./recovery.js?v=editor-081";
 import {crc32} from "./stock-assets.js?v=native-5";
 
 import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=editor-081";
+import {readLibrary,convertLibrary} from "./lib6.js";
+export const up6=["ota-COMPUTE-Up6_001","ota-COMPUTE-Up6_002"];
+export const down6=["ota-COMPUTE-Down6_001","ota-COMPUTE-Down6_002"];
+export const stock6=["ota-COMPUTE-Stock6_001","ota-COMPUTE-Stock6_002"];
+export const lib6Writers=[...up6,...down6];
 export const unifiedID="ota-COMPUTE-Backup_003", factoryID="ota-COMPUTE-From20_003",
   rollbackID="ota-COMPUTE-V20_003";
 export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_004",
@@ -13,7 +18,7 @@ export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-
 export const lib5Factory="ota-COMPUTE-Factory_010", lib5Writer="ota-COMPUTE-Backup_006",
   lib5ModernWriter="ota-COMPUTE-Backup_007", lib5Stock="ota-COMPUTE-V20_006", lib5ModernStock="ota-COMPUTE-V23_006";
 export const factoryServices=[factoryID,familyID,nativeFactory,lib5Factory];
-const backupWriters=[unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter];
+const backupWriters=[...lib6Writers,unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter];
 export const migrationServices=[...backupWriters,...factoryServices];
 export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUTE-Modern_006",
   previousFactory="ota-COMPUTE-Factory_006";
@@ -24,6 +29,12 @@ export const factory7="ota-COMPUTE-Factory_007";
 export const layoutFactories=[layoutFactory,factory7,previousFactory];
 export const layoutServices=[layoutLegacy,layoutModern,...layoutFactories,legacy7,modern7,previousLegacy,previousModern];
 const serviceHashes={
+  [up6[0]]:"fdfd4d921d870f2e5d2b80b214c06876d9a6b420b01c2a9b0d71c0bdb49be217",
+  [up6[1]]:"af12d9ab6e4122b2db4ab028cddf852cb7d87cafa21281adcdce5addb3486357",
+  [down6[0]]:"1b3e93898305f30b21ab1a8d33e4929c631fd8acbf0c35273980011ca88262f7",
+  [down6[1]]:"aaccb6ae55c3949cd241805d69f13e296c253d3eb9b2fd1100c5b7cc25cbdfd2",
+  [stock6[0]]:"65275c2ccbd97d2a4ce81d462bc440e10d15247eb9ee1af03ef13611211d49ef",
+  [stock6[1]]:"9eb9e995b365c39794dfa29f4447bca35064abdd449b46ed52a8a1df14c49193",
   [lib5Writer]:"d510537aa226716b2cc82713a0f41e238bf967fe1b88580453c61deca60311df",
   [lib5ModernWriter]:"870c7eced7377c4def5ada50256e8ea4876e59b90ed643877dd12ffbe6853371",
   [lib5Factory]:"90b79dbcfff189516445cc82fd1491836d8f059362b790985175b4068cca6375",
@@ -227,8 +238,9 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
   const sector=a=>raw.subarray(a,a+4096);
   const serviceHash=await sha256hex(ufw.subarray(1024));
   const layout=libraryLayout(raw), unified=!!layout;
-  if (modern) require(unified && [modernStock,lib5ModernStock].some(id=>serviceHash===serviceHashes[id]),"Use the Modern stock service.");
-  else require(unified===[rollbackID,stockWriterID,lib5Stock].some(id=>serviceHash===serviceHashes[id]),"Wrong service for this source layout.");
+  if (modern) require(unified && [stock6[1],modernStock,lib5ModernStock].some(id=>serviceHash===serviceHashes[id]),"Use the Modern stock service.");
+  else require(unified===[stock6[0],rollbackID,stockWriterID,lib5Stock].some(id=>serviceHash===serviceHashes[id]),"Wrong service for this source layout.");
+  if (layout==="LIB6") require(serviceHash===serviceHashes[stock6[+modern]],"Use native LIB6 recovery.");
   if (layout==="LIB5") require(serviceHash===serviceHashes[modern ? lib5ModernStock : lib5Stock],"Use the LIB5 stock service.");
   const extended=unified || serviceHash===usbSHA || serviceHash===serviceHashes[readerID];
   let vm=0;
@@ -425,7 +437,8 @@ export async function readSnapshot(bytes,hash,services) {
   }
   noRequests(raw);
   const layout=libraryLayout(raw);
-  return {raw,jedec,product,staged,vm,expanded:!!layout,layout};
+  if (layout==="LIB6") readLibrary(raw,layout);
+  return {raw,jedec,product:layout==="LIB6" ? (nativeStart(raw)===0x6000 ? "BlackBox_977":"BlackBox_976") : product,staged,vm,expanded:!!layout,layout};
 }
 
 export async function backupPlan(snapshot,current,ufw,active=false,safety=null) {
@@ -482,6 +495,8 @@ function sectorTable(out,raw) {
 }
 const geometry=chip=>[0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
 function applicationLibrary(code,slot,modern) {
+  if (slot===(modern ? 0x4d740 : 0x4f740) && code.includes(modern ? "UFS8":"UFS7") &&
+      code.includes(modern ? "|Modern|LIB6|1.4|" : "|Legacy|LIB6|1.4|")) return "LIB6";
   if (slot!==(modern ? 0x41740 : 0x43740)) return null;
   if (code.includes(modern ? "UFS6" : "UFS5")) return "LIB5";
   if (code.includes(modern ? "UFS4" : "UFS3")) return "LIB4";
@@ -495,7 +510,8 @@ function libraryLayout(raw) {
   if (modern) require(layout,"Unknown Modern library layout.");
   if (layout) {
     checkVm(raw,true);
-    require(readDirectory(raw,true,true,layout==="LIB5").state==="valid","Missing "+layout+" directory.");
+    if (layout==="LIB6") readLibrary(raw,layout);
+    else require(readDirectory(raw,true,true,layout==="LIB5").state==="valid","Missing "+layout+" directory.");
   }
   return layout;
 }
@@ -533,9 +549,9 @@ export async function migrationSource(archive,ufw,factory) {
   const hash=await sha256hex(ufw.subarray(1024));
   const service=(factory ? factoryServices : backupWriters).find(id=>serviceHashes[id]===hash);
   require(service && (u32(archive,8)===0x856014 ||
-    ([writerID,familyID,nativeFactory,modernWriter,lib5Writer,lib5ModernWriter,lib5Factory].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
+    ([...lib6Writers,writerID,familyID,nativeFactory,modernWriter,lib5Writer,lib5ModernWriter,lib5Factory].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
   const start=nativeStart(raw), modern=start===0x6000;
-  require(factory ? !modern || [nativeFactory,lib5Factory].includes(service) : modern===[modernWriter,lib5ModernWriter].includes(service),"Wrong native USB service.");
+  require(factory ? !modern || [nativeFactory,lib5Factory].includes(service) : modern===[up6[1],down6[1],modernWriter,lib5ModernWriter].includes(service),"Wrong native USB service.");
   return inspectSource(raw,ufw,factory,modern,start);
 }
 
@@ -575,7 +591,7 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
       clean.fill(255,0x90000,0xa3000);
     }
     layout??="custom";
-    if (layout==="LIB4" || layout==="LIB5") checkVm(raw,true);
+    if (layout==="LIB4" || layout==="LIB5" || layout==="LIB6") checkVm(raw,true);
     else await legacyVM(raw);
   }
   if (!factory) {
@@ -587,8 +603,28 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
   return {clean,layout,vm,raw};
 }
 
+// LIB5 and LIB6 have native SPLs and overlapping user ranges. A preview
+// computes exactly the same pin and full plan as the staged transaction.
+export async function transitionPlan(archive,current,ufw,build,chosen,staged=false) {
+  const {clean,layout,vm,raw}=await migrationSource(archive,ufw,false);
+  require(layout==="LIB5" && build.layout==="LIB6" || layout==="LIB6" && build.layout==="LIB5",
+    "Expected a native LIB5 ↔ LIB6 transition.");
+  const start=nativeStart(raw), modern=start===0x6000, six=build.layout==="LIB6";
+  const service=(six ? up6 : down6)[+modern];
+  require(serviceHashes[service]===await sha256hex(ufw.subarray(1024)),"Wrong RAM service.");
+  const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
+  require(app?.crcOk && app.len===(six?0x54000:0x48000) &&
+    build.product==="BlackBox_"+((six?976:974)+Number(modern)),"Wrong target profile.");
+  const logical=readLibrary(clean,layout);
+  const {target,free}=convertLibrary(clean,layout,chosen);
+  target.set(build.image.subarray(app.off+start,app.off+app.len),start);
+  require(libraryLayout(target)===build.layout,"Target layout mismatch.");
+  const plan=await unifiedPlan({raw:target,vm,expanded:true,layout:build.layout},current,ufw,staged,archive,false,true);
+  return {...plan,target,logical,free,layout,service,chosen:chosen??logical.active};
+}
 export async function migrationPlan(archive,current,ufw,build,factory,reset=false) {
   const {clean,layout,vm,raw}=await migrationSource(archive,ufw,factory);
+  require(layout!=="LIB6" && build.layout!=="LIB6","Use a verified LIB6 migration.");
   if (!reset && layout==="custom")
     throw new LibraryError("incompatible","This application uses a different preset and module format.");
   const packed=build.layout==="LIB5";
@@ -623,9 +659,9 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   const start=nativeStart(live);
   require(start===nativeStart(raw),"Backup and pedal use different native layouts.");
   const hash=await sha256hex(ufw.subarray(1024));
-  if (!factory) require((start===0x6000)===[modernWriter,lib5ModernWriter].some(id=>hash===serviceHashes[id]),
+  if (!factory) require((start===0x6000)===[up6[1],down6[1],modernWriter,lib5ModernWriter].some(id=>hash===serviceHashes[id]),
     "Writer and SPL profile differ.");
-  if (layout==="LIB5") require([lib5Writer,lib5ModernWriter,lib5Factory].some(id=>hash===serviceHashes[id]),"Use the LIB5 writer.");
+  if (layout==="LIB5") require([...down6,lib5Writer,lib5ModernWriter,lib5Factory].some(id=>hash===serviceHashes[id]),"Use the LIB5 writer.");
   if (hash===serviceHashes[lib5Factory]) require(layout==="LIB5","Resume with the original LIB5 build.");
   const resume=active && migrationStarted(live,factory);
   require(!resume || safety,"Resume requires the original safety copy.");
@@ -642,7 +678,17 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
     compatibleApp(before);
   }
   backupHead(before);
-  const sourceLayout=!migration && !factory ? libraryLayout(before) : null;
+  const bridge=lib6Writers.find(id=>hash===serviceHashes[id]);
+  const sourceLayout=(!migration && !factory || bridge) ? libraryLayout(before) : null;
+  if (bridge) {
+    if (!active) require(equal(before,live),"Pedal changed before migration.");
+    for (const [a,b] of [[0,start],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],[0xfd000,0x100000]])
+      require(equal(before.subarray(a,b),live.subarray(a,b)),"Live device identity differs.");
+    require((up6.includes(bridge) ? sourceLayout==="LIB5" && layout==="LIB6" :
+      sourceLayout==="LIB6" && ["LIB5","LIB6"].includes(layout)),"RAM service direction mismatch.");
+    for(const s of [0xdf,0xe6,0xee,0xef])
+      require(equal(before.subarray(s*4096,s*4096+4096),live.subarray(s*4096,s*4096+4096)) && equal(before.subarray(s*4096,s*4096+4096),raw.subarray(s*4096,s*4096+4096)),"Protected sector differs.");
+  } else require(layout!=="LIB6" && sourceLayout!=="LIB6","Use a LIB6 service.");
   const source=!!sourceLayout;
   if (!migration && (layout==="LIB5" || sourceLayout==="LIB5"))
     require(layout===sourceLayout,"Clean Install COMPUTE before restoring a LIB5 backup from this pedal.");
@@ -675,10 +721,15 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   meta[24]=(source?1:0)|(expanded?2:0);
   if (layout==="LIB5") meta[25]=5;
   if (sourceLayout==="LIB5") meta[26]=5;
+  if (bridge) {
+    meta[25]=layout==="LIB6" ? 6 : 5;
+    meta[26]=sourceLayout==="LIB6" ? 6 : 5;
+    meta[27]=start>>>12;
+  }
   sectorTable(meta.subarray(32),target);
   sectorTable(meta.subarray(1088),before);
   put32(meta,12,crc32(meta.subarray(32,1056)));
-  const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24]]));
+  const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24],...(bridge ? [...meta.subarray(25,28),...await digestOf(ufw)] : [])]));
   if (resume) require(digest.every((v,i)=>(live[tag+i]&v)===v && (live[tag+i+32]|v)===255),
     "Resume requires the original files and build.");
   meta.set(digest,1056);

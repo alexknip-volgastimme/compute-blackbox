@@ -83,7 +83,9 @@ static int ldr_fread(uint32_t a,void *p,uint32_t n) {
 static unsigned first_erase[256];
 #endif
 static int ldr_erase(uint32_t a) {
-#if COMPUTE_LAYOUT
+#if COMPUTE_SERVICE_LIB6
+    assert(!(a%4096) && (writable(a) || (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN)));
+#elif COMPUTE_LAYOUT
     assert(!(a%4096) && (a<0xbd000 || (a>=ST_BANK && a<ST_END)));
     if (!first_erase[a/4096]) first_erase[a/4096]=calls+1;
 #else
@@ -94,7 +96,9 @@ static int ldr_erase(uint32_t a) {
     memset(nor+a,255,4096); return 0;
 }
 static int ldr_prog(uint32_t a,const void *p,uint32_t n) {
-#if COMPUTE_LAYOUT
+#if COMPUTE_SERVICE_LIB6
+    assert(n && (a&255)+n<=256 && (writable(a&~4095u) || a==BACKUP_TAG || a==BACKUP_RECORD));
+#elif COMPUTE_LAYOUT
     assert(n && (a&255)+n<=256 && (a+n<=0xbd000 || (a>=ST_BANK && a+n<=ST_END)));
 #else
     assert(n && (a&255)+n<=256 && (writable(a & ~(ST_BLOCK-1)) || (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
