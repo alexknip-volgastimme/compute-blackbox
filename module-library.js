@@ -68,10 +68,14 @@ export function requiresMenuUI(b) {
 }
 
 function menuLayout(b) {
-  if (!requiresMenuUI(b)) return null;
+  if (!metadataFlag(b,16)) return null;
   const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const end=68+24*b[32]+view.getUint32(64,true)-2;
   return decodeModuleUI(b.subarray(end-view.getUint16(end-2,true),end-2),b[32]);
+}
+
+export function requiresWidgetHints(b) {
+  return menuLayout(b)?.fields.some(f=>f.widget>=4) ?? false;
 }
 
 export function requiresReferences(b) {
@@ -301,6 +305,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
         if (version>=2 && (group===63 ? unit!==4 && sync++ : unit===4 || unit===(paired?12:6)))
           throw Error("Invalid LLFX setup");
         if ((widget===2 && !v.getUint16(d+22,true)) ||
+            (widget===6 && v.getUint16(d+14,true)-v.getUint16(d+12,true)!==b[d+18]) ||
+            (widget===7 && (!v.getUint16(d+22,true) || unit>=9)) ||
             (widget===3 && (v.getUint16(d+12,true)!==0 || v.getUint16(d+14,true)!==48 || b[d+18]!==1)))
           throw Error("Invalid control widget");
       }

@@ -15,10 +15,12 @@ export function decodeModuleUI(bytes,count) {
     throw Error("Invalid LLFX sequence bindings");
   const sequence=present ? {pattern:roles[0]-1,length:(roles[4]||0)-1,
     steps:refs.map(r=>r-1)} : null;
+  // COMPUTE 0.8.9 adds hints 4–7. Preserve them while the editor uses
+  // the existing range and choice controls.
   const fields=[];
   for (let i=0;i<count;++i) {
     const group=bytes[header+2*i], widget=bytes[header+1+2*i];
-    if ((group>groups && !(tree && (group===62 || group===63))) || widget>3) throw Error("Invalid LLFX widget");
+    if ((group>groups && !(tree && (group===62 || group===63))) || widget>7) throw Error("Invalid LLFX widget");
     fields.push({group,widget});
   }
   const sections=[];

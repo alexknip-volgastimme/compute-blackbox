@@ -615,6 +615,22 @@
       "minFirmware": "0.8.8"
     },
     {
+      "id": 1145652047,
+      "version": 1,
+      "name": "DI CONSOLE",
+      "category": "EQ",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/di-console.llfx",
+      "sha256": "abdc3c4d717d4cc9682c9f9cf65f7ab95049f5de08b54e468f52db4b2b62692f",
+      "packageBytes": 4258,
+      "stateBytes": 328,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.9",
+      "description": "Studio console character for direct guitar, with a three-band EQ, switchable treble shelf or bell, low and high cuts, and a fast VCA compressor with automatic makeup gain."
+    },
+    {
       "id": 1161955072,
       "version": 1,
       "name": "5 BAND",
