@@ -1,0 +1,9 @@
+PASS injected NOR and I2S failures, original P, tap, cursor, then Q
+from 0: 267 277 254 265
+from 1: 268 255 250 278
+from 2: 252 263 250 252
+from 3: 275 257 263 276
+rises=0 falls=0 max_end(code,state)=59348,71740
+hold 0 600 seconds DMA8 blocks=3600000
+hold 1 600 seconds DMA8 blocks=3600000
+PASS P to Q after both long holds
