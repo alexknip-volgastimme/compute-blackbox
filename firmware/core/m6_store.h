@@ -642,7 +642,9 @@ static STORE_COLD unsigned store_change_kind(uint32_t id, const uint8_t *file, u
         if (needed) return FX_FULL;
 #endif
     }
+#if !COMPUTE_LIB6
     store_ready = 0;
+#endif
     unsigned pos = 0;
     for (unsigned s=2;s<STORE_SECTORS && pos<size;++s) {
         if (next.owner[s]!=slot+1) continue;

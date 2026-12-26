@@ -300,11 +300,15 @@ def unified_fixture(data,expanded=False,packed=False):
     return flash[0x48000:]
 
 
-def pack_fixture(data, flash, directory):
+def pack_fixture(data, flash, directory, lib6=False):
     resources = [*range(0xbf, 0xdf), *range(0xe7, 0xee), *range(0xf6, 0xfb)]
     pages = [*resources[:8], *range(0x48, 0x90), *resources[8:],
              0xe5, *range(0xf0, 0xf6), 0xfb, 0xfc, 0xa4, *range(0xa6, 0xba)]
     struct.pack_into("<I",directory,0,0x3542494C)
+    if lib6:
+        pages = [0xbf,0xc0,*range(0x54,0x9a),*range(0x9b,0xa1),0xa4,*range(0xa6,0xba),
+                 *range(0xc1,0xdf),0xe5,*range(0xe7,0xee),*range(0xf0,0xfd)]
+        struct.pack_into("<I",directory,0,0x3642494C)
     for page in pages[2:]:
         flash[page*SECTOR:(page+1)*SECTOR] = bytes([255])*SECTOR
     free = list(range(2,len(pages)))
@@ -349,3 +353,58 @@ def pack_fixture(data, flash, directory):
         struct.pack_into("<IIIIHBB",directory,12+20*i,ident,version,generation | kind<<30,crc,size,page,off//16)
     if not free:
         raise ValueError("library needs a transaction reserve")
+
+    return pages, free
+
+
+def lib6_fixture(data):
+    """Prepare a fresh test NOR without relying on migration code."""
+    from binascii import crc32
+    flash = bytearray([255])*0xfd000
+    flash[0x9a000:0x9b000] = data[0x5a000:0x5b000]
+    directory = bytearray(3384)
+    struct.pack_into("<3I",directory,0,0x3642494c,1,0xfffffffe)
+    struct.pack_into("<II",directory,3044,0x01900601,2)
+    pages,free = pack_fixture(data,flash,directory,True)
+    directory[2892+free.pop()] = 254
+    entries = []
+    for group in range(5):
+        off = 0x50000+group*8192
+        if off+4096>len(data): break
+        magic,gen,used,_ = struct.unpack_from("<4I",data,off)
+        if magic==0xffffffff: continue
+        stride = {0x355842:736,0x345842:700,0x335842:572,0x31504c4c:436,0x32504c4c:444}.get(magic,0)
+        if not stride: stride = {0x355842:736,0x345842:700,0x335842:572}[magic&0xffffff]
+        bank = data[off:off+3572]
+        if stride>444:
+            ext = 0x5b000+(magic>>24)*4096-4096
+            bank += data[ext:ext+4096]
+        for j in range(8):
+            if not (used>>j)&1: continue
+            body = bytearray(736)
+            body[:stride] = bank[16+j*stride:16+(j+1)*stride]
+            if stride==572:
+                for k in reversed(range(16)):
+                    body[444+16*k:460+16*k] = body[444+8*k:452+8*k]+bytes(8)
+            if data[off+3584:off+3588]==b'LTP1': body[432]|=128
+            entries.append((8*group+j,body))
+    mask=0
+    for g,start in enumerate(range(0,len(entries),5)):
+        pos=free.pop()
+        directory[2892+pos]=254
+        mask|=1<<g
+        records=entries[start:start+5]
+        page=bytearray(3840)
+        struct.pack_into("<4sIBBQBBB",page,0,b'BNK6',1,g,len(records),g+2,entries[0][0],entries[0][0],1)
+        for i,(slot,preset) in enumerate(records):
+            struct.pack_into("<BHIB",page,24+i*8,slot,736,crc32(preset),preset[424]|((preset[434]>>3)&7)<<2)
+            page[64+i*16:80+i*16]=preset[53:416:24]
+            page[160+i*736:896+i*736]=preset
+        struct.pack_into("<I",page,152,crc32(page[160:256]))
+        struct.pack_into("<I",page,156,crc32(page[:156]))
+        a=pages[pos]*4096
+        flash[a:a+3840]=page
+    struct.pack_into("<IBBBB7s",directory,3060,1,mask,7,0,1,b'DEFAULT')
+    struct.pack_into("<I",directory,3380,crc_hqx(directory[4:3380],0))
+    for base in (0xbf000,0xc0000): flash[base:base+3384]=directory
+    return flash[0x54000:]

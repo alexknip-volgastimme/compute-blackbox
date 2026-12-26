@@ -8,7 +8,8 @@ typedef struct {
     uint8_t group, count, generation[8], selected, changed, version, reserved[3];
     struct { uint8_t slot, length[2], crc[4], appearance; } item[5];
     char names[5][16];
-    uint8_t padding[12];
+    uint8_t padding[8];
+    uint32_t prefix_crc;
     uint32_t crc;
 } BankHeader;
 _Static_assert(sizeof(BankHeader)==160 && sizeof(BankHeader)+5*sizeof(LlpPreset)==STORE_PAYLOAD,"BNK6");
@@ -17,8 +18,10 @@ static unsigned bank_tick(const BankHeader *h) { return fx_u32(h->generation); }
 static void bank_set_tick(BankHeader *h,unsigned n) { memcpy(h->generation,&n,4); }
 static unsigned bank_header(unsigned s,BankHeader *h)
 {
-    if (store_read(store_addr(s),h,sizeof *h)) return FX_IO;
-    if (h->magic!=BANK_MAGIC || h->crc!=bank_crc(h,sizeof *h) || !h->uid || h->group>=8 ||
+    uint8_t first[256];
+    if (store_read(store_addr(s),first,sizeof first)) return FX_IO;
+    memcpy(h,first,sizeof *h);
+    if (h->magic!=BANK_MAGIC || h->prefix_crc!=fx_crc32(first+160,96) || h->crc!=bank_crc(h,sizeof *h) || !h->uid || h->group>=8 ||
         h->version!=1 || !bank_tick(h) || fx_u32(h->generation+4) || h->selected>40 ||
         !h->count || h->count>5) return FX_DAMAGED;
     for (unsigned i=0;i<h->count;++i)
@@ -183,7 +186,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
     BankHeader before=*h;
     unsigned n=0,base=store_addr(dst),offset=160;
     if (store_erase(base)) return FX_IO;
-    for (unsigned i=0;i<before.count+(change==before.count);++i) {
+    for (unsigned i=0;i<before.count+(replacement && change==before.count);++i) {
         if (i==omit) continue;
         LlpPreset data;
         unsigned slot=before.item[i].slot;
@@ -209,6 +212,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         if (store_program(addr,page,offset%256) || store_verify(addr,page,offset%256)) return FX_IO;
     }
     h->count=n;
+    h->prefix_crc=fx_crc32(head+160,96);
     h->crc=bank_crc(h,sizeof *h);
     memcpy(head,h,sizeof *h);
     if (store_program(base,head,256) || store_verify(base,head,256)) return FX_IO;

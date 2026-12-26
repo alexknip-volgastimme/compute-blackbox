@@ -81,7 +81,7 @@ def capture(args):
                        row["sha256"] == sha256(firmware).hexdigest() for row in packages):
                 raise ValueError(f"{args.firmware}: local ELF belongs to a different build; use a matching --elf")
             elf = sibling
-    exe = binary(modern=product == b"BlackBox_975")
+    exe = binary(modern=product in (b"BlackBox_975",b"BlackBox_977"))
     funcs, watches, memory, stacks = [], {}, [], []
     samples = pcm.read(args.input) if args.input else pcm.probe()
     samples.extend(array("i", [0]) * (2 * scenario.integer(script.get("tail_frames", 0), 0, 48000 * 600)))
@@ -149,7 +149,10 @@ def capture(args):
                 library_modules,
                 scenario.integer(script.get("dsp_limit",90),50,90),
             )
-            if product in (b"BlackBox_973", b"BlackBox_974", b"BlackBox_975"):
+            if product in (b"BlackBox_976",b"BlackBox_977"):
+                from fixture import lib6_fixture
+                fixture = lib6_fixture(fixture)
+            elif product in (b"BlackBox_973", b"BlackBox_974", b"BlackBox_975"):
                 fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973",
                                           packed=(b"FELUCCA-LOADER-1UFS5" in firmware or
                                                   b"FELUCCA-LOADER-1UFS6" in firmware))
@@ -170,8 +173,8 @@ def capture(args):
                 raise ValueError(
                     "--nor supplies the complete fixture; choose it without --dma/--module/--reamp"
                 )
-            if args.nor.stat().st_size not in (0x5B000,0x61000,0x63000,0xb3000,0xb5000):
-                raise ValueError("expected 0x5b000, 0x61000, 0x63000, 0xb3000 or 0xb5000 bytes of M6/LLP/panel NOR data")
+            if args.nor.stat().st_size not in (0x5B000,0x61000,0x63000,0xb3000,0xb5000,0xa9000):
+                raise ValueError("expected 0x5b000, 0x61000, 0x63000, 0xb3000 0xb5000 or 0xa9000 bytes of M6/LLP/panel NOR data")
             job["fixture"] = str(args.nor.resolve())
         if args.flash_in:
             if args.flash_in.stat().st_size != 1 << 20:
