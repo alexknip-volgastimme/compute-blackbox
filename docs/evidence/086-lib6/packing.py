@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Replay stage one with actual editor plans. Run from repository root."""
 
+import csv
+import io
+import json
+import subprocess
+import sys
 from pathlib import Path
-import sys, subprocess, json, csv, io, contextlib
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "085-lib6"))
@@ -89,7 +93,18 @@ def cost(entries, mode):
 
 out = io.StringIO()
 w = csv.writer(out, lineterminator="\n")
-w.writerow("sample count mode sectors slack_incl_padding holes erase program".split())
+w.writerow(
+    [
+        "sample",
+        "count",
+        "mode",
+        "sectors",
+        "slack_incl_padding",
+        "holes",
+        "erase",
+        "program",
+    ]
+)
 for tag, read in [("085", original), ("086", m.read)]:
     basic = read("basic/manifest.json")
     modules = sorted(read("modules/catalog.json"), key=lambda x: len(x[1]))
