@@ -206,8 +206,9 @@ if [ "$ble" = 1 ]; then
     service_obj="$service_obj $b/ble-radio.o"
 fi
 app_limit=$slot
-if [ "$expanded" = 1 ]; then app_limit=0x4D740; fi
-"$ld" --gc-sections -e _start --defsym=APP_SIZE=$app_limit --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
+image_flags=
+if [ "$expanded" = 1 ]; then app_limit=0x4D740; image_flags=--defsym=LIB6_IMAGE=1; fi
+"$ld" --gc-sections -e _start --defsym=APP_SIZE=$app_limit --defsym=LIBRARY_POOL=$m6 $image_flags -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj $iis_obj -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"

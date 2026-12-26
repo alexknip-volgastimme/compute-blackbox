@@ -20,6 +20,9 @@ SECTIONS {
            during repaint. Leave vector contents and constant order intact. */
         *m12-unified/*.o(.text.lcd_* .text.lspi_* .text.ft_*)
         *m12-modern/*.o(.text.lcd_* .text.lspi_* .text.ft_*)
+        /* The shared LIB6 image uses 64-byte XIP lines. Keep the
+           first ALNK vector out of the last display cache line. */
+        . = ALIGN(DEFINED(LIB6_IMAGE) ? 64 : 1);
         _audio_xip_begin = .;
         *m12-unified/*.o(.text.isr_alnk0 .text.fm1_alnk0_irq .text.iis_irq_handler
             .text.receive .text.transmit .text.callback .text.dma_callback .text.adaptive_observe
