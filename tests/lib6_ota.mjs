@@ -30,6 +30,7 @@ for(const modern of [0,1]) {
     exec(base+".nor",base+".wrong");
   }
   save(base+".image",target.image);
+  exec(base+".nor",base+".image","retry",base+".result");
   exec(base+".nor",base+".image","bridge",base+".result");
   assert.deepEqual(load(base+".result"),bytes);
   console.log("PASS LIB6 OTA, same-device restore, mismatched layout and profile",name);

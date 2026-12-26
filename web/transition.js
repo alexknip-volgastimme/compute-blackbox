@@ -60,8 +60,8 @@ export function verifyTransition(raw,plan,layout) {
      expected.banks.some((b,i)=>b.selected!==live.banks[i].selected || b.uid!==live.banks[i].uid || b.name!==live.banks[i].name ||
        b.positions.some((p,j)=>p ? !same(p,live.banks[i].positions[j]) : live.banks[i].positions[j])) ||
      !!expected.work!==!!live.work ||
-     [[0,plan.service.endsWith("_002")?0x6000:0x4000],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],
-       [0xdf000,0xe0000],[0xe6000,0xe7000],[0xee000,0xf0000],[0xfd000,0x100000]]
+     [[0,layout==="LIB6"?0x54000:0x48000],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],
+       [0xdf000,0xe5000],[0xe6000,0xe7000],[0xee000,0xf0000],[0xfd000,0x100000]]
        .some(([a,b])=>!same(plan.target.subarray(a,b),raw.subarray(a,b))) ||
      (expected.work && (!live.work || !same(expected.work.preset,live.work.preset) ||
        live.work.origin!==expected.work.origin || live.work.dirty!==expected.work.dirty)) ||

@@ -153,7 +153,68 @@ static void stage_fault(unsigned operation,unsigned request) {
         assert(!memcmp(nor+OTA_AREA+32,host+1024+32,limit-1024-32));
     }
     cut=drop=0;
+#if COMPUTE_LIB6
+    if (pending(nor+OTA_RES)) {
+        unsigned before=calls;
+        assert(ota_boot_cleanup()<0 && calls==before);
+    } else {
+        assert(ota_boot_cleanup()>=0);
+        assert(!memcmp(seed,nor,sizeof nor));
+    }
+#endif
 }
+
+#if COMPUTE_LIB6 && !COMPUTE_BACKUP
+static int ota_cut(unsigned op)
+{
+    cut=op;
+    calls=drop=requests=nr=ota_deadline=0;
+    if (setjmp(loss)) return -99;
+    return ldr_session();
+}
+
+static void test_refresh(void)
+{
+    memcpy(seed,nor,sizeof seed);
+    assert(!ota_session());
+    unsigned stages=calls;
+    for (unsigned i=1;i<=stages;++i) stage_fault(i,0);
+    memcpy(nor,seed,sizeof nor);
+    calls=requests=nr=0;
+    assert(!ota_session() && pending(nor+OTA_RES));
+    memcpy(result,nor,sizeof result);
+    assert(ota_boot_cleanup()<0 && !memcmp(nor,result,sizeof nor));
+    // Exercise a different body and a valid old head, even for an
+    // identical input package. Include a dirty final sector.
+    result[LDR_APP_LO+4096+110]^=1;
+    result[LDR_APP_HI-1]^=1;
+    memcpy(nor,result,sizeof nor);
+    assert(!ota_cut(0));
+    unsigned commands=calls;
+    assert(commands==3*17+1);
+    for (unsigned i=1;i<=commands;++i) {
+        memcpy(nor,result,sizeof nor);
+        assert(ota_cut(i)==-99);
+        cut=0;
+        if (pending(nor+OTA_RES)) {
+            if (i==2) {
+                // A failed retry must not retire the sole restart path.
+                nor[32]^=1;
+                assert(ota_cut(0)==-3 && !calls && pending(nor+OTA_RES));
+                nor[32]^=1;
+                nor[0xbf000]^=1;
+                nor[0xc0000]^=1;
+                assert(ota_cut(0)==-5 && !calls && pending(nor+OTA_RES));
+                nor[0xbf000]^=1;
+                nor[0xc0000]^=1;
+            }
+            assert(!ota_cut(0));
+        }
+        assert(ota_boot_cleanup()>=0 && !memcmp(nor,seed,sizeof nor));
+    }
+    printf("PASS LIB6 %u staging and %u refresh cuts including retry refusals and live service preservation\n",stages,commands);
+}
+#endif
 
 static int session(void) {
     ota_deadline=nr=0;
@@ -213,6 +274,9 @@ int main(int argc,char **argv) {
     assert(load(argv[1],nor,sizeof nor)==sizeof nor);
     web=!strcmp(argv[2],"midi");
     if (!web) limit=load(argv[2],host,sizeof host);
+#if COMPUTE_LIB6 && !COMPUTE_BACKUP
+    if (!strcmp(argv[3],"retry")) { test_refresh(); return 0; }
+#endif
 #if COMPUTE_STOCK == 2
     if (!strcmp(argv[3],"stage")) {
         assert(!ota_session());

@@ -107,6 +107,11 @@ int main(int argc,char **argv)
         assert(run(0,i)<0 && pending(nor+OTA_RES));
         assert(!run(0,0));
     }
+    // The final confirmation may vanish after the recovery record retired.
+    memcpy(nor,seed,sizeof nor);
+    assert(!run(0,reads) && !pending(nor+OTA_RES));
+    ota_boot_cleanup();
+    assert(!memcmp(nor,result,sizeof nor));
     geometries();
     printf("Four allowed NOR IDs, unknown chip refused, all cleanup erases, ");
     printf("Stages %u, %s power cuts and packet loss, ",stages,getenv("ALL_CUTS") ? "all" : "sampled");

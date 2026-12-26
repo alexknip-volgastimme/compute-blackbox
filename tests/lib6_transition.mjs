@@ -56,6 +56,10 @@ for(const modern of [0,1]) {
     assert.deepEqual(next.target.slice(s*4096,s*4096+4096),old.slice(s*4096,s*4096+4096));
   const check=async(name,src,service,plan,pkg)=>{
     verifyTransition(plan.target,plan,pkg.layout);
+    for (const address of [start+257,pkg.layout==="LIB6"?0x53fff:0x47fff,0xe3d00,0xe4f00]) {
+      const bad=plan.target.slice();bad[address]^=1;
+      assert.throws(()=>verifyTransition(bad,plan,pkg.layout));
+    }
     const entries=new Map();
     const folder={entries:()=>entries.entries(),getFileHandle:async name=>({name,getFile:async()=>entries.get(name).getFile()})};
     await saveTransition(folder,"original",await archive(src),plan,pkg,async({name},data)=>{
@@ -81,6 +85,9 @@ for(const modern of [0,1]) {
     assert.deepEqual(prev.target.slice(0x48000),old.slice(0x48000));
     assert.equal(await checkNativeBackup(await archive(prev.target),lookup),v);
     await check("down",next.target,down,prev,b);
+    const again=await archive(prev.target);
+    const replay=await transitionPlan(again,again,up,e);
+    verifyTransition(replay.target,next,"LIB6");
   }
   console.log("PASS native LIB6 plan and rollback",suffix);
 }
