@@ -7,7 +7,7 @@ import {guest} from "./ota_guest.mjs";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive,inspectDevice} from "../web/recovery.js";
 import {sha256hex} from "../web/pxpkg.js";
-import {lib5Factory,up6,stock6,transitionPlan,
+import {lib5Factory,up6,stock6,transitionPlan,checkNativeBackup,
   migrationPlan,officialImage,serviceImage,stockPlan} from "../web/stock-plan.js";
 import {factoryBank} from "../web/stock-assets.js";
 import {readDirectory} from "../web/unified.js";
@@ -64,6 +64,7 @@ if (phase!=="--after-install") {
 await stage(build.product,{firmware,flash_in:dir+"clean",stock_probe:dir+"boot5"});
 const source=await archive(data("boot5"));
 assert.equal((await inspectDevice(source)).layout,"LIB5");
+assert.equal(await checkNativeBackup(source,loadBuild),build.version);
 await transitionPlan(source,source,writer,six);
 const job=await enter(firmware,"boot5","upstage",build.product,writer);
 const plan=await transitionPlan(source,await archive(data("upstage")),writer,six,undefined,true);
@@ -71,6 +72,7 @@ await write(writerID,job,"migrated",plan.transfer);
 protect(data("clean"),data("migrated"));
 await stage(six.product,{firmware:final,flash_in:dir+"migrated",stock_probe:dir+"boot6"});
 verifyTransition(data("boot6"),plan,"LIB6");
+assert.equal(await checkNativeBackup(await archive(data("boot6")),loadBuild),six.version);
 console.log("PASS",profile,"native factory → LIB5 → LIB6 with reboot and verification");
 
 const stockJob=await enter(final,"boot6","stock-stage",six.product,rollback);
