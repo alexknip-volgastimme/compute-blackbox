@@ -26,7 +26,9 @@ def sweep(steps):
         target.mkdir(exist_ok=True)
         cmd = cmd.replace("b=build/m12-modern;", f"b={shlex.quote(str(target))}/m12-modern;")
         with (target / "out").open("w") as f:
-            p = sp.run(["sh", "-s", "m12-modern"], input=cmd, text=True, stdout=f, stderr=sp.STDOUT)
+            p = sp.run(
+                ["sh", "-s", "m12-modern"], input=cmd, text=True, stdout=f, stderr=sp.STDOUT, check=False
+            )
         if p.returncode:
             print(name, "failed", (target / "out").read_text()[-250:], flush=True)
         else:

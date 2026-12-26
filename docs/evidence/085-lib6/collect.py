@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 
 sys.path.insert(0, "tools/compumulator")
@@ -140,14 +141,14 @@ for k in sorted(extra_meta):
     diff = [abs(x - y) for x, y in zip(a, d)]
     rms = math.sqrt(sum(i * i for i in diff) / len(a))
     deltas.append(
-        dict(
-            case=k,
-            frames=len(a) // 2,
-            unequal=sum(v != 0 for v in diff),
-            peak_lsb=max(diff),
-            rms_lsb=round(rms, 5),
-            rms_dbfs=round(20 * math.log10(rms / (1 << 23)), 3) if rms else "-inf",
-        )
+        {
+            "case": k,
+            "frames": len(a) // 2,
+            "unequal": sum(v != 0 for v in diff),
+            "peak_lsb": max(diff),
+            "rms_lsb": round(rms, 5),
+            "rms_dbfs": round(20 * math.log10(rms / (1 << 23)), 3) if rms else "-inf",
+        }
     )
 if deltas:
     save("pcm.csv", deltas)
@@ -156,6 +157,32 @@ if extra:
 if not args.partial:
     assert {r["case"] for r in raw if r["stage"] == "D"} == old.keys()
     assert len(deltas) == 20 and len(extra) == 42, (len(deltas), len(extra))
+    full = []
+    for stage in "AD":
+        name = "full-" + stage
+        path = args.lab / name
+        line = re.search(
+            r"^LLFX (\d+) pages 143 spares 1 nor ([\da-f]{64})$",
+            path.with_suffix(".log").read_text(),
+            re.MULTILINE,
+        )
+        assert line, name
+        report = json.loads((path / "run/report.json").read_bytes())
+        assert report["mode"] == "strict"
+        origin = report["provenance"]
+        row = analyze(path, {"Legacy": memory[stage + "-Legacy"]["digest"]}, engines)
+        full.append(
+            dict(
+                modules=line[1],
+                fixture=line[2],
+                di=origin["di_pcm_sha256"],
+                scenario=origin["scenario_sha256"],
+                **row,
+            )
+        )
+    for key in ("fixture", "di", "scenario", "modules"):
+        assert full[0][key] == full[1][key]
+    save("full.csv", full)
     for order in ("p", "q"):
         pair = [r for r in extra if r["name"] in ("A-" + order, "D-" + order)]
         assert len(pair) == 2 and pair[0]["pcm"] == pair[1]["pcm"], pair

@@ -1,0 +1,92 @@
+[
+  {
+    "graph": "short",
+    "mode": "minimal",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "vibe",
+    "mode": "minimal",
+    "prefix": 128,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "optical",
+    "mode": "minimal",
+    "prefix": 128,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "drive",
+    "mode": "minimal",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "spl2",
+    "mode": "minimal",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "short",
+    "mode": "8",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "vibe",
+    "mode": "8",
+    "prefix": 128,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "optical",
+    "mode": "8",
+    "prefix": 128,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  },
+  {
+    "graph": "drive",
+    "mode": "8",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 15006,
+    "peak_lsb": 5,
+    "rms_dbfs": -137.191
+  },
+  {
+    "graph": "spl2",
+    "mode": "8",
+    "prefix": 120,
+    "frames": 12000,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf"
+  }
+]

@@ -240,4 +240,4 @@ def exercise(samples):
         test[offset] ^= 1
         assert not decode(test)
         test[offset] ^= 1
-    return dict(saves=s.saves, erases=s.erases, catalog=s.catalog_writes, power_cuts=s.cuts)
+    return {"saves": s.saves, "erases": s.erases, "catalog": s.catalog_writes, "power_cuts": s.cuts}

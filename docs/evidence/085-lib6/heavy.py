@@ -47,7 +47,8 @@ for graph, files in graphs.items():
                         spec,
                         "--out",
                         out,
-                    ]
+                    ],
+                    check=False,
                 )
                 if result.returncode:
                     fail.append(key)

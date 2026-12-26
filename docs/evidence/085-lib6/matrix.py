@@ -37,6 +37,7 @@ def trial(key):
             ],
             stdout=log,
             stderr=subprocess.STDOUT,
+            check=False,
         )
     assert (folder / "run/report.json").exists()
     print(profile, case, proc.returncode, flush=True)

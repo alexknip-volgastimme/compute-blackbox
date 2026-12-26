@@ -31,7 +31,9 @@ def table(head, data):
     def row(values):
         return "| " + " | ".join(map(num, values)) + " |"
 
-    return "\n".join([row(head), row(["---"] + ["---:"] * (len(head) - 1)), *(row(cells) for cells in data)])
+    return "\n".join(
+        [row(head), row(["---"] + ["---:"] * (len(head) - 1)), *(row(cells) for cells in data)]
+    )
 
 
 md = read("README.md")
@@ -40,7 +42,7 @@ md = read("README.md")
 def inject(key, body):
     global md
     matches = rf"(<!-- BEGIN {key} -->).*?(<!-- END {key} -->)"
-    md, n = re.subn(matches, lambda m: m[1] + "\n\n" + body + "\n\n" + m[2], md, flags=re.S)
+    md, n = re.subn(matches, lambda m: m[1] + "\n\n" + body + "\n\n" + m[2], md, flags=re.DOTALL)
     assert n == 1, key
 
 
@@ -267,7 +269,8 @@ if "<!-- BEGIN audio -->" in md:
                     ]
                 )
     inject(
-        "pause", table(["Переход", "Образ, мс", "CRC, мкс", "IRQ, мс", "Сигнал, мс", "USB IN", "OUT"], items)
+        "pause",
+        table(["Переход", "Образ, мс", "CRC, мкс", "IRQ, мс", "Сигнал, мс", "USB IN", "OUT"], items),
     )
     items = []
     for r in extra:
@@ -341,7 +344,9 @@ def maps():
         "fixed": "Система / резерв",
     }
     h = '<article class="maps"><p>Нажмите сектор или перемещайтесь клавишей Tab. Число внутри — старшие две цифры адреса.</p><div class="legend">'
-    h += "".join(f'<span class="{k}">{v}</span>' for k, v in categories.items()) + '</div><div class="pair">'
+    h += (
+        "".join(f'<span class="{k}">{v}</span>' for k, v in categories.items()) + '</div><div class="pair">'
+    )
     for p in profiles:
         h += f'<section><h3>{p}</h3><div class="sectors">'
         for r in rows("nor-" + p):
