@@ -12,7 +12,7 @@ const experiments = [
   release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];
 export const defaultVersion = builds[0].version;
-// Only the paired Adaptive DMA trial is selectable in this preview.
+// Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
   return [builds[0], ...experiments.filter(entry=>entry.version==="0.8.4-dma")];
 }

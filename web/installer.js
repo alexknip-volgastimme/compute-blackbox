@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-3e91d269af0b";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-851f59d8d0a7";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-5bc69682bec0";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-ea4f69dba2c4";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-5bc69682bec0";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-ea4f69dba2c4";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -444,7 +444,7 @@ picker.replaceChildren(...choices.map(({version})=>new Option(
   version+" · "+(version===defaultVersion ? "Recommended" : "Experimental"),version)));
 let selectedVersion=choices.find(row=>row.version===linkedVersion)?.version ?? defaultVersion;
 picker.value=selectedVersion;
-if (selectedVersion!==defaultVersion) $("basic-modules").checked=false;
+if (selectedVersion!==defaultVersion || linkedVersion===defaultVersion) $("basic-modules").checked=false;
 picker.onchange=()=>{
   if (writing || probing || legacyLink || !choices.some(row=>row.version===picker.value)) return;
   selectedVersion=picker.value;

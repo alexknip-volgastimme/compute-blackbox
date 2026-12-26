@@ -509,7 +509,10 @@ for (const [query, expected] of new Map([
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
   assert.equal(el("firmware-version").value,expected);
-  if (expected==="0.8.4-dma") assert.equal(el("basic-modules").checked,false);
+  if ([`?version=${defaultBuild}`, "?version=0.8.4-dma"].includes(query)) {
+    assert.equal(el("basic-modules").checked,false);
+    assert.equal(el("clean-install").checked,false);
+  }
   assert.equal(el("version-control").hidden,false);
 }
 for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
