@@ -444,7 +444,7 @@ picker.replaceChildren(...choices.map(({version})=>new Option(
   version+" · "+(version===defaultVersion ? "Recommended" : "Experimental"),version)));
 let selectedVersion=choices.find(row=>row.version===linkedVersion)?.version ?? defaultVersion;
 picker.value=selectedVersion;
-if (selectedVersion!==defaultVersion) $("basic-modules").checked=false;
+if (selectedVersion!==defaultVersion || linkedVersion===defaultVersion) $("basic-modules").checked=false;
 picker.onchange=()=>{
   if (writing || probing || legacyLink || !choices.some(row=>row.version===picker.value)) return;
   selectedVersion=picker.value;
