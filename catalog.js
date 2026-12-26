@@ -9,7 +9,7 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
-  release("0.8.8", "f3d0f34021661c6878d3af06e324b920096f8dbc660ded94952442adefe8492e"),
+  release("0.8.8", "04dcbb032d0f2e37e818a4eeb59f817ee19914d7b79db7220db3dafedfe65c9a"),
   release("0.8.7-switching", "3c329a73a0e18b7ffae0bfa96c066d5c998e0a7ce087de5592fc4dc25f535cc9"),
   release("0.8.6-lib6", "de82a881e2978c31ee2988fff25399ef022b85893eb2a332a3f7244d840d70be"),
   release("0.8.5-lib6-proxy", "9d44b19f90436661b6ec750b820dbbe6454dd2dded8946a749bb84ab19dae395"),
@@ -19,8 +19,8 @@ export const defaultVersion = builds[0].version;
 // The public installer can recommend an existing package independently of the LIB5 tools.
 export function installerChoices() {
   return [
-    {version:"0.8.6-lib6", label:"Recommended"},
-    {version:"0.8.8", label:"Experimental"},
+    {version:"0.8.8", label:"Recommended"},
+    {version:"0.8.6-lib6", label:"Previous"},
     {version:"0.8.7-switching", label:"Experimental"},
     {version:defaultVersion, label:"LIB5 Legacy"},
   ];
