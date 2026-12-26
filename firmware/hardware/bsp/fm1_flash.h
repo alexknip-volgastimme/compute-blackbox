@@ -184,6 +184,9 @@ static RAMFN int fl_uid_ram(uint8_t *dst)
 }
 #endif
 
+/* RAMFN is retained even without callers. The Unified app never requests
+ * a combined status dump. Keep the loader and the live WEL/WIP reads. */
+#if defined(FELUCCA_LOADER) || !COMPUTE_UNIFIED
 static RAMFN uint32_t fl_status_ram(void)                /* SR1 | SR2 << 8 */
 {
     fl_saved_t s; uint32_t v;
@@ -192,6 +195,7 @@ static RAMFN uint32_t fl_status_ram(void)                /* SR1 | SR2 << 8 */
     fl_exit(&s);
     return v;
 }
+#endif
 
 static RAMFN int fl_erase4k_ram(uint32_t off, uint32_t *took_us)
 {
