@@ -58,7 +58,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         DmaReport dma;
 #if DMA_EVIDENCE
         DmaSnapshot adaptive;
-        DmaEntry history[DMA_LOG_SIZE];
+        DmaHistoryView history;
 #endif
         BtRunDiagnostic run;
         BtLinkDiagnostic links[2];
@@ -117,7 +117,11 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
 #if DMA_EVIDENCE
             PAGE(35,report.adaptive);
             case DMA_LOG_PAGE ... DMA_LOG_PAGE+DMA_LOG_SIZE-1:
-                data=report.history+(page_id-DMA_LOG_PAGE);
+                data=dma_history_page(&report.history,page_id-DMA_LOG_PAGE);
+                if (!data) {
+                    ota_send_msg(FX_REPLY,reply,n); // FX_ORDER, restart from page 1
+                    return 1;
+                }
                 size=sizeof(DmaEntry);
                 break;
 #endif
@@ -161,8 +165,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         bt_irq_timing_read(&report.timing.irq);
 #if DMA_EVIDENCE
         dma_snapshot(&report.adaptive);
-        for (unsigned i=0;i<DMA_LOG_SIZE;++i)
-            report.history[i]=dma_log[(dma_serial+i)&(DMA_LOG_SIZE-1)];
+        dma_history_begin(&report.history);
 #endif
         _Static_assert(sizeof audio_faults==sizeof report.timing.audio,"DMA cause counters");
         fm1_irq_off();

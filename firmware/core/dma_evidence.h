@@ -7,18 +7,7 @@ enum {
     EV_DIRECT, EV_COLD_FAULT, EV_WORKER_MISS
 };
 enum { EV_MEASURED=1, EV_VETO=2, EV_TESTED=4, EV_VALID=8, EV_BANK=16 };
-typedef struct {
-    uint32_t estimate;
-    uint16_t peak, window;
-    uint8_t reason, flags, limit, faults;
-} DmaCandidate;
-typedef struct {
-    uint32_t serial, key;
-    uint16_t slots, services, mhz;
-    uint8_t trigger, previous, requested, chosen, actual, declared, floor, effective;
-    uint8_t override, radio, eq, compatible, trial, promoted;
-    DmaCandidate row[5];
-} DmaEvent;
+#include "dma_history.h"
 static DmaEvent dma_event;
 static struct {
     uint32_t key, peak;
@@ -37,19 +26,7 @@ static void dma_attempt(unsigned result)
     dma_check.outcome=result;
 }
 
-// Single writer in the foreground. Each page contains the complete decision,
-// including unsuccessful candidates. Page 1 freezes a second copy for USB.
-enum { DMA_LOG_SIZE=8, DMA_LOG_PAGE=36 };
-typedef struct {
-    DmaEvent event;
-    uint32_t ms, prior_key, misses, underruns;
-    uint16_t peak, gap, usb_underruns, faults;
-    uint8_t qualified, failed, budget, fault_mask, worker, recovery;
-    uint8_t from, to, status, stage, rollback, retry;
-} DmaEntry;
-_Static_assert(sizeof(DmaEntry)==124,"DMA history layout");
-static DmaEntry dma_log[DMA_LOG_SIZE];
-static uint32_t dma_serial, dma_load_failures;
+static uint32_t dma_load_failures;
 static volatile uint32_t usb_ms;
 static unsigned dma_fingerprint(const GraphKey *k)
 {
