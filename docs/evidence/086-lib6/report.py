@@ -6,6 +6,8 @@ import json
 from html import escape
 from pathlib import Path
 
+from revision_html import render
+
 here = Path(__file__).resolve().parent
 
 
@@ -85,12 +87,12 @@ code{font:14px ui-monospace,monospace;overflow-wrap:anywhere}footer{margin:32px 
 @media(max-width:740px){main,header>div,nav>div{padding:0 12px}section{padding:16px;margin:14px 0}.map{grid-template-columns:1fr;gap:13px}#grid{gap:2px}#grid button{aspect-ratio:.86}.stat{grid-template-columns:1fr 1fr}.legend{gap:8px}td,th{padding:7px 8px}header{padding:27px 0}.stat small{font-size:12px}}
 @media print{nav,.toolbar{display:none}.scroll{overflow:visible;max-height:none}section{break-inside:avoid}*{print-color-adjust:exact}td,th{white-space:normal;position:static;font-size:9px;padding:3px}body{font-size:12px}}
 </style></head>
-<body><header><div><div class="label">COMPUTE / ИНЖЕНЕРНЫЙ ОТЧЁТ · ЭТАП 2</div>
-<h1>0.8.6-lib6<br>Память и банки пресетов</h1>
-<p>Build 4b63ff3348ca · Legacy и Modern · ABI LLFX 1.4 · экспериментальная ветка</p>
-<div class="stat"><div><b>0x54000</b><small>граница приложения</small></div><div><b>49 380 Б</b><small>общий запас Flash</small></div>
-<div><b>153,75 КиБ</b><small>после Basic Pack и 40 звуков</small></div><div><b>8 × 40</b><small>позиций при наличии места</small></div></div></div></header>
-<nav><div><a href="#summary">Выводы</a><a href="#nor">Карта NOR</a><a href="#elf">Сборки</a><a href="#space">Ёмкость</a><a href="#pack">Упаковка</a><a href="#wear">Износ</a><a href="#migration">Переходы</a><a href="#audio">Аудио</a><a href="#limits">Ограничения</a></div></nav>
+<body><header><div><div class="label">COMPUTE / ИНЖЕНЕРНЫЙ ОТЧЁТ · ПОВТОРНАЯ ПРОВЕРКА</div>
+<h1>0.8.6-lib6<br>Память, восстановление и звук</h1>
+<p>Build 007054af9318 · Legacy и Modern · ABI LLFX 1.4 · экспериментальная ветка</p>
+<div class="stat"><div><b>0x54000</b><small>граница приложения</small></div><div><b>49 088 Б</b><small>общий запас Flash</small></div>
+<div><b>4 768 Б</b><small>свободно в основной RAM</small></div><div><b>8 × 40</b><small>позиций при наличии места</small></div></div></div></header>
+<nav><div><a href="#revision">Первый тест</a><a href="#resources">Память и CI</a><a href="#timing">Измерения</a><a href="#archive">Архив</a><a href="#nor">Карта NOR</a><a href="#elf">Сборки</a><a href="#space">Ёмкость</a><a href="#pack">Упаковка</a><a href="#wear">Износ</a><a href="#migration">Переходы</a><a href="#audio">Аудио</a><a href="#limits">Ограничения</a></div></nav>
 <main><section id="summary"><h2>Что удалось подтвердить</h2>
 <p class="note"><strong>Публикация для установки отложена.</strong> Приведены результаты программных моделей. На физической педали сборка ещё не проверена. Открытые проверки восстановления перечислены в конце отчёта.</p>
 <p>Два пакета сохраняют оригинальные загрузчики. Бинарник приложения в них совпадает побайтно. В Modern свободно на 6192 Б больше прогноза. Упаковка на компьютере вернула пять страниц на наборе из 124 объектов и одну на Basic Pack.</p>
@@ -324,7 +326,7 @@ add(
     )
 )
 add("""<p>11 930 команд в четырёх основных прогонах подвергались отдельному отключению питания на модели C. Дополнительно моделировались потеря пакетов, отказ чужого профиля, несоответствие резервной копии, четыре допустимых JEDEC и отказ неизвестному типу. При команде программирования модель останавливает изменение примерно посередине, при стирании затрагивает 2031 Б. Это не все возможные аналоговые состояния ячеек.</p>
-<p>В проверке ROM отдельная модель WL82 принимает прямой снимок того же устройства с совпадающими защищёнными областями. Заголовок приложения инвалидируется первым. Данные сверяются перед публикацией CRC. Проверены обрывы после 1, 2, 31, 32, 320 и 511 Б последнего блока. Успех повторной записи того же блока и возможность автономного входа в ROM на конкретной педали остаются открытыми.</p>
+<p>В проверке ROM отдельная модель WL82 принимает прямой снимок того же устройства с совпадающими защищёнными областями. Заголовок приложения инвалидируется первым. Данные сверяются перед публикацией CRC. Проверены обрывы после 1, 2, 31, 32, 320 и 511 Б последнего блока. В следующем цикле повторная запись блока исключена. Автономный вход в ROM требует аппаратного подтверждения.</p>
 <p>Обновление на ту же LIB6 и восстановление копии той же педали проверены отдельно. Переход на заводскую прошивку использует другую карту и собственный RAM-сервис. Для него подтверждено совпадение образов и заводских банков в C-модели. В COMPUMULATOR запущены исходные V20 и V23, промежуточное приложение LIB5, службы перехода и возврата. В проверке использованы заводские образы и M-EFCS с контролем хешей. Это не проверка работы заводского SPL на плате.</p></section>
 <section id="audio"><h2>07 · Аудио и переключения</h2>
 <p>P — PROBLEMATIK с PITSCHMASCHINE. Q — QUADRAMASCHINE. В этой таблице все прямые измерения сделаны заново на одном составе модулей. Контрольные 120,208 и 98,458 мс первого этапа были получены с прежней версией CABINET. Изменение каталога уже присутствовало в main.</p>
@@ -612,7 +614,7 @@ add("""<h3>Открытые вопросы</h3>
 <li>Проверки браузера и модели USB и BLE не заменяют одновременную работу редакторов с педалью, механический PARA и проверку несохранённого звука при сбое аудиографа. Полная матрица аппаратных измерений между банками и на фрагментированной библиотеке остаётся открытой.</li>
 <li>При импорте LLB редактор проверяет ID модулей и номера слотов известного CAB IR. Он не может гарантировать совпадение содержимого одноимённых слотов, определить все ссылки внутри сторонних модулей и проверить пользовательские модели NAM по одному ID.</li></ul>
 <p class="note">Оригинальные SPL, Basic Pack и старые пакеты не заменялись. 0.8.3-fix остаётся рекомендованной версией. Не используйте пакеты из экспериментальной ветки для прямого OTA поверх LIB5.</p>
-</section><footer>COMPUTE · 0.8.6-lib6 · <a href="https://github.com/alexknip-volgastimme/compute-blackbox/pull/33">Draft PR №33</a> · <a href="#summary">К началу</a></footer></main>
+</section><footer>COMPUTE · 0.8.6-lib6 · <a href="https://github.com/alexknip-volgastimme/compute-blackbox/pull/33">Draft PR №33</a> · <a href="#revision">К началу</a></footer></main>
 <script>""")
 add(
     "const maps="
@@ -661,4 +663,5 @@ function calc(){
 }
 for(const x of ['more','presets','basic'])by(x).oninput=calc;calc();
 </script></body></html>""")
-(here / "report.html").write_text("\n".join(out) + "\n")
+html = "\n".join(out).replace("<main>", "<main>" + render(read, table))
+(here / "report.html").write_text(html + "\n")
