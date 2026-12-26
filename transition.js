@@ -44,7 +44,8 @@ export async function recoverTransition(folder,live,service,build,resolveBuild) 
       if(await sha256hex(json(c))!==doc.sha256) continue;
       // Only a verified pending migration may use its archived target.
       // Resolve through the pinned catalog, never a path from the folder.
-      const candidate=resolveBuild && c.firmware!==build.version ? await resolveBuild(c.firmware) : build;
+      const candidate=resolveBuild && (c.firmware!==build.version || c.packageSHA!==build.sha256) ?
+        await resolveBuild(c.firmware,c.packageSHA) : build;
       if(c.packageSHA!==candidate.sha256) continue;
       const original=await (await folder.getFileHandle(file.slice(0,-15)+".compute-device")).getFile();
       if(original.size!==0x10002c) continue;

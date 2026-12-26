@@ -6,9 +6,11 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.8.9", "e910b4775cf103ccef46be608e8ca8f721d157a78727db50dd5415eced183245"),
+  release("0.8.9", "0f1630392d42b4f6880380d526744cff793530f1bdb8b17d263b8d1b49e63016"),
 ];
 export const defaultVersion = builds[0].version;
+const previous089 = {...release("0.8.9", "e910b4775cf103ccef46be608e8ca8f721d157a78727db50dd5415eced183245"),
+  manifest:"manifest-d6abd858b1d0.json"};
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
@@ -16,8 +18,8 @@ async function getBytes(url) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function loadBuild(version, modern=false) {
-  let build = builds.find(entry => entry.version === version);
+export async function loadBuild(version, modern=false, previous=false) {
+  let build = previous && version===previous089.version ? previous089 : builds.find(entry => entry.version === version);
   if (!build) {
     const {archive} = await import("./firmware-archive.js?v=archive2-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
@@ -25,7 +27,7 @@ export async function loadBuild(version, modern=false) {
   if (!build) throw new Error("Unknown COMPUTE build");
   if (modern && build.modern) return {...await loadBuild(build.modern), selection:version};
   const dir = "./firmware/" + version + "/";
-  const manifest = await getBytes(dir + "manifest.json");
+  const manifest = await getBytes(dir + (build.manifest ?? "manifest.json"));
   if (await sha256hex(manifest) !== build.digest) throw new Error("Manifest SHA-256 mismatch");
   const meta = JSON.parse(new TextDecoder().decode(manifest));
   const { packages, label } = meta;

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {readLibrary} from "./lib6.js";
-import {saveTransition,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify2";
+import {saveTransition,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify3";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-27262cbefa25";
-import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-089";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-203344047b1c";
+import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-089-lcd";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
@@ -12,7 +12,7 @@ import {storageRequest} from "./llfx.js?v=editor-081";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-27262cbefa25";
+import {validPrefs} from "./storage.js?v=dist-203344047b1c";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -802,7 +802,10 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
   } else {
     const live=await capture(service,p=>progress(26*p,"Reading the pending transaction…"));
     ({plan,build}=await recoverTransition(folder,live,ufw,build,
-      version=>loadBuild(version,modern)));
+      async (version,sha256)=>{
+        const current=await loadBuild(version,modern);
+        return current.sha256===sha256 ? current : loadBuild(version,modern,true);
+      }));
     check(await confirm(progress,"Resume installation of COMPUTE "+build.version+"? Keep USB connected."),"Resume cancelled.");
   }
   const next=handoff(updater,service),link=await selectedLink(service);
@@ -935,13 +938,19 @@ export async function installUnified(updater,selected,build,folder,progress,rese
           }
           continue;
         }
-        for (const resetOnResume of factory ? [true] : [false,true]) {
-          try {
-            plan=await migrationPlan(bytes,live,ufw,build,factory,resetOnResume);
-            clean=factory || resetOnResume;
-            break;
+        // A refresh of 0.8.9 keeps the original package available for an
+        // already pinned transaction. migrationPlan verifies that pin.
+        for (const previous of build.version==="0.8.9" ? [false,true] : [false]) {
+          const candidate=previous ? await buildFor(build.version,modern,true) : build;
+          for (const resetOnResume of factory ? [true] : [false,true]) {
+            try {
+              plan=await migrationPlan(bytes,live,ufw,candidate,factory,resetOnResume);
+              build=candidate;
+              clean=factory || resetOnResume;
+              break;
+            } catch { /* Different device, operation or folder. */ }
           }
-          catch { /* Different device, operation or folder. */ }
+          if (plan) break;
         }
         if (plan) break;
       }
