@@ -9,7 +9,11 @@ _start:
 	goto 1f
 #if COMPUTE_SERVICE_V3
     .ascii "FELUCCA-LOADER-1"
-#if COMPUTE_MODERN
+#if FROM_LIB6 && COMPUTE_MODERN
+    .ascii "RFS8"
+#elif FROM_LIB6
+    .ascii "RFS7"
+#elif COMPUTE_MODERN
     .ascii "RFS5"
 #else
     .ascii "RFS2"

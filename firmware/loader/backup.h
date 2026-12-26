@@ -37,6 +37,10 @@ static int backup_check(uint32_t a, uint8_t *p)
             ota_memeq(p+0xf08,(const uint8_t *)"ota-FM-1_015",12);
 #endif
     if (!expected(a,p)) return 0;
+#if COMPUTE_SERVICE_LIB6
+    if (backup_range(a) && a>=(meta[25]==6 ? 0x54000u : 0x48000u) &&
+        !erased(p+3840,256)) return 0;
+#endif
 #if COMPUTE_SERVICE_V3
     if (meta[24] && lib4_vm(a) && (ota_rd32(p)==0x55aaaa55 ||
         ((meta[24]&2) && !erased(p+3840,256)))) return 0;
@@ -65,7 +69,16 @@ static int backup_session(void)
 #if COMPUTE_SERVICE_V3
     // Flags bind ownership of the expanded extents to the source and target.
     unsigned target_format=4, source_format=4;
-#if COMPUTE_SERVICE_LIB5 && !FROM_V20
+#if COMPUTE_SERVICE_LIB6
+    source_format=meta[26];
+    target_format=meta[25];
+    if (meta[24]!=3 || meta[27]!=(LDR_APP_LO>>12)) return -4;
+#if FROM_LIB6
+    if (source_format!=6 || (target_format!=5 && target_format!=6)) return -4;
+#else
+    if (source_format!=5 || target_format!=6) return -4;
+#endif
+#elif COMPUTE_SERVICE_LIB5 && !FROM_V20
     if (meta[25]) target_format=meta[25];
     if (meta[26]) source_format=meta[26];
 #endif
@@ -103,7 +116,12 @@ static int backup_session(void)
             ldr_sfc(target,ST_BLOCK,off,key);
             if (!off) {
 #if COMPUTE_SERVICE_V3
+#if COMPUTE_SERVICE_LIB6
+                if (ota_rd32(target+40)!=(target_format==6 ? 0x53740 : 0x47740)-LDR_APP_LO ||
+                    ota_rd32(target+8)>(target_format==6 ? 0x54000 : 0x48000)-LDR_APP_LO) return -5;
+#else
                 if ((ota_rd32(target+40)==0x47740-LDR_APP_LO) != !!(meta[24]&2)) return -5;
+#endif
 #endif
                 end=ota_rd32(target+8);
                 sum=ota_rd16(target+2);

@@ -40,6 +40,14 @@ if [ "${3:-}" = lib5 ]; then
     flags="$flags -DCOMPUTE_SERVICE_LIB5=1"
     b="$b-lib5-${2:-legacy}"
 fi
+case "${3:-}" in
+    up6|down6|stock6)
+        case "$1:$3" in unified:up6|unified:down6|rollback:stock6) ;; *) exit 2 ;; esac
+        case "$2" in v4|modern) ;; *) exit 2 ;; esac
+        flags="$flags -DCOMPUTE_SERVICE_LIB6=1"
+        if [ "$3" != up6 ]; then flags="$flags -DFROM_LIB6=1"; fi
+        b="$b-$3-$2" ;;
+esac
 mkdir -p "$b"
 cc="$tc/pi32v2/bin/clang"
 "$cc" -target pi32v2 $flags -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"
