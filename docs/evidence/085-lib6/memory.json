@@ -1,0 +1,8678 @@
+{
+  "A-Legacy": {
+    "sections": {
+      ".text": 261880,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 16116,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10988,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35416,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25299,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5390,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52942,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7424,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5846,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55504,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13519,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19574,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7841,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 4980,
+        "sram": 7800
+      },
+      "update": {
+        "flash": 7940,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7686,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15498,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4478,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4160,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3428,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3154,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2704,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2084,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        2036,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1826,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1770,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        748,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        600,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        588,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 267040,
+    "slot": 276288,
+    "free": 9248,
+    "ram_free": 120,
+    "ble_free": 12,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "846de404224bbfb8ebd0723d0a1ab3702724665d7ab601f05551e3aa3feca82f",
+    "build": "4c836b18712d"
+  },
+  "A-Modern": {
+    "sections": {
+      ".text": 261840,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 16116,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10980,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35416,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25299,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5390,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52942,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7424,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5846,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55472,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13519,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19574,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7841,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 4980,
+        "sram": 7800
+      },
+      "update": {
+        "flash": 7940,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7686,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15498,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4478,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4160,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3428,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3154,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2704,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2084,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        2036,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1826,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1770,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        748,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        600,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        588,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 267000,
+    "slot": 268096,
+    "free": 1096,
+    "ram_free": 120,
+    "ble_free": 12,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "51bfb976452c54bc16abbfae46ad3bfdae8db83f37965b6044808f778e03d995",
+    "build": "4c836b18712d"
+  },
+  "B-Legacy": {
+    "sections": {
+      ".text": 261944,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10980,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35416,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25299,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5390,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52942,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7424,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5846,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55504,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13519,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19574,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7841,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5052,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7940,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7686,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15498,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4478,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4160,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3428,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3154,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2704,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2036,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1826,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1738,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        748,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        600,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        588,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 267104,
+    "slot": 276288,
+    "free": 9184,
+    "ram_free": 120,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "a925322a56fc9d8f8541e396e899f04cd6bade446b2e3a89b420b190316530d3",
+    "build": "7e636c24d8b6"
+  },
+  "B-Modern": {
+    "sections": {
+      ".text": 261920,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10988,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35416,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25299,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5390,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52942,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7424,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5846,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55472,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13519,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19574,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7841,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5052,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7940,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7686,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15498,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4478,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4160,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3428,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3154,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2704,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2036,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1826,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1738,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        748,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        600,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        588,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 267080,
+    "slot": 268096,
+    "free": 1016,
+    "ram_free": 120,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "bad98517f90bae9ab6454101f43cab18b89605364d9319bcb789313a362b6510",
+    "build": "7e636c24d8b6"
+  },
+  "C-Legacy": {
+    "sections": {
+      ".text": 258968,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10943,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35222,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25199,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5374,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51324,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7420,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5674,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55482,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13511,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19484,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7843,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5036,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7924,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7712,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15298,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4438,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4030,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3420,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3144,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2710,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2668,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2022,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1866,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1732,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        746,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        598,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 264128,
+    "slot": 276288,
+    "free": 12160,
+    "ram_free": 120,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "6183cd869aecaa5d1909c6e459d629851994471bd95751de748597a43bf66593",
+    "build": "8d52a8165dbd"
+  },
+  "C-Modern": {
+    "sections": {
+      ".text": 258928,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 97960,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10935,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35222,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25199,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5374,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51324,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7420,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5674,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55450,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13511,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19484,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7843,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5036,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7924,
+        "sram": 3586
+      },
+      "platform": {
+        "flash": 7712,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29491080,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15298,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4438,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4030,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3420,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3144,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2710,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2668,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2022,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1866,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1732,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        746,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        598,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 264088,
+    "slot": 268096,
+    "free": 4008,
+    "ram_free": 120,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "67dec0e52d855b4c4ba0cc714da9d421ddbaee6068570bbdf57e93358fca958f",
+    "build": "8d52a8165dbd"
+  },
+  "D-Legacy": {
+    "sections": {
+      ".text": 259064,
+      ".ram_text": 4592,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 95912,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10896,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35232,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25199,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5374,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51286,
+        "sram": 4993
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7420,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5674,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55486,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13586,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19492,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7848,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5036,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7564,
+        "sram": 3222
+      },
+      "platform": {
+        "flash": 7787,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29489032,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29768976,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15424,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4438,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4030,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3420,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3144,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2710,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2646,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2048,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        2022,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1866,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1732,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        746,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        598,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 263860,
+    "slot": 276288,
+    "free": 12428,
+    "ram_free": 2168,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 66288,
+    "digest": "4c2ab2ce33def1d86762773c4307126ef16740c31e9cb72583d5db534421893f",
+    "build": "fb1bfdb8cd6c"
+  },
+  "D-Modern": {
+    "sections": {
+      ".text": 259024,
+      ".ram_text": 4592,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 15252,
+      ".data": 204,
+      ".bss": 95912,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10888,
+        "sram": 3836
+      },
+      "audio": {
+        "flash": 35232,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25199,
+        "sram": 12108
+      },
+      "routing": {
+        "flash": 5374,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51286,
+        "sram": 4993
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7420,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5674,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55454,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13586,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19492,
+        "sram": 11372
+      },
+      "library": {
+        "flash": 7848,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 5036,
+        "sram": 6936
+      },
+      "update": {
+        "flash": 7564,
+        "sram": 3222
+      },
+      "platform": {
+        "flash": 7787,
+        "sram": 408
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29489032,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29768976,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15424,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4438,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4140,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4030,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3420,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3144,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2912,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2710,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2646,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2048,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        2022,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1866,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1732,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1220,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        992,
+        ".bss",
+        "dma_log"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        952,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        746,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "measure_route"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        668,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        666,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        598,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 263820,
+    "slot": 268096,
+    "free": 4276,
+    "ram_free": 2168,
+    "ble_free": 876,
+    "noinit_free": 40,
+    "banks": 66288,
+    "digest": "a36550e66e59cc0f2d380e9a22c096d0ef17f17fb10a870da040ca0f2b58c45d",
+    "build": "fb1bfdb8cd6c"
+  },
+  "X-Legacy": {
+    "sections": {
+      ".text": 258280,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 14988,
+      ".data": 204,
+      ".bss": 96872,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10992,
+        "sram": 3812
+      },
+      "audio": {
+        "flash": 33710,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25305,
+        "sram": 12012
+      },
+      "routing": {
+        "flash": 5386,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52806,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7422,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5830,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55518,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13463,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19390,
+        "sram": 11352
+      },
+      "library": {
+        "flash": 7803,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 3522,
+        "sram": 5592
+      },
+      "update": {
+        "flash": 7930,
+        "sram": 3698
+      },
+      "platform": {
+        "flash": 7672,
+        "sram": 428
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29489992,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15328,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4184,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3970,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        3872,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        3152,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3148,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2902,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2692,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2032,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1680,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1336,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        956,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        950,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        744,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        674,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        666,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        614,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        586,
+        ".text",
+        "measure_route"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "midi_ingest"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 263440,
+    "slot": 276288,
+    "free": 12848,
+    "ram_free": 1208,
+    "ble_free": 1140,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "87f6cb9e4ced3eeef32fc015ed0e9a73c630059a293843af39fa85fec643ad09",
+    "build": "4c836b18712d"
+  },
+  "X-Modern": {
+    "sections": {
+      ".text": 258240,
+      ".ram_text": 4956,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 14988,
+      ".data": 204,
+      ".bss": 96872,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10984,
+        "sram": 3812
+      },
+      "audio": {
+        "flash": 33710,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25305,
+        "sram": 12012
+      },
+      "routing": {
+        "flash": 5386,
+        "sram": 512
+      },
+      "display": {
+        "flash": 52806,
+        "sram": 7041
+      },
+      "graphics": {
+        "flash": 5799,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7422,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5830,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55486,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13463,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19390,
+        "sram": 11352
+      },
+      "library": {
+        "flash": 7803,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 3522,
+        "sram": 5592
+      },
+      "update": {
+        "flash": 7930,
+        "sram": 3698
+      },
+      "platform": {
+        "flash": 7672,
+        "sram": 428
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29489992,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29769328,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15328,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4602,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4184,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3970,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        3872,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        3152,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3148,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        3010,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2968,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2902,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2780,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2692,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2032,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1898,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1680,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1614,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1588,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1400,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1368,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1360,
+        ".text",
+        "font_index"
+      ],
+      [
+        1360,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1336,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1116,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        980,
+        ".text",
+        "midi_view"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        956,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        952,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        950,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        902,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        884,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        880,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        838,
+        ".text",
+        "direct_view"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        744,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        674,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        666,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        658,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        614,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        608,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        606,
+        ".text",
+        "path_window"
+      ],
+      [
+        602,
+        ".text",
+        "store_edit"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        592,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        586,
+        ".text",
+        "measure_route"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        526,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "midi_ingest"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 263400,
+    "slot": 268096,
+    "free": 4696,
+    "ram_free": 1208,
+    "ble_free": 1140,
+    "noinit_free": 40,
+    "banks": 65936,
+    "digest": "b1f0f788fad15de605d5bbefaf1827366f1eb37c0bfbe52c8adfde5e97d569cc",
+    "build": "4c836b18712d"
+  },
+  "Y-Legacy": {
+    "sections": {
+      ".text": 255604,
+      ".ram_text": 4592,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 14988,
+      ".data": 204,
+      ".bss": 94824,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10888,
+        "sram": 3812
+      },
+      "audio": {
+        "flash": 33690,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25211,
+        "sram": 12012
+      },
+      "routing": {
+        "flash": 5370,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51278,
+        "sram": 4993
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7414,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5662,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55482,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13512,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19294,
+        "sram": 11352
+      },
+      "library": {
+        "flash": 7812,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 3534,
+        "sram": 5592
+      },
+      "update": {
+        "flash": 7544,
+        "sram": 3334
+      },
+      "platform": {
+        "flash": 7729,
+        "sram": 428
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29487944,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29768976,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15372,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4184,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3998,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        3836,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        3142,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3140,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3114,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2902,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2698,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2646,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2048,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        2018,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1668,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1336,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        956,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        950,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        742,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        674,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        666,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        612,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        586,
+        ".text",
+        "measure_route"
+      ],
+      [
+        578,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "midi_ingest"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 260400,
+    "slot": 276288,
+    "free": 15888,
+    "ram_free": 3256,
+    "ble_free": 1140,
+    "noinit_free": 40,
+    "banks": 66288,
+    "digest": "87b2f3bf0af063e3dbd2d4bcebf78728aa9602411dc639a9d93da9bc514f9ead",
+    "build": "fb1bfdb8cd6c"
+  },
+  "Y-Modern": {
+    "sections": {
+      ".text": 255580,
+      ".ram_text": 4592,
+      ".fx_pool": 253952,
+      ".fx_states": 19212,
+      ".ble": 14988,
+      ".data": 204,
+      ".bss": 94824,
+      ".noinit": 15656
+    },
+    "owners": {
+      "shared": {
+        "flash": 10896,
+        "sram": 3812
+      },
+      "audio": {
+        "flash": 33690,
+        "sram": 9994
+      },
+      "runtime": {
+        "flash": 25211,
+        "sram": 12012
+      },
+      "routing": {
+        "flash": 5370,
+        "sram": 512
+      },
+      "display": {
+        "flash": 51278,
+        "sram": 4993
+      },
+      "graphics": {
+        "flash": 5088,
+        "sram": 0
+      },
+      "usb": {
+        "flash": 7414,
+        "sram": 9796
+      },
+      "midi": {
+        "flash": 5662,
+        "sram": 3756
+      },
+      "radio": {
+        "flash": 55450,
+        "sram": 10120
+      },
+      "editor": {
+        "flash": 13512,
+        "sram": 77
+      },
+      "presets": {
+        "flash": 19294,
+        "sram": 11352
+      },
+      "library": {
+        "flash": 7812,
+        "sram": 6068
+      },
+      "tuner": {
+        "flash": 892,
+        "sram": 2096
+      },
+      "diagnostics": {
+        "flash": 3534,
+        "sram": 5592
+      },
+      "update": {
+        "flash": 7544,
+        "sram": 3334
+      },
+      "platform": {
+        "flash": 7729,
+        "sram": 428
+      },
+      "pool": {
+        "flash": 0,
+        "sram": 253952
+      },
+      "transfer": {
+        "flash": 0,
+        "sram": 65534
+      }
+    },
+    "symbols": {
+      "_effect_storage": 29487944,
+      "_llfx_end": 29835264,
+      "_llfx_banks": 29768976,
+      "_effect_storage_end": 29491200
+    },
+    "largest": [
+      [
+        253952,
+        ".fx_pool",
+        "fx_state_pool"
+      ],
+      [
+        65534,
+        ".bss",
+        "fx_transfer"
+      ],
+      [
+        15372,
+        ".text",
+        "run"
+      ],
+      [
+        6312,
+        ".bss",
+        "usb_audio"
+      ],
+      [
+        5908,
+        ".noinit",
+        "llp_bank"
+      ],
+      [
+        5888,
+        ".fx_states",
+        "fx_instances"
+      ],
+      [
+        4592,
+        ".text",
+        "editor_exchange"
+      ],
+      [
+        4212,
+        ".fx_states",
+        "wet_banks"
+      ],
+      [
+        4184,
+        ".text",
+        "usb_poll"
+      ],
+      [
+        4096,
+        ".bss",
+        "jl_heap"
+      ],
+      [
+        4026,
+        ".text",
+        "packed_rf"
+      ],
+      [
+        3998,
+        ".text",
+        "commit_latency_floor"
+      ],
+      [
+        3836,
+        ".text",
+        "plan_graph_for"
+      ],
+      [
+        3142,
+        ".text",
+        "fx_process"
+      ],
+      [
+        3140,
+        ".text",
+        "probe_route"
+      ],
+      [
+        3138,
+        ".text",
+        "fx_metadata_validate"
+      ],
+      [
+        3106,
+        ".text",
+        "bt_radio_prepare"
+      ],
+      [
+        3076,
+        ".fx_states",
+        "micro_bank"
+      ],
+      [
+        3044,
+        ".bss",
+        "library"
+      ],
+      [
+        2982,
+        ".text",
+        "hw_rx_service"
+      ],
+      [
+        2940,
+        ".text",
+        "panel_buttons"
+      ],
+      [
+        2902,
+        ".text",
+        "panel_adjust"
+      ],
+      [
+        2880,
+        ".ble",
+        "store_names"
+      ],
+      [
+        2718,
+        ".text",
+        "m3_slice"
+      ],
+      [
+        2698,
+        ".text",
+        "store_dispatch"
+      ],
+      [
+        2688,
+        ".text",
+        "ui_graphic"
+      ],
+      [
+        2648,
+        ".text",
+        "fx_stage"
+      ],
+      [
+        2646,
+        ".text",
+        "settings_view"
+      ],
+      [
+        2372,
+        ".text",
+        "bt_radio_poll"
+      ],
+      [
+        2332,
+        ".text",
+        "fm1_rf_apply"
+      ],
+      [
+        2200,
+        ".text",
+        "fx_validate"
+      ],
+      [
+        2112,
+        ".fx_states",
+        "timings"
+      ],
+      [
+        2096,
+        ".bss",
+        "tuner"
+      ],
+      [
+        2048,
+        ".bss",
+        "lbuf"
+      ],
+      [
+        2018,
+        ".text",
+        "panel_push"
+      ],
+      [
+        1996,
+        ".text",
+        "fm1_ble_rf_exec"
+      ],
+      [
+        1904,
+        ".text",
+        "att_dispatch"
+      ],
+      [
+        1896,
+        ".text",
+        "fm1_cstart"
+      ],
+      [
+        1882,
+        ".text",
+        "ble_ll_hw_event_end"
+      ],
+      [
+        1864,
+        ".text",
+        "paint_cell"
+      ],
+      [
+        1784,
+        ".ble",
+        "link"
+      ],
+      [
+        1748,
+        ".text",
+        "ll_rx_ctrl"
+      ],
+      [
+        1668,
+        ".text",
+        "bt_diagnostic_exchange"
+      ],
+      [
+        1640,
+        ".ble",
+        "bll"
+      ],
+      [
+        1624,
+        ".text",
+        "llp_capture"
+      ],
+      [
+        1554,
+        ".text",
+        "ble_wl82_event_irq"
+      ],
+      [
+        1550,
+        ".text",
+        "cpu1_view"
+      ],
+      [
+        1510,
+        ".ram_text",
+        "master_eq_process"
+      ],
+      [
+        1508,
+        ".ble",
+        "bb"
+      ],
+      [
+        1390,
+        ".text",
+        "presets_view"
+      ],
+      [
+        1366,
+        ".text",
+        "editor_action"
+      ],
+      [
+        1344,
+        ".text",
+        "fx_apply_route"
+      ],
+      [
+        1336,
+        ".text",
+        "adaptive_service"
+      ],
+      [
+        1328,
+        ".noinit",
+        "exception_log"
+      ],
+      [
+        1276,
+        ".text",
+        "chain_view"
+      ],
+      [
+        1236,
+        ".text",
+        "bt_connect"
+      ],
+      [
+        1232,
+        ".text",
+        "edit_view"
+      ],
+      [
+        1200,
+        ".noinit",
+        "glass"
+      ],
+      [
+        1200,
+        ".ble",
+        "target"
+      ],
+      [
+        1112,
+        ".text",
+        "fx_request"
+      ],
+      [
+        1032,
+        ".bss",
+        "split_fft_buffer"
+      ],
+      [
+        1008,
+        ".text",
+        "iis_open"
+      ],
+      [
+        1008,
+        ".text",
+        "att_discovery"
+      ],
+      [
+        994,
+        ".text",
+        "llp_recall"
+      ],
+      [
+        976,
+        ".bss",
+        "usb_batch"
+      ],
+      [
+        972,
+        ".ble",
+        "fm1_ble_pll_tbl"
+      ],
+      [
+        970,
+        ".text",
+        "llp_checkpoint"
+      ],
+      [
+        956,
+        ".ble",
+        "bt_diagnostic_exchange.report"
+      ],
+      [
+        950,
+        ".text",
+        "llp_panel_push"
+      ],
+      [
+        938,
+        ".ram_text",
+        "fl_prog_ram"
+      ],
+      [
+        928,
+        ".text",
+        "ft_blocks"
+      ],
+      [
+        926,
+        ".text",
+        "llp_recall_cold"
+      ],
+      [
+        916,
+        ".text",
+        "midi_view"
+      ],
+      [
+        896,
+        ".noinit",
+        "midi_output"
+      ],
+      [
+        896,
+        ".fx_states",
+        "midi_voices"
+      ],
+      [
+        876,
+        ".text",
+        "llp_restore_controls"
+      ],
+      [
+        870,
+        ".ram_text",
+        "fl_erase4k_ram"
+      ],
+      [
+        868,
+        ".text",
+        "fx_profile_pitch"
+      ],
+      [
+        866,
+        ".text",
+        "tuner_view"
+      ],
+      [
+        860,
+        ".text",
+        "hw_rx_adv"
+      ],
+      [
+        850,
+        ".text",
+        "llp_read_side"
+      ],
+      [
+        832,
+        ".bss",
+        "stats"
+      ],
+      [
+        820,
+        ".fx_states",
+        "llp_groups"
+      ],
+      [
+        816,
+        ".text",
+        "confirmation_view"
+      ],
+      [
+        778,
+        ".text",
+        "wet_mix_duck"
+      ],
+      [
+        776,
+        ".text",
+        "bt_radio_activate"
+      ],
+      [
+        768,
+        ".text",
+        "usb_coeff"
+      ],
+      [
+        768,
+        ".noinit",
+        "midi_input"
+      ],
+      [
+        764,
+        ".text",
+        "hw_tx_service"
+      ],
+      [
+        744,
+        ".text",
+        "direct_view"
+      ],
+      [
+        742,
+        ".text",
+        "store_change_kind"
+      ],
+      [
+        736,
+        ".text",
+        "tuner_service"
+      ],
+      [
+        736,
+        ".noinit",
+        "saved_sound"
+      ],
+      [
+        736,
+        ".fx_states",
+        "llp_edit"
+      ],
+      [
+        720,
+        ".text",
+        "wet_boundary"
+      ],
+      [
+        704,
+        ".ble",
+        "sx_frame"
+      ],
+      [
+        696,
+        ".text",
+        "midi_panel"
+      ],
+      [
+        686,
+        ".text",
+        "fx_menu_build"
+      ],
+      [
+        680,
+        ".ble",
+        "bscan"
+      ],
+      [
+        674,
+        ".text",
+        "chain_panel_push"
+      ],
+      [
+        672,
+        ".text",
+        "dma_callback"
+      ],
+      [
+        666,
+        ".text",
+        "adaptive_observe"
+      ],
+      [
+        648,
+        ".text",
+        "chain_replace_muted"
+      ],
+      [
+        644,
+        ".text",
+        "start_audio"
+      ],
+      [
+        640,
+        ".bss",
+        "ota_dec"
+      ],
+      [
+        630,
+        ".text",
+        "master_eq_publish"
+      ],
+      [
+        625,
+        ".text",
+        "font_index"
+      ],
+      [
+        622,
+        ".text",
+        "fm1_fault_c"
+      ],
+      [
+        612,
+        ".text",
+        "fx_profile_sync"
+      ],
+      [
+        602,
+        ".text",
+        "gate_process"
+      ],
+      [
+        602,
+        ".text",
+        "direct_execute"
+      ],
+      [
+        600,
+        ".text",
+        "store_edit"
+      ],
+      [
+        586,
+        ".text",
+        "measure_route"
+      ],
+      [
+        578,
+        ".text",
+        "recall_clock"
+      ],
+      [
+        564,
+        ".text",
+        "live_view"
+      ],
+      [
+        562,
+        ".text",
+        "path_window"
+      ],
+      [
+        558,
+        ".text",
+        "iis_set_sample_rate"
+      ],
+      [
+        536,
+        ".text",
+        "llp_valid"
+      ],
+      [
+        522,
+        ".text",
+        "bt_set"
+      ],
+      [
+        516,
+        ".text",
+        "midi_ingest"
+      ],
+      [
+        516,
+        ".text",
+        "llp_work_checkpoint"
+      ],
+      [
+        512,
+        ".text",
+        "shortcut_gesture"
+      ],
+      [
+        512,
+        ".text",
+        "ble_rf_agc"
+      ],
+      [
+        512,
+        ".noinit",
+        "fx_routes"
+      ]
+    ],
+    "app": 260376,
+    "slot": 268096,
+    "free": 7720,
+    "ram_free": 3256,
+    "ble_free": 1140,
+    "noinit_free": 40,
+    "banks": 66288,
+    "digest": "4953bac3d0c61e3b0cf3f635fe8bb1321ebc8029001578c0eeea59b08c3d1782",
+    "build": "fb1bfdb8cd6c"
+  }
+}
