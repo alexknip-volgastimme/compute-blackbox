@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
+import {auto,mixBytes,sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readState,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
+import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
-const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
+const sameRoute=(a,b)=>["parallel","pre","mid","end","balance","mode","manual"].every(key=>a[key]===b[key]) && String(a.mix)===String(b.mix);
+const confirmedMix=(s,bytes)=>bytes.length===9 ? {...s,mix:bytes.slice(4,8),manual:bytes[8]} : {...s,balance:bytes[4]};
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
 const prepareCab=async (...args)=>(await import("./cab-wav.js")).prepareCab(...args);
 const localModule=async (...args)=>(await import("./nam.js?v=nam-import-1")).localModule(...args);
@@ -107,6 +108,8 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
+  const supports15=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.5";
+  const readState=(link,prev)=>readLive(link,prev,supports15());
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   let midi=null, midiKey="", midiRevision=null, globalMidiKey="";
@@ -377,6 +380,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       report("Installing in virtual library…");
       return Promise.resolve(link.installModule(bytes));
     }
+    if (persistent && bytes[6]===5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
+      const {id,version}=checkModule(bytes);
+      const old=(options.installed ?? installed).find(e=>e.id===id);
+      if (old && old.version!==version && !confirm("This update changes SYNC. Back up first. Older Micro Presets for this effect may be incompatible. Continue?"))
+        throw Error("Installation cancelled.");
+    }
     if (persistent && [5,7].includes(bytes[33])) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
@@ -493,7 +502,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         names=[]; installed=[]; impulses=[]; bankColors=null;
       }
       if (current) cacheOwner=owner;
+      const previousAbi=supports15();
       selectedDevice=current;
+      if (!!previousAbi!==!!supports15() && !catalogUrl) {
+        online=[];
+        refreshCatalog();
+      }
       manualTalk.clear();
       reset();
       memory.update(current);
@@ -533,8 +547,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   function markPending() {
     const chain=$("live-chain"), block=$("block");
-    const balance=$("route-balance");
-    if (balance) balance.disabled=intents.has("scene") || activeIntent?.key==="scene" || !state;
+    for (const balance of $("block").querySelectorAll(".balance input")) balance.disabled=intents.has("scene") || activeIntent?.key==="scene" || !state;
     for (const el of [...chain.querySelectorAll("[aria-busy]"),...block.querySelectorAll("[aria-busy]"),$("live-scenes")])
       el.removeAttribute("aria-busy");
     for (const intent of [activeIntent,...intents.values()]) {
@@ -644,7 +657,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
             await editorEdit(link,state.rev,intent.op,intent.bytes);
             const current=await readState(link);
             if (selectedDevice!==intent.device || state!==intent.snapshot) return;
-            if (current.active!==state.active || current.bank!==state.bank || !sameRoute(current,fader ? {...state,balance:intent.bytes[4]} : state) ||
+            if (current.active!==state.active || current.bank!==state.bank || !sameRoute(current,fader ? confirmedMix(state,intent.bytes) : state) ||
                 current.ids.some((id,i)=>id!==state.ids[i]) ||
                 (intent.op!==edit.scene && current.scene!==intent.scene))
               throw Error("Pedal changed. Select the control again.");
@@ -654,7 +667,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const confirmed=performance.now();
           if (fader || intent.op===edit.param) editRtt=editRtt ? editRtt*.8+(confirmed-started)*.2 : confirmed-started;
           if (selectedDevice!==intent.device || state!==intent.snapshot) return;
-          if (fader) state.balance=intent.bytes[4];
+          if (fader) Object.assign(state,confirmedMix(state,intent.bytes));
           state.rev=ack.rev; state.scene=ack.scene; state.masks[ack.scene]=ack.mask; state.dirty=ack.dirty;
           if (intent.op===edit.param) {
             const [slot,field]=intent.bytes;
@@ -744,7 +757,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         Math.min(split ? s.mid-Number(!width) : 16-width,value));
       if (at===(split ? s.pre : s.mid)) return;
       return transact(async link=>{
-        await editorEdit(link,s.rev,edit.route,split ? [1,at,s.mid,s.end,s.balance] : [2,at]);
+        await editorEdit(link,s.rev,edit.route,split ? (s.mix ? mixBytes(s,s.mode,s.mix,s.manual,at) : [1,at,s.mid,s.end,s.balance]) : [2,at]);
         if (!split) focusSlot=mergePosition(s,at,focusSlot);
         samples.clear();
       });
@@ -853,7 +866,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const first=i++;
         while (i<end && !s.ids[i]) ++i;
         const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
-        const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
+        const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,s.mix && i===16 ? undefined : first)},
           h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"}));
         empty.dataset.slot=first;
         strip.push(empty);
@@ -943,7 +956,30 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       block.style.setProperty("--c","var(--acc)");
       block.replaceChildren(h("div",{className:"block-head"},back,h("h2",{textContent:junction})),
         h("div",{className:"node-actions"},position,remove));
-      if (!split) {
+      if (s.mix && split) {
+        const mode=h("select",{ariaLabel:"Split mode"});
+        options(mode,[["SUM",1],["L/R",2],["STEREO",3]],s.mode);
+        mode.onchange=()=>transact(link=>editorEdit(link,s.rev,edit.route,mixBytes(s,+mode.value)));
+        block.append(h("label",{},"Mode ",mode));
+      } else if (s.mix) {
+        const mix=[...s.mix];
+        ["VOL A","PAN A","VOL B","PAN B"].forEach((name,i)=>{
+          const output=h("output");
+          const slider=h("input",{id:i ? "route-mix-"+i : "route-balance",type:"range",min:0,max:200,value:mix[i],ariaLabel:name});
+          const display=n=>{output.textContent=i%2 ? (n===100 ? "C" : (n<100 ? "L" : "R")+Math.abs(n-100)) : String(n);};
+          display(mix[i]);
+          slider.onpointerdown=e=>{gesture="mix";slider.setPointerCapture(e.pointerId);};
+          slider.onlostpointercapture=()=>{if (gesture==="mix") gesture=null;};
+          slider.oninput=slider.onchange=()=>{
+            const n=+slider.value;
+            if (state!==s || n===mix[i] || working || locked) return;
+            mix[i]=n;
+            display(n);
+            send(edit.route,mixBytes(s,s.mode,mix,1),s.rev);
+          };
+          block.append(h("label",{className:"balance"},name,slider,output));
+        });
+      } else if (!split) {
         const output=h("output",{id:"route-level"});
         const slider=h("input",{id:"route-balance",type:"range",min:0,max:100,value:s.balance,ariaLabel:"Balance"});
         const display=()=>{output.textContent="A "+(100-slider.value)+"% / B "+slider.value+"%";};
@@ -2066,6 +2102,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (first===undefined || first<16) first=insert+3;
       routeSections.forEach((name,part)=>free.push(["Append to "+name,insert+part]));
     }
+    if (!replace && s.mix) {
+      const parts=s.parallel ? routeSections : ["chain"];
+      parts.forEach((name,i)=>free.push(["Auto · "+name,auto+i]));
+      if (first===undefined || first===insert+3) first=auto+(s.parallel ? 3 : 0);
+    }
     addState=s;
     options($("add-position"),free,first ?? free[0][1]);
     $("add-source").value="installed";
@@ -2105,7 +2146,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("add-status").textContent="";
     addControls();
     try {
-      const picked=await selectTone("nam","Install the capture and add NAM to slot "+(addedSlot(s,slot)+1),chooser.signal,{cacheFiles:!device.demo});
+      const picked=await selectTone("nam",slot>=auto ? "Install the capture and add NAM" : "Install the capture and add NAM to slot "+(addedSlot(s,slot)+1),chooser.signal,{cacheFiles:!device.demo});
       if (!picked || !dialog.open || addState!==s) return;
       const bytes=await localModule([picked.file]);
       if (!dialog.open || addState!==s) return;
@@ -2129,7 +2170,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const current=await readState(link);
         checkSlot(current);
         await editorEdit(link,current.rev,edit.add,[...le32(entry.id),...le32(entry.generation),slot]);
-        focusSlot=addedSlot(s,slot); junction=null; samples.clear();
+        focusSlot=slot>=auto ? await inserted(link,s) : addedSlot(s,slot); junction=null; samples.clear();
         dialog.close();
         $("tab-sound").click();
         if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
@@ -2142,6 +2183,16 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       addControls();
     }
   };
+  async function inserted(link,s) {
+    const {ids}=await readState(link);
+    const old=s.ids.filter(Boolean);
+    let at=0, last=0;
+    for (let i=0;i<ids.length;i++) if (ids[i]) {
+      if (ids[i]!==old[at++]) return i;
+      last=i;
+    }
+    return last;
+  }
   const addedSlot=(s,slot)=>slot<16 ? slot : insertion(s,slot).slot;
   $("add-apply").onclick=()=>{
     if (working || locked || !selectedDevice || !state || addingNam) return;
@@ -2152,7 +2203,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("add-dialog").close();
     transact(async link=>{
       if (selection==="split" && source==="installed" && !replacing) {
-        const at=slot>=before ? slot-before : slot;
+        const at=slot>=auto ? s.ids.indexOf(0) : slot>=before ? slot-before : slot;
         await editorEdit(link,s.rev,edit.route,splitAt(s,at));
         return;
       }
@@ -2175,7 +2226,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!effect) throw new Error("Module missing from the pedal library");
       if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
       await editorEdit(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
-      focusSlot=addedSlot(s,slot); junction=null; samples.clear();
+      focusSlot=slot>=auto ? await inserted(link,s) : addedSlot(s,slot); junction=null; samples.clear();
       $("tab-sound").click();
     });
   };
@@ -2258,7 +2309,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     refreshing=true;
     controls();
     try {
-      const list=await moduleCatalog(catalogUrl);
+      const legacy=!catalogUrl && !supports15();
+      const list=await moduleCatalog(catalogUrl,legacy);
+      if (legacy!==(!catalogUrl && !supports15())) throw Error("Pedal changed. Reload the library.");
       online=orderedModules(list,list);
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;

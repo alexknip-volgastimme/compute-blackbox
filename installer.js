@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-4b2de5d015f0";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-bff6314c9326";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices,installerLinkChoice} from "./catalog.js?v=dist-6be0886998ba";
+import {loadBuild,defaultVersion,installerChoices,installerLinkChoice} from "./catalog.js?v=dist-93a78b30ea8a";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-6be0886998ba";
+import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-93a78b30ea8a";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -156,6 +156,10 @@ async function connect(manual) {
 async function install(resume,withBackup=false) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
+  if (!resume && selected.firmwareInfo?.abi==="1.5" && build.llfxAbi!=="1.5" &&
+      !confirm("Back up before downgrading. Older firmware cannot use ABI 1.5 effects, new Split/Merge presets or larger Micro Preset banks. Installing Basic Pack replaces installed effects. Continue?")) return;
+  if (!resume && selected.firmwareInfo?.abi==="1.4" && build.llfxAbi==="1.5" &&
+      !confirm("Back up first. The old MIDIMASCHINE will remain installed but cannot run. New Split/Merge presets and larger Micro Preset banks require 0.8.8. Updating SYNC effects may invalidate old Micro Presets. Continue?")) return;
   const migrate=migration(selected,build);
   const started=performance.now();
   const reset=cleanRequired(selected,build) || cleanRequested;
@@ -171,7 +175,7 @@ async function install(resume,withBackup=false) {
   try {
     const folder=factory6(selected,build) ? await chooseBackupFolder() : transition(selected,build) ? await chooseBackupFolder(resume) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
-      const modules=withBasic ? await basicFiles() : null;
+      const modules=withBasic ? await basicFiles(build.version,build.llfxAbi) : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);

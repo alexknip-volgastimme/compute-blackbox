@@ -27,11 +27,14 @@ const sealed=a=>get(a,a.length-4)===crc32(a.subarray(0,-4));
 const seal=a=>set(a,a.length-4,crc32(a.subarray(0,-4)));
 const newest=(a,b)=>!a || ((b.tick-a.tick)|0)>0 ? b : a;
 export function checkPreset(p) {
-  check(p?.length===736 && p[424]<4 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
-    !(p[432]&64) && p[433]<128 && get(p,732)<=255 && p[428]<=1);
+  check(p?.length===736 && p[424]<64 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
+    !(p[432]&64) && p[433]<128 && p[428]<=1);
   // Keep the offline migration / LLB validator in sync with llp_valid.
   const mix=p[425]>>1,parallel=p[425]&1,pre=p[426]>>3,mid=p[430]>>3,end=p[431]>>3;
-  check(mix ? parallel && mix<=101 && pre<=mid && mid<=end && end<=16 && pre!==end : !(pre|mid|end));
+  const mode=p[424]>>2&3;
+  check(mode ? (mix|(p[424]&32)<<2)<=200 && p.subarray(733).every(v=>v<=200)
+             : p[424]<4 && get(p,732)<=255 && mix<=101);
+  check(mode || mix ? parallel && pre<=mid && mid<=end && end<=16 && pre!==end : !(pre|mid|end));
   check(p[429]<26 && (p[430]&7)<5 && (p[431]&7)<5);
   check(p[435]<=1 ? p[434]<=1 : p[435]>=30 && p[435]<=250 && p[434]<192);
   let live=0;
@@ -42,7 +45,7 @@ export function checkPreset(p) {
     check(!extra || id && packed && (tag!==89 || count));
     check(!p.subarray(444+i*16+extra,460+i*16).some(Boolean));
     check(!n || n>=32 && n<=126);
-    check(count<=(extra===16 ? 255 : packed ? 128 : 8) && !(parallel && !mix && i>=2 && id));
+    check(count<=(extra===16 ? 255 : extra===8 ? 192 : packed ? 128 : 8) && !(parallel && !mode && !mix && i>=2 && id));
     if(id) live|=1<<i;
   }
   for(let i=0;i<4;++i) check(!(half(p,416+2*i)&~live));
@@ -50,7 +53,7 @@ export function checkPreset(p) {
     if(!p[i]) {check(!(p[732]>>(i/4)&1));continue;}
     check(p[i]<=2 && p[i+1]<=127 && p[i+2]<16);
     const tag=p[54+24*p[i+2]];
-    check(tag===88 || tag===89 || p[i+3]<(p[i]===2 ? 192 : 129));
+    check(tag===88 || tag===89 || p[i+3]<(p[i]===2 ? 192 : tag===87 || tag===81 ? 193 : 129));
   }
   return p;
 }
@@ -87,7 +90,7 @@ function legacyGroup(raw,g,side) {
     if(at===3584 && get(row,0)===0x3150544c && tick===result.tick)
       result.rows.forEach((p,k)=>p[432]=(p[432]&15)|((pos>>k&1)<<7)|((pos>>(8+2*k)&3)<<4));
     if(get(row,0)===0x31525543 && (pos>>>5)===g && result.rows[j] && ((tick-result.tick)|0)>0) {
-      result.tick=tick; result.selected=pos>>>2; result.rows[j][424]=pos&3;
+      result.tick=tick; result.selected=pos>>>2; result.rows[j][424]=result.rows[j][424]&252|pos&3;
     }
   }
   return result;
@@ -163,7 +166,7 @@ function write6(raw,dir,allocate,banks,active,work) {
       group.forEach(([slot,p],k)=>{
         const h=24+k*8;
         page[h]=slot;view(page).setUint16(h+1,736,true); set(page,h+3,crc32(p));
-        page[h+7]=p[424]|(p[434]>>3&7)<<2;
+        page[h+7]=(p[424]&3)|(p[434]>>3&7)<<2;
         for(let j=0;j<16;++j) page[64+16*k+j]=p[53+24*j];
         page.set(p,160+736*k);
       });
@@ -230,7 +233,7 @@ function read6(raw,store) {
       check(slot<40 && !b.positions[slot] && half(p,a+1)===736 && get(p,a+3)===crc32(data),"Preset checksum or position conflict.");
       const j=16+20*b.index;
       if(snapshot && get(snapshot,j)===b.uid && gen<=get(snapshot,8) && (snapshot[j+15+(slot>>3)]>>(slot%8)&1))
-        data[424]=snapshot[j+5+(slot>>2)]>>(slot%4*2)&3;
+        data[424]=data[424]&252|snapshot[j+5+(slot>>2)]>>(slot%4*2)&3;
       b.positions[slot]=checkPreset(data); b.times[slot]=gen;
     }
     if(p[19]<40 && gen>cursor[b.index]) {
@@ -247,7 +250,7 @@ function read6(raw,store) {
       last=t;
       const b=banks.find(x=>x.uid===get(d,4));
       if(!b) continue;
-      if(t>b.times[slot] && b.positions[slot]) b.positions[slot][424]=pos&3;
+      if(t>b.times[slot] && b.positions[slot]) b.positions[slot][424]=b.positions[slot][424]&252|pos&3;
       if(t>cursor[b.index]) {b.selected=slot;cursor[b.index]=t;}
       if(t>selectedTick) {active=b.uid;selectedTick=t;}
     }

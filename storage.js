@@ -74,6 +74,9 @@ export function validPrefs(word) {
      (taggedPrefs(word) && latencyPrefs(word)<5 && ((word>>>14)&7)<=4 &&
       ((word>>>8)&3)<3 && ((word>>>11)&3)<3 && ((word&255)>>2)<=51));
 }
+// Retired mono producers may be preserved in a backup. Device validation
+// still runs before any restore writes or clears the library.
+const archivedModule=bytes=>checkModule(bytes,...Array(25).fill(true),true);
 export async function makeBackup(link,status) {
   const device=await info(link), bank=await presetBank(link), files=[];
   const entries=await directory(link);
@@ -82,7 +85,7 @@ export async function makeBackup(link,status) {
     status("Reading "+e.name);
     const bytes=await resource(link,e);
     if (e.kind==="fx") {
-      const module=checkModule(bytes);
+      const module=archivedModule(bytes);
       if (module.id!==e.id || module.version!==e.version) throw Error("Module directory changed: "+e.name);
     }
     const version=e.kind==="micro" && word(bytes,0)===0x3255504d ? 2 : e.version;
@@ -107,8 +110,8 @@ export async function makeBackup(link,status) {
   const end=await info(link), last=await presetBank(link);
   if (end.revision!==device.revision || end.prefs!==device.prefs || JSON.stringify(bank)!==JSON.stringify(last))
     throw Error("Pedal changed during backup. Retry.");
-  const layout=(await readFirmwareInfo(link,undefined,true))?.layout;
-  const content={format:layout==="LIB6" ? 3 : layout==="LIB5" ? 2 : 1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
+  const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
+  const content={format:layout==="LIB6" ? 3 : layout==="LIB5" ? 2 : 1,compute:device.build,llfx:firmware?.abi??"1.4",created:new Date().toISOString(),
     prefs:device.prefs,active:bank.active,files};
   if (settingsPage(device.build)) {
     const settings=await midiState(link,(await editorState(link)).rev,settingsPage(device.build));
@@ -139,10 +142,10 @@ export async function makeBackup(link,status) {
   return new Blob([JSON.stringify({content,sha256:await digest(content)})],{type:"application/json"});
 }
 function validMicroBank(bytes,version) {
-  if (![1,2].includes(version) || bytes.length<68 || bytes.length>3084 ||
+  if (![1,2].includes(version) || bytes.length<68 || bytes.length>3840 ||
       word(bytes,0)!==(version===2 ? 0x3255504d : 0x3155504d)) return false;
   const count=word(bytes,4);
-  if (!count || count>48) return false;
+  if (!count || count>68) return false;
   let offset=8;
   for (let i=0;i<count;++i) {
     const wide=bytes[offset+15];
@@ -155,7 +158,7 @@ function validMicroBank(bytes,version) {
 export async function parseBackup(file) {
   if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
-  if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5") && !(b.format===3 && b.layout==="LIB6")) || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>185 ||
+  if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5") && !(b.format===3 && b.layout==="LIB6")) || !["1.4","1.5"].includes(b.llfx) || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
   if (b.recallScene!==undefined && ![0,1].includes(b.recallScene)) throw Error("Invalid Recall Scene setting");
@@ -188,7 +191,7 @@ export async function parseBackup(file) {
     f.bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
     if (await sha256hex(f.bytes)!==f.sha256) throw Error("Checksum mismatch: "+key);
     if (f.kind==="fx") {
-      const m=checkModule(f.bytes);
+      const m=archivedModule(f.bytes);
       if (m.id!==f.id || m.version!==f.version) throw Error("Module identity mismatch.");
     } else if (f.kind==="micro") {
       if (f.id!==1 || !validMicroBank(f.bytes,f.version)) throw Error("Invalid Micro Preset library");
@@ -235,7 +238,9 @@ function resources(b) {
   return b.format===3 ? ordered(objects) : objects;
 }
 async function checkArchiveLayout(link,archive) {
-  const layout=(await readFirmwareInfo(link,undefined,true))?.layout;
+  const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
+  if (archive.llfx==="1.5" && firmware?.abi!=="1.5")
+    throw Error("Restore this backup on COMPUTE 0.8.8 or later. Older firmware cannot read all presets and modules.");
   if(layout==="LIB6" || archive.format===3) {
     if(layout!=="LIB6" || archive.format!==3 || archive.layout!=="LIB6")
       throw Error("This user backup requires firmware with the same LIB storage generation.");
@@ -345,16 +350,18 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076";
-export async function basicFiles(version) {
-  const dir=new URL("./basic/",import.meta.url);
+const basicManifestSHA256="1b2fc92d69412c8ed780224cbdb6ee78fb2148465028ff5e2035148f5e168149";
+export async function basicFiles(version,abi) {
+  const legacy=abi ? abi!=="1.5" : version!==undefined && version!=="0.8.8";
+  const digest=legacy ? "ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076" : basicManifestSHA256;
+  const dir=new URL(legacy ? "./compat/abi14/" : "./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);
-  manifest.searchParams.set("sha256",basicManifestSHA256);
+  manifest.searchParams.set("sha256",digest);
   manifest.searchParams.set("refresh",crypto.randomUUID());
   const response=await fetch(manifest,{cache:"no-store"});
   if (!response.ok) throw Error("Basic module manifest unavailable.");
   const bytes=new Uint8Array(await response.arrayBuffer());
-  if (await sha256hex(bytes)!==basicManifestSHA256) throw Error("Basic module manifest SHA-256 mismatch.");
+  if (await sha256hex(bytes)!==digest) throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
   if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
   // Only offline archive tooling supplies an early firmware version.
@@ -368,7 +375,8 @@ export async function basicFiles(version) {
 export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);
   if (typeof build==="string" ? !d.build.endsWith(" "+build) : d.build!==build.version+" "+build.build) throw Error("Unexpected firmware build after restart.");
-  const layout=(await readFirmwareInfo(link,undefined,true))?.layout;
+  const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
+  if (firmware?.abi!=="1.5" && files.some(f=>f.bytes[6]===5)) throw Error("Basic Pack requires LLFX ABI 1.5.");
   const six=layout==="LIB6",packed=six || layout==="LIB5";
   let available=d.capacity, retained=null;
   if (packed) {

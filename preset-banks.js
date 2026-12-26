@@ -85,6 +85,10 @@ export async function importPositions(link,row,name,positions) {
   const bytes=new Uint8Array(positions.filter(Boolean).length*737);
   let at=0;
   positions.forEach((p,i)=>{if(p) {bytes[at++]=i;bytes.set(checkPreset(p),at);at+=736;}});
+  if (!link.demo && positions.some(p=>p && (p[424]&12))) {
+    const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
+    if ((await readFirmwareInfo(link))?.abi!=="1.5") throw Error("This bank contains Split/Merge controls requiring COMPUTE 0.8.8.");
+  }
   if(!validName(name) || positions.length!==40 || row.uid) throw Error("Invalid new bank.");
   if(Math.ceil(at/3685)>row.free) throw Error("Not enough free memory for this bank.");
   if(!bytes.length) return change(link,1,row,enc.encode(name));

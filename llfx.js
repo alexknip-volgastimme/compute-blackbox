@@ -1,5 +1,5 @@
 import {firmwareVersion} from "./firmware-version.js?v=1";
-import {validateRoute,supported} from "./split-merge.js?v=editor-081";
+import {checkMix,validateRoute,supported} from "./split-merge.js?v=editor-081";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,requiresReferences,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-081";
@@ -230,7 +230,14 @@ export async function executionCapabilities(link,strict=false) {
     realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64),namModels:!!(flags&128)};
 }
 
+async function require15(link) {
+  if (link.demo) return;
+  const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
+  if ((await readFirmwareInfo(link))?.abi!=="1.5") throw Error("This file requires COMPUTE 0.8.8 with LLFX ABI 1.5.");
+}
+
 async function requireExecution(link,files) {
+  if (files.some(file=>file[6]===5)) await require15(link);
   const spl2=files.some(file=>file[35]===3);
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);
@@ -606,6 +613,12 @@ export async function readPreset(link, slot, generation, op=33) {
 }
 
 async function requireRoute(link,file) {
+  if (file[432]&12) {
+    if (!(file[433]&1) || file.length!==748) throw Error("Invalid Split/Merge preset.");
+    validateRoute(file[434]>>3,file[438]>>3,file[439]>>3,50);
+    checkMix(file[432]>>2&3,[(file[433]>>1)|(file[432]&32)<<2,...file.subarray(741,744)],file[432]>>4&1);
+    return require15(link);
+  }
   if (!(file[433]>1)) return;
   if (!(file[433]&1)) throw Error("Invalid Split/Merge mode.");
   validateRoute(file[434]>>3,file[438]>>3,file[439]>>3,(file[433]>>1)-1);
@@ -690,19 +703,25 @@ export async function midiState(link,rev,page=9) {
 
 // Sound Editor always requests the current route and panel state. Backup
 // helpers share the decoder but still need older pages before an upgrade.
-export function liveState(link,previous) {
-  return editorState(link,true,true,true,true,previous,true,true,true);
+export function liveState(link,previous,extended=link.demo) {
+  return editorState(link,true,true,true,true,previous,true,true,extended ? 12 : true);
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
   const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
-  const b = await exchange(link,transaction()(35,splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
+  const b = await exchange(link,transaction()(35,splitMerge===12 ? 12 : splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
   if (known.length && !b.length) return previous;
   if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
   let route={};
   if (splitMerge) {
     if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
     route={pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]};
+    if (splitMerge===12) {
+      if (!(b[18]&64)) throw Error("Missing Split/Merge controls.");
+      Object.assign(route,{mode:(b[18]>>1)&3,manual:(b[18]>>3)&1,mix:[b[13],b[14],b[15],b[52]],balance:50});
+      checkMix(route.mode,route.mix,route.manual);
+      b.set(le32(b[12]*3840),12);
+    }
     validateRoute(route.pre,route.mid,route.end,route.balance);
     b[18]&=1; b[19]&=7; b[23]&=7; b[24]&=7; b[52]=0;
   }
@@ -923,11 +942,11 @@ export async function microList(link,slot,rev) {
   const rows=[];
   do {
     const b=await microRequest(link,slot,rev,0,rows.length);
-    if (!b.length || (b.length-1)%17 || b[0]>80 || (b.length===1 && rows.length!==b[0]))
+    if (!b.length || (b.length-1)%17 || b[0]>100 || (b.length===1 && rows.length!==b[0]))
       throw Error("Invalid Micro Preset list");
     for(let i=1;i<b.length;i+=17) rows.push([stringAt(b.slice(i+1,i+17)),b[i]]);
     if(rows.length===b[0]) return rows;
-  } while(rows.length<80);
+  } while(rows.length<100);
   throw Error("Invalid Micro Preset count");
 }
 

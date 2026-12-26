@@ -2,7 +2,14 @@
 import {firmwareVersion} from "./firmware-version.js?v=1";
 // Mirrors m8_chain.h. A missing LLFX still owns its physical position.
 export const sections=["PRE","A","B","POST"];
-export const insert=18, before=32;
+export const insert=18, before=32, auto=64;
+export const defaults=mode=>mode===2 ? [100,0,100,200] : [50,100,50,100];
+export const mixBytes=(s,mode=s.mode,mix=s.mix,manual=s.manual,pre=s.pre)=>
+  [mode,pre,s.mid,s.end,...(manual ? mix : defaults(mode)),manual];
+export function checkMix(mode,mix,manual) {
+  if (![1,2,3].includes(mode) || ![0,1].includes(manual) || mix.length!==4 ||
+      mix.some(n=>!Number.isInteger(n) || n<0 || n>200)) throw Error("Invalid Split/Merge controls.");
+}
 // The installer uses this when checking backups before upgrading an older pedal.
 export function supported(device) {
   if (device?.demo) return true;

@@ -15,27 +15,27 @@
     },
     {
       "id": 1178948675,
-      "version": 5,
+      "version": 6,
       "name": "FET COMP",
       "category": "Comp",
       "panelButton": "FX",
       "file": "fet-comp.llfx",
-      "sha256": "7818b35b80d327b2ced7d02748804ba3365252068dc1ecc86d18757cbd072043",
+      "sha256": "1309ad7bac4a67eea6abe92f7f07ac83bb60691f23d80c2e2a7f100113d33c4f",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1330664515,
-      "version": 5,
+      "version": 6,
       "name": "OPTO COMP",
       "category": "Comp",
       "panelButton": "FX",
       "file": "opto-comp.llfx",
-      "sha256": "0a599498a21f0c9192a7b20b3fc89e19e991df541d62448f12362203919a38b4",
+      "sha256": "fa66942ec90676c47692a1ccf806242f2d0daf5e9152be87f76952990d529bee",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1095582769,
@@ -51,15 +51,15 @@
     },
     {
       "id": 1297434166,
-      "version": 6,
+      "version": 7,
       "name": "MUFF PRO",
       "category": "Drive",
       "panelButton": "FX",
       "file": "muff-pro.llfx",
-      "sha256": "3b963e726a5e05ecdee09fc701fb7cf2d7e645d98ca8c89338479aa0b5752e9e",
+      "sha256": "35fb718a08e087605c7c6975cacdce8ad723f2f181cd4057d53e95232a67d6a8",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1414480945,
@@ -75,183 +75,183 @@
     },
     {
       "id": 1162949442,
-      "version": 2,
+      "version": 3,
       "name": "3 BAND EQ",
       "category": "EQ",
       "panelButton": "FX",
       "file": "three-band-eq.llfx",
-      "sha256": "bf2a80eba5a5d057289588aa9ccd5bde9bbf21af974a9a3832a0984b2068250c",
+      "sha256": "6dca600b9422b966d061d32457e76cf38a26ab5440b1fc5814cf654091f0b992",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1347703629,
-      "version": 14,
+      "version": 15,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "f4a5b3696419943df4837d952465ccb99d9fe67f840d4d4b3d4935c1ed05266d",
+      "sha256": "28ab1e53aa2bb75e7a302fce5d381de822eb73e8e9d04dae05e5a3f6c2ada4f7",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1162625348,
-      "version": 4,
+      "version": 5,
       "name": "MISTRESS",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "elady.llfx",
-      "sha256": "c6ea92d300c9117bd840df289ef7fc5ba207f91f903a329da30148cf1907652c",
+      "sha256": "676f975273dd07f4f481b4bdee57215ff6e7a1d6360474d9428eda010289dcef",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1398035796,
-      "version": 5,
+      "version": 6,
       "name": "STUTTER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "stutter.llfx",
-      "sha256": "3f5fc6d268e59f3b22428688f15aecff06d867ec0c6f8132c91c49a27133aa22",
+      "sha256": "b8600e4c258d3853966c0f270af1db8382064fccb5f14e918181b26e41181226",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1346917202,
-      "version": 8,
+      "version": 9,
       "name": "PHASER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "phaser.llfx",
-      "sha256": "ecf786cbcc0999ef1923b93055de19046453706ca2e5cd23dd4e7064fc2892f7",
+      "sha256": "3a841016ad2b86dc832e33c09a3398d320804537c487cf6c6e29cf72bfa90386",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1179405895,
-      "version": 7,
+      "version": 8,
       "name": "FLANGER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "flanger.llfx",
-      "sha256": "453c94a4abe63cb5e996a373733a8c7466b86a3f91f207c676be7d29d284380e",
+      "sha256": "e9e4f0a34a2baa1e89955742b6c0f5c6b0e2ce9999f38ce1f1effe0f3fe13dff",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1380930637,
-      "version": 8,
+      "version": 9,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "rotormaschine.llfx",
-      "sha256": "2c3820d65283a97b47668834c5e5acdf98c8a2f1e02c7c41da8a502b2e5ac498",
+      "sha256": "82374af4b5212b8ef1f1f45bf4fb57cf8962365a341165b6a2f34da80cf4202a",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1380535879,
-      "version": 4,
+      "version": 5,
       "name": "RING MOD",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "ring-mod.llfx",
-      "sha256": "ce4f919beaee6f5893653aa926d2e802bd41d2574d0911b7024762fe0bf7c662",
+      "sha256": "1dabf2f911ea6c1c6ab3c58a7027f95bb938630ccd1834801e4bd3e01bd2d564",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1146048582,
-      "version": 6,
+      "version": 7,
       "name": "DOPPELFILTER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "doppelfilter.llfx",
-      "sha256": "99fdbc0e3029913ad808dc8b1272f2e3bbf0457ee68bae2ff6dd131e6b064827",
+      "sha256": "fd817ed0ddb546b6eb1b89b90bc7fe28b606662c74aa29331c47f3d823f91e03",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1128809806,
-      "version": 9,
+      "version": 10,
       "name": "CHORUS ENSEMBLE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-ensemble.llfx",
-      "sha256": "501cc66fcc87bc01dca7d4236d3e88ea64d94af489d5119c5874fed1484cee06",
+      "sha256": "186e14beb2cb351c98d5e74b1116b8ea0147c73466f475d5f1b1439fe220b76c",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1145326642,
-      "version": 9,
+      "version": 10,
       "name": "DIGITAL DELAY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ddly.llfx",
-      "sha256": "7c2fe5f44a92bb60943164e61710183ea5ee5e5fa49edf5ac7105e53742e3862",
+      "sha256": "6fd92614d524ed1b38b0ac49c58146c985b4a1da01d24cc8acaefea8c878636d",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1313161804,
-      "version": 17,
+      "version": 18,
       "name": "NEBELMASCHINE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "ff225c73c9a3d8c5c9b10fb185b83b1803c8c6cf5a127ede442789d8614965ee",
+      "sha256": "e0302a70bf19627e33eb85fd08aa3150cb29a7d76525a2fd46fb21e1cc792463",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1396918362,
-      "version": 10,
+      "version": 11,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "efb7e2b75cb4d5395b0ad20a5eeb83a0ac72de93325fdeb412ef98fd69362771",
+      "sha256": "1187d57100ed30775d5a12ceeb4fe7143c6da4ce09471a1aeaf6e017bdc4f843",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1396912178,
-      "version": 3,
+      "version": 4,
       "name": "STIMMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "sc-02maschine.llfx",
-      "sha256": "a71ca9d6186cde82404c4e8d6b09b0281a5491f6e3ba6240e321506d43594e88",
+      "sha256": "e366c5df14d9408720f13b30c65cd6f997ee55a98441fd911b8dca67d5fdf50c",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1345467441,
-      "version": 17,
+      "version": 18,
       "name": "POLY24",
       "category": "Synth",
       "panelButton": "FX",
       "file": "poly24.llfx",
-      "sha256": "00812fa5ee9478dfc5db9486085aed04c11b8cc441ac6ef547dab96a1a6a90ba",
+      "sha256": "c170453b25e09c7347d5307967b000d6e5c04dcca078f606a02c362b43e93e6e",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1397769547,
@@ -267,27 +267,27 @@
     },
     {
       "id": 1196181844,
-      "version": 10,
+      "version": 11,
       "name": "GLITSCHMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "df9987967bd4c000f6f5b1ac818b10689e5f969220887927a32cd704bb8e93df",
+      "sha256": "be5a2e26bf1ae751753ebad011bbd310bb7bc0fb7d09f981d911e2ef8ffa3d5f",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1398035019,
-      "version": 14,
+      "version": 15,
       "name": "STRECKWERK",
       "category": "SFX",
       "panelButton": "FX",
       "file": "STRECKWERK.llfx",
-      "sha256": "2c290ce8c6282c472435faa1121c5cc73f69039561e84715f918185d0f2ea076",
+      "sha256": "40d7f4e40ebae4fad2865a6bcf9461709157845b05213687144ddd2b034b4d8b",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1297306673,
@@ -339,27 +339,27 @@
     },
     {
       "id": 1347179590,
-      "version": 1,
+      "version": 2,
       "name": "PLATFORM",
       "category": "Amp",
       "panelButton": "AMP",
       "file": "PLATFORM-v1.llfx",
-      "sha256": "2eea2b587aa8696d19c2685109adf81c8947b807df74632e0d0db2511f01be6e",
+      "sha256": "0c707cf53a21826657a98d39df59aac84aee44d0951066ded278749c2ff66a71",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1128350286,
-      "version": 5,
+      "version": 6,
       "name": "CABINET",
       "category": "Cab",
       "panelButton": "CAB",
       "file": "CABINET.llfx",
-      "sha256": "a32794eb768c6c6567a07eef7a8bf8e0db39e50c3910490d8e9217fa8c79dd65",
+      "sha256": "b185db38c6f9e3e153241743af194d138c6a008a38074377c3c2ae8faf0d481d",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1161953792,
@@ -387,76 +387,76 @@
     },
     {
       "id": 1414680147,
-      "version": 2,
+      "version": 3,
       "name": "TRANSPOSE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "transpose.llfx",
-      "sha256": "dee16ca5d2d0511360d54185169fa2bc6fb62cf4341c9b18b302e72f2486ddc8",
+      "sha256": "260209024924d623651c951eab1022c33b9152cadcca2e94e5ee54eefbe59b86",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1128415812,
-      "version": 3,
+      "version": 4,
       "name": "CHORUS BBD",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "chorus-bbd.llfx",
-      "sha256": "595da6cdf91c9b88f29f680a16518438957c74e4424d71dd163d21297f6b201c",
+      "sha256": "0ab0aaed9390a335124efe4f63d619dce6c9bc426c7c9e9e06add783944cffb4",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1431716401,
-      "version": 3,
+      "version": 4,
       "name": "ROTOVIBE",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "optical-vibe.llfx",
-      "sha256": "afde6527d821b9910a4c928eab741cb92c3055b394b5a16a0a60cda35f9ff67b",
+      "sha256": "0a014330325ded75da48438393aaa8e1ca615bb2095281c01fe821e15dfbda8a",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1179405635,
-      "version": 3,
+      "version": 4,
       "name": "FLÜRESCENT MICRO",
       "category": "Other",
       "panelButton": "FX",
       "file": "fluerescent-micro.llfx",
-      "sha256": "673cf28f36e3d9b2df71717d3fc4b391e0aed01dafb2439a04ae2810589ac008",
+      "sha256": "ad848ed759d9dc29757ff991b253426bc653e7e3d06b0b261964160480d91605",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi",
+      "minFirmware": "0.8.8",
       "variant": "Experimental"
     },
     {
       "id": 1297109573,
-      "version": 2,
+      "version": 3,
       "name": "MIC PRE",
       "category": "Other",
       "panelButton": "FX",
       "file": "mic-pre.llfx",
-      "sha256": "06e5ebb1d72f824eea65e25a1d7b6ffaae51769fbf52edf0c52b1659f05af3cc",
+      "sha256": "e26eb0905e57db1aecc2770242d3a9ceb9937eb7467161e1403a042a73bc558b",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1380275761,
-      "version": 4,
+      "version": 5,
       "name": "REVERB",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "reverb.llfx",
-      "sha256": "c4d4bff9cbbaf5a0fb6dc854f8e871ef29269c8f2c160ba584546e0c7800d225",
+      "sha256": "c6335613c67efba10b5ebd2295f60894975aa7ab00b68191929b621cde5b9b88",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1111765553,
@@ -520,63 +520,63 @@
     },
     {
       "id": 1364018993,
-      "version": 3,
+      "version": 4,
       "name": "QUADRAMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "quadramaschine.llfx",
-      "sha256": "245604d13107888d30a99afef83e63b7b4b8fd27d9d75f721f1dfdc24fd54ab5",
+      "sha256": "0369b86f8ceb77b1302991e933f4a79bb1aa9b5362b85b710182704a715aeecc",
       "origin": "COMPUTE",
       "uiVersion": 3,
-      "minFirmware": "0.8.1"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1313102129,
-      "version": 3,
+      "version": 4,
       "name": "NIETZSCHE DLY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "nietzsche-dly.llfx",
-      "sha256": "5c54b25a0b0ae8325be179a1d89c323c0bea7fd540304c26b513708becd5c559",
+      "sha256": "f1c0d2ebf55a7fa89639240e81fde161d0eb27d026ce24efabec099ce81f52c3",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1347175473,
-      "version": 2,
+      "version": 3,
       "name": "PALINDROM DLY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "palindrom-dly.llfx",
-      "sha256": "0fb114fef1afa8b66ae47499818509199c6d94f2631ae092e82b50354df1f6c8",
+      "sha256": "d3247f26cb9b1e2591baff95ee97e2a9c6da1c0e3cde683a48c23f1089b5da23",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1397772849,
-      "version": 4,
+      "version": 5,
       "name": "SPRING",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "spring-v4.llfx",
-      "sha256": "36c8ecf3a4826d217a2e331bfe5dd40242905b0270cbc5679c21ef8291341584",
+      "sha256": "fb8c1b3b46a78c88b2a822eb5374c3ada65fa5db7e5742e8c7e547f755bc3a82",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     },
     {
       "id": 1380274260,
-      "version": 3,
+      "version": 4,
       "name": "REPEAT",
       "category": "SFX",
       "panelButton": "FX",
       "file": "repeat.llfx",
-      "sha256": "1d93bca3c3aa64f676d601af73e34891006adae6f918a355ea9d0025ee139c33",
+      "sha256": "09ae04712cae31d657119292c1db8a05abb9597c0ff44cf4960b7331968a190d",
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.8.8"
     }
   ]
 }

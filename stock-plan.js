@@ -451,7 +451,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
     "A direct, idle LIB5 or LIB6 capture is required.");
   if(layout==="LIB5") readLibrary(raw,layout);
   const start=nativeStart(raw),end=layout==="LIB6"?0x54000:0x48000;
-  for(const version of layout==="LIB6"?["0.8.6-lib6"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
+  for(const version of layout==="LIB6"?["0.8.6-lib6","0.8.7-switching","0.8.8"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
@@ -515,7 +515,7 @@ function sectorTable(out,raw) {
 const geometry=chip=>[0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
 function applicationLibrary(code,slot,modern) {
   if (slot===(modern ? 0x4d740 : 0x4f740) && code.includes(modern ? "UFS8":"UFS7") &&
-      code.includes(modern ? "|Modern|LIB6|1.4|" : "|Legacy|LIB6|1.4|")) return "LIB6";
+      ["1.4","1.5"].some(abi=>code.includes((modern ? "|Modern|" : "|Legacy|")+"LIB6|"+abi+"|"))) return "LIB6";
   if (slot!==(modern ? 0x41740 : 0x43740)) return null;
   if (code.includes(modern ? "UFS6" : "UFS5")) return "LIB5";
   if (code.includes(modern ? "UFS4" : "UFS3")) return "LIB4";

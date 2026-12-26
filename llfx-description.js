@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Validated LLFX image. No device, browser state or transport dependencies.
-import {checkModule} from "./module-library.js?v=ui-081";
+import {checkModule,compactScale} from "./module-library.js?v=ui-081";
 import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 
 const empty=new Uint8Array(), dec=new TextDecoder();
@@ -12,13 +12,13 @@ const syncLabels=["OFF",...grid,...grid.map(x=>x+"T"),...grid.map(x=>x+"D")];
 
 export function describeModule(bytes) {
   const b=Uint8Array.from(bytes), {id,version}=checkModule(b);
-  const packed=b[6]===4, wide=b[6]>=2, count=b[32];
+  const packed=b[6]>=4, wide=b[6]>=2, count=b[32];
   const start=packed?68:64, stride=packed?24:16, labels=start+stride*count;
   const end=packed?labels+get32(b,64):labels;
   const meta=(b[4]&128)?end-get16(b,end-2):0;
   const flags=meta?b[meta+9]:0;
   const sequence=b[33]===4 || b[33]===6;
-  let schema=Math.imul(2166136261^b[6],16777619)>>>0;
+  let schema=Math.imul(2166136261^Math.min(4,b[6]),16777619)>>>0;
   const hash=bytes=>{for(const value of bytes) schema=Math.imul(schema^value,16777619)>>>0;};
   const params=[];
   for(let i=0;i<count;i++) {
@@ -31,7 +31,11 @@ export function describeModule(bytes) {
     hash(b.subarray(at,v+2*word));
     hash(b.subarray(v+3*word,v+3*word+(packed?4:word)));
     let choices=[];
-    if(table) {
+    if (b[6]===5 && (table&32768)) {
+      compactScale(b,labels+(table&32767)-1,end,size,choices);
+      const encoder=new TextEncoder();
+      for (const c of choices) hash(encoder.encode(c.padEnd(12,"\0")));
+    } else if(table) {
       const first=labels+table-1;
       hash(b.subarray(first,first+size*(unit===9 || unit===10?2:12)));
       choices=Array.from({length:size},(_,k)=>{
@@ -44,6 +48,7 @@ export function describeModule(bytes) {
       });
     } else if(unit===4 || unit===8 || (unit===7 && max===1)) choices=["Off","On"];
     else if(unit===7) choices=["OFF","ON","TAP"];
+    else if(unit===12) choices=["OFF","ON"];
     else if(unit===6) choices=syncLabels.slice(min,max+1);
     params.push({name:b[33]===7 && i===2 ? "Volume" : text(b.subarray(at,at+width)),min,max,value,step,unit,choices,
       order:m?b[m+2]:255,promoted:m&&get16(b,m+6)?1+(get16(b,m+6)-min)/step:0,
@@ -88,7 +93,7 @@ export function describeModule(bytes) {
     }
   }
   const [name,category=""]=dec.decode(b.subarray(40,60)).split("\0");
-  return {id,version,name,category,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
+  return {id,version,name,category,placement:(b[34]>>1)&15,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
     params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,snapshotTag,schema,migrations,
     features:(cab?18:0)|(nam?4:0)|(ui.length?8:0)|(ui[2]?1:0)};
 }

@@ -53,7 +53,7 @@ function snapshot(entry,image) {
   const {id,version}=checkModule(image);
   if(id!==entry.id||version!==entry.version) fail("LLFX identity/version mismatch");
   const v=new DataView(image.buffer,image.byteOffset,image.byteLength);
-  const count=image[32], packed=image[6]===4, wide=!!(image[4]&64), sequence=[4,6].includes(image[33]);
+  const count=image[32], packed=image[6]>=4, wide=!!(image[4]&64), sequence=[4,6].includes(image[33]);
   const start=packed?68:64, stride=packed?24:16, labelEnd=packed?start+stride*count+v.getUint32(64,true):0;
   const meta=(image[4]&128)?labelEnd-v.getUint16(labelEnd-2,true):0;
   const stable=!!(meta&&count&&image[meta+11]);
