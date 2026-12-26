@@ -67,7 +67,11 @@ static unsigned store_align_tail(unsigned n) { return (n+STORE_TAIL_ALIGN-1)&~(S
 #else
 _Static_assert(sizeof(StoreEntry)==40 && sizeof(StoreDirectory)==3216,"LIB2 layout");
 #endif
+#if COMPUTE_LIB6
+static StoreDirectory library __attribute__((section(".lib6.directory"),aligned(8)));
+#else
 static StoreDirectory library;
+#endif
 static uint8_t store_damaged[STORE_SLOTS];
 static int directory_bank, store_ready;
 static int store_read(uint32_t addr, void *p, unsigned n);
@@ -229,11 +233,26 @@ static unsigned store_free_sectors(const StoreDirectory *d)
     return free;
 }
 #endif
+#if COMPUTE_LIB6
+// This NOLOAD object is never a source of persistent state. CPU0 owns it.
+// Also discard a tentative winner when the second read or a label fails.
+static STORE_COLD void store_invalidate(void)
+{
+    store_ready=0;
+    directory_bank=-1;
+    memset(&library,0,sizeof library);
+}
+
+static STORE_COLD unsigned store_scan(void)
+#else
 static STORE_COLD unsigned store_mount(void)
+#endif
 {
     store_ready = 0;
     directory_bank = -1;
+#if !COMPUTE_LIB6
     memset(&library, 0, sizeof library);
+#endif
     memset(store_damaged, 0, sizeof store_damaged);
     for (unsigned b = 0; b < 2; ++b) {
         StoreDirectory d;
@@ -278,6 +297,21 @@ static STORE_COLD unsigned store_mount(void)
     store_ready = 1;
     return FX_OK;
 }
+
+#if COMPUTE_LIB6
+static STORE_COLD unsigned store_mount(void)
+{
+    // The first valid bank replaces every byte before any comparison.
+    unsigned rc=store_scan();
+    if (rc) {
+        store_invalidate();
+        memset(store_names,0,sizeof store_names);
+        memset(nam_model_banks,0,sizeof nam_model_banks);
+        memset(store_damaged,0,sizeof store_damaged);
+    }
+    return rc;
+}
+#endif
 
 static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
 {

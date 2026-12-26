@@ -649,6 +649,10 @@ void fm1_cstart(void)
 #endif
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;
+#if COMPUTE_LIB6
+    // Before CPU1, USB or the panel can run, even if NOR probing fails.
+    store_invalidate();
+#endif
 #if COMPUTE_BLE
     // Each boot starts with BLE off. A warm reset during a radio session
     // leaves a breadcrumb for the Bluetooth page.
