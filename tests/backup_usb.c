@@ -16,6 +16,46 @@ static int run(unsigned op, unsigned packet)
     return backup_session();
 }
 
+#if COMPUTE_SERVICE_LIB6
+static void cleanup_cut(unsigned n)
+{
+    calls=0;
+    cut=n;
+    if (!setjmp(loss)) {
+        ota_boot_cleanup();
+        assert(!"Expected torn sector erase");
+    }
+    cut=0;
+    assert(!pending(nor+OTA_RES));
+    assert(!memcmp(nor,result,OTA_AREA));
+    assert(!memcmp(nor+OTA_AREA+OTA_AREA_LEN,result+OTA_AREA+OTA_AREA_LEN,
+                   sizeof nor-OTA_AREA-OTA_AREA_LEN));
+    ota_boot_cleanup();
+    assert(!memcmp(nor,result,sizeof nor));
+}
+
+static void geometries(void)
+{
+    uint32_t ids[]={0xef4014,0xc84014,0xc22014,0x123414,0x856014};
+    for (unsigned j=0;j<sizeof ids/sizeof ids[0];j++) {
+        model_jedec=ids[j];
+        ota_wr32(host+ST_META+8,model_jedec);
+        ota_wr32(host+ST_META+28,stock_crc(0,host+ST_META,28));
+        memcpy(nor,seed,sizeof nor);
+        if (model_jedec==0x123414) {
+            assert(run(0,0)<0 && !calls);
+            continue;
+        }
+        assert(!run(0,0));
+        assert(!pending(nor+OTA_RES));
+        cleanup_cut(j+1);
+    }
+    memcpy(nor,seed,sizeof nor);
+    assert(!run(0,0));
+    cleanup_cut(4);
+}
+#endif
+
 int main(int argc,char **argv)
 {
     assert(argc==5);
@@ -67,6 +107,8 @@ int main(int argc,char **argv)
         assert(run(0,i)<0 && pending(nor+OTA_RES));
         assert(!run(0,0));
     }
+    geometries();
+    printf("Four allowed NOR IDs, unknown chip refused, all cleanup erases, ");
     printf("Stages %u, %s power cuts and packet loss, ",stages,getenv("ALL_CUTS") ? "all" : "sampled");
 #endif
     if (getenv("UNIFIED_CUT")) {

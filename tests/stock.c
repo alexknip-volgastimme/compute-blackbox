@@ -25,7 +25,8 @@ unsigned compute_modern=MODEL_PROFILE;
 #endif
 #include "../firmware/hardware/bsp/ota.c"
 #include "../firmware/loader/ldr_core.c"
-static uint32_t fl_jedec_ram(void) { return 0x856014; }
+static uint32_t model_jedec=0x856014;
+static uint32_t fl_jedec_ram(void) { return model_jedec; }
 #include "../firmware/loader/stock.c"
 #if COMPUTE_BACKUP
 #include "../firmware/loader/backup.h"
