@@ -9,12 +9,13 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
+  release("0.8.5-lib6-proxy", "9d44b19f90436661b6ec750b820dbbe6454dd2dded8946a749bb84ab19dae395"),
   release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [builds[0], ...experiments.filter(entry=>entry.version==="0.8.4-dma")];
+  return [builds[0], ...experiments.filter(entry=>["0.8.4-dma","0.8.5-lib6-proxy"].includes(entry.version))];
 }
 
 async function getBytes(url) {
