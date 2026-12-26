@@ -325,7 +325,7 @@ int main(int argc,char **argv) {
         int rc=session();
         if (rc) fprintf(stderr,"service refused %d after %u reads\n",rc,requests);
         assert(!rc);
-        unsigned total=calls;
+        unsigned total=calls, reads=requests;
         memcpy(result,nor,sizeof nor);
         printf("PASS OTA + service: %u requests, %u flash operations\n",requests,total);
         assert(total>100);
@@ -335,9 +335,20 @@ int main(int argc,char **argv) {
             fault(erase+17,0); fault(erase+18,0);
         }
         if (!focused) {
-            for (unsigned i=1;i<=total;i+=i<45 || i>=total-24 ? 1 : 151) fault(i,0);
-            unsigned drops[]={1,20,650,1807,2100,3400,3560};
-            for (unsigned i=0;i<sizeof drops/sizeof *drops;i++) fault(0,drops[i]);
+            const int exhaustive=getenv("STOCK_ALL_CUTS")!=NULL;
+            for (unsigned i=1;i<=total;i+=exhaustive || i<45 || i>=total-24 ? 1 : 151) fault(i,0);
+            if (exhaustive) printf("PASS all %u service flash cuts\n",total);
+            // A Modern restore finishes before the historical V20 request
+            // 3560. Exercise the last data packet on the actual trace.
+            unsigned drops[]={1,20,650,1807,2100,3400,3560,reads-1};
+            for (unsigned i=0;i<sizeof drops/sizeof *drops;i++)
+                if (drops[i]<reads) fault(0,drops[i]);
+            // The final confirmation can be lost after the service leaves.
+            memcpy(nor,seed,sizeof nor);
+            calls=requests=cut=0; drop=reads;
+            assert(!session() && requests==reads && !memcmp(nor,result,sizeof nor));
+            drop=0;
+            printf("PASS last data request %u and lost final confirmation\n",reads-1);
         } else if (tail_cut) fault(0,3400);
         memcpy(nor,seed,sizeof nor);
         calls=0;

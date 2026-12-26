@@ -25,7 +25,8 @@ for (const modern of [0,1]) {
       "-DCOMPUTE_LIB6=1","-DCOMPUTE_DUAL=1","-DFROM_LIB6=1","-DMODEL_PROFILE="+modern,
       "-DCOMPUTE_MODERN="+modern,"tests/stock.c","-o",dst],{stdio:"inherit"});
   const inputs=[raw,service,transfer].map((x,i)=>{const f=dst+"."+i;writeFileSync(f,x);return f;});
-  execFileSync(dst,[...inputs,dst+".result"],{stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}});
+  const env=process.env.STOCK_ALL_CUTS?process.env:{...process.env,STOCK_FOCUSED:"1"};
+  execFileSync(dst,[...inputs,dst+".result"],{stdio:"inherit",env});
   const out=read(dst+".result");
   assert.deepEqual(out.slice(0,image.length),image);
   assert.deepEqual(out.slice(0xbf000,0xbf000+bank.length),bank);
