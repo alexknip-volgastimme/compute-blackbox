@@ -120,9 +120,12 @@ class Emergency(unittest.TestCase):
                 with self.assertRaises(usb.ScsiError if call == "lost_ack" else usb.DeviceGone):
                     r.apply_native(dev, CHIP, op)
                 self.assertIsNone(dev.window)
-                if call == "publish_cut":
-                    self.assertEqual(bus.data[: start + cut], good[: start + cut])
-                    self.assertEqual(bus.data[start + cut : start + usb.IO], b"\xff" * (usb.IO - cut))
+                if call == "publish_cut" or (call == "cut" and cut == start):
+                    # The generic transport cut writes a 31-byte prefix.
+                    # The final command now includes the real CRC bytes.
+                    prefix = 31 if call == "cut" else cut
+                    self.assertEqual(bus.data[: start + prefix], good[: start + prefix])
+                    self.assertEqual(bus.data[start + prefix : start + usb.IO], b"\xff" * (usb.IO - prefix))
                     self.assertEqual(bus.data[start + usb.IO :], good[start + usb.IO :])
                 elif call == "lost_ack" and cut == (usb.WRITE_FLASH, start):
                     self.assertEqual(bus.data, good)

@@ -78,7 +78,6 @@ for(const modern of [0,1]) {
     entries.delete("original.compute-device");
     await assert.rejects(recoverTransition(folder,interrupted,service,pkg));
   };
-  await check("up",old,up,next,e);
   for(const v of ["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
     const b=await build(modern,v);
     const prev=await transitionPlan(newArchive,newArchive,down,b);
@@ -88,6 +87,9 @@ for(const modern of [0,1]) {
     const again=await archive(prev.target);
     const replay=await transitionPlan(again,again,up,e);
     verifyTransition(replay.target,next,"LIB6");
+    if(v!==a.version) await check("up",prev.target,up,replay,e);
   }
+  // Leave the original 0.8.5 source for the exhaustive and ROM fixtures.
+  await check("up",old,up,next,e);
   console.log("PASS native LIB6 plan and rollback",suffix);
 }

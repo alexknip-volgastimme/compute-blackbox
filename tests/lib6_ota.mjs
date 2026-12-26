@@ -5,7 +5,7 @@ import {execFileSync as run} from "node:child_process";
 import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
-import {sha256hex} from "../web/pxpkg.js";
+import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
 import {readSnapshot,backupPlan,down6,serviceImage} from "../web/stock-plan.js";
 const load=path=>Uint8Array.from(file(path));
 globalThis.fetch=async path=>new Response(file("web/"+path));
@@ -33,5 +33,16 @@ for(const modern of [0,1]) {
   exec(base+".nor",base+".image","retry",base+".result");
   exec(base+".nor",base+".image","bridge",base+".result");
   assert.deepEqual(load(base+".result"),bytes);
+  const dir="web/firmware/0.8.6-lib6/";
+  const prior=JSON.parse(file(dir+"manifest-4b63ff3348ca.json")).packages[modern];
+  const old=await verifyPackage(load(dir+prior.file),prior);
+  const flash=ufwEntries(old.image).find(o=>o.type===0);
+  const previous=bytes.slice();
+  previous.set(old.image.subarray(flash.off+prior.appStart,flash.off+flash.len),prior.appStart);
+  assert.notDeepEqual(previous,bytes);
+  save(base+".prior",previous);
+  exec(base+".prior",base+".image","bridge",base+".refreshed");
+  assert.deepEqual(load(base+".refreshed"),bytes);
+  console.log("PASS 4b63ff3348ca to "+target.build+" with exact final NOR",name);
   console.log("PASS LIB6 OTA, same-device restore, mismatched layout and profile",name);
 }
