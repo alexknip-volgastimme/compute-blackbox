@@ -351,6 +351,57 @@ def snapshot(cwd, manifests, system, profile):
     return metrics, fw
 
 
+def native_layout(fw, metrics):
+    """Explain a paired UFW without replacing its strict size measurements."""
+    meta = json.loads((fw.parent / "manifest.json").read_bytes())["packages"][0]
+    layout = meta.get("layout")
+    if layout not in ("LIB5", "LIB6"):
+        return None  # Older build profiles have different packaging.
+    profile = meta.get("profile")
+    if profile not in ("Legacy", "Modern"):
+        raise ValueError("Missing native firmware profile")
+    start = 0x4000 if profile == "Legacy" else 0x6000
+    end = 0x48000 if layout == "LIB5" else 0x54000
+    # JLFS header plus configuration, as in pxpkg.app_area.
+    slot = end - start - 0x8C0
+    app = metrics["appBytes"]
+    linked = app + metrics["flashFreeBytes"]
+    ota = (fw.parent / "ota.bin").stat().st_size
+    package = metrics["packageBytes"]
+    linkmap = (fw.parent / "compute.map").read_text()
+
+    def symbol(name):
+        match = re.search(r"^\s*(0x[\da-fA-F]+)\s+" + name + " =", linkmap, re.MULTILINE)
+        if not match:
+            raise ValueError(f"Missing linker symbol {name}")
+        return int(match[1], 16)
+
+    banks = symbol("_llfx_end") - symbol("_llfx_banks")
+    if not (0 < app <= linked <= slot and banks > 0 and package >= end + ota):
+        raise ValueError("Inconsistent app, slot, LLFX or package dimensions")
+    return {
+        "appBytes": app,
+        "slotBytes": slot,
+        "paddingBytes": slot - app,
+        "linkerFreeBytes": linked - app,
+        "flashOutsideSlotBytes": end - slot,
+        "otaBytes": ota,
+        "wrapperBytes": package - end - ota,
+        "packageBytes": package,
+        "llfxBanksBytes": banks,
+    }
+
+
+def compare_layout(old_fw, new_fw, old, new):
+    before, after = native_layout(old_fw, old), native_layout(new_fw, new)
+    if not before or not after:
+        return None
+    delta = {key: value - before[key] for key, value in after.items()}
+    return {"before": before, "after": after, "delta": delta,
+            "slotChanged": delta["slotBytes"] != 0,
+            "packageDeltaExcludingSlotBytes": delta["packageBytes"] - delta["slotBytes"]}
+
+
 def compatible(old, new):
     def coordinates(spec):
         stable = spec.get("metadata", {}).get("stable", {})
@@ -569,7 +620,7 @@ def verify(plan, args, base):
         check("make", "test")
         check("make", "m9-ble-test", "CC=gcc")
 
-    before, after, images = {}, {}, {}
+    before, after, images, layouts = {}, {}, {}, {}
     profiles = [args.profile] if system else []
     if system and args.profile in LIB5_PROFILES:
         profiles.extend(p for p in LIB5_PROFILES if p != args.profile)
@@ -601,6 +652,9 @@ def verify(plan, args, base):
                         if profile in images:
                             target = out if profile == args.profile else out / profile
                             target.mkdir(exist_ok=True)
+                            if profile in LIB5_PROFILES:
+                                layouts[profile] = gate(compare_layout, base_fw, images[profile],
+                                                        before[profile], after[profile])
                             gate(compare_audio, old, images[profile], base_fw, [], args, target)
                 if manifests:
                     old_modules = gate(snapshot, old, manifests, False, args.profile)
@@ -622,6 +676,7 @@ def verify(plan, args, base):
             "baseProfile": args.base_profile or args.profile,
             "base": base,
             "head": output("git", "rev-parse", "HEAD").strip(),
+            "physicalLayout": layouts,
             "workingTreeChanged": bool(output("git", "status", "--porcelain")),
             "before": before,
             "after": after,

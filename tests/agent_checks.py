@@ -144,6 +144,48 @@ class Selection(unittest.TestCase):
         for path in ("web/modules/catalog.json", "web/modules/ettorebox/test.llfx"):
             self.assertIn("llfx-catalog", runner.select([path], "auto")["groups"])
 
+    def test_native_slot_accounting_keeps_strict_regressions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def fixture(layout, size, ota):
+                folder = Path(tmp) / layout
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps({
+                    "packages": [{"layout": layout, "profile": "Legacy"}]
+                }))
+                (folder / "ota.bin").write_bytes(bytes(ota))
+                (folder / "compute.map").write_text(
+                    " 0x1c63a00 _llfx_banks = ALIGN\n 0x1c74000 _llfx_end = limit\n"
+                )
+                end = 0x48000 if layout == "LIB5" else 0x54000
+                # LIB6 links to the smaller Modern slot for both profiles.
+                linked = 0x43740 if layout == "LIB5" else 0x4D740
+                return folder / "test.fwsc", {
+                    "appBytes": size, "packageBytes": end + ota + 1044,
+                    "flashFreeBytes": linked - size, "SRAM.ble": 15124,
+                }
+
+            a, old = fixture("LIB5", 264504, 7985)
+            b, new = fixture("LIB6", 267868, 8027)
+            report = runner.compare_layout(a, b, old, new)
+            self.assertEqual(report["delta"]["slotBytes"], 49152)
+            self.assertEqual(report["delta"]["paddingBytes"], 49152 - 3364)
+            self.assertEqual(report["packageDeltaExcludingSlotBytes"], 42)
+            self.assertEqual(report["after"]["llfxBanksBytes"], 67072)
+            self.assertEqual(report["after"]["paddingBytes"] - new["flashFreeBytes"], 8192)
+            worse = new | {"appBytes": 267869, "flashFreeBytes": new["flashFreeBytes"] - 1,
+                           "SRAM.ble": 15125}
+            self.assertFalse(runner.compare_layout(b, b, new, worse)["slotChanged"])
+            for left, right, failed in [
+                (old, new, {"appBytes", "packageBytes"}),
+                (new, worse, {"appBytes", "flashFreeBytes", "SRAM.ble"}),
+            ]:
+                checks = runner.agent_limits.memory_checks(
+                    {"fw": left}, {"fw": right}, runner.agent_limits.limits_for(None)
+                )
+                self.assertEqual({row["metric"] for row in checks if not row["passed"]}, failed)
+            with self.assertRaises(ValueError):
+                runner.native_layout(b, new | {"flashFreeBytes": -1})
+
     def test_budget_boundaries(self):
         policy = runner.agent_limits
         with tempfile.TemporaryDirectory() as tmp:
