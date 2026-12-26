@@ -193,7 +193,10 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         LlpPreset data;
         unsigned slot=before.item[i].slot;
         const LlpPreset *p=replacement;
-        if (i!=change) {
+        if (!src && !replacement) {
+            memcpy(&data,fx_transfer+737*(h->group*5+i)+1,sizeof data);
+            p=&data;
+        } else if (i!=change) {
             if (bank_record(src,&before,i,&data)) return FX_DAMAGED;
             data.scene=llp_last_scene(slot);
             p=&data;

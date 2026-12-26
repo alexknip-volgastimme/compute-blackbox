@@ -19,6 +19,13 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
+#if COMPUTE_LIB6
+    if (p[0]==ED_BANK || p[0]==ED_BANK_IMPORT) {
+        unsigned size=0;
+        reply[7]=bank_exchange(p,length,reply+8,&size);
+        return 8+size;
+    }
+#endif
     if ((p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) || p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ || p[0]==STORAGE_WORK_LOAD) {
         unsigned size=0;
         reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,length,reply+8,&size) :

@@ -36,6 +36,9 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
         int allowed=op==FX_LIST || op==IR_LIST || op==FX_SLOT_COUNT ||
                     (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_NAM_MODELS || op==ED_EVENTS ||
                     library_edit || upload;
+#if COMPUTE_LIB6
+        if (op==ED_BANK) { allowed=1; edit=1; }
+#endif
         if (!allowed) reply[7]=19; // requires USB
         else if (upload || library_edit) reply[7]=wireless_library_request(p,n,generation,authorized);
         else if ((edit || op==ED_EVENTS) && !authorized) reply[7]=18;

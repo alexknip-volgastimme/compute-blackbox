@@ -802,7 +802,7 @@ static const char *bank_name(unsigned slot)
 
 static __attribute__((noinline,minsize)) void confirmation_view(void)
 {
-    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel"};
+    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel","Preset bank"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
     char info[40], *end=info;
     if (confirm_kind==ASK_REPLACE) {
@@ -816,6 +816,10 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         line(5,"PARA select and confirm",SMALL,UI_DIM,BLK);
         return;
     }
+#if COMPUTE_LIB6
+    if (confirm_kind==ASK_BANK) memcpy(info,library.bank[confirm_slot].name,32);
+    else
+#endif
     if (confirm_kind==ASK_NEW) memcpy(info,"New empty preset",17);
     else if (confirm_kind==ASK_SERIAL) memcpy(info,"Keep FX in A > B order",23);
     else if (confirm_kind<=ASK_SAVE_AS) {

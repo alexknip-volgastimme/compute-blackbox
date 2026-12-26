@@ -21,6 +21,9 @@ static int transfer_active(void)
 
 static int library_upload_op(unsigned op)
 {
+#if COMPUTE_LIB6
+    if (op==ED_BANK_IMPORT) return 1;
+#endif
     return op==FX_BEGIN || op==FX_WRITE || op==FX_PERSIST || op==IR_PERSIST || op==LIBRARY_ABORT;
 }
 
