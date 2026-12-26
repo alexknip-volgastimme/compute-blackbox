@@ -934,6 +934,7 @@ def verify_gate(browser, bluetooth):
 def verify_report(browser):
     class Diagnostics(EventPedal):
         reads = 0
+        history = False
 
         def request(self, body):
             if body[0] != 58:
@@ -943,12 +944,16 @@ def verify_report(browser):
                 data[122] = 8
                 data[127] = 8
                 return [*body[:7], 0, *data]
+            if self.history and body[6] == 0 and 36 <= body[5] <= 43:
+                data = bytearray(124)
+                struct.pack_into("<I", data, 0, 100 + body[5])
+                return [*body[:7], 0, *data]
             assert body[5:7] == [1, 0]
             self.reads += 1
             fields = [0]*34
             fields[4] = 100+self.reads
             if self.reads >= 7:
-                fields[14] = 65536
+                fields[14] = 65536 | (131072 if self.history else 0)
             data = b"" if self.reads == 3 else struct.pack("<34I", *fields)
             return [*body[:7], 0, *data]
 
@@ -1012,6 +1017,16 @@ def verify_report(browser):
     copied = page.evaluate("window.copies.at(-1)")
     assert copied == report.text_content() and "Current · DMA8" in copied and "Factory VM" in copied
     assert "Last RF operation" not in copied and "Installed LLFX versions" in copied
+    assert "Recent DMA decisions" not in copied
+    pedal.history = True
+    for scope in ("dma", "full"):
+        page.locator("#diag-scope").select_option(scope)
+        button.click()
+        expect(report).to_contain_text("Recent DMA decisions")
+        expect(message).to_contain_text("Report copied")
+        copied = page.evaluate("window.copies.at(-1)")
+        assert copied == report.text_content()
+        assert all(f"#{serial} ·" in copied for serial in range(136, 144))
     assert not errors, errors
     page.close()
     print("PASS fresh diagnostics, double click, failed read, clipboard fallback and late reply on reconnect")

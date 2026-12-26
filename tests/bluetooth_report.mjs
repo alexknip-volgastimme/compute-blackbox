@@ -266,3 +266,31 @@ evidence[98]=5;
 view.setUint32(92,58000,true);
 assert.match(formatBluetoothReport(await bluetoothDiagnostic(adaptive(136)),device,"dma"),/high load.*90%/);
 console.log("PASS DMA event separation, capability, length, trial reasons and recovery decisions");
+
+function logged(length=124,duplicate=false) {
+  return linkFor(page=>{
+    if (page===1) return {words:[...baseline,131072|65536|1024,...extra.slice(1)]};
+    if (page===35) return {bytes:new Uint8Array(136)};
+    assert(page>=36 && page<=43);
+    const bytes=new Uint8Array(124),v=new DataView(bytes.buffer);
+    if (page>=42) {
+      bytes.set(evidence.slice(0,88));
+      v.setUint32(0,duplicate ? 42 : page,true);
+      v.setUint32(88,5945,true);
+      v.setUint32(92,0x76549810,true);
+      bytes.set([64,16,16,8,3,5,2,1,6,(6<<2)|3,1,0],112);
+    }
+    return {bytes:bytes.slice(0,length)};
+  });
+}
+for (const scope of ["dma","full"]) {
+  const d=await bluetoothDiagnostic(logged(),scope);
+  assert.equal(d.history.length,2);
+  const text=formatBluetoothReport(d,device,scope);
+  for (const part of ["#42 · 5945 ms","preset 2 → 1","0x76549810","admission/cursor","original resumed",
+      "CPU1 online · busy","DMA128","No saved rise"]) assert(text.includes(part),part);
+  assert(text.indexOf("#42")<text.indexOf("#43"));
+}
+await assert.rejects(bluetoothDiagnostic(logged(123)),/Incomplete DMA history/);
+await assert.rejects(bluetoothDiagnostic(logged(124,true)),/Inconsistent DMA history/);
+console.log("PASS frozen DMA history in both views, slot, refusal, rollback, chronology and truncated page");

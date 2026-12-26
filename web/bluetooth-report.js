@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
-import {dmaLines} from "./dma-report.js?v=dma-082";
+import {dmaLines} from "./dma-report.js?v=dma-084";
 const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mismatch", "RF clock gate",
   "BBP timeout", "RF SPI timeout", "RF opcode", "DMA memory or guards", "PLL pointer", "BB BASE",
   "BB END", "BB enable", "Reset during BLE session or transition", "Audio transition", "Radio stalled", "Calibration timer"];
@@ -30,7 +30,7 @@ function traceLines(t,compact) {
 const resetLines=c=>"Reset source P33 "+hex(c.p33)+(c.p33&4 ? " (watchdog)" : "")+" · SoC "+hex(c.soc)+" · boot WDT control "+hex(c.watchdog);
 export function formatBluetoothReport(d, device,scope="full",table) {
   const compact=(d.samples&65536) && !(d.samples&64);
-  const dma=scope==="dma" || (scope==="full" && d.adaptive) ? dmaLines(d.adaptive,d.chain,table) : [];
+  const dma=scope==="dma" || (scope==="full" && d.adaptive) ? dmaLines(d.adaptive,d.chain,table,d.history) : [];
   if (scope==="dma") return [firmwareDetails(device),...d.buildId ? ["Build ID "+d.buildId] : [],...dma].join("\n");
   const mode=["OFF","Device","Host"][d.mode] ?? "Unknown";
   const lines=[

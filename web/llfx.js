@@ -368,6 +368,19 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const page=await exchange(link,header(58,35),[]);
     if (page.length!==136) throw new Error("Incomplete Adaptive DMA diagnostic");
     report.adaptive=page;
+    if (report.samples&131072) {
+      report.history=[];
+      let previous=0;
+      for (let id=36;id<=43;++id) {
+        const entry=await exchange(link,header(58,id),[]);
+        if (entry.length!==124) throw new Error("Incomplete DMA history");
+        const serial=new DataView(entry.buffer,entry.byteOffset,entry.byteLength).getUint32(0,true);
+        if (!serial && !previous) continue;
+        if (previous && serial!==((previous+1)>>>0)) throw new Error("Inconsistent DMA history");
+        report.history.push(entry);
+        previous=serial;
+      }
+    }
   }
   if ((report.samples & 64) && scope!=="cpu") {
     const bytes=await exchange(link,header(58,26),[]);

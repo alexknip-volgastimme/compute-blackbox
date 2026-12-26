@@ -56,6 +56,7 @@ for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memor
   [defaultVersion,"0.8.2-dma"],["0.8.2-dma",defaultVersion],
   ["0.8.1",defaultVersion],
   ["0.8.3",defaultVersion,"0e41d0cb1efb"],
+  ["0.8.4-dma",defaultVersion],[defaultVersion,"0.8.4-dma"],
   ["0.8.3",defaultVersion],[defaultVersion,"0.8.3"],
   [defaultVersion,"0.7.10-ble"],["0.7.10-ble",defaultVersion],
   ["0.8.0-alpha",defaultVersion],[defaultVersion,"0.8.0-alpha"],

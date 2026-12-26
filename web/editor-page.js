@@ -2,7 +2,7 @@ import {Updater} from "./pxota.js?v=identity-1";
 import {identifyEditor} from "./editor-firmware.js?v=1";
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
-import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-082";
+import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-084";
 import {startCopilot} from "./copilot.js?v=editor-081";
 import { startEditor } from "./editor.js?v=move-1";
 
@@ -305,7 +305,7 @@ async function readReport(copy) {
     if (!current()) return;
     const time=new Date().toISOString();
     const format=scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
-      (await import("./bluetooth-report.js?v=dma-082")).formatBluetoothReport;
+      (await import("./bluetooth-report.js?v=dma-084")).formatBluetoothReport;
     if (!current()) return;
     const table=[];
     const text=format(diagnostic,selected,scope,table)+"\nRead at "+time;
