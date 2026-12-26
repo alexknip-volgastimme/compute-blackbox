@@ -39,8 +39,15 @@ static void nor_range(unsigned a, unsigned n)
 #endif
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);
 }
+#if COMPUTE_LIB6
+static unsigned reads6, bytes6;
+#endif
 static int store_read(uint32_t a, void *p, unsigned n)
 {
+#if COMPUTE_LIB6
+    ++reads6;
+    bytes6+=n;
+#endif
     nor_range(a, n);
     if (fail_read || (fail_read_after && !--fail_read_after)) return -1;
     memcpy(p, nor+a, n);

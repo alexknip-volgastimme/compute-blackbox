@@ -50,6 +50,11 @@ static void check_cut(unsigned slot,LlpPreset p)
     reboot();
     assert(!bank_replace(slot,&p,slot));
 }
+static void read_cost(unsigned slot, unsigned calls, unsigned bytes)
+{
+    reads6=bytes6=0;
+    assert(!llp_cache(slot) && reads6==calls && bytes6==bytes);
+}
 static void imports_and_power(LlpPreset p)
 {
     provision();
@@ -83,7 +88,18 @@ static void imports_and_power(LlpPreset p)
     reboot();
     assert(!bank_edit(BANK_IMPORT,1,name,5,8));
     assert(!llp_work_mount(&w) && w.magic && w.bank==llp_sound_epoch());
+    reads6=bytes6=0;
     assert(!bank_focus(1) && bank_counts[1]==8 && store_free_sectors(&library)==144);
+    assert(reads6==2 && bytes6==512);
+    assert(bank_pos[0]/5==bank_pos[5]/5 && bank_pos[0]/5!=bank_pos[25]/5);
+    read_cost(0,2,992);
+    read_cost(0,0,0);
+    read_cost(5,2,992);
+    read_cost(25,2,992);
+    fail_read_after=2;
+    assert(llp_cache(0)==FX_IO && llp_cached<0);
+    read_cost(0,2,992);
+    puts("Alternate bank 2 headers 512 B, cold/same page/cross page 2 reads 992 B, cached 0 B");
     for (unsigned i=0;i<8;++i) assert(llp_exists(5*i) && !llp_cache(5*i));
     assert(bank_edit(BANK_DELETE,1,NULL,0,0));
     assert(!bank_focus(0));
@@ -155,6 +171,8 @@ static void stress(LlpPreset p)
     ++d.revision;
     assert(!store_commit(&d) && !store_free_sectors(&library));
     assert(bank_replace(5,&p,5)==FX_FULL);
+    llp_cached=-1;
+    read_cost(0,2,992);
     for (unsigned i=0;i<128;++i) assert(!bank_replace(1,&p,1));
     assert(!store_free_sectors(&library) && library.revision==d.revision);
     puts("1000 selection deltas, 128 full-store rewrites, full growth refused");
@@ -281,6 +299,10 @@ int main(int argc,char **argv)
     printf("Sparse 8/40, 2 pages, %u torn commands\n",cuts);
     for (unsigned j=0;j<40;++j) assert(!bank_replace(j,&p,j));
     assert(bank_counts[0]==40 && store_free_sectors(&library)==139);
+    reads6=bytes6=0;
+    assert(!bank_focus(0) && reads6==8 && bytes6==2048);
+    read_cost(39,2,992);
+    read_cost(39,0,0);
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }
     assert(store_free_sectors(&library)==147);
     objects();
