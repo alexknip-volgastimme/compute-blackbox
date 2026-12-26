@@ -294,3 +294,23 @@ for (const scope of ["dma","full"]) {
 await assert.rejects(bluetoothDiagnostic(logged(123)),/Incomplete DMA history/);
 await assert.rejects(bluetoothDiagnostic(logged(124,true)),/Inconsistent DMA history/);
 console.log("PASS frozen DMA history in both views, slot, refusal, rollback, chronology and truncated page");
+
+for (const expireTwice of [false,true]) {
+  let snapshots=0;
+  const changing=linkFor(page=>{
+    if (page===1) {
+      ++snapshots;
+      return {words:[...baseline,131072|65536|1024,...extra.slice(1)]};
+    }
+    if (page===35) return {bytes:new Uint8Array(136)};
+    if (page===38 && (expireTwice || snapshots===1)) return {status:5};
+    const bytes=new Uint8Array(124);
+    new DataView(bytes.buffer).setUint32(0,100*snapshots+page,true);
+    return {bytes};
+  });
+  const result=bluetoothDiagnostic(changing,"dma");
+  if (expireTwice) await assert.rejects(result,/DMA history changed/);
+  else assert.deepEqual((await result).history.map(row=>row[0]),[236,237,238,239,240,241,242,243]);
+  assert.equal(snapshots,2);
+}
+console.log("PASS bounded history restart without mixing snapshots");

@@ -344,6 +344,17 @@ export async function installedEffects(link, paged = true, op = 5) {
 }
 
 export async function bluetoothDiagnostic(link, scope="full") {
+  try {
+    return await readDiagnostic(link,scope);
+  } catch (error) {
+    if (!error.historyExpired) throw error;
+    // A burst of changes retired an unread row. Repeat once with a fresh
+    // token and snapshot, including the saved rise and current graph.
+    return readDiagnostic(link,scope);
+  }
+}
+
+async function readDiagnostic(link,scope) {
   const header = transaction();
   const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
                   "vcoSteps", "vcoFound", "vcoBand", "comparator", "samples", "pllTarget",
@@ -372,7 +383,13 @@ export async function bluetoothDiagnostic(link, scope="full") {
       report.history=[];
       let previous=0;
       for (let id=36;id<=43;++id) {
-        const entry=await exchange(link,header(58,id),[]);
+        let entry;
+        try {
+          entry=await exchange(link,header(58,id),[]);
+        } catch (error) {
+          if (error.pedalStatus!==5) throw error;
+          throw Object.assign(new Error("DMA history changed during read. Retry Copy Diagnostics."),{historyExpired:true});
+        }
         if (entry.length!==124) throw new Error("Incomplete DMA history");
         const serial=new DataView(entry.buffer,entry.byteOffset,entry.byteLength).getUint32(0,true);
         if (!serial && !previous) continue;
