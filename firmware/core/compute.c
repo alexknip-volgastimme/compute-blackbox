@@ -200,6 +200,10 @@ static __attribute__((minsize)) void run(void)
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
     memset(&spl,0,sizeof spl);
+    // Keep the full package identity in the app. The logo already spells
+    // COMPUTE, and a long prerelease name needs its own display line.
+    static const char identity[] __attribute__((used))="COMPUTE " COMPUTE_VERSION;
+    const char *version_text=identity+sizeof("COMPUTE ")-1;
     int splash;
 
 #else
@@ -250,7 +254,8 @@ static __attribute__((minsize)) void run(void)
     splash=logo_enabled;
     if (splash) {
         wordmark_strip(0,LOGO_W,YEL);
-        lcd_text(8,215,COMPUTE_VERSION "  BUILD " BUILD_ID,WHT,BLK,1);
+        lcd_text(8,193,version_text,WHT,BLK,1);
+        lcd_text(8,215,"BUILD " BUILD_ID,WHT,BLK,1);
     }
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
@@ -463,7 +468,7 @@ static __attribute__((minsize)) void run(void)
             }
             if (!configured || (page!=PLAY && page!=CHAIN_VIEW)) {
                 lcd_rect(0,24,240,216,BLK);
-                lcd_text(8,25,"COMPUTE " COMPUTE_VERSION,YEL,BLK,1);
+                lcd_text(8,25,version_text,YEL,BLK,1);
             }
             splash=0;
             panel_dirty=1;

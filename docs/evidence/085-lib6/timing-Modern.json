@@ -1,0 +1,96 @@
+{
+  "exactPCM": false,
+  "soundChangeReason": null,
+  "samePCM": true,
+  "measurements": [
+    {
+      "metric": "cpu0_irq_percent",
+      "base": 1.9814133044255606,
+      "head": 1.982301685348849,
+      "increase": 0.0008883809232884676,
+      "limit": 0,
+      "passed": false
+    },
+    {
+      "metric": "cpu0_firmware_percent",
+      "base": 6,
+      "head": 5,
+      "increase": -1,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "cpu1_scheduled_percent",
+      "base": 1.9168232329279398,
+      "head": 1.91573725893227,
+      "increase": -0.0010859739956696757,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "irq_peak_us",
+      "base": 25.18402777777778,
+      "head": 18.956944444444446,
+      "increase": -6.227083333333333,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "last_dma_frames",
+      "base": 16,
+      "head": 16,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "peak_dma_frames",
+      "base": 16,
+      "head": 16,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "dma_gap_frames",
+      "base": 0,
+      "head": 0,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "late_blocks",
+      "base": 0,
+      "head": 0,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "overwritten_blocks",
+      "base": 0,
+      "head": 0,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "masked_blocks",
+      "base": 0,
+      "head": 0,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "metric": "impulse_latency_frames",
+      "base": 32,
+      "head": 32,
+      "increase": 0,
+      "limit": 0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

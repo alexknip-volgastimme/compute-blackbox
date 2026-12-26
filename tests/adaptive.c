@@ -18,11 +18,20 @@ extern LlfxProcess ritmik_process;
 static uint8_t amp_file[8192];
 static unsigned amp_size, spike_on_dma8;
 #endif
+#if COMPUTE_M7
+static unsigned probe_spikes;
+#endif
 static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, unsigned n)
 {
     assert(n == 8 || n == 16);
     if (n == 8) ++calls8;
     else ++calls16;
+#if COMPUTE_M7
+    if (active_mode==DMA48_8 && admission_frame>12200 && probe_spikes) {
+        clock_ticks+=3550;
+        --probe_spikes;
+    }
+#endif
 #ifdef TEST_AMP_CHAIN
     if (n == 8 && active_mode == DMA48_8 && spike_on_dma8) {
         clock_ticks += spike_on_dma8;
@@ -133,7 +142,9 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
 #endif
     return counted_kentaur;
 }
+#ifndef FX_POOL_BYTES
 #define FX_POOL_BYTES 86016
+#endif
 uint8_t _llfx_banks[FX_POOL_BYTES] __attribute__((aligned(16)));
 #if defined(COMPUTE_CAB_TEST) || defined(COMPUTE_SPL2_TEST)
 #include "split.h"
@@ -142,7 +153,9 @@ extern LlfxTailProcess llfx_tail;
 #define FX_BIND_HEAD llfx_head
 #define FX_BIND_TAIL llfx_tail
 #endif
+#ifndef FX_BIND
 #define FX_BIND bind_native
+#endif
 #define FX_CODE_SYNC() ((void)0)
 // Exercise the paired firmware's DSP capabilities (including FFT and
 // wet envelopes) with the historical host fixtures for the Flash directory.

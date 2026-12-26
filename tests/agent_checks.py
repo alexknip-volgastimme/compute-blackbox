@@ -94,6 +94,31 @@ class Selection(unittest.TestCase):
             ):
                 runner.check_release(old, new, image)
 
+    def test_refresh_requires_matching_build_and_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "build/m12-modern/compute.fwsc"
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"trial")
+            build = "0123456789ab"
+            meta = {"version": "trial", "build": build}
+            (image.parent / "manifest.json").write_text(json.dumps(meta))
+            staged = root / f"web/firmware/trial/compute-{build}.fwsc"
+            staged.parent.mkdir(parents=True)
+            staged.write_bytes(image.read_bytes())
+            manifest = staged.parent / "manifest.json"
+            meta["packages"] = [{"file": staged.name}]
+            manifest.write_text(json.dumps(meta))
+            runner.check_release(root / "old", root, image)
+            staged.write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "differs"):
+                runner.check_release(root / "old", root, image)
+            staged.write_bytes(image.read_bytes())
+            meta["build"] = "fedcba987654"
+            manifest.write_text(json.dumps(meta))
+            with self.assertRaises(ValueError):
+                runner.check_release(root / "old", root, image)
+
     def test_scope_expands(self):
         def groups(name, mode="auto"):
             return set(runner.select([name], mode)["groups"])

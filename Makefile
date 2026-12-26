@@ -22,6 +22,10 @@ test:
 	build/host/m3-usb
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
 	build/host/lcd
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd_stream.c -o build/host/lcd-stream
+	build/host/lcd-stream
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/dma_history.c -o build/host/dma-history
+	build/host/dma-history
 	python3 tests/test_m2_clocks.py
 	python3 tests/test_m2_digital.py
 check: firmware test

@@ -1,0 +1,12 @@
+PASS Legacy 0.8.5-lib6-proxy → 0.8.3-fix CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.5-lib6-proxy → 0.8.3-fix CLI, OTA, previous loader, boot and library
+PASS Legacy 0.8.3-fix → 0.8.5-lib6-proxy CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.3-fix → 0.8.5-lib6-proxy CLI, OTA, previous loader, boot and library
+PASS Legacy 0.8.5-lib6-proxy → 0.8.4-dma CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.5-lib6-proxy → 0.8.4-dma CLI, OTA, previous loader, boot and library
+PASS Legacy 0.8.4-dma → 0.8.5-lib6-proxy CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.4-dma → 0.8.5-lib6-proxy CLI, OTA, previous loader, boot and library
+PASS Legacy 0.8.4-dma → 0.8.3-fix CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.4-dma → 0.8.3-fix CLI, OTA, previous loader, boot and library
+PASS Legacy 0.8.3-fix → 0.8.4-dma CLI, OTA, previous loader, boot and library
+PASS Modern 0.8.3-fix → 0.8.4-dma CLI, OTA, previous loader, boot and library

@@ -1,0 +1,90 @@
+{
+  "run": "https://github.com/alexknip-volgastimme/compute-blackbox/actions/runs/51930997776",
+  "base": "371da5570f4daba1308feed1797f2ae6349e84d3",
+  "head": "3cf449278355a270af68f59f9f00188ae8687246",
+  "base_version": "0.8.3-fix",
+  "test": "empty FIXED16",
+  "exit": 1,
+  "legacy": [
+    {
+      "metric": "cpu0_irq_percent",
+      "base": 1.9453732093471279,
+      "head": 1.9822956950853956,
+      "increase": 0.03692248573826773,
+      "limit": 0,
+      "passed": false
+    },
+    {
+      "metric": "irq_peak_us",
+      "base": 11.472569444444446,
+      "head": 18.956944444444446,
+      "increase": 7.484375,
+      "limit": 0,
+      "passed": false
+    }
+  ],
+  "modern": [
+    {
+      "metric": "cpu0_irq_percent",
+      "base": 1.9449546222731653,
+      "head": 1.982301685348849,
+      "increase": 0.037347063075683806,
+      "limit": 0,
+      "passed": false
+    },
+    {
+      "metric": "irq_peak_us",
+      "base": 11.472569444444446,
+      "head": 18.956944444444446,
+      "increase": 7.484375,
+      "limit": 0,
+      "passed": false
+    }
+  ],
+  "memory": [
+    {
+      "component": "m12-modern",
+      "metric": "SRAM.ble",
+      "base": 15124,
+      "head": 15252,
+      "increase": 128,
+      "limit": 0,
+      "passed": false
+    },
+    {
+      "component": "m12-unified",
+      "metric": "SRAM.ble",
+      "base": 15124,
+      "head": 15252,
+      "increase": 128,
+      "limit": 0,
+      "passed": false
+    }
+  ],
+  "deltas": {
+    "m12-unified": {
+      "appBytes": -644,
+      "flashFreeBytes": 644,
+      "packageBytes": 0,
+      "SRAM.ram_text": -364,
+      "SRAM.fx_pool": 0,
+      "SRAM.fx_states": 0,
+      "SRAM.ble": 128,
+      "SRAM.data": 0,
+      "SRAM.bss": -944,
+      "SRAM.noinit": 0
+    },
+    "m12-modern": {
+      "appBytes": -644,
+      "flashFreeBytes": 644,
+      "packageBytes": 0,
+      "SRAM.ram_text": -364,
+      "SRAM.fx_pool": 0,
+      "SRAM.fx_states": 0,
+      "SRAM.ble": 128,
+      "SRAM.data": 0,
+      "SRAM.bss": -944,
+      "SRAM.noinit": 0
+    }
+  }
+}

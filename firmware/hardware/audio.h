@@ -369,6 +369,14 @@ static int start_audio(unsigned id)
 #if COMPUTE_BLE
     audio_phase=1;
 #endif
+#if COMPUTE_UNIFIED && COMPUTE_BLE
+    // Warm the already grouped ALNK handlers after NOR/loader traffic, before
+    // unmasking either bank. No DSP call, peripheral access or cache flush.
+    extern const uint8_t _audio_xip_begin[], _audio_xip_end[];
+    for (uintptr_t line=(uintptr_t)_audio_xip_begin & ~(uintptr_t)63;
+         line<(uintptr_t)_audio_xip_end; line+=64)
+        (void)*(const volatile uint32_t *)line;
+#endif
     int ok=open_audio(id);
 #if COMPUTE_BLE
     audio_phase=0;

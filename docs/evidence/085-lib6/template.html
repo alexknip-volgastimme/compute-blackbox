@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COMPUTE 0.8.5-lib6-proxy · инженерный отчёт</title>
+<style>
+*{box-sizing:border-box}html{background:#f2f4f3;color:#142936;font:16px/1.55 system-ui,sans-serif;scroll-padding-top:20px}
+body{max-width:1450px;margin:auto;display:grid;grid-template-columns:244px minmax(0,1fr);gap:2rem;padding:1.75rem}
+nav{position:sticky;top:24px;align-self:start;max-height:92vh;overflow:auto;font-size:.88rem}
+nav strong{font:700 1rem ui-monospace,monospace;letter-spacing:.14em}
+nav a{display:block;color:#1c505a;text-decoration:none;padding:.68em .2em;border-bottom:1px solid #c8d6d3}
+main{min-width:0;background:white;box-shadow:0 6px 22px #1429360b;border-radius:12px;padding:clamp(1rem,3vw,3rem);overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.18;letter-spacing:-.03em}h1{font-size:clamp(1.9rem,3.8vw,3.65rem);max-width:21em;margin:.25em 0 .45em}
+h2{font-size:1.7em;margin:2.1em 0 .75em;padding-top:.7em;border-top:3px solid #097660}
+h3{margin:1.65em 0 .45em}a{color:#006e69;text-underline-offset:.2em}a:hover{color:#a8441d}
+p,li{max-width:86ch}li+li{margin-top:.7rem}code,pre{font: .91em/1.5 ui-monospace,monospace;background:#eff4f5;border-radius:4px}
+code{padding:.12em .26em}pre{padding:1em;overflow:auto}pre code{padding:0}
+.scroll{overflow:auto;max-height:80vh;margin:1.2em 0}table{width:100%;border-spacing:0;font: .88rem/1.42 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+thead{position:sticky;top:0;z-index:2}th{color:white;background:#14364a}th,td{padding:.54rem .64rem;text-align:left;border-bottom:1px solid #e1eaec;overflow-wrap:normal;min-width:5em;vertical-align:top}
+td[style*="right"], th[style*="right"]{white-space:nowrap}td:first-child{font-weight:550;min-width:8em}tr:nth-child(even){background:#f1f7f6}
+tbody tr:hover{background:#e2f5ee}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:1em}
+section{padding:14px;border:1px solid #d5e0df;border-radius:9px}section h3{margin:.25rem 0 1rem}
+.bar{display:grid;grid-template-columns:1.5em 1fr 4em;align-items:center;font: .92em ui-monospace,monospace;text-align:right}
+meter{width:100%;height:26px;padding-left:9px}meter::-webkit-meter-optimum-value{background:#107c67}meter::-moz-meter-bar{background:#107c67}
+.legend{display:flex;flex-wrap:wrap;gap:4px;font-size:.8rem;margin-bottom:1em}.legend span{padding:3px 8px;border-radius:3px}
+.sectors{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px}button{aspect-ratio:1;border:0;padding:0;cursor:pointer;border-radius:2px;font:clamp(8px,.86vw,13px) ui-monospace,monospace}
+.boot{background:#172a38;color:white}.app{background:#bad3f1;color:#152743}.directory{background:#005e55;color:white}.pool{background:#a2e3cc;color:#003829}.fixed{background:#e1e4e6;color:#122}.presets{background:#ffe5a2;color:#513514}.ota{background:#a088cd;color:#171332}.risk{background:#a23716;color:white}
+button:hover,button[aria-pressed=true],button:focus{outline:2px solid #141414;z-index:1}
+output{display:block;font-size:.85em;margin-top:1em;min-height:14em}
+@media(max-width:940px){body{display:block;padding:.6em}nav{position:static;margin:1em;max-height:none}nav a{display:inline-block;margin-right:1em}}
+@media print{body{display:block;padding:0}nav{display:none}main{box-shadow:none;padding:0}.scroll{max-height:none;overflow:visible}table{font-size:8pt}tr{break-inside:avoid}td[style*="right"]{white-space:normal}thead{position:static}section{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body><nav><strong>COMPUTE / 085</strong>@@TOC@@</nav><main>@@BODY@@</main>
+<script>
+for(const grid of document.querySelectorAll('.sectors')){
+  const show=el=>{
+    grid.querySelector('[aria-pressed=true]')?.removeAttribute('aria-pressed')
+    el.setAttribute('aria-pressed','true')
+    grid.nextElementSibling.textContent=el.title
+  }
+  for(const el of grid.children){
+    el.setAttribute('aria-label',el.title)
+    el.addEventListener('focus',()=>show(el))
+    el.addEventListener('click',()=>show(el))
+  }
+  show(grid.children[0xdf])
+}
+</script></body></html>
