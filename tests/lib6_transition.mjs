@@ -8,7 +8,7 @@ import {readFileSync as file,writeFileSync,mkdirSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {crc16,sha256hex,ufwEntries,verifyPackage} from "../web/pxpkg.js";
 import {deviceArchive,inspectDevice} from "../web/recovery.js";
-import {up6,down6,transitionPlan,serviceImage} from "../web/stock-plan.js";
+import {checkNativeBackup,up6,down6,transitionPlan,serviceImage} from "../web/stock-plan.js";
 import {encodeLibrary,readLibrary} from "../web/lib6.js";
 const path="build/lib6-test/";
 mkdirSync(path,{recursive:true});
@@ -40,9 +40,14 @@ for(const modern of [0,1]) {
   const up=await serviceImage(load("web/up6-"+suffix+".bin"),up6[modern]);
   const down=await serviceImage(load("web/down6-"+suffix+".bin"),down6[modern]);
   const before=await archive(old);
+  const lookup=(version,m)=>build(+m,version);
+  assert.equal(await checkNativeBackup(before,lookup),"0.8.5-lib6-proxy");
+  const unknown=old.slice();unknown[0x47fff]^=1;
+  await assert.rejects(checkNativeBackup(await archive(unknown),lookup));
   const next=await transitionPlan(before,before,up,e);
   const newArchive=await archive(next.target);
   assert.equal((await inspectDevice(newArchive)).layout,"LIB6");
+  assert.equal(await checkNativeBackup(newArchive,lookup),"0.8.6-lib6");
   await assert.rejects(transitionPlan(before,before,down,e));
   await assert.rejects(transitionPlan(before,before,up,await build(1-modern)));
   const other=old.slice();other[0xff006]^=1;
@@ -74,6 +79,7 @@ for(const modern of [0,1]) {
     const b=await build(modern,v);
     const prev=await transitionPlan(newArchive,newArchive,down,b);
     assert.deepEqual(prev.target.slice(0x48000),old.slice(0x48000));
+    assert.equal(await checkNativeBackup(await archive(prev.target),lookup),v);
     await check("down",next.target,down,prev,b);
   }
   console.log("PASS native LIB6 plan and rollback",suffix);

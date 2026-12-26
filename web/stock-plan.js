@@ -441,6 +441,25 @@ export async function readSnapshot(bytes,hash,services) {
   return {raw,jedec,product:layout==="LIB6" ? (nativeStart(raw)===0x6000 ? "BlackBox_977":"BlackBox_976") : product,staged,vm,expanded:!!layout,layout};
 }
 
+// The installer must not start a layout change with a capture that the
+// independent emergency tool would refuse. Compare the whole native app,
+// including its unused bytes. A product string alone is not sufficient.
+export async function checkNativeBackup(bytes,loadBuild) {
+  const {raw,layout,staged,jedec}=await readSnapshot(bytes,"",[]);
+  require([0x856014,0xef4014,0xc84014,0xc22014].includes(jedec),"Unsupported recovery NOR.");
+  require(!staged && ["LIB5","LIB6"].includes(layout) && equal(bytes.subarray(12,-32),raw),
+    "A direct, idle LIB5 or LIB6 capture is required.");
+  if(layout==="LIB5") readLibrary(raw,layout);
+  const start=nativeStart(raw),end=layout==="LIB6"?0x54000:0x48000;
+  for(const version of layout==="LIB6"?["0.8.6-lib6"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
+    const {image}=await loadBuild(version,start===0x6000);
+    const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
+    if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
+      return version;
+  }
+  throw Error("The running application does not match a verified recovery package. No changes were made.");
+}
+
 export async function backupPlan(snapshot,current,ufw,active=false,safety=null) {
   const hash=await sha256hex(ufw.subarray(1024));
   if (backupWriters.some(id=>hash===serviceHashes[id]))

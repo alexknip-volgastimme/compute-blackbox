@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {makeLLB,parseLLB} from "../web/preset-banks.js";
+import {packNamBank} from "../web/nam.js";
 import {sha256hex} from "../web/pxpkg.js";
 import {checkPreset as validateRow} from "../web/lib6.js";
 import assert from "node:assert/strict";
@@ -61,6 +62,27 @@ const checkC=(image)=>{
     execFileSync("build/host/lib6-store",["build/host/lib6.nor"],{stdio:"inherit"});
   }
 };
+// Seven A2-Lite models is the maximum bank accepted by the current loader.
+// Use distinct, valid packages and keep the full DEFAULT alongside them.
+const template=Uint8Array.from(read("web/modules/pedal-effects-v1/NAM-DUAL.llfx"));
+const packed=new Map();
+for(let k=0;k<9;++k) {
+  const file=packNamBank(template,Array.from({length:7},(_,i)=>({
+    name:"Set "+k+" "+i,weights:new Array(1871).fill(0)})));
+  const entry=new Uint8Array(20);
+  entry.set(file.slice(12,20));
+  entry.set(file.slice(-4),12);
+  entry[16]=file.length&255;entry[17]=file.length>>8;
+  packed.set("0/"+word(file,12),{file,entry,i:k});
+  assert.equal(packed.size,k+1);
+  if(k===7) {
+    const filled=encodeLibrary(initial,{...source,files:packed},"LIB6");
+    assert(filled.free>=0 && filled.free<8);
+    checkC(filled.target);
+    console.log("PASS 8 x 7 NAM, bytes each",file.length,"free pages",filled.free);
+  }
+}
+assert.throws(()=>encodeLibrary(initial,{...source,files:packed},"LIB6"),/bytes/);
 checkC(target);
 const rollback=convertLibrary(target,"LIB6").target;
 const prior=readLibrary(rollback,"LIB5");

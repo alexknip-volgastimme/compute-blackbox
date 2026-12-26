@@ -22,6 +22,52 @@ static void provision(void)
     reboot();
 }
 #include "storage_model.h"
+static unsigned peer_generation=1;
+static int bt_editor_owns(uint32_t generation) { return generation==peer_generation; }
+#include "../firmware/usb/library_transfer.h"
+
+static void competing_clients(LlpPreset p)
+{
+    provision();
+    usb.config=1;
+    assert(!llp_boot() && !store_mount());
+    uint8_t open[]={FX_BEGIN,1,0,0,0,225,2,0,0}; // one 737-byte row
+    uint8_t data[737]={31},write[7+63]={FX_WRITE,1};
+    uint8_t commit[25]={ED_BANK_IMPORT,1,0,0,0,225,2,BANK_IMPORT,1};
+    uint8_t reply[STORE_REPLY_BYTES];
+    memcpy(data+1,&p,sizeof p);
+    ota_wr32(commit+9,editor_revision());
+    ota_wr32(commit+17,fx_crc32(data,sizeof data));
+    memcpy(commit+21,"Live",4);
+    unsigned before=mutations;
+    assert(wireless_library_request(open,sizeof open,peer_generation,0)==18);
+    assert(!wireless_library_request(open,sizeof open,peer_generation,1));
+    assert(usb_transfer_request(open)==20 && usb_transfer_request(commit)==20);
+    ++peer_generation;
+    assert(!transfer_active());
+    assert(!usb_transfer_request(open));
+    assert(store_dispatch(open,sizeof open,reply)==8 && !reply[7]);
+    assert(wireless_library_request(open,sizeof open,peer_generation,1)==20);
+    usb_ms+=TRANSFER_TIMEOUT;
+    assert(!wireless_library_request(open,sizeof open,peer_generation,1));
+    assert(wireless_library_request(commit,sizeof commit,peer_generation,1)==FX_ORDER);
+    for (unsigned off=0;off<sizeof data;off+=63) {
+        unsigned n=sizeof data-off>63 ? 63 : sizeof data-off;
+        write[5]=off; write[6]=off>>8;
+        memcpy(write+7,data+off,n);
+        assert(!wireless_library_request(write,7+n,peer_generation,1));
+        assert(!wireless_library_request(write,7+n,peer_generation,1));
+    }
+    assert(usb_transfer_request(commit)==20 && mutations==before);
+    assert(!wireless_library_request(commit,sizeof commit,peer_generation,1));
+    before=mutations;
+    assert(wireless_library_request(commit,sizeof commit,peer_generation,1)==FX_ORDER);
+    assert(mutations==before);
+    reboot();
+    assert(!bank_focus(1) && bank_counts[1]==1 && !llp_cache(31));
+    assert(!memcmp(&llp_bank,&p,sizeof p));
+    puts("PASS BLE import, authorization, duplicate chunks, stale replay and competing USB client");
+}
 static unsigned cuts;
 static void check_cut(unsigned slot,LlpPreset p)
 {
@@ -281,6 +327,66 @@ static unsigned random_step(void)
     return seed;
 }
 
+static void boundaries(LlpPreset p)
+{
+    provision();
+    const uint8_t name[]="Stage";
+    unsigned before=mutations;
+    assert(bank_edit(BANK_DELETE,0,NULL,0,0)==FX_ORDER);
+    assert(bank_edit(BANK_RENAME,0,name,5,0)==FX_ORDER);
+    assert(bank_edit(BANK_CREATE,1,(const uint8_t *)"DEFAULT",7,0)==FX_FORMAT);
+    assert(bank_edit(BANK_CREATE,1,name,0,0)==FX_FORMAT);
+    assert(bank_edit(BANK_CREATE,1,name,32,0)==FX_FORMAT);
+    library.next_uid=UINT32_MAX;
+    assert(bank_edit(BANK_CREATE,1,name,5,0)==FX_ORDER);
+    library.revision=STORE_REV_MAX;
+    assert(store_change(123,file,68,0)==FX_ORDER);
+    llp_generation=UINT32_MAX-1;
+    assert(bank_replace(0,&p,0)==FX_ORDER && bank_select(40,0)==FX_IO);
+    assert(before==mutations);
+    reboot();
+    assert(!bank_edit(BANK_CREATE,1,name,5,0));
+    StoreDirectory d=library;
+    d.bank[1].uid=1;
+    assert(!store_valid(&d));
+    d=library;
+    d.owner[3]=145;
+    assert(!store_valid(&d));
+    d=library;
+    d.bank[1].mask=1;
+    assert(!store_valid(&d));
+    d=library;
+    d.entries[0]=(StoreEntry){.id=2,.generation=1,.size=3840,.kind=3};
+    d.owner[2]=1;
+    assert(!store_valid(&d));
+    d.entries[0].kind=STORE_FX;
+    assert(store_valid(&d));
+    d.entries[1]=d.entries[0];
+    d.owner[3]=2;
+    assert(!store_valid(&d));
+    d.entries[1].id=3;
+    d.entries[1].size=3841;
+    assert(!store_valid(&d));
+    // Both directory copies are valid before corrupting the current one.
+    before=mutations;
+    nor[store_addr(directory_bank)+12]^=1;
+    reboot();
+    assert(!library.bank[1].uid && library.revision==1);
+    nor[store_addr(directory_bank)+12]^=1;
+    store_ready=0;
+    assert(store_mount()==FX_DAMAGED && before==mutations);
+    provision();
+    assert(!bank_replace(3,&p,3));
+    assert(!bank_edit(BANK_CREATE,1,name,5,0));
+    assert(!bank_focus(1) && !bank_replace(12,&p,12));
+    before=mutations;
+    nor[store_addr(bank_pages[1][0])+500]^=1;
+    reboot();
+    assert(!bank_focus(1) && llp_cache(12)==FX_DAMAGED);
+    assert(!bank_focus(0) && !llp_cache(3) && before==mutations);
+    puts("PASS UID, revision, generation, duplicate, type, length, directory and single bank damage");
+}
+
 // Keep the expected contents independent of the catalog, UID and page layout.
 static void mixed(LlpPreset p)
 {
@@ -436,5 +542,7 @@ int main(int argc,char **argv)
     stress(p);
     mixed(p);
     recall_each_bank(p);
+    boundaries(p);
+    competing_clients(p);
     puts("PASS");
 }

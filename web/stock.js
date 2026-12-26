@@ -3,7 +3,7 @@ import {readLibrary} from "./lib6.js";
 import {saveTransition,recoverTransition,verifyTransition} from "./transition.js";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
 import {loadBuild,defaultVersion} from "./catalog.js?v=dist-bab797bcf179";
-import {up6,down6,stock6,lib6Writers,transitionPlan,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=editor-081";
+import {checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=editor-081";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
@@ -774,7 +774,8 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
   if(!connected) {
     check(await operationRoute(selected)==="nor","Direct NOR backup is required. Reconnect in USB MIDI mode.");
     const source=await capture(selected,p=>progress(12*p,"Backing up and checking the pedal…"));
-    progress(12,"Checking profiles, objects and free space…");
+    progress(12,"Checking recovery package, profiles, objects and free space…");
+    await checkNativeBackup(source,loadBuild);
     const {layout,clean}=await migrationSource(source,ufw,false);
     const {banks,active}=readLibrary(clean,layout);
     let chosen=active;

@@ -347,6 +347,11 @@ def incremental():
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
         expect(page.locator(".package-row")).to_have_count(0)
+        # On desktop the action strip is always open and its summary is hidden.
+        expect(page.locator("#live-copy")).to_be_visible()
+        desktop = page.viewport_size
+        page.set_viewport_size({"width":390, "height":844})
+        expect(page.locator("#live-copy")).to_be_hidden()
         page.locator("#preset-actions > summary").click()
         page.locator("#live-copy").click()
         expect(page.locator("#save-as-target option")).to_have_count(39)
@@ -354,6 +359,8 @@ def incremental():
         expect(page.locator("#save-as-write")).to_have_text("Save")
         page.locator("#save-as-cancel").click()
         page.locator("#preset-actions > summary").click()
+        expect(page.locator("#live-copy")).to_be_hidden()
+        page.set_viewport_size(desktop)
         page.locator("#tab-library").click()
         page.locator("#library-search").fill("KENTAUR")
         expect(page.locator(".package-row:visible")).to_have_count(1)
