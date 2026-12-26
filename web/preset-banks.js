@@ -51,6 +51,7 @@ export async function readBanks(link) {
 }
 const command=(action,row)=>[action,row.index,...le32(row.rev),...le32(row.uid)];
 const change=(link,action,row,extra=[])=>storageRequest(link,67,0,[...command(action,row),...extra],1);
+export const selectBank=(link,row)=>change(link,4,row,[1]);
 export async function exportPositions(link,row) {
   const positions=Array(40).fill(null);
   for(let i=0;i<row.count;++i) {

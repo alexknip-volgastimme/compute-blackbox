@@ -20,7 +20,9 @@ static int storage_model(void)
 {
     memset(nor,0xff,sizeof nor);
     store_supported=require_drained=1;
-#if COMPUTE_UNIFIED
+#if COMPUTE_LIB6
+    provision();
+#elif COMPUTE_UNIFIED
     StoreDirectory dir={.revision=1};
     assert(!store_commit(&dir));
 #endif

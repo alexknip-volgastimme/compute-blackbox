@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Connect the release browser code to the firmware's foreground/NOR model.
+import {readBanks,importPositions,exportPositions,selectBank,makeLLB,parseLLB} from "../web/preset-banks.js";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
@@ -22,7 +23,8 @@ assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.j
 for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","JVM DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
   "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","FLÜRESCENT MICRO","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
 for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
-const model=spawn("build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
+const six=process.argv.includes("--lib6");
+const model=spawn(six ? "build/host/lib6-store" : "build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
 const operations=[];
@@ -64,8 +66,34 @@ try {
   const packFx=kit.find(m=>m.name==="ORANGE SQUEEZER");
   await upload(link,packFx.bytes,1,false,true);
   const original=await snapshot();
-  assert.equal(original.format,2);
-  assert.equal(original.layout,"LIB5");
+  assert.equal(original.format,six ? 3 : 2);
+  assert.equal(original.layout,six ? "LIB6" : "LIB5");
+  if(six) {
+    const rows=await readBanks(link);
+    const saved=await exportPositions(link,rows[0]);
+    const positions=Array(40).fill(null);
+    positions[6]=saved[39];positions[31]=saved[39];
+    const doc=await makeLLB("LIVE",positions);
+    assert.deepEqual((await parseLLB(doc)).positions,positions);
+    await assert.rejects(parseLLB({...doc,sha256:"bad"}));
+    await importPositions(link,rows[2],"LIVE",positions);
+    await assert.rejects(importPositions(link,rows[3],"Old",positions));
+    const active=(await readBanks(link))[2];
+    assert.deepEqual(await exportPositions(link,active),positions);
+    await selectBank(link,active);
+    const backup=await snapshot();
+    assert.equal(backup.activeBank,2);
+    assert.equal(backup.banks.length,2);
+    await prepareRestore(link,backup,status);
+    await restore(link,backup,status);
+    const after=await readBanks(link);
+    assert.equal(after[0].active,2);
+    assert.deepEqual(await exportPositions(link,after[0]),saved);
+    assert.deepEqual(await exportPositions(link,after[2]),positions);
+    await prepareRestore(link,original,status);
+    await restore(link,original,status);
+    console.log("PASS LIB6 full logical backup, stale import, active secondary, DEFAULT, NAM and IR");
+  }
   operations.length=0;
   await assert.rejects(prepareRestore(link,{...original,format:1,layout:undefined},status),/same LIB/);
   await assert.rejects(restore(link,{...original,format:1,layout:undefined},status),/same LIB/);
@@ -85,7 +113,7 @@ try {
   operations.length=0;
   await assert.rejects(replaceBasic(link,broken,status,"abcdef123456"));
   assert(!operations.includes(6));
-  const oversized={...original,files:Array(145).fill(original.files.find(f=>f.kind==="fx"))};
+  const oversized={...original,files:[...Array(145).fill(original.files.find(f=>f.kind==="fx")),...original.files.filter(f=>f.kind==="preset")]};
   await assert.rejects(prepareRestore(link,oversized,status),/storage|LIB5 transaction/);
   const invalid=original.files.find(f=>f.kind==="preset").bytes.slice();
   invalid[0]^=1;
@@ -115,8 +143,9 @@ try {
   };
   await replaceBasic(link,kit,status,"abcdef123456");
   await new Promise(resolve=>setTimeout(resolve,10));
-  assert.deepEqual(kitEvents.map(e=>[e.type,Number(e.module),Number(e.version)]),
-    kit.map(e=>["llfx_install",e.id,e.version]));
+  const expected=kit.map(e=>["llfx_install",e.id,e.version]);
+  const actual=kitEvents.map(e=>[e.type,Number(e.module),Number(e.version)]);
+  assert.deepEqual(six ? actual.sort() : actual,six ? expected.sort() : expected);
   assert.equal(new Set(kitEvents.map(e=>e.id)).size,kit.length);
   delete globalThis.localStorage;
   const afterKit=await snapshot();
@@ -126,7 +155,8 @@ try {
   const empty=await snapshot();
   assert.equal(empty.prefs,0xffffffff);
   assert.equal(empty.active,null);
-  assert.deepEqual(empty.files,[]);
+  if (six) assert.deepEqual(empty.files.map(f=>[f.kind,f.origin,f.dirty]),[["working",40,0]]);
+  else assert.deepEqual(empty.files,[]);
   globalThis.fetch=()=>{throw Error("Offline restore performed network I/O");};
   await prepareRestore(link,original,status);
   // Disconnect after data was removed and one resource was written. Reuse
@@ -243,7 +273,8 @@ try {
   const cleared=await snapshot();
   assert.equal(cleared.prefs,0xffffffff);
   assert.equal(cleared.active,null);
-  assert.deepEqual(cleared.files,[]);
+  if (six) assert.deepEqual(cleared.files.map(f=>[f.kind,f.origin,f.dirty]),[["working",40,0]]);
+  else assert.deepEqual(cleared.files,[]);
   // The actual STRECKWERK package uses fields across both LLP4 pages.
   const streckwerk=await bytes("modules/pedal-effects-v1/STRECKWERK.llfx");
   const streckId=checkModule(streckwerk).id;

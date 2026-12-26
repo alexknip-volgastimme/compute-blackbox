@@ -82,7 +82,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#firmware-details")).to_have_count(0)
         picker = page.locator("#firmware-version")
         expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text([default_version + " · Recommended", "0.8.5-lib6-proxy · Experimental", "0.8.4-dma · Experimental"])
+        expect(picker.locator("option")).to_have_text([default_version + " · Recommended", "0.8.6-lib6 · Experimental", "0.8.5-lib6-proxy · Experimental", "0.8.4-dma · Experimental"])
         expect(page.locator("#version-control")).to_be_visible()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
         if version in ("0.8.1", "0.8.2-dma", "0.8.3", "0.8.4-dma", "0.8.5-lib6-proxy", default_version):

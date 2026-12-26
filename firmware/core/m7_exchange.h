@@ -32,7 +32,7 @@ static unsigned llp_work_upload(const uint8_t *p,unsigned n)
     if (n!=9 || fx_u16(p+5)!=fx_upload.size || (fx_upload.size!=LLP4_FILE_BYTES && fx_upload.size!=LLP5_FILE_BYTES) ||
         fx_upload.received!=fx_upload.size || fx_upload.slot || fx_upload.parallel ||
         p[7]>LLP_SLOTS || p[8]>1 || (p[7]<LLP_SLOTS && !llp_exists(p[7]))) return FX_FORMAT;
-    LlpWorking work={.origin=p[7],.dirty=p[8],.bank=llp_generation};
+    LlpWorking work={.origin=p[7],.dirty=p[8],.bank=llp_sound_epoch()};
     unsigned rc=llp_decode(fx_transfer,fx_upload.size,&work.preset);
     if (rc) return rc;
     int mode=llp_pause();

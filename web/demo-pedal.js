@@ -280,7 +280,16 @@ export class DemoPedal {
           for(let k=0;k<16;k++) {
             const m=this.modules.get(get32(raw,32+24*k));
             if(m) {
-              const x=instance(m);
+              const x=instance(m),a=32+24*k;
+              if(raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length) {
+                const bytes=new Uint8Array(32);
+                bytes.set(raw.subarray(a+4,a+20));bytes.set(raw.subarray(444+k*16,460+k*16),16);
+                x.values=m.params.map(({offset,bits,min,max})=>{
+                  let v=0;
+                  for(let j=0;j<bits;j++) v|=((bytes[(offset+j)>>3]>>((offset+j)%8))&1)<<j;
+                  return Math.max(min,Math.min(v,max));
+                });
+              }
               x.enabled=x.enabled.map((_,j)=>!!(get16(raw,416+2*j)&(1<<k)));
               preset.slots[k]=x;
             }
@@ -313,7 +322,7 @@ export class DemoPedal {
           for(let z=0;z<bits;z++) if(x.values[j]>>z&1) bytes[(offset+z)>>3]|=1<<((offset+z)%8);
         });
         raw.set(bytes.slice(0,16),a+4);raw.set(bytes.slice(16),444+k*16);
-        raw[a+20]=m.schema||m.params.length;raw[a+22]=m.snapshotTag?.charCodeAt?.(0)??80;raw[a+23]=52;
+        raw[a+20]=m.params.length;raw[a+22]=m.snapshotTag?.charCodeAt?.(0)??80;raw[a+23]=52;
         x.enabled.forEach((v,j)=>{if(v)raw[416+2*j+(k>>3)]|=1<<(k%8);});
       }
       return Uint8Array.of(slot,...raw).slice(off,off+128);

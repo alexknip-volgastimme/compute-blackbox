@@ -21,6 +21,7 @@ static void provision(void)
     memcpy(nor+store_addr(0),&d,sizeof d);
     reboot();
 }
+#include "storage_model.h"
 static unsigned cuts;
 static void check_cut(unsigned slot,LlpPreset p)
 {
@@ -172,6 +173,7 @@ int main(int argc,char **argv)
         assert(!!STORE_RANGE(a,4096)==!!seen[i]);
         assert(!!UNIFIED_WRITE_OK(a,4096)==(seen[i] || i==0x9a || i==0xa1 || i==0xa2 || (i>=0xe0 && i<0xe5)));
     }
+    if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc>1) {
         FILE *f=fopen(argv[1],"rb");
         assert(f && fread(nor,1,sizeof nor,f)==sizeof nor);

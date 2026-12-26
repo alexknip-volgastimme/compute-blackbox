@@ -20,6 +20,9 @@ static void check_scratch(void) {
 #else
 #define FELUCCA_ID "BlackBox_972"
 #endif
+#if COMPUTE_DUAL && !COMPUTE_BACKUP
+unsigned compute_modern=MODEL_PROFILE;
+#endif
 #include "../firmware/hardware/bsp/ota.c"
 #include "../firmware/loader/ldr_core.c"
 static uint32_t fl_jedec_ram(void) { return 0x856014; }
