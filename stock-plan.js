@@ -528,8 +528,11 @@ export async function checkNativeBackup(bytes,loadBuild) {
   const previous088=start===0x4000 ?
     "daba25cfa796994d3a8d9c731b08f4d7f5847c399326069aaa670950ad49196f" :
     "a23744319f72a5396ab4b99236cdbae85b11cb65f3d9049b67989cc93e4ad2a6";
+  const previousWordmark=start===0x4000 ?
+    "8ed387e592a90ae9938076ff5cccb528a493f38ba7b36655a9afbae3948bcf48" :
+    "8b901ca19d864f680ddd67048dba5e49453983750638bfaa5af76d75e66b8563";
   const hash=await sha256hex(raw.subarray(start,end));
-  if (hash===previous089) return "0.8.9";
+  if (hash===previousWordmark || hash===previous089) return "0.8.9";
   if (hash===previous088) return "0.8.8";
   throw Error("The running application does not match a verified recovery package. No changes were made.");
 }
