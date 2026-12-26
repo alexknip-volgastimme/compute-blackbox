@@ -1,0 +1,22 @@
+PASS Chromium installer, renamed MIDI ports, editor USB and BLE firmware identity
+PASS saved preset names in LLP downloads, safe filenames and unnamed fallback
+PASS fresh diagnostics, double click, failed read, clipboard fallback and late reply on reconnect
+PASS FLÜRESCENT MICRO v3 momentary pulses, rearming, rapid clicks and parameter edit USB
+PASS FLÜRESCENT MICRO v3 momentary pulses, rearming, rapid clicks and parameter edit BLE
+PASS FLÜRESCENT MICRO v3 momentary pulses, rearming, rapid clicks and parameter edit Demo
+PASS published controls, per-slot values, MIDI, scene and recall USB
+PASS noise gate slider over USB
+PASS MIDI settings, pedal Learn, toggle, inverted endpoints and delete USB
+PASS FOOT CC Learn and cancel USB
+PASS route edits, pedal event and fresh session USB
+PASS 54 contextual labels, local edit, external change and recall USB
+USB: 2.3 events/s, notification-to-control 193.4–311.8 ms, 115 notification bytes and 1288 command-reply body bytes for 5 changes
+PASS USERSPACE Memory over USB
+PASS published controls, per-slot values, MIDI, scene and recall BLE
+PASS noise gate slider over BLE
+PASS MIDI settings, pedal Learn, toggle, inverted endpoints and delete BLE
+PASS FOOT CC Learn and cancel BLE
+PASS route edits, pedal event and fresh session BLE
+PASS 54 contextual labels, local edit, external change and recall BLE
+BLE MTU 23: 2.7 events/s, notification-to-control 169.3–434.7 ms, 85 notification bytes and 1288 command-reply body bytes for 5 changes
+PASS USERSPACE Memory over BLE MTU 23
