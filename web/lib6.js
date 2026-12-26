@@ -221,6 +221,7 @@ function read6(raw,store) {
       if(get(snapshot,a)===b.uid) b.selected=snapshot[a+4];
     }
   }
+  const cursor=Array(8).fill(selectedTick);
   for(const {b,p} of winners.values()) {
     const gen=get(p,10);
     tick=Math.max(tick,gen);
@@ -232,7 +233,11 @@ function read6(raw,store) {
         data[424]=snapshot[j+5+(slot>>2)]>>(slot%4*2)&3;
       b.positions[slot]=checkPreset(data); b.times[slot]=gen;
     }
-    if(gen>selectedTick && p[19]<40) {selectedTick=gen;active=b.uid;b.selected=p[18];}
+    if(p[19]<40 && gen>cursor[b.index]) {
+      cursor[b.index]=gen;
+      b.selected=p[18];
+      if(gen>selectedTick) {selectedTick=gen;active=b.uid;}
+    }
   }
   if(side) {
     let last=get(snapshot,8);
@@ -243,7 +248,8 @@ function read6(raw,store) {
       const b=banks.find(x=>x.uid===get(d,4));
       if(!b) continue;
       if(t>b.times[slot] && b.positions[slot]) b.positions[slot][424]=pos&3;
-      if(t>selectedTick) {active=b.uid; b.selected=slot;selectedTick=t;}
+      if(t>cursor[b.index]) {b.selected=slot;cursor[b.index]=t;}
+      if(t>selectedTick) {active=b.uid;selectedTick=t;}
     }
     tick=Math.max(tick,last);
     for(let i=0;i<3;++i) {

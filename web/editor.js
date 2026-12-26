@@ -1627,7 +1627,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
     }
   }
-  const syncBanks=bankControls($,transact,()=>installed);
+  const syncBanks=bankControls($,transact,()=>installed,()=>online);
   async function sync(link,device,fast=false) {
     let snapshot=await readState(link,state);
     for (let retry=0;;++retry) {

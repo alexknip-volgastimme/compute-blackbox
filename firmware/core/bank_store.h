@@ -89,7 +89,7 @@ static unsigned bank_focus(unsigned b)
 static unsigned llp_mount(void)
 {
     llp_ready=0;
-    unsigned ticks[BANK_COUNT][40];
+    unsigned ticks[BANK_COUNT][LLP_SLOTS+1];
     if ((!store_ready && store_mount()) || journal_mount(ticks)) return FX_IO;
     memset(bank_pages,0,sizeof bank_pages);
     memset(bank_counts,0,sizeof bank_counts);
@@ -130,12 +130,15 @@ static unsigned llp_mount(void)
                 seen[k/8]|=1u<<(k%8);
                 if (t>ticks[b][k]) journal.cursor[b].valid[k/8]&=~(1u<<(k%8));
             }
-            if (t>journal.tick && h.changed<40) {
-                bank_active=b;
-                journal.active=h.uid;
+            if (h.changed<40 && t>ticks[b][LLP_SLOTS]) {
+                ticks[b][LLP_SLOTS]=t;
                 journal.cursor[b].uid=h.uid;
                 journal.cursor[b].selected=h.selected;
-                journal.tick=t;
+                if (t>journal.tick) {
+                    bank_active=b;
+                    journal.active=h.uid;
+                    journal.tick=t;
+                }
             }
         }
     }

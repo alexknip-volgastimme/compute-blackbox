@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest,le32,importBankRows} from "./llfx.js?v=lib6-1";
+import {storageRequest,le32,importBankRows,installedEffects} from "./llfx.js?v=lib6-1";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {sha256hex} from "./pxpkg.js";
 import {checkPreset} from "./lib6.js";
@@ -15,11 +15,22 @@ const dependencies=positions=>{
   }
   return [...ids].sort((a,b)=>a-b);
 };
+// The CAB IR module's first control stores the slot in byte zero of its
+// LLP packed snapshot. Keep unknown third-party layouts opaque.
+function irSlots(positions) {
+  const slots=new Set();
+  for(const p of positions) if(p) for(let j=0;j<16;++j) {
+    const off=32+24*j;
+    if(get(p,off)===0x43414231 && p[off+20] && [0,80].includes(p[off+22]))
+      slots.add(p[off+4]);
+  }
+  return [...slots].sort((a,b)=>a-b);
+}
 export async function makeLLB(name,positions) {
   if(!validName(name) || positions.length!==40) throw Error("Invalid bank.");
   const bank={format:"LLB",version:1,record:"LLP5-736",name,
     positions:positions.map(p=>p ? btoa(String.fromCharCode(...checkPreset(p))) : null),
-    dependencies:dependencies(positions)};
+    dependencies:dependencies(positions),irSlots:irSlots(positions)};
   return {bank,sha256:await hash(bank)};
 }
 export async function parseLLB({bank,sha256}) {
@@ -33,7 +44,10 @@ export async function parseLLB({bank,sha256}) {
   });
   const ids=dependencies(positions);
   if(JSON.stringify(ids)!==JSON.stringify(bank.dependencies)) throw Error("Invalid dependency list.");
-  return {name:bank.name,positions,ids};
+  const slots=irSlots(positions);
+  if(bank.irSlots!==undefined && JSON.stringify(bank.irSlots)!==JSON.stringify(slots))
+    throw Error("Invalid IR slot list.");
+  return {name:bank.name,positions,ids,irSlots:slots};
 }
 export async function readBanks(link) {
   const list=[];
@@ -75,7 +89,7 @@ export async function importPositions(link,row,name,positions) {
   if(!bytes.length) return change(link,1,row,enc.encode(name));
   return importBankRows(link,bytes,[...command(7,row),...le32(crc32(bytes)),...enc.encode(name)]);
 }
-export function bankControls($,transact,modules) {
+export function bankControls($,transact,modules,catalog=()=>[]) {
   const panel=$("banks");
   if(!panel) return ()=>{};
   const select=$("bank-list");
@@ -130,10 +144,15 @@ export function bankControls($,transact,modules) {
     transact(async link=>{
       if(file.size>65536) throw Error("The .llb file exceeds 64 KiB.");
       const bank=await parseLLB(JSON.parse(await file.text()));
-      const missing=bank.ids.filter(id=>!modules().some(e=>e.id===id && !e.damaged))
-        .map(id=>"0x"+id.toString(16).padStart(8,"0"));
-      const message=missing.length ? "Missing modules · "+missing.join(", ") : "";
-      if(message && !confirm(message+"\nImport with missing modules? Their parameters will be kept.")) return;
+      const available=(rows,id)=>rows.some(e=>e.id===id && !e.damaged && !e.incompatible);
+      const missing=bank.ids.filter(id=>!available(modules(),id)).map(id=>{
+        const entry=catalog().find(e=>e.id===id) || modules().find(e=>e.id===id);
+        return (entry?.name||"LLFX")+" · 0x"+id.toString(16).padStart(8,"0");
+      });
+      const ir=bank.irSlots.length ? await installedEffects(link,true,12) : [];
+      for(const slot of bank.irSlots) if(!available(ir,slot)) missing.push("CAB IR · slot "+slot);
+      const message=missing.length ? "Missing resources\n"+missing.join("\n") : "";
+      if(message && !confirm(message+"\nImport anyway? Their parameters will be kept.")) return;
       const name=nameFor(bank.name);
       if(name) {
         await importPositions(link,banks.find(b=>!b.uid),name,bank.positions);

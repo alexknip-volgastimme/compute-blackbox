@@ -250,6 +250,132 @@ static void objects(void)
     printf("LLFX, NAM, IR add/replace/delete %u cuts, 144 object remount PASS\n",ops);
 }
 
+static void recall_each_bank(LlpPreset p)
+{
+    provision();
+    assert(!bank_edit(BANK_CREATE,1,(const uint8_t *)"Stage",5,0));
+    assert(!bank_replace(1,&p,1));
+    assert(!bank_select(1,1));
+    assert(!bank_replace(30,&p,30));
+    assert(!bank_focus(1) && !bank_select(40,0));
+    assert(!bank_replace(9,&p,9));
+    assert(!bank_replace(36,&p,36));
+    reboot();
+    assert(bank_active==1 && llp_selected==36);
+    assert(!bank_focus(0) && llp_selected==30);
+    assert(!bank_select(30,2));
+    reboot();
+    assert(!bank_active && llp_selected==30 && llp_last_scene(30)==2);
+    assert(!bank_focus(1) && llp_selected==36);
+    FILE *f=fopen("build/host/recall6.nor","wb");
+    assert(f && fwrite(nor,1,sizeof nor,f)==sizeof nor && !fclose(f));
+    puts("PASS per-bank recall after a newer selection in the other bank");
+}
+
+static unsigned random_step(void)
+{
+    static uint32_t seed=0x6ba086;
+    seed^=seed<<13;
+    seed^=seed>>17;
+    seed^=seed<<5;
+    return seed;
+}
+
+// Keep the expected contents independent of the catalog, UID and page layout.
+static void mixed(LlpPreset p)
+{
+    provision();
+    uint8_t expected[8][40]={0},name[]="Tour 1";
+    unsigned versions[32]={0},n=read_file("web/modules/pedal-effects-v1/squash.llfx",file,sizeof file);
+    for (unsigned b=1;b<8;++b) {
+        name[5]='0'+b;
+        assert(!bank_edit(BANK_CREATE,b,name,6,0));
+    }
+    memset(wear,0,sizeof wear);
+    unsigned start=mutations,objects=0,renew=0,selections=0;
+    for (unsigned i=1;i<=10000;++i) {
+        unsigned b=random_step()%8,slot=random_step()%40,kind=random_step()%100;
+        if (kind<24) {
+            unsigned k=random_step()%32,id=0x74000000+k,generation=0;
+            for (unsigned j=0;j<144;++j)
+                if (library.entries[j].id==id) generation=library.entries[j].generation;
+            assert(!!generation==!!versions[k]);
+            if (generation && !(random_step()%3)) {
+                assert(!store_change(id,NULL,0,generation));
+                versions[k]=0;
+            } else {
+                versions[k]=i;
+                memcpy(file+12,&id,4);
+                memcpy(file+16,&i,4);
+                uint32_t crc=fx_crc32(file,n-4);
+                memcpy(file+n-4,&crc,4);
+                assert(!store_change(id,file,n,generation));
+            }
+            ++objects;
+        } else if (kind==24 && b) {
+            assert(!bank_focus(0));
+            unsigned current=llp_selected;
+            assert(!bank_select(current,current<40 ? expected[0][current]%4 : 0));
+            unsigned old=library.bank[b].uid;
+            assert(!bank_edit(BANK_DELETE,b,NULL,0,0));
+            name[5]='0'+b;
+            assert(!bank_edit(BANK_CREATE,b,name,6,0) && library.bank[b].uid>old);
+            memset(expected[b],0,40);
+            ++renew;
+        } else {
+            assert(!bank_focus(b));
+            if (kind<42) {
+                unsigned s=llp_selected;
+                unsigned scene=s<40 ? random_step()%4 : 0;
+                assert(!bank_select(s,scene));
+                if (s<40) expected[b][s]=(expected[b][s]&~3u)|scene;
+                reboot();
+                assert(bank_active==b && llp_selected==s);
+                ++selections;
+            } else if (kind<63 && expected[b][slot]) {
+                assert(!bank_replace(slot,NULL,40));
+                expected[b][slot]=0;
+            } else {
+                unsigned v=4+random_step()%100;
+                p.slot[0].name_char='A'+v/4;
+                p.scene=v%4;
+                assert(!bank_replace(slot,&p,slot));
+                expected[b][slot]=v;
+            }
+        }
+        if (i%50) continue;
+        reboot();
+        unsigned seen=0;
+        for (unsigned j=0;j<144;++j) if (library.entries[j].id) {
+            unsigned k=library.entries[j].id-0x74000000;
+            assert(k<32 && !(seen&(1u<<k)) && versions[k]==library.entries[j].version);
+            seen|=1u<<k;
+            assert(!store_file(j,fx_transfer,NULL) && fx_u32(fx_transfer+16)==versions[k]);
+        }
+        for (unsigned k=0;k<32;++k) assert(!!(seen&(1u<<k))==!!versions[k]);
+        for (unsigned k=0;k<8;++k) {
+            unsigned count=0;
+            assert(!bank_focus(k));
+            for (unsigned j=0;j<40;++j) {
+                unsigned v=expected[k][j];
+                assert(!!llp_exists(j)==!!v);
+                if (!v) continue;
+                ++count;
+                assert(!llp_cache(j) && llp_bank.scene==v%4 && llp_bank.slot[0].name_char=='A'+v/4);
+            }
+            assert(bank_counts[k]==count);
+        }
+    }
+    unsigned sum=0,high=0;
+    for (unsigned s=0;s<256;++s) {
+        if (getenv("WEAR")) printf("mixed,%02x,%u\n",s,wear[s]);
+        sum+=wear[s];
+        if (high<wear[s]) high=wear[s];
+    }
+    printf("10000 mixed, %u object ops, %u bank recreations, %u cursor remounts, %u erases, %u programs, max %u\n",
+        objects,renew,selections,sum,mutations-start-sum,high);
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -308,5 +434,7 @@ int main(int argc,char **argv)
     objects();
     imports_and_power(p);
     stress(p);
+    mixed(p);
+    recall_each_bank(p);
     puts("PASS");
 }

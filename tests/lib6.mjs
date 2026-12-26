@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {makeLLB,parseLLB} from "../web/preset-banks.js";
+import {sha256hex} from "../web/pxpkg.js";
 import {checkPreset as validateRow} from "../web/lib6.js";
 import assert from "node:assert/strict";
 import {readFileSync as read,writeFileSync as write,existsSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {readLibrary,encodeLibrary,convertLibrary,pages6} from "../web/lib6.js";
+if(existsSync("build/host/recall6.nor")) {
+  const state=readLibrary(Uint8Array.from(read("build/host/recall6.nor")),"LIB6");
+  assert.deepEqual(state.banks.map(b=>b.selected),[30,36]);
+  assert.equal(state.active,1);
+  assert.equal(state.banks[0].positions[30][424],2);
+}
 const word=(a,i)=>new DataView(a.buffer,a.byteOffset).getUint32(i,true);
 const files=new Map();
 const modules=JSON.parse(read("web/basic/manifest.json")).modules;
@@ -15,6 +23,15 @@ for(const {file:path} of modules) {
   files.set("0/"+word(file,12),{file,entry,i:files.size});
 }
 const p=new Uint8Array(736);p[427]=80;p[435]=120;
+const cab=p.slice();
+cab.set([0x31,0x42,0x41,0x43,7],32);
+cab.set([5,65,80,52],52);
+const portable=await makeLLB("IR slots",[cab,...Array(38).fill(null),cab]);
+assert.deepEqual((await parseLLB(portable)).irSlots,[7]);
+assert.deepEqual(portable.bank.dependencies,[0x43414231]);
+portable.bank.irSlots=[2];
+portable.sha256=await sha256hex(new TextEncoder().encode(JSON.stringify(portable.bank)));
+await assert.rejects(parseLLB(portable),/IR slot/);
 const pair=process.argv.slice(2).map(path=>{
   const data=read(path);
   const preset=new Uint8Array(736); preset.set(data.subarray(8,-4));return preset;
