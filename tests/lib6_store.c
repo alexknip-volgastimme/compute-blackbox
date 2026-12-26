@@ -22,6 +22,59 @@ static void provision(void)
     reboot();
 }
 #include "storage_model.h"
+static void unavailable(void)
+{
+    static const StoreDirectory empty;
+    assert(!store_ready && directory_bank==-1 && !memcmp(&library,&empty,sizeof library));
+}
+
+static void retained_directory(void)
+{
+    StoreDirectory valid=library;
+    unsigned before=mutations;
+    memcpy(prior,nor,sizeof nor);
+    for (unsigned reset=0;reset<4;++reset) {
+        library=valid;
+        if (reset==0) memset(&library,0,sizeof library);
+        if (reset==1) memset(&library,0xff,sizeof library);
+        if (reset==2) for (unsigned i=0;i<sizeof library;++i)
+            ((uint8_t *)&library)[i]=(uint8_t)(i*137+59);
+        store_supported=0;
+        store_invalidate();
+        unavailable();
+        store_supported=1;
+        reboot();
+        assert(!memcmp(&valid,&library,sizeof valid));
+    }
+    // Fail on either directory, including after a valid first copy, or on a label.
+    for (unsigned i=1;i<=3;++i) {
+        fail_read_after=i;
+        assert(store_mount()==FX_IO);
+        unavailable();
+        assert(!store_names[0][0] && !nam_model_banks[0] && !store_damaged[0]);
+        reboot();
+    }
+    StoreDirectory other=valid;
+    ++other.next_uid;
+    other.checksum=store_checksum(&other);
+    assert(store_valid(&other));
+    memcpy(nor+store_addr(1-directory_bank),&other,sizeof other);
+    assert(store_mount()==FX_DAMAGED);
+    unavailable();
+    memset(nor+store_addr(0),255,8192);
+    assert(store_mount()==FX_DAMAGED);
+    unavailable();
+    memcpy(nor+store_addr(1),&valid,sizeof valid-4);
+    assert(store_mount()==FX_DAMAGED);
+    unavailable();
+    memcpy(nor+store_addr(0),&valid,sizeof valid);
+    reboot();
+    assert(directory_bank==0 && !memcmp(&valid,&library,sizeof valid));
+    memcpy(nor,prior,sizeof nor);
+    reboot();
+    assert(before==mutations);
+    puts("PASS cold, stale and poisoned NOINIT, unsupported NOR, split/torn directories and read failures");
+}
 static unsigned peer_generation=1;
 static int bt_editor_owns(uint32_t generation) { return generation==peer_generation; }
 #include "../firmware/usb/library_transfer.h"
@@ -512,6 +565,7 @@ int main(int argc,char **argv)
     assert(!store_change_kind(id,file,n,0,STORE_FX));
     reboot();
     assert(!store_file(0,NULL,file));
+    retained_directory();
     assert(!store_change_kind(id,NULL,0,library.entries[0].generation,STORE_FX));
     reboot();
     assert(store_free_sectors(&library)==147);
