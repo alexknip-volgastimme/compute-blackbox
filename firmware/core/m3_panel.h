@@ -1241,7 +1241,7 @@ static void panel_render(int diagnostics)
     if ((page==FX_VIEW || page==FX_EDIT) && !fx_live.slot[fx_selected]) panel_home();
 #endif
 #if COMPUTE_M7
-    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,"COMPUTE " COMPUTE_VERSION);
+    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,COMPUTE_VERSION);
 #endif
     int changed_page = painted != page;
 #if COMPUTE_M5

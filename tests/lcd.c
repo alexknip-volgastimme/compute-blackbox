@@ -87,6 +87,8 @@ int main(void)
 {
     assert(glyph_pixels()==0xaef69f8cu);
     sweep();
+    fits("0.8.5-lib6-proxy",8,193,1,240);
+    fits("BUILD 000000000000",8,215,1,240);
     fits("COMPUTE 0.2.2", 8, 3, 1, 240);
     fits("bench-trace-48000-64", 8, 25, 1, 240);
     fits("100%", 8, 67, 2, 156);

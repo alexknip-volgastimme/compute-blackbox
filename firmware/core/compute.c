@@ -250,7 +250,8 @@ static __attribute__((minsize)) void run(void)
     splash=logo_enabled;
     if (splash) {
         wordmark_strip(0,LOGO_W,YEL);
-        lcd_text(8,215,COMPUTE_VERSION "  BUILD " BUILD_ID,WHT,BLK,1);
+        lcd_text(8,193,COMPUTE_VERSION,WHT,BLK,1);
+        lcd_text(8,215,"BUILD " BUILD_ID,WHT,BLK,1);
     }
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
@@ -463,7 +464,7 @@ static __attribute__((minsize)) void run(void)
             }
             if (!configured || (page!=PLAY && page!=CHAIN_VIEW)) {
                 lcd_rect(0,24,240,216,BLK);
-                lcd_text(8,25,"COMPUTE " COMPUTE_VERSION,YEL,BLK,1);
+                lcd_text(8,25,COMPUTE_VERSION,YEL,BLK,1);
             }
             splash=0;
             panel_dirty=1;

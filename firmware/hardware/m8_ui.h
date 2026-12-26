@@ -930,7 +930,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
         for (unsigned r=1;r<5;++r) line(r,"",SMALL,UI_DIM,BLK);
     }
     if (hub) {
-#ifdef BUILD_ID
+#if defined(BUILD_ID) && !COMPUTE_BLE
         line(1,COMPUTE_VERSION "  " BUILD_ID,SMALL,UI_DIM,BLK);
 #endif
 #if COMPUTE_BLE
