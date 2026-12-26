@@ -67,6 +67,14 @@ class Chip:
     io: int
 
 
+def require_writer(chip):
+    """Capacity permits capture only. Never infer write compatibility from it."""
+    if chip.flash_id not in (0x856014, 0xEF4014, 0xC84014, 0xC22014):
+        raise GuardError(f"Unsupported NOR JEDEC 0x{chip.flash_id:06X} for ROM writes")
+    if chip.key != CHIP_KEY or chip.size != FLASH_SIZE:
+        raise GuardError("Wrong chip profile or geometry for ROM writes")
+
+
 class Uboot:
     """The mask ROM / loader protocol over a mass-storage transport: msc.execute(cdb, out, in_len, timeout_ms) -> bytes.
     Without a window nothing can be erased or written."""

@@ -8,7 +8,7 @@ import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
 import {factoryStage,restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
-import {loadBuild,defaultVersion} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
 import {crc16,sha256hex,ufwEntries} from "../web/pxpkg.js";
 import {expandLibrary} from "../web/unified.js";
 import {originals} from "../web/stock.js";
@@ -71,13 +71,15 @@ function loaderAt(raw,base,bytes) {
   raw.set(new TextEncoder().encode("LOADER.BIN\0"),base+16);
   view.setUint16(0,crc16(raw.subarray(base+2,base+32)),true);
 }
-const pkg8=(await loadBuild(defaultVersion)).image;
+// Historical layout services 008/009 require the original LIB4 fixture.
+const lib4Version="0.4.9";
+const pkg8=(await loadBuild(lib4Version)).image;
 const entry8=ufwEntries(pkg8).find(e=>e.type===100);
 const oldLoader=pkg8.slice(entry8.off,entry8.off+entry8.len);
 const snapshots={};
 for (const version of [20,23]) {
   const {start}=targetFor(version);
-  const pkg=await loadBuild(defaultVersion,version===23);
+  const pkg=await loadBuild(lib4Version,version===23);
   const flash=ufwEntries(pkg.image).find(e=>!e.type);
   const raw=expandLibrary(seed,false,true);
   raw.set(assets[version].image.subarray(0,start));
