@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "../dsp.h"
 
-enum { SECTIONS = 12, TAPS = 8 };
+// CABINET v5, derived from CAB2.
+enum { SECTIONS = 12, AP = SECTIONS, TAPS = 8, PROFILES = 58 };
 typedef struct { uint32_t section[SECTIONS]; float gain; } Model;
 typedef struct { uint16_t delay; int16_t mid, side; } Tap;
-typedef struct { Model models[50]; Tap rooms[8][TAPS]; } Bank;
+typedef struct { Model models[PROFILES]; Tap rooms[8][TAPS]; } Bank;
+
+_Static_assert(sizeof(Model)==52 && sizeof(Bank)==PROFILES*52+384, "packed bank");
 
 // Same PC-relative, relocation-free table access as FLUERESCENT MICRO.
 #ifdef __PI32V2__
@@ -36,14 +39,16 @@ typedef struct {
 typedef struct {
     Room room;
     Bell air_mid, air_high, thump;
-    Poles poles[SECTIONS];
-    Filter memory[SECTIONS];
-    unsigned model, cab;
+    Poles poles[SECTIONS+1];
+    Filter memory[SECTIONS+1];
+    uint16_t model, count;
+    unsigned room_index;
     float ratio;
-    uint16_t shift, next_section;
+    uint8_t shift, next_section, cut;
+    float integrator;
     float gain, fade, wet, predelay, width, volume;
 } State;
-_Static_assert(sizeof(State) == 2412, "manifest state");
+_Static_assert(sizeof(State) == 2436, "manifest state");
 
 INLINE float unpack(unsigned bits)
 {
@@ -56,9 +61,14 @@ INLINE float shift_ratio(unsigned shift)
     return exp2_control(((float)shift-50.f)*.01f);
 }
 
-INLINE Poles section(const Model *m, unsigned j, float ratio)
+// Share the cold-load and live SHIFT decoder. Pass a pointer to avoid
+// an out-of-image struct copy on PI32.
+static __attribute__((noinline)) void section(Poles *k, const Model *m, unsigned j, float ratio)
 {
-    uint32_t u = m->section[j];
+    // HP/LP derive their numerator from C and D. The 22 upper bits
+    // store AP C (11), AP D (10) and the sign of the whole cascade.
+    uint32_t u = j==AP ? (m->section[0]>>21) | ((m->section[1]>>10)&0x1ff800u)
+                       : m->section[j];
     float c = unpack((u & 2047) << 17);
     float d = unpack(((u >> 11) & 1023) << 18);
     float t = unpack(((u >> 21) & 1023) << 18);
@@ -74,7 +84,10 @@ INLINE Poles section(const Model *m, unsigned j, float ratio)
     }
     if (j==0) t=1.f-.5f*d-.25f*c;
     if (j==1) t=.25f*c;
-    return (Poles){t,c+d-2.f,1.f-d};
+    // t=-D reverses the denominator. This shares both the peaking
+    // kernel and its bilinear SHIFT with the optional all-pass.
+    if (j==AP) t=-d;
+    k->b0=t; k->a1=c+d-2.f; k->a2=1.f-d;
 }
 
 INLINE void move_shift(State *s, const Bank *bank, unsigned target)
@@ -87,8 +100,8 @@ INLINE void move_shift(State *s, const Bank *bank, unsigned target)
         s->ratio=shift_ratio(s->shift);
     }
     unsigned j=s->next_section;
-    s->poles[j]=section(&bank->models[s->model-1],j,s->ratio);
-    s->next_section=(j+1==SECTIONS) ? 0 : j+1;
+    section(&s->poles[j],&bank->models[s->model-1],j,s->ratio);
+    s->next_section=(j+1==s->count) ? 0 : j+1;
 }
 
 INLINE void select_model(State *s, const Bank *bank, unsigned index, unsigned cab, unsigned shift)
@@ -96,13 +109,15 @@ INLINE void select_model(State *s, const Bank *bank, unsigned index, unsigned ca
     const Model *m = &bank->models[index];
     s->air_mid.memory = s->air_high.memory = s->thump.memory = (Filter){0};
     s->model = index+1;
-    s->cab = cab;
-    s->gain = m->gain;
+    // Extra close mics have no room recording. Share v4 reflections.
+    s->room_index = cab<8 ? cab : cab==8 ? 0 : cab==9 ? 1 : 2;
+    s->count = SECTIONS + ((m->section[0]>>21)!=0);
+    s->gain = m->section[1]>>31 ? -m->gain : m->gain;
     s->shift=shift;
     s->ratio=shift_ratio(shift);
     s->next_section=0;
-    for (unsigned j=0; j<SECTIONS; ++j) {
-        s->poles[j]=section(m,j,s->ratio);
+    for (unsigned j=0; j<s->count; ++j) {
+        section(&s->poles[j],m,j,s->ratio);
         s->memory[j] = (Filter){0,0};
     }
     s->room.valid = 0;
@@ -111,7 +126,7 @@ INLINE void select_model(State *s, const Bank *bank, unsigned index, unsigned ca
 
 INLINE void cabinet(State *s, float *x, unsigned frames)
 {
-    for (unsigned j=0; j<SECTIONS; ++j) {
+    for (unsigned j=0; j<s->count; ++j) {
         Poles k = s->poles[j];
         float z1=s->memory[j].z1, z2=s->memory[j].z2;
         if (j<2) {
@@ -147,23 +162,29 @@ INLINE float slew(float x, float target, float step)
 
 // Fixed poles for the full-depth RBJ bell. Scale only its bandpass
 // contribution, with a quadratic taper matching half the dB at 50%.
-INLINE void bell(Bell *band, float *x, unsigned frames, Poles k, float target)
+static __attribute__((noinline)) void apply_bell(Bell *band, float *x, unsigned frames,
+                                                float b0, float a1, float a2, float target)
 {
     float amount=band->amount;
-    if (!frames || (amount==0.f && target==0.f)) return;
     // A constant ramp keeps control comparisons out of the sample loop.
     float end=slew(amount,target,frames*(1.f/256));
     float step=(end-amount)/frames;
     float z1=band->memory.z1, z2=band->memory.z2;
     for (unsigned i=0; i<frames; ++i) {
-        float b=k.b0*x[i], delta=b+z1;
-        z1=z2-k.a1*delta;
-        z2=-b-k.a2*delta;
+        float b=b0*x[i], delta=b+z1;
+        z1=z2-a1*delta;
+        z2=-b-a2*delta;
         amount+=step;
         x[i]+=amount*delta;
     }
     band->amount=end;
     band->memory=end==0.f ? (Filter){0} : (Filter){z1,z2};
+}
+
+INLINE void bell(Bell *band, float *x, unsigned frames, Poles k, float target)
+{
+    if (frames && (band->amount!=0.f || target!=0.f))
+        apply_bell(band,x,frames,k.b0,k.a1,k.a2,target);
 }
 
 // The room sees PCM counts with 3 guard bits. A linear int16 ring would
@@ -243,7 +264,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     const Bank *bank=cabinet_bank();
     unsigned cab=p[0], mic=p[1], mode=p[6];
     unsigned index=6*cab+mic;
-    if (mic==6) index=(cab==2 || cab==3) ? 48+cab-2 : 6*cab;
+    if (cab>=8) index=49+3*(cab-8)+p[11];
+    else if (mic==6) index=cab==2 ? 48 : 6*cab;
     float wet=p[2]*.01f, delay=p[3]*24.f;
     float width=p[4]*.01f, volume=p[5]*.01f, dry=p[7]*.01f;
     const int32_t *raw=mode==2 ? llfx_raw_input(p) : 0;
@@ -260,6 +282,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->predelay=delay; s->width=width; s->volume=volume;
     }
     if (!s->model || (s->model!=index+1 && s->fade==0.f)) {
+        s->cut=p[12];
+        s->integrator=0.f;
         select_model(s,bank,index,cab,p[10]);
     }
     move_shift(s,bank,p[10]);
@@ -272,6 +296,22 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     bell(&s->air_high,x,frames,(Poles){.84748967f,.16275091f,.42178997f},treble);
     // thump.ffp: 72.95 Hz +11.25 dB Q 1.
     bell(&s->thump,x,frames,(Poles){.006609048f,-1.99492435f,.99501531f},bass);
+    // Separate one-pole HP before the room. Keep the integrated output
+    // unscaled so reducing the cutoff to zero also removes the feedback.
+    // g = pi*f/Fs approximates tan(pi*f/Fs) within 0.01% up to 250 Hz.
+    if (p[12] || s->cut) {
+        int delta=(int)p[12]-s->cut;
+        s->cut+=delta>5 ? 5 : delta<-5 ? -5 : delta;
+        float g=s->cut*(3.14159265f/48000.f);
+        float b=g/(1.f+g);
+        float z=s->integrator;
+        for (unsigned i=0; i<frames; ++i) {
+            float y=x[i]-b*(x[i]+2.f*z);
+            z+=y;
+            x[i]=y;
+        }
+        s->integrator=s->cut ? z : 0.f;
+    }
     // With no room or gain transition, both channels share the wet signal.
     if (wet==0.f && s->wet==0.f && s->fade==fade && s->volume==volume && s->width==width) {
         s->predelay=delay;
@@ -303,7 +343,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->predelay=slew(s->predelay,delay,.0625f);
         }
         if (s->wet>0.f) {
-            reflect(&s->room,mid,bank->rooms[s->cab],s->predelay);
+            reflect(&s->room,mid,bank->rooms[s->room_index],s->predelay);
             mid+=s->wet*s->room.mid;
             side=s->wet*s->room.side*s->width;
         } else {

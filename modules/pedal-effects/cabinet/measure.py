@@ -89,7 +89,7 @@ def shifts(out, jobs, shipped, spectra):
     for shift in (0,100):
         ratio = 2**((shift-50)/100)
         source_hz = FS/np.pi*np.arctan(np.tan(OMEGA/2)/ratio)
-        moved, fixed = (host(out, HERE/'cab2.c', len(jobs), shift, lock) for lock in (False,True))
+        moved, fixed = (host(out, HERE/'cabinet.c', len(jobs), shift, lock) for lock in (False,True))
         for i, (cab,mic,h) in enumerate(jobs):
             H, _, lag = split_phase(h)
             ref = np.interp(source_hz, HZ, H*np.exp(1j*OMEGA*lag))
@@ -108,21 +108,22 @@ def shifts(out, jobs, shipped, spectra):
 
 def regressions(out, profiles):
     rows = []
-    for a,c in zip([p for p in profiles if p['variant']=='A'],
-                   [p for p in profiles if p['variant']=='C']):
+    current = {p['index']:p for p in profiles if p['variant']=='C'}
+    for a in (p for p in profiles if p['variant']=='A'):
+        c = current[a['index']]
         assert a['index']==c['index']
         for k in list(a)[4:]:
             if k in ('level_db','ref_level_db'):
                 continue
             if (a[k]-c[k] if k.startswith('rho') else c[k]-a[k]) > 0:
                 rows.append(dict(index=a['index'],cab=a['cab'],mic=a['mic'],metric=k,
-                                 v4=a[k],cab2=c[k],change=c[k]-a[k]))
+                                 v4=a[k],v5=c[k],change=c[k]-a[k]))
     write(out/'regressions.csv',rows)
 
 
 def report(out, jobs, results, spectra, x):
     original = host(OLD, OLD/'cabinet.c', 50)
-    shipped = host(out, HERE/'cab2.c', len(jobs))
+    shipped = host(out, HERE/'cabinet.c', len(jobs))
     z = np.exp(-1j*OMEGA)
     profiles, levels, bass, phases = [], [], [], []
     grid = 80 * 2**(np.arange(-208, 769)/96)
@@ -134,12 +135,12 @@ def report(out, jobs, results, spectra, x):
         band = (HZ>=low) & (HZ<=8000)
         points = np.geomspace(low,8000,1600)
         core = (points>=1500) & (points<=6000)
-        base = original[i] if i<50 else None
+        base = original[i] if i<48 and cab not in (3,4) else None
         sign, (c, a) = d['phase']
         key = dict(index=i, cab=cab, mic=mic)
         excess, delay = phase_metrics(minimum*d['sign'], aligned, band)
         exact = model(d,z)
-        ref_gain = response(old[i][0],z).prod(0)*old[i][1] if i<50 else None
+        ref_gain = response(old[i][0],z).prod(0)*old[i][1] if i<48 and cab not in (3,4) else None
         gain, _ = trim(exact, ref_gain, spectra)
         delta = np.linalg.norm(shipped[i]-exact*gain)/np.linalg.norm(shipped[i])
         assert delta < .005, (i,delta)
@@ -193,9 +194,9 @@ def report(out, jobs, results, spectra, x):
     write(out/'levels.csv', levels)
     write(out/'bass.csv', bass)
     summary = []
-    for group, lo, hi in [('original',0,50),('added',50,59)]:
+    for group, cabs in [('shared', (1,2,5,6,7,8)), ('replacement', (3,4)), ('added', (9,10,11))]:
         for name in sorted({p['variant'] for p in profiles}):
-            rows = [p for p in profiles if p['variant']==name and lo<=p['index']<hi]
+            rows = [p for p in profiles if p['variant']==name and p['cab'] in cabs]
             if not rows:
                 continue
             for key in list(rows[0])[4:]:

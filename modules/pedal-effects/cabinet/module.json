@@ -1,17 +1,17 @@
 {
   "audio_headroom": true,
   "id": "0x4341424e",
-  "version": 4,
+  "version": 5,
   "name": "CABINET",
   "category": "CAB",
   "abi_minor": 4,
   "sample_rate": 48000,
-  "state_bytes": 2412,
+  "state_bytes": 2436,
   "latency_frames": 0,
   "raw_input": true,
   "parameters": [
-    {"name":"CAB", "min":0, "max":7, "default":0, "step":1, "bits":8,
-     "choices":["SUHR V30", "SUHR GREEN", "HEDGE G1265", "VOX BLUE 62", "IOMMI 412", "HERITAGE112", "BN10 410", "BN15 115"]},
+    {"name":"CAB", "min":0, "max":10, "default":0, "step":1, "bits":8,
+     "choices":["SUHR V30", "SUHR GREEN", "ORANGE 212V", "G12H ANNI", "IOMMI 412", "HERITAGE112", "BN10 410", "BN15 115","M1960 VINT","M1960A","MOD CUSTOM"]},
     {"name":"MIC", "min":0, "max":6, "default":0, "step":1, "bits":8,
      "choices":["Balanced","Bright","Dark","Dark 2","Fat","Thin","Rear"]},
     {"name":"ROOM", "min":0, "max":100, "default":0, "step":1, "bits":8},
@@ -23,6 +23,9 @@
     {"name":"DRY MIX", "min":0, "max":200, "default":0, "step":1, "bits":8},
     {"name":"AIR", "min":0, "max":100, "default":0, "step":1, "bits":8},
     {"name":"THUMP", "min":0, "max":100, "default":0, "step":1, "bits":8},
-    {"name":"SHIFT", "min":0, "max":100, "default":50, "step":1, "bits":8}
+    {"name":"SHIFT", "min":0, "max":100, "default":50, "step":1, "bits":8},
+    {"name":"MIC NUMBER", "lcd_name":"MIC", "min":0, "max":2, "default":0, "step":1, "bits":8,
+     "choices":["1","2","3"]},
+    {"name":"LOW CUT Hz", "min":0, "max":250, "default":0, "step":5, "bits":8}
   ]
 }

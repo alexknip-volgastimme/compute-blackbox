@@ -3,11 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef TEST_CAB2
-#include "../modules/pedal-effects/cab2/cab2.c"
-#else
 #include "../modules/pedal-effects/cabinet/cabinet.c"
-#endif
 
 enum { N=4096 };
 static int32_t dry[2*N], test[2*N], wide[2*N];
@@ -113,6 +109,28 @@ static void check_dry_mix(void)
     assert(y[0]==LLFX_BUS_FS-1 && y[1]==-LLFX_BUS_FS);
 }
 
+static void check_cut(void)
+{
+    uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={[5]=100, [10]=50};
+    // Measure the ratio to the exact same mic with the low cut bypassed.
+    for (unsigned cab=0; cab<11; ++cab) {
+        p[0]=cab;
+        p[12]=0;
+        impulse(dry,p,8);
+        for (unsigned cut=50; cut<=250; cut+=50) {
+            p[12]=cut;
+            impulse(test,p,8);
+            for (unsigned f=50; f<=1000; f*=2) {
+                double measured=20*log10(magnitude(test,f)/magnitude(dry,f));
+                double expected=-10*log10(1+(double)cut*cut/(f*f));
+                assert(fabs(measured-expected)<.12 && measured<.03);
+            }
+            impulse(wide,p,16);
+            assert(!memcmp(wide,test,sizeof test));
+        }
+    }
+}
+
 int main(void)
 {
     uint8_t p[LLFX_RAW_INPUT_PORT_BYTES]={[10]=50};
@@ -123,7 +141,7 @@ int main(void)
             p[1]=mic;
             impulse(test,p,8);
             if (!mic) memcpy(dry,test,sizeof dry);
-            int fallback=mic==6 && cab!=2 && cab!=3;
+            int fallback=mic==6 && cab!=2;
             assert((memcmp(dry,test,sizeof dry)==0)==(!mic || fallback));
             assert(test[0]!=0);
             for (unsigned i=0; i<N; ++i)
@@ -204,6 +222,7 @@ int main(void)
         if (i==359) assert(sweep.poles[1].b0>original[1].b0);
     }
     assert(!memcmp(original,sweep.poles,sizeof original));
+    check_cut();
     check_tone();
     check_dry_mix();
 }
