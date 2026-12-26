@@ -1,0 +1,8 @@
+{
+  "packageBytes": 468,
+  "stateBytes": 24,
+  "cpu0_irq_percent": 0.5,
+  "cpu0_firmware_percent": 1,
+  "cpu1_scheduled_percent": 0.001,
+  "irq_peak_us": 1
+}

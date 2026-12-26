@@ -1,4 +1,4 @@
-"""CABINET v4 vs CAB2 on the same Legacy build and COMPUMULATOR input."""
+"""CABINET v4 vs v5 on the same Legacy build and COMPUMULATOR input."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -13,8 +13,8 @@ NAM, VERB = BANK/'NAM-DUAL.llfx', BANK/'schwarzloch.llfx'
 
 def matrix():
     yield 'empty', [], {}, {}, 8
-    for name in ('CABINET', 'CAB2'):
-        cab = BANK/(name+'.llfx')
+    for cab in (ROOT/'archive/llfx/cabinet/CABINET-OLD.llfx', BANK/'CABINET.llfx'):
+        current = cab.stem=='CABINET'
         solo = [cab]
         tone = {'AIR':100, 'THUMP':100}
         heavy = dict(tone, ROOM=100, WIDTH=100, CAB=2, **{'#1':6, 'PRE-DELAY':10, 'DRY MIX':100})
@@ -23,15 +23,22 @@ def matrix():
         change = dict(mappings=[[22,0,0],[23,0,1]], events=[
             dict(frame=900+i*1200, cc=22+i%2, value=v) for i,v in enumerate([127,127,36,64,78,0,0,127])])
         yield 'default', solo, {}, {}, 8
-        yield 'no-ap', solo, {'CAB':3,'#1':1}, {}, 8
+        yield 'no-ap', solo, {'CAB':7,'#1':1}, {}, 8
         yield 'enable', solo, {}, dict(scenes=[0]*4, mappings=[[21,0,8]],
                                        events=[dict(frame=1000,cc=21,value=127)]), 8
         yield 'room', solo, {'ROOM':100}, {}, 8
         yield 'tone', solo, tone, {}, 8
         yield 'shift', solo, {}, shift, 8
         yield 'switch', solo, {}, change, 8
+        if current:
+            heavy['LOW CUT Hz']=250
         yield 'max', solo, heavy, shift, 8
-        if name=='CAB2':
+        if current:
+            yield 'low-cut', solo, {'LOW CUT Hz':100}, {}, 8
+            yield 'anniversary', solo, {'CAB':3,'#1':3,'ROOM':100}, {}, 8
+            sweep = dict(mappings=[[21,0,13]], events=[
+                dict(frame=700+320*i, cc=21, value=v) for i,v in enumerate([0,127]*12)])
+            yield 'cut-sweep', solo, {'CAB':2, '#1':6}, sweep, 8
             yield 'modern', solo, dict(heavy,CAB=10,**{'#11':2}), shift, 8
         yield 'nam', [NAM,cab], {}, {}, 8
         for dma in (8, 'minimal'):
@@ -45,26 +52,13 @@ def matrix():
         yield 'chain-motion', [NAM,cab,VERB], dict(heavy, MODE=2, VOLUME=200,
                                                     **{'DRY MIX':200}), motion, 8
 
-    # One preset with both modules installed. Each scene enables only one cabinet.
-    pair = [BANK/'CABINET.llfx', BANK/'CAB2.llfx']
-    for name, files, masks in [('ab', pair, [1,2]), ('chain-ab', [NAM,*pair,VERB], [11,13])]:
-        events = []
-        for i, scene in enumerate([1,0,1,0]):
-            frame = 1000+i*2700
-            events.extend([dict(frame=frame, scene=scene), dict(frame=frame+1800,
-                           expect={'fx_live.enabled':masks[scene], 'llp_missing':0})])
-        yield name, files, {}, dict(scenes=masks*2, events=events), 8
-
 
 def run(case):
     name, files, knobs, mods, dma = case
     index = int(NAM in files)
     version = files[index].stem if files else 'RAW'
-    ab = name in ('ab','chain-ab')
-    if ab:
-        version = 'both'
     key = f'{version}-{name}-{dma}'
-    mask = mods['scenes'][0] if ab else (1<<len(files))-1
+    mask = (1<<len(files))-1
     spec = dict(mods, dma=dma, overclock='off', modules=list(map(str, files)),
                 require_execution=[p.name for p in files], require_cpu1_jobs=NAM in files,
                 parameters={str(index):knobs} if files else {},
