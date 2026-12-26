@@ -44,8 +44,8 @@ h2, h3 { margin: 0; }
 .card h2 { font: 400 1rem/1.3 var(--compute-font); color: var(--ink); }
 h3 { font-size: 14px; font-weight: 650; }
 .connection-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.connection-head > div { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
-.pill { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+.connection-head > div { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); overflow-wrap: anywhere; }
 .pill::before { content: ""; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pill.ok { color: var(--ok); }
 .pill.err { color: var(--err); }
@@ -153,7 +153,7 @@ body.installer-page {
 .installer-page .card h2, .installer-page dialog h2 { font: normal 1.65rem/1 var(--compute-font); }
 .installer-page h3, .installer-page #pkgver { font: normal 1.45rem/1.1 var(--compute-font); }
 .installer-page button.go, .installer-page button.alt { font: normal 1.28rem/1 var(--compute-font); border-radius: 0; }
-.installer-page :is(.tag, .pill, .dev, .release-label, .port-select, details summary, .note, .steps, footer),
+.installer-page :is(.tag, .dev, .release-label, .port-select, details summary, .note, .steps, footer),
 .installer-page .install-actions .note,
 .installer-page #stock-files label, .installer-page #image-files label { font: normal 1.16rem/1.2 var(--compute-font); }
 .installer-page :is(label.chk, .msg) { font: normal 1.28rem/1.2 var(--compute-font); }
