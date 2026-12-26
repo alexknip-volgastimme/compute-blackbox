@@ -4,7 +4,7 @@ import {verifiedArchive} from "./recovery.js?v=editor-081";
 import {crc32} from "./stock-assets.js?v=native-5";
 
 import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=editor-081";
-import {readLibrary,convertLibrary} from "./lib6.js";
+import {readLibrary,convertLibrary,factoryLibrary} from "./lib6.js";
 export const up6=["ota-COMPUTE-Up6_001","ota-COMPUTE-Up6_002"];
 export const down6=["ota-COMPUTE-Down6_001","ota-COMPUTE-Down6_002"];
 export const stock6=["ota-COMPUTE-Stock6_001","ota-COMPUTE-Stock6_002"];
@@ -14,6 +14,7 @@ export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_00
   stockWriterID="ota-COMPUTE-V20_004", readerID="ota-COMPUTE-USB_004";
 export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-Backup_005",
   modernStock="ota-COMPUTE-V23_005";
+export const lib6Factory="ota-COMPUTE-Factory_014";
 export const lib5Factory="ota-COMPUTE-Factory_010", lib5Writer="ota-COMPUTE-Backup_006",
   lib5ModernWriter="ota-COMPUTE-Backup_007", lib5Stock="ota-COMPUTE-V20_006", lib5ModernStock="ota-COMPUTE-V23_006";
 export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUTE-Modern_006",
@@ -25,6 +26,7 @@ export const factory7="ota-COMPUTE-Factory_007";
 // Retain the exact old identities, bytes and SHA pins for interrupted sessions.
 // New operations use the current revision of the same protocol and layout.
 const revisions=[
+  ["Factory_014","Factory_014","f68babd8c4f060202aa3a53817fb2c114eef871f99f1441dd2a295c3342e3272"],
   ["USB_004","USB_005","33998a1f01ee2b155f579b49361a9d479b02ff524c376ad91b7707a8ec91c50e"],
   ["Factory_010","Factory_011","83a0c52594f600c3a96399ffda02c1a9c39d1da3aef38543131505cec1c2c6b2"],
   ["Factory_005","Factory_013","c23aab871dc013f68c1f9dbdd7984d5838e72714558e1844af9e7ec783d02cba"],
@@ -52,7 +54,7 @@ export const currentService=role=>revisions.find(r=>r.role===role)?.id ?? role;
 export const serviceRole=id=>revisions.find(r=>r.id===id)?.role ?? id;
 export const allRevisions=ids=>[...new Set([...ids,...ids.map(currentService)])];
 export const lib6Writers=allRevisions([...up6,...down6]);
-export const factoryServices=allRevisions([factoryID,familyID,nativeFactory,lib5Factory]);
+export const factoryServices=allRevisions([factoryID,familyID,nativeFactory,lib5Factory,lib6Factory]);
 const backupWriters=allRevisions([...lib6Writers,unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter]);
 export const migrationServices=[...backupWriters,...factoryServices];
 export const layoutFactories=allRevisions([layoutFactory,factory7,previousFactory]);
@@ -487,6 +489,15 @@ export async function readSnapshot(bytes,hash,services) {
   return {raw,jedec,product:layout==="LIB6" ? (nativeStart(raw)===0x6000 ? "BlackBox_977":"BlackBox_976") : product,staged,vm,expanded:!!layout,layout};
 }
 
+// Only the app bytes below 0x48000 enter this comparison. The SPL,
+// configuration and archive are checked separately by readSnapshot.
+// Existing LIB5 installations need no historical FWSC download.
+const lib5Apps=[
+  ["0.8.3-fix","ba62b5931cda5554e09d0b3bc4d934220d3a321a11267eea7456765429f49f65","673286d7f753752c077cf4b7da06e735a8872aa318f3817db2617ecb690283f2"],
+  ["0.8.4-dma","8b7ed76595bde4d631fcf3c8417c9cf714a5d7699a2dfa09148b0546455017e1","182e1557d3364e4df7e4015a4590694972994daae8abc3f6ea7333c3383d3737"],
+  ["0.8.5-lib6-proxy","cceec153d57d1f5c544733cb006aaa7656ecd1de5b8c4709fd7abb44d6c9c313","2471ee11f95f54989b9cbb8cd3f0bb5653c9889035acf626a755a63b3a66c763"],
+];
+
 // The installer must not start a layout change with a capture that the
 // independent emergency tool would refuse. Compare the whole native app,
 // including its unused bytes. A product string alone is not sufficient.
@@ -497,7 +508,13 @@ export async function checkNativeBackup(bytes,loadBuild) {
     "A direct, idle LIB5 or LIB6 capture is required.");
   if(layout==="LIB5") readLibrary(raw,layout);
   const start=nativeStart(raw),end=layout==="LIB6"?0x54000:0x48000;
-  for(const version of layout==="LIB6"?["0.8.6-lib6","0.8.7-switching","0.8.8"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
+  if (layout==="LIB5") {
+    const hash=await sha256hex(raw.subarray(start,end));
+    const known=lib5Apps.find(row=>row[start===0x4000?1:2]===hash);
+    require(known,"Unknown source firmware. No changes were made.");
+    return known[0];
+  }
+  for(const version of ["0.8.8","0.8.6-lib6","0.8.7-switching"]) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
@@ -663,9 +680,9 @@ export async function migrationSource(archive,ufw,factory) {
   const hash=await serviceForChip(ufw,u32(archive,8));
   const service=(factory ? factoryServices : backupWriters).find(id=>serviceHashes[id]===hash);
   require(service && (u32(archive,8)===0x856014 ||
-    ([...lib6Writers,writerID,familyID,nativeFactory,modernWriter,lib5Writer,lib5ModernWriter,lib5Factory].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
+    ([...lib6Writers,writerID,familyID,nativeFactory,modernWriter,lib5Writer,lib5ModernWriter,lib5Factory,lib6Factory].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
   const start=nativeStart(raw), modern=start===0x6000;
-  require(factory ? !modern || [nativeFactory,lib5Factory].includes(service) : modern===[up6[1],down6[1],modernWriter,lib5ModernWriter].includes(service),"Wrong native USB service.");
+  require(factory ? !modern || [nativeFactory,lib5Factory,lib6Factory].includes(service) : modern===[up6[1],down6[1],modernWriter,lib5ModernWriter].includes(service),"Wrong native USB service.");
   return inspectSource(raw,ufw,factory,modern,start);
 }
 
@@ -741,6 +758,21 @@ export async function transitionPlan(archive,current,ufw,build,chosen,staged=fal
 }
 export async function migrationPlan(archive,current,ufw,build,factory,reset=false) {
   const {clean,layout,vm,raw}=await migrationSource(archive,ufw,factory);
+  if (factory && build.layout==="LIB6") {
+    const start=nativeStart(raw), modern=start===0x6000;
+    const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
+    require(app?.crcOk && app.len===0x54000 && build.product===(modern?"BlackBox_977":"BlackBox_976"),
+      "Wrong target profile.");
+    const target=factoryLibrary(clean);
+    target.set(build.image.subarray(app.off+start,app.off+app.len),start);
+    require(libraryLayout(target)==="LIB6","Invalid destination layout.");
+    // The restart record stays live through the last readback. The writer
+    // then retires it and erases BA..BC before booting the application.
+    const staged=target.slice();
+    staged.set(raw.subarray(0xba000,0xbd000),0xba000);
+    const plan=await unifiedPlan({raw:staged,vm,expanded:true,layout:"LIB6"},current,ufw,true,archive,true,true);
+    return {...plan,target};
+  }
   require(layout!=="LIB6" && build.layout!=="LIB6","Use a verified LIB6 migration.");
   if (!reset && layout==="custom")
     throw new LibraryError("incompatible","This application uses a different preset and module format.");
@@ -780,6 +812,8 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
     "Writer and SPL profile differ.");
   if (layout==="LIB5") require([...down6,lib5Writer,lib5ModernWriter,lib5Factory].some(id=>hash===serviceHashes[id]),"Use the LIB5 writer.");
   if (hash===serviceHashes[lib5Factory]) require(layout==="LIB5","Resume with the original LIB5 build.");
+  const direct6=hash===serviceHashes[lib6Factory];
+  if (direct6) require(factory && migration && layout==="LIB6","Use the factory LIB6 installer.");
   const resume=active && migrationStarted(live,factory);
   require(!resume || safety,"Resume requires the original safety copy.");
   if (active) {
@@ -807,9 +841,11 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
       require(equal(before.subarray(a,b),live.subarray(a,b)),"Live device identity differs.");
     require((up6.includes(bridge) ? sourceLayout==="LIB5" && layout==="LIB6" :
       sourceLayout==="LIB6" && ["LIB5","LIB6"].includes(layout)),"RAM service direction mismatch.");
+  } else if (!direct6) require(layout!=="LIB6" && sourceLayout!=="LIB6","Use a LIB6 service.");
+  if (bridge || direct6) {
     for(const s of [0xdf,0xe6,0xee,0xef])
       require(equal(before.subarray(s*4096,s*4096+4096),live.subarray(s*4096,s*4096+4096)) && equal(before.subarray(s*4096,s*4096+4096),raw.subarray(s*4096,s*4096+4096)),"Protected sector differs.");
-  } else require(layout!=="LIB6" && sourceLayout!=="LIB6","Use a LIB6 service.");
+  }
   const source=!!sourceLayout;
   if (!migration && (layout==="LIB5" || sourceLayout==="LIB5"))
     require(layout===sourceLayout,"Clean Install COMPUTE before restoring a LIB5 backup from this pedal.");
@@ -849,6 +885,10 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   const meta=transfer.subarray(0x100000);
   meta.set(ascii("CBKP0001")); put32(meta,8,chip); put32(meta,20,vm);
   meta[24]=(source?1:0)|(expanded?2:0);
+  if (direct6) {
+    meta[25]=6;
+    meta[27]=start>>>12;
+  }
   if (layout==="LIB5") meta[25]=5;
   if (sourceLayout==="LIB5") meta[26]=5;
   if (bridge) {
@@ -859,7 +899,7 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   sectorTable(meta.subarray(32),target);
   sectorTable(meta.subarray(1088),before);
   put32(meta,12,crc32(meta.subarray(32,1056)));
-  const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24],...(bridge ? [...meta.subarray(25,28),...await digestOf(ufw)] : [])]));
+  const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24],...(bridge || direct6 ? [...meta.subarray(25,28),...await digestOf(ufw)] : [])]));
   if (resume) require(digest.every((v,i)=>(live[tag+i]&v)===v && (live[tag+i+32]|v)===255),
     "Resume requires the original files and build.");
   meta.set(digest,1056);
@@ -893,6 +933,7 @@ async function knownJournal(raw,a,vm=0xbd000) {
 // Factory services. The last sector can disappear with the restart
 // record. Only accept that exact prefix when the whole sector is erased.
 const loaderBodies=[
+  [10881,"c6303d5462f08d10ba966690dadec5728e841c05c6d29d8c4d6019192586e852","7a2573d6e1da0a7f892de1dee9d05f4912bad688893e3d999b4ac0fff5bdaa10"],
   [11484,"a55a5256c905abae995d02ad31f6ac7fcde93f30c6b7f44f2fc60355461a2c99","b7d6a2033a87cbdfb68c6188dea240fded5812b0d154b997173def9a50f8f571"],
   [11253,"d02c3f78bdeeab606b3871e7228a2b3dbc5bf4184184ff4b3f9b6f2cbb138ded","30de38c29db00788a5155c13731b5ac1bc675ecc5f0671516c257e2551fe93ee"],
   [11484,"0856bb0e4225c13c462d49f6881fd374c1a5623120df826ac29c36a52240a0d5","3ead5e9166e0a30e87027a5458615e955c5cbdc68ce6cb028c2296f4af514e43"],
@@ -967,6 +1008,7 @@ export async function directScratch(raw) {
 // A later two-sector OTA can replace BB and erase BC, leaving only
 // the first page of a previously canceled three-sector Factory service.
 const factoryFirstPages=new Set([
+  "10881:3a7fdff78aebb80551dab7a46660a3584c7168af6702c9f997e9e81b55c8fd26",
   "11192:1e630e7053c6cfea6e1e88167b42f9a4fa55fefe6ce3f5341872bca3437bac65",
   "11020:1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
   "11222:001914b5d135300e8407577304f9d2946cfcf877e1faa149f30104ef83d175ea",

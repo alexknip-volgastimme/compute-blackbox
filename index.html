@@ -27,7 +27,7 @@
     "./editor.js?v=lib6-1": "./editor.js?v=abi15-088",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
-    "./lib6.js": "./lib6.js?v=abi15-088",
+    "./lib6.js": "./lib6.js?v=factory-014",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=abi15-088",
     "./llfx.js?v=dma-082": "./llfx.js?v=abi15-088",
     "./llfx.js?v=dma-085": "./llfx.js?v=abi15-088",
@@ -43,10 +43,10 @@
     "./pxpkg.js": "./pxpkg.js?v=lib6-public-1",
     "./recovery.js?v=editor-081": "./recovery.js?v=lib6-public-1",
     "./split-merge.js?v=editor-081": "./split-merge.js?v=abi15-088",
-    "./stock-midi.js?v=editor-081": "./stock-midi.js?v=nor-5a4ac05d9bd2",
-    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=nor-44fe25390f0e",
+    "./stock-midi.js?v=editor-081": "./stock-midi.js?v=factory-014",
+    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=factory-014",
     "./transition.js": "./transition.js?v=lib6-1",
-    "./transition.js?v=lib6-verify2": "./transition.js?v=lib6-public-1",
+    "./transition.js?v=lib6-verify2": "./transition.js?v=factory-014",
     "./unified.js": "./unified.js?v=lib6-public-1",
     "./unified.js?v=editor-081": "./unified.js?v=lib6-public-1"
   }
@@ -87,16 +87,13 @@
     <h2>Firmware</h2>
     <div class="release-row">
       <div class="release-current">
-        <strong id="pkgver" role="status">Checking package…</strong>
+        <strong id="pkgver" role="status">COMPUTE</strong>
       </div>
-      <label id="version-control" class="port-select">Version
-        <select id="firmware-version" disabled></select>
-      </label>
     </div>
-    <label class="chk"><input type="checkbox" id="basic-modules" disabled><span>Install basic modules <small>(48 native effects, replaces installed effects)</small></span></label>
-    <p class="note">Back up before updating. Leave Clean install and Install basic modules off to keep your data during an in-place update.</p>
-    <p class="note" id="migration-note" hidden>Experimental migration. Charge the pedal and keep USB connected. The installer will save and verify a backup before writing. Keep the folder for Resume.</p>
-    <p class="note" id="keep-data" hidden>To keep your data during this update, leave Clean install and Install basic modules off.</p>
+    <label class="chk"><input type="checkbox" id="basic-modules" disabled><span>Install Basic Pack <small>(48 native effects, replaces installed effects)</small></span></label>
+    <p class="note" id="keep-data" hidden>Leave Basic Pack and Clean install off to keep your data.</p>
+    <p class="note" id="compat-note" hidden>Back up first. The old MIDIMASCHINE cannot run on this version. Updating SYNC effects may invalidate old Micro Presets.</p>
+    <p class="note" id="migration-note" hidden>Choose a private folder for your backup. Keep it for Resume.</p>
     <details id="mode-label" class="inline-details">
       <summary>Installation options</summary>
       <label class="chk"><input type="checkbox" id="clean-install" disabled>Clean install · Reset user data</label>
@@ -218,4 +215,4 @@
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a>
     <button type="button" id="install-web-app" hidden>Install web app</button></nav></footer>
-</main><script type="module" src="installer.js?v=installer-2fdf27d9b776"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-16802b726283"></script></body></html>

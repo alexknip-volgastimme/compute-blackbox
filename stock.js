@@ -2,8 +2,8 @@
 import {readLibrary} from "./lib6.js";
 import {saveTransition,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify2";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-0773209529b3";
-import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=editor-081";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-3900d903b84e";
+import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=editor-081";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
@@ -12,7 +12,7 @@ import {storageRequest} from "./llfx.js?v=editor-081";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-0773209529b3";
+import {validPrefs} from "./storage.js?v=dist-3900d903b84e";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -28,7 +28,7 @@ async function approve(progress,message) {
 }
 
 const modernIDs=["BlackBox_977","ota-OpenPocket_907",up6[1],down6[1],stock6[1],"BlackBox_975","BlackBox_023","BlackBox_022",modernStock,modernWriter,lib5ModernStock,lib5ModernWriter,"ota-OpenPocket_905"];
-export const factorySource=id=>serviceRole(id?.text)===lib5Factory || stockVersion(id)!==null;
+export const factorySource=id=>[lib6Factory,lib5Factory].includes(serviceRole(id?.text)) || stockVersion(id)!==null;
 export const modernHint=id=>modernIDs.includes(serviceRole(id?.text));
 const stockService=id=>/^BlackBox_97[67]$/.test(id.text) ? stock6[+modernHint(id)] : modernHint(id)?lib5ModernStock:id.text==="BlackBox_974"?lib5Stock:readerID;
 
@@ -98,10 +98,10 @@ export function originals($) {
 
 
 let backupFolder;
-export async function chooseBackupFolder(resume=false) {
+export async function chooseBackupFolder(resume=false,writable=false) {
   if (resume) {
     check(window.showDirectoryPicker,"Use desktop Chrome or Edge to open the backup folder.");
-    return window.showDirectoryPicker({mode:"read",id:"compute-backups"});
+    return window.showDirectoryPicker({mode:writable ? "readwrite" : "read",id:"compute-backups"});
   }
   const options={mode:"readwrite"};
   if (backupFolder && (!backupFolder.queryPermission ||
@@ -749,7 +749,8 @@ export function stockUI($,run) {
     if (factoryMigration) {
       $("stock-go").disabled=true;
       $("stock-compatibility").hidden=false;
-      $("stock-compatibility").textContent="Continue in the original installer tab. If you have a backup folder from the interrupted operation, use Resume from backup.";
+      $("stock-compatibility").textContent=device.id.text===lib6Factory ?
+        "Click Resume update and select the original backup folder." : "Continue in the original installer tab. If you have a backup folder from the interrupted operation, use Resume from backup.";
     }
     $("image-files").hidden=stock || full || !contextual;
     const showHash=()=>{ $("raw-check").hidden=$("image-file").files[0]?.size!==0x100000; };
@@ -769,7 +770,7 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
   check(folder,"Select a folder for the required device and library backup.");
   const connected=lib6Writers.includes(selected.id.text);
   const modern=modernHint(selected.id);
-  const role=(build.layout==="LIB6"?up6:down6)[+modern];
+  const role=connected ? serviceRole(selected.id.text) : (build.layout==="LIB6"?up6:down6)[+modern];
   const id=connected ? selected.id.text : currentService(role);
   check(serviceRole(id)===role,"Choose the same target version and profile to resume.");
   const ufw=await serviceFor(id), state={};
@@ -777,7 +778,7 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
   if(!connected) {
     check(await operationRoute(selected)==="nor","Direct NOR backup is required. Reconnect in USB MIDI mode.");
     const source=await capture(selected,p=>progress(12*p,"Backing up and checking the pedal…"));
-    progress(12,"Checking recovery package, profiles, objects and free space…");
+    progress(12,"Verifying the backup and available space…");
     await checkNativeBackup(source,loadBuild);
     const {layout,clean}=await migrationSource(source,ufw,false);
     const {banks,active}=readLibrary(clean,layout);
@@ -792,7 +793,7 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
     const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
     plan=await transitionPlan(source,source,ufw,build,chosen);
     await saveTransition(folder,base,source,plan,build,save);
-    check(await confirm(progress,"Experimental migration to "+build.version+". Device backup, library and "+
+    check(await confirm(progress,"Update to COMPUTE "+build.version+"? Device backup, library and "+
       banks.length+" bank file(s) verified. "+(banks.length>1 ? "Only "+banks.find(b=>b.uid===chosen).name+
       " will remain on the pedal. " : "")+"Use a charged battery and a stable USB connection. Keep the backup folder for Resume. Continue?"),"Migration cancelled.");
     service=await startService(updater,{...selected,route:"nor"},ufw,progress,state,id);
@@ -800,18 +801,19 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
     plan=await transitionPlan(source,staged,ufw,build,chosen,true);
   } else {
     const live=await capture(service,p=>progress(26*p,"Reading the pending transaction…"));
-    plan=await recoverTransition(folder,live,ufw,build);
-    check(await confirm(progress,"Resume the verified migration to "+build.version+"? Keep USB connected."),"Resume cancelled.");
+    ({plan,build}=await recoverTransition(folder,live,ufw,build,
+      version=>loadBuild(version,modern)));
+    check(await confirm(progress,"Resume installation of COMPUTE "+build.version+"? Keep USB connected."),"Resume cancelled.");
   }
   const next=handoff(updater,service),link=await selectedLink(service);
   try {
     check(await capabilities(link,service.id)==="writer","Migration service changed.");
     const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
-      progress(40+Math.min(51,n*51/3798),n<1800?"Checking source sectors…":n<2400?"Installing firmware…":
+      progress(40+Math.min(51,n*51/3798),n<1800?"Verifying the device…":n<2400?"Installing firmware…":
         "Restoring and verifying the library and presets…"));
     check(result.finished,(errors[result.refused] || "Migration interrupted")+".");
   } catch(error) {
-    throw Error(error.message+" Reconnect and resume using the original folder and target version.");
+    throw Error(error.message+" Reconnect and resume using the original backup folder.");
   } finally { link.close(); }
   progress(92,"Waiting for the pedal…");
   await wait(updater.t.afterWrite);
@@ -821,49 +823,36 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
     check(info?.layout===build.layout && info.profile===build.profile && info.build===build.build,
       "The pedal did not confirm the requested firmware.");
   } finally { confirmed.close(); }
-  const final=await capture(back,p=>progress(96+3*p,"Verifying restored objects and banks…"));
+  const final=await capture(back,p=>progress(96+3*p,"Verifying the installation…"));
   verifyTransition(await verifiedArchive(final),plan,build.layout);
   return {...back,build,clean:false};
 }
 
 export async function installUnified(updater,selected,build,folder,progress,reset=false,log=()=>{},
   {serviceFor=fetchService,buildFor=loadBuild,confirmClean=approve,cleanSessions,resumeFromBackup=false}={}) {
-  if(build.layout==="LIB6" && factorySource(selected.id)) {
-    check(folder,"Select a writable folder for both installation stages.");
-    const resume=serviceRole(selected.id.text)===lib5Factory;
-    if(!resume) {
-      check(["factory","verify"].includes(await operationRoute(selected)),"Expected original firmware.");
-      check(await confirmClean(progress,"Experimental two-stage installation. The pedal will restart on COMPUTE 0.8.5 before installing "+build.version+". This replaces factory sounds and settings. Continue?"),"Installation cancelled.");
-    }
-    const intermediate=await buildFor("0.8.5-lib6-proxy",modernHint(selected.id));
-    const native=await installUnified(updater,selected,intermediate,folder,
-      (pct,text)=>progress(pct===null?null:pct*0.42,"1/2 · "+text),true,log,
-      {serviceFor,buildFor,confirmClean,cleanSessions});
-    if(modernHint(native.id)!==(build.product==="BlackBox_977"))
-      build=await buildFor(build.version,modernHint(native.id));
-    const result=await installTransition(updater,native,build,folder,
-      (pct,text)=>progress(pct===null?null:42+pct*0.57,"2/2 · "+text),serviceFor,confirmClean);
-    return {...result,clean:true};
-  }
-  if(lib6Writers.includes(selected.id.text) || build.layout==="LIB6" || /^BlackBox_97[67]$/.test(selected.id.text)) {
+  const direct6=build.layout==="LIB6" && factorySource(selected.id);
+  if (direct6) {
+    check(folder,"Select a writable folder for your backup.");
+  } else if (lib6Writers.includes(selected.id.text) || build.layout==="LIB6" || /^BlackBox_97[67]$/.test(selected.id.text)) {
     check(!reset && ["LIB5","LIB6"].includes(build.layout),"Use the native LIB5 or LIB6 migration with a backup.");
     return installTransition(updater,selected,build,folder,progress,serviceFor,confirmClean);
   }
   const connected=migrationServices.includes(selected.id.text);
   const route=connected ? "writer" : await operationRoute(selected);
   const factory=factoryServices.includes(selected.id.text) || ["verify","factory"].includes(route);
+  if (direct6) check(factory,"Expected original firmware. Reconnect and verify the pedal.");
   const packed=build.layout==="LIB5";
   if (packed) reset=true;
   const writerFor=modern=>packed || selected.firmwareInfo?.layout==="LIB5" ?
     (modern ? lib5ModernWriter : lib5Writer) : (modern ? modernWriter : writerID);
-  let id=connected ? selected.id.text : currentService(factory ? (packed ? lib5Factory : nativeFactory) : writerFor(modernHint(selected.id)));
+  let id=connected ? selected.id.text : currentService(factory ? (direct6 ? lib6Factory : packed ? lib5Factory : nativeFactory) : writerFor(modernHint(selected.id)));
   let ufw;
   const state={service:connected ? selected : null};
   const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
   const file=ext=>folder.getFileHandle(base+"."+ext,{create:true});
   const direct=route==="nor";
   const saveCopy=folder && !resumeFromBackup;
-  let safety,pending,writing=false,started=false,clean=false;
+  let safety,pending,writing=false,started=false,clean=false,finished=false;
   try {
     if (!connected) {
       check(factory || direct || ["store","legacy","editor"].includes(route),
@@ -899,7 +888,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       copies.sort((a,b)=>b.lastModified-a.lastModified);
     }
     let previous=safety;
-    if (copies.length) {
+    if (!factory && copies.length) {
       const bytes=new Uint8Array(await copies[0].arrayBuffer());
       try { await verifiedArchive(bytes); previous=bytes; } catch { /* skip damaged copy */ }
     }
@@ -907,10 +896,18 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       "Comparing sector checksums…" : "Reading and verifying the device…"),previous);
     const raw=await verifiedArchive(live);
     started=migrationStarted(raw,factory);
-    // Product IDs guide prefetch only. JLFS selects the actual package.
+    // The verified physical head selects the package, including on Resume.
     const modern=nativeStart(raw)===0x6000;
-    if (modern!==(build.product==="BlackBox_975")) build=await buildFor(build.selection ?? defaultVersion, modern);
-    log("Native app at "+(modern?"0x6000":"0x4000")+" · "+build.displayLabel);
+    const oldFactory=direct6 && serviceRole(id)===lib5Factory;
+    if (oldFactory) {
+      // Only a transaction already pinned by the old installer may finish
+      // its interrupted write. An unbound service must return to stock.
+      check(started,"Return to the original firmware and start installation again.");
+      // Match the exact archived target against the device pin below.
+    } else if (build.packageFor) build=await build.packageFor(modern);
+    else if (modern!==["BlackBox_975","BlackBox_977"].includes(build.product))
+      build=await buildFor(build.selection ?? defaultVersion, modern);
+    log("Native app at "+(modern?"0x6000":"0x4000"));
     let plan;
     if (started) {
       check(connected,"Unexpected active migration. Reconnect and use Resume.");
@@ -926,7 +923,19 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       for (const saved of copies) {
         if (plan) break;
         const bytes=new Uint8Array(await saved.arrayBuffer());
-        for (const resetOnResume of [false,true]) {
+        if (oldFactory) {
+          for (const version of ["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
+            const candidate=await buildFor(version,modern);
+            try {
+              plan=await migrationPlan(bytes,live,ufw,candidate,true);
+              build=candidate;
+              clean=true;
+              break;
+            } catch { /* Only the pinned destination can resume. */ }
+          }
+          continue;
+        }
+        for (const resetOnResume of factory ? [true] : [false,true]) {
           try {
             plan=await migrationPlan(bytes,live,ufw,build,factory,resetOnResume);
             clean=factory || resetOnResume;
@@ -936,7 +945,8 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         }
         if (plan) break;
       }
-      check(plan,"Use Resume in the original installer tab, or Resume from backup if you saved the original files.");
+      check(plan,factory ? "Choose the original backup folder for this pedal." :
+        "Use Resume in the original installer tab, or Resume from backup if you saved the original files.");
     } else {
       if (!safety) safety=previous && same(previous,live) ? previous :
         saveCopy ? await save(await file("staged.compute-device"),live) : live;
@@ -954,10 +964,11 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       }
       clean=reset || factory;
       if (factory && newNOR(new DataView(live.buffer,live.byteOffset).getUint32(8,true)))
-        reason+="Experimental NOR support. "+(saveCopy ? "Keep the backup for recovery. " : "Save a Full Backup before installing. ");
-      if (clean && !await confirmClean(progress,reason+(saveCopy ? "Backup verified. " : "")+
-          "Clean Install deletes all user modules, presets, sounds and panel settings. Continue?"))
-        throw Error("Clean Install cancelled.");
+        reason+="This memory chip has only been tested in simulation. "+(saveCopy ? "Keep the backup for recovery. " : "Save a Full Backup before installing. ");
+      const warning=direct6 ?
+        "Install COMPUTE "+build.version+"? This will erase factory sounds and settings. Your backup has been verified. Keep USB and power connected until installation finishes." :
+        (saveCopy ? "Backup verified. " : "")+"Clean Install deletes all user modules, presets, sounds and panel settings. Continue?";
+      if (clean && !await confirmClean(progress,reason+warning)) throw Error("Installation cancelled.");
     }
     const next=handoff(updater,service);
     const link=await selectedLink(service);
@@ -968,7 +979,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         pending={id,sha256:build.sha256,source:safety};
         cleanSessions.add(pending);
       }
-      const total=(factory ? 3878 : 3798)-(modern ? 32 : 0);
+      const total=(id===lib6Factory ? 3814 : factory ? 3878 : 3798)-(modern ? 32 : 0);
       const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
         progress(40+Math.min(54,n*54/total),n<=total/2?"Verifying the device…":"Installing firmware…"));
       if (result.refused && result.refused<=6 && !started) {
@@ -976,21 +987,28 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         cleanSessions?.delete(pending);
       }
       check(result.finished,(errors[result.refused] || "Migration interrupted")+".");
+      finished=true;
     } finally { link.close(); }
     progress(96,"Waiting for the pedal…");
     await wait(updater.t.afterWrite);
     const back=await next(build.product,updater.t.backWait);
-    if (build.layout==="LIB5") {
+    if (["LIB5","LIB6"].includes(build.layout)) {
       const confirmed=await selectedLink(back);
       try {
         const info=await readFirmwareInfo(confirmed,undefined,true);
-        check(info?.layout==="LIB5" && info.profile===build.profile &&
-          (!build.build || info.build===build.build),"The restarted pedal did not confirm the requested LIB5 build.");
+        check(info?.layout===build.layout && info.profile===build.profile &&
+          (!build.build || info.build===build.build) && (!build.version || info.version===build.version),
+          "The restarted pedal did not confirm the requested firmware.");
       } finally { confirmed.close(); }
+    }
+    if (id===lib6Factory) {
+      const final=await capture(back,p=>progress(96+3*p,"Verifying installation…"),live);
+      verifyTransition(await verifiedArchive(final),plan,"LIB6");
     }
     cleanSessions?.delete(pending);
     return {...back,build,clean};
   } catch (error) {
+    if (finished) throw Error("Firmware written. Reconnect and verify the pedal before continuing. "+error.message);
     if (writing || started) throw Error(error.message+(folder ? " Reconnect and resume with the same folder." :
       " Keep this tab open, reconnect and use Resume."));
     if (!state.service && state.starting) state.service=await state.findService().catch(()=>null);

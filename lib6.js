@@ -4,6 +4,7 @@
 import {readDirectory,physical,checkVm} from "./unified.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {crc16} from "./pxpkg.js";
+import {midiDefaults} from "./midi-defaults.js";
 import {planPacking} from "./packing.js";
 
 const range=(lo,end)=>Array.from({length:end-lo},(_,i)=>lo+i);
@@ -341,6 +342,20 @@ export function encodeLibrary(raw,logical,layout,chosen=logical.active) {
   check(!work || actual.work && eq(work.preset,actual.work.preset) && work.origin===actual.work.origin && work.dirty===actual.work.dirty,
     "Working sound mismatch.");
   return {target,required,free:pages.length-required};
+}
+// The stock panel sector contains application bytes, not COMPUTE preferences.
+export function factoryLibrary(raw) {
+  const clean=raw.slice();
+  const panel=sec(clean,154);
+  panel.fill(255);
+  // Seed the same 24-byte record the app would otherwise append at first boot.
+  const prefs=panel.subarray(3840,3864);
+  prefs.fill(0);
+  prefs.set(ascii("MID1"));
+  prefs.set(midiDefaults,4);
+  seal(prefs);
+  const bank=emptyBank();
+  return encodeLibrary(clean,{banks:[bank],active:bank.uid,files:new Map()},"LIB6").target;
 }
 export function convertLibrary(raw,source,chosen) {
   return encodeLibrary(raw,readLibrary(raw,source),source==="LIB5" ? "LIB6" : "LIB5",chosen);
