@@ -547,11 +547,27 @@ static int fx_label(const uint8_t *p, unsigned n)
 
 static uint32_t fx_crc_update(uint32_t crc,const uint8_t *p,unsigned n)
 {
+#if COMPUTE_LIB6
+    // Same reflected CRC32, four bits per step. A 64-byte read-only table
+    // avoids a byte table in SRAM. Also works on unaligned tail fragments.
+    static const uint32_t nibble[16]={
+        0x00000000u,0x1db71064u,0x3b6e20c8u,0x26d930acu,
+        0x76dc4190u,0x6b6b51f4u,0x4db26158u,0x5005713cu,
+        0xedb88320u,0xf00f9344u,0xd6d6a3e8u,0xcb61b38cu,
+        0x9b64c2b0u,0x86d3d2d4u,0xa00ae278u,0xbdbdf21cu,
+    };
+    while (n--) {
+        crc^=*p++;
+        crc=(crc>>4)^nibble[crc&15];
+        crc=(crc>>4)^nibble[crc&15];
+    }
+#else
     for (unsigned i = 0; i < n; ++i) {
         crc ^= p[i];
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
+#endif
     return crc;
 }
 
