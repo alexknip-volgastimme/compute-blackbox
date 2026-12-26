@@ -57,7 +57,15 @@ export async function readUsage(link,current=()=>true) {
   for (const e of entries) if (e.tail) slots.set(e.tail,(slots.get(e.tail) ?? 0)+tailBytes(e.size));
   if ([...slots.values()].some(n=>n>sectorBytes)) throw Error("Invalid shared USERSPACE allocation.");
   snapshot.slack=[...slots.values()].reduce((sum,n)=>sum+sectorBytes-n,0);
-  snapshot.reserve=Math.min(reserveSectors*sectorBytes,snapshot.free);
+  const lib6=snapshot.total===148*sectorBytes;
+  snapshot.reserve=lib6 ? 0 : Math.min(reserveSectors*sectorBytes,snapshot.free);
+  if(lib6) {
+    const pages=snapshot.total-entries.reduce((n,e)=>n+e.allocated,snapshot.free+snapshot.slack);
+    if(pages<sectorBytes || pages>65*sectorBytes || pages%sectorBytes) throw Error("Invalid bank allocation.");
+    snapshot.banks=pages-sectorBytes;
+    snapshot.transaction=sectorBytes;
+    entries.push({name:"Preset banks",kind:"banks",allocated:pages,size:pages-sectorBytes});
+  }
   if (entries.reduce((sum,e)=>sum+e.allocated,snapshot.free+snapshot.slack)!==snapshot.total)
     throw Error("USERSPACE allocations do not match capacity.");
   return snapshot;
@@ -247,7 +255,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       if (!valid()) return;
       if (error===interrupted) {attempt=null;return;}
       paint();
-      totals({free:s.free,reserve:Math.min(reserveSectors*sectorBytes,s.free)});
+      totals({free:s.free,reserve:current.firmwareInfo?.layout==="LIB6" ? 0 : Math.min(reserveSectors*sectorBytes,s.free)});
       report(error.message,true);
     } finally {
       map.ariaBusy=null;

@@ -8,7 +8,7 @@ import {edit} from "./llfx.js?v=editor-081";
 import {sectorBytes as unitBytes,freePages,planPacked} from "./lib5-space.js";
 
 const enc=new TextEncoder(), dec=new TextDecoder();
-const empty=new Uint8Array(), freeUnits=144;
+const empty=new Uint8Array(), freeUnits=148;
 const text=b=>dec.decode(b).split("\0")[0];
 const fixed=(s,n)=>{const a=new Uint8Array(n);a.set(enc.encode(s).subarray(0,n));return a;};
 const u16=n=>[n&255,(n>>>8)&255];
@@ -68,17 +68,23 @@ export class DemoPedal {
     this.modules=new Map();this.impulses=new Map();this.micros=new Map();
     this.rev=1;this.bank=1;this.library=1;this.generation=0;this.active=0;this.dirty=false;
     this.working=fresh();this.presets=Array(40).fill(null);this.presets[0]=copy(this.working);
+    this.banks=Array(8).fill(null);
+    this.banks[0]={name:"DEFAULT",uid:1,presets:this.presets,last:0};
+    this.currentBank=0;this.nextUid=2;
     this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[...midiDefaults];this.panel=[0,0,0];
   }
   objects() {
     return [...this.modules.values(),...this.impulses.values(),...(this.microStorage ? [this.microStorage] : [])];
   }
+  get capacity() {
+    return freeUnits-this.banks.reduce((n,b)=>n+(b?Math.ceil(b.presets.filter(Boolean).length/5):0),0);
+  }
   get free() {
-    return freePages(this.objects(),freeUnits);
+    return freePages(this.objects(),this.capacity)-1;
   }
   allocate(record,old) {
     const entries=this.objects().map(source=>({size:source.size,tail:source.tail,source}));
-    const next=planPacked(entries,freeUnits,record.size,entries.find(e=>e.source===old));
+    const next=planPacked(entries,this.capacity,record.size,entries.find(e=>e.source===old));
     if (!next) return false;
     record.tail=next.pop().tail;
     for (const e of next) e.source.tail=e.tail;
@@ -89,7 +95,7 @@ export class DemoPedal {
     if(!this.allocate(m,old)) throw Error("Virtual library is full.");
     m.generation=++this.generation;this.modules.set(m.id,m);
     if(old) {
-      for(const preset of [this.working,...this.presets.filter(Boolean)])
+      for(const preset of [this.working,...this.banks.flatMap(b=>b?.presets.filter(Boolean)??[])])
         for(const slot of preset.slots) if(slot?.id===m.id) slot.values=restoreValues(m,old,slot.values);
       for(const row of this.micros.get(m.id)||[]) row.values=restoreValues(m,old,row.values);
     }
@@ -256,6 +262,73 @@ export class DemoPedal {
     else throw Error("Operation not available in the demo.");
     this.micros.set(m.id,users);this.change();return empty;
   }
+  bankMessage(data) {
+    const [action,index]=data,b=this.banks[index];
+    const rows=b?.presets.filter(Boolean).length??0;
+    if(!action) return [...u32(this.rev),...u32(b?.uid??0),this.currentBank,rows,Math.ceil(rows/5),this.free,+this.dirty,2,...enc.encode(b?.name??"")];
+    if(get32(data,2)!==this.rev || get32(data,6)!==(b?.uid??0)) throw Error("Bank changed.");
+    const name=text(data.slice(action===7 ? 14 : 10));
+    if(action===1 || action===7) {
+      if(b || !index) throw Error("No free banks.");
+      const presets=Array(40).fill(null);
+      if(action===7) {
+        const bytes=this.transfer.bytes;
+        if(bytes.length%737 || this.transfer.pos!==bytes.length || this.free<Math.ceil(bytes.length/3685)) throw Error("Bank does not fit.");
+        for(let i=0;i<bytes.length;i+=737) {
+          const raw=bytes.slice(i+1,i+737),preset=fresh(text(Uint8Array.from({length:16},(_,k)=>raw[53+24*k])));
+          Object.assign(preset,{raw,scene:raw[424],bpm:raw[435],color:raw[434]>>3&7,limit:raw[427]});
+          for(let k=0;k<16;k++) {
+            const m=this.modules.get(get32(raw,32+24*k));
+            if(m) {
+              const x=instance(m),a=32+24*k;
+              if(raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length) {
+                const bytes=new Uint8Array(32);
+                bytes.set(raw.subarray(a+4,a+20));bytes.set(raw.subarray(444+k*16,460+k*16),16);
+                x.values=m.params.map(({offset,bits,min,max})=>{
+                  let v=0;
+                  for(let j=0;j<bits;j++) v|=((bytes[(offset+j)>>3]>>((offset+j)%8))&1)<<j;
+                  return Math.max(min,Math.min(v,max));
+                });
+              }
+              x.enabled=x.enabled.map((_,j)=>!!(get16(raw,416+2*j)&(1<<k)));
+              preset.slots[k]=x;
+            }
+          }
+          presets[bytes[i]]=preset;
+        }
+      }
+      this.banks[index]={uid:this.nextUid++,name,presets,last:presets.findIndex(Boolean)};
+    } else if(action===2 && index) b.name=name;
+    else if(action===3 && index && index!==this.currentBank) this.banks[index]=null;
+    else if(action===4 && b) {
+      this.banks[this.currentBank].last=this.active;
+      this.currentBank=index;
+      this.presets=b.presets;
+      const at=b.presets[b.last] ? b.last : b.presets.findIndex(Boolean);
+      this.active=at<0?254:at;this.working=at<0?fresh("Untitled"):copy(b.presets[at]);this.dirty=false;
+    } else if(action===6 && b) {
+      const row=b.presets.map((x,k)=>x&&[k,x]).filter(Boolean)[data[10]];
+      if(!row)throw Error("Missing preset.");
+      const [slot,preset]=row,off=get16(data,11),raw=preset.raw?.slice()??new Uint8Array(736);
+      const name=fixed(preset.name,16);
+      raw[424]=preset.scene;raw[427]=preset.limit;raw[435]=preset.bpm;raw[434]=(raw[434]&7)|(preset.color<<3)|(preset.overclock<<6);
+      for(let k=0;k<16;k++) {
+        const a=32+k*24,x=preset.slots[k],m=this.modules.get(x?.id);
+        raw[a+21]=name[k];
+        if(!m || preset.raw) continue;
+        raw.set(u32(x.id),a);
+        const bytes=new Uint8Array(32);
+        m.params.forEach(({bits,offset},j)=>{
+          for(let z=0;z<bits;z++) if(x.values[j]>>z&1) bytes[(offset+z)>>3]|=1<<((offset+z)%8);
+        });
+        raw.set(bytes.slice(0,16),a+4);raw.set(bytes.slice(16),444+k*16);
+        raw[a+20]=m.params.length;raw[a+22]=m.snapshotTag?.charCodeAt?.(0)??80;raw[a+23]=52;
+        x.enabled.forEach((v,j)=>{if(v)raw[416+2*j+(k>>3)]|=1<<(k%8);});
+      }
+      return Uint8Array.of(slot,...raw).slice(off,off+128);
+    } else throw Error("Invalid bank command.");
+    this.bank++;this.library++;this.change(false);return empty;
+  }
   exchange(header,data) {
     const [op]=header,index=get16(header,5),w=this.working;
     let result=empty;
@@ -314,6 +387,7 @@ export class DemoPedal {
       }
       case 13:result=new Uint8Array(36);break;
       case 50:result=this.micro(index,data);break;
+      case 67:case 68: result=this.bankMessage(data);break;
       case 66: result=[...this.modules.values()].filter(m=>m.nam).flatMap(m=>
         m.params[0]?.choices.map((name,i)=>[...u32(m.id),i,...fixed(name,12)])||[]).slice(index,index+7).flat();break;
       default:return Uint8Array.of(19);

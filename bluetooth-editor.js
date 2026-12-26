@@ -8,8 +8,8 @@ const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
 export const bluetoothHelp="Web Bluetooth requires HTTPS. Try Chrome on Android or Chrome / Edge on Windows or macOS. iPhone and iPad: Bluefy or Safari with beacio are experimental.";
 const message="Disconnected — Reconnect";
-const library=new Set([1,2,4,6,7,11,14,60]);
-const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59,66]);
+const library=new Set([1,2,4,6,7,11,14,60,68]);
+const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59,66,67]);
 const reads=new Set([5,9,12,35,36,37,39,40,41,66]);
 
 class BluetoothTimeout extends Error {}

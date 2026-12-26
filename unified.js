@@ -20,7 +20,7 @@ export function checkVm(raw,expanded) {
   }
 }
 const sector=(raw,i)=>raw.subarray(i*4096,(i+1)*4096);
-const physical=i=>i<8 ? resources[i] : i<80 ? 64+i : i<116 ? resources[i-72] : extra[i-116];
+export const physical=i=>i<8 ? resources[i] : i<80 ? 64+i : i<116 ? resources[i-72] : extra[i-116];
 export class LibraryError extends Error {
   constructor(state,message) { super(message); this.state=state; }
 }
@@ -63,17 +63,22 @@ function libraryCheck(ok,message) {
   if (!ok) throw new LibraryError("damaged",message);
 }
 
-export function readDirectory(raw,v2,expanded=false,packed=false) {
+export function readDirectory(raw,v2,expanded=false,packed=false,lib6Pages=null) {
   const slots=expanded ? 144 : v2 ? 114 : 78, width=v2 ? 20 : 40;
-  const offset=12+slots*width, end=(offset+slots+2+3)&~3;
-  const page=i=>sector(raw,v2 ? physical(i) : 64+i);
+  const offset=12+slots*width, end=lib6Pages ? 3380 : (offset+slots+2+3)&~3;
+  const page=i=>sector(raw,lib6Pages ? lib6Pages[i] : v2 ? physical(i) : 64+i);
   let dir, recognized=false;
-  const magic=packed ? 0x3542494c : expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
+  const magic=lib6Pages ? 0x3642494c : packed ? 0x3542494c : expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
   for (const candidate of [page(0),page(1)]) {
     if (u32(candidate,0)!==magic) continue;
     recognized=true;
     if ((u32(candidate,4)^u32(candidate,8))!==-1 ||
         crc16(candidate.subarray(4,end))!==u32(candidate,end)) continue;
+    if (lib6Pages) {
+      libraryCheck(u32(candidate,3044)===0x01900601 && u32(candidate,4)>0 && u32(candidate,4)<=0x3fffffff,"Unknown LIB6 schema.");
+      if (dir && u32(dir,4)===u32(candidate,4))
+        libraryCheck(equal(dir.subarray(0,end),candidate.subarray(0,end)),"Ambiguous LIB6 directory.");
+    }
     if (!dir || ((u32(candidate,4)-u32(dir,4))|0)>0) dir=candidate;
   }
   let state="valid";
@@ -91,8 +96,8 @@ export function readDirectory(raw,v2,expanded=false,packed=false) {
     state="uninitialized";
     dir=new Uint8Array(4096);
   }
-  const owners=dir.subarray(offset,offset+slots+2);
-  libraryCheck(!owners[0] && !owners[1] && owners.every(x=>x<=slots || packed && x===255),"Invalid library allocation.");
+  const owners=dir.subarray(offset,offset+(lib6Pages ? 150 : slots+2));
+  libraryCheck(!owners[0] && !owners[1] && owners.every(x=>x<=slots || packed && x===255 || lib6Pages && x===254),"Invalid library allocation.");
   const files=new Map();
   const shared=new Map();
   let bytes=0;
@@ -134,7 +139,7 @@ export function readDirectory(raw,v2,expanded=false,packed=false) {
     bytes+=size;
   }
   if (packed) libraryCheck(owners.every((owner,i)=>owner!==255 || shared.has(i)),"Unreferenced shared library page.");
-  return {state,owners,files,bytes,revision:u32(dir,4)};
+  return {state,owners,files,bytes,revision:u32(dir,4),...(lib6Pages ? {dir} : {})};
 }
 
 // Pure transformation on a private copy. The actual USB writer additionally

@@ -10,9 +10,9 @@ export function freePages(entries,capacity) {
 
 // Mirrors the space part of one store_change_kind transaction. The firmware
 // additionally excludes full pages whose leading bytes could look like RF.
-export function planPacked(entries,capacity,size,old) {
+export function planPacked(entries,capacity,size,old,reserve=reserveSectors,slots=capacity) {
   const kept=entries.filter(e=>e!==old);
-  if (!old && entries.length===capacity) return null;
+  if (!old && entries.length>=slots) return null;
   const full=Math.floor(size/sectorBytes), tail=tailBytes(size);
   const free=freePages(entries,capacity);
   if (free<full+Number(!!tail)) return null;
@@ -31,5 +31,5 @@ export function planPacked(entries,capacity,size,old) {
   }
   const next=kept.map(e=>source && e.tail===source ? {...e,tail:target} : e);
   next.push({size,tail:target});
-  return freePages(next,capacity)>=reserveSectors ? next : null;
+  return freePages(next,capacity)>=reserve ? next : null;
 }

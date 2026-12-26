@@ -27,13 +27,14 @@ export const updateMessage="Install COMPUTE "+minimumFirmware+" or newer in the 
 // Only publish a session to Sound Editor or Copilot after both read-only
 // identity pages agree. The installer has its own upgrade/recovery handshake.
 export async function identifyEditor(selected,link) {
-  const profile=selected.id.text==="BlackBox_974" ? "Legacy" : selected.id.text==="BlackBox_975" ? "Modern" : null;
+  const profile=({BlackBox_974:"Legacy",BlackBox_975:"Modern",BlackBox_976:"Legacy",BlackBox_977:"Modern"})[selected.id.text];
+  const layout=/^BlackBox_97[67]$/.test(selected.id.text) ? "LIB6" : "LIB5";
   if (!profile) throw Error(updateMessage);
   const caps=await effectCapabilities(link,true);
   if (!caps.firmwareInfoAvailable) throw Error(updateMessage);
   const info=await readFirmwareInfo(link,true,true);
   if (!supportedFirmware(info.version)) throw Error("COMPUTE "+info.version+" · "+updateMessage);
-  if (info.profile!==profile || info.layout!=="LIB5" || caps.slots!==16 ||
+  if (info.profile!==profile || info.layout!==layout || caps.slots!==16 ||
       !required.every(key=>caps[key]))
     throw Error("Incompatible pedal profile or editor capabilities. "+updateMessage);
   Object.assign(selected,caps,{firmwareInfo:info});

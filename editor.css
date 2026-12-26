@@ -476,3 +476,9 @@ footer {padding:10px 0}
 #midi-commands .midi-line {margin-bottom:6px}
 #settings #midi-commands select {max-width:104px}
 .midi-learn[aria-pressed=true] {background:var(--ink);color:var(--bg)}
+#banks { margin: 0 0 .65rem; min-width: 0; }
+#banks select { display: block; width: 100%; max-width: 100%; margin: .25rem 0; text-overflow: ellipsis; }
+#banks summary { cursor: pointer; }
+#banks .preset-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin-block: .4rem; }
+#banks button { min-width: 0; white-space: normal; }
+#bank-space { display: block; margin-top: .25rem; }

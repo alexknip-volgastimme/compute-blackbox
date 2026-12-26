@@ -77,6 +77,16 @@ export async function verifyPackage(bytes, entry) {
   const ents = ufwEntries(image);
   const fl = ents && ents.find((e) => e.type === 0), ota = ents && ents.find((e) => e.type === 100);
   if (!fl || !ota || !fl.crcOk || !ota.crcOk) throw new Error("the package is damaged (UFW / CRC)");
+  if (/^BlackBox_97[67]$/.test(product)) {
+    const modern=product==="BlackBox_977",start=modern?0x6000:0x4000;
+    const head=enc(image.slice(fl.off+96,fl.off+128));
+    const marker=new TextDecoder().decode(image.subarray(ota.off+72,ota.off+140));
+    if(entry.layout!=="LIB6" || entry.firmware!=="COMPUTE" || entry.appStart!==start ||
+      entry.profile!==(modern?"Modern":"Legacy") || entry.loader!==(modern?"UFS8":"UFS7") ||
+      fl.len!==0x54000 || ents.length!==2 || !marker.includes("FELUCCA-LOADER-1"+entry.loader) ||
+      new DataView(head.buffer).getUint32(4,true)!==start || crc16(head.subarray(2))!==new DataView(head.buffer).getUint16(0,true))
+      throw Error("Incompatible LIB6 package");
+  }
   if (product==="BlackBox_974" || product==="BlackBox_975") {
     const modern=product==="BlackBox_975", loader=entry.layout==="LIB5" ? (modern?"UFS6":"UFS5") : (modern?"UFS4":"UFS3");
     const head=enc(image.slice(fl.off+96,fl.off+128));
