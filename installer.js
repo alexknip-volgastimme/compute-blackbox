@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-088b4b1eecd5";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-851f59d8d0a7";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-721e4db38201";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-ea4f69dba2c4";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-721e4db38201";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-ea4f69dba2c4";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -130,7 +130,7 @@ async function connect(manual) {
     if (!legacyLink && (!build || modernHint(device?.id)!==(build.product==="BlackBox_975"))) await loadManifest();
     const installed=device?.firmwareInfo;
     if (installed?.layout==="LIB5" && build?.version===defaultVersion &&
-        (["0.8.1","0.8.2-dma","0.8.3"].includes(installed.version) ||
+        (["0.8.1","0.8.2-dma","0.8.3","0.8.4-dma"].includes(installed.version) ||
          (installed.version===build.version && installed.build!==build.build)))
       $("basic-modules").checked=false;
     $("connect").textContent=device ? "Reconnect" : "Connect";
