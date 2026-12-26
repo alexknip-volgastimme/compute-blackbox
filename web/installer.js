@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-88a4f23f8fc3";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-bf963589ba74";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-a25b6fc9a70d";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-bab797bcf179";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-a25b6fc9a70d";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-bab797bcf179";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -416,10 +416,10 @@ async function recovery(action, file) {
       const raw = !factory && bytes.length === 1048576;
       const hash = raw ? window.prompt("Enter the SHA-256 recorded when you captured this BIN.") : null;
       const {info,kind,layout} = factory ? {info:await inspectFactory(bytes),kind:"factory"} : await inspectDevice(bytes,hash);
-      if (layout==="LIB5") {
+      if (layout==="LIB5" || layout==="LIB6") {
         const probe=raw ? "Use the original .compute-device archive for the read-only ROM comparison." :
           "Read-only ROM comparison:\n"+tool+"probe-layout ./backup.compute-device";
-        recoveryResult.textContent=info+" Use native Backup & Restore to write a LIB5 archive. "+probe;
+        recoveryResult.textContent=info+" Use native Backup & Restore to write a "+layout+" archive. "+probe;
         return;
       }
       if (kind==="unknown" || (kind==="stock" && action==="legacy")) {

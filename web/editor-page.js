@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
 let device, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=editor-081";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=lib6-1";
 const historyLines=[];
 function recordConnection(line) {
   historyLines.push(line);
