@@ -444,7 +444,11 @@ static void update_init(void)
     nor_jedec=id;
 #endif
     flash_ok = (id & 0xff) == 0x14;
+#if COMPUTE_LIB6
+    if (flash_ok && ota_boot_cleanup()<0) flash_ok=0;
+#else
     if (flash_ok) ota_boot_cleanup();
+#endif
 #if COMPUTE_M6
     store_supported = flash_ok && store_image_layout(fm1_xip_ptr(M6_APP_LO));
 #endif
