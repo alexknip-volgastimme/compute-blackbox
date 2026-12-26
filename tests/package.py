@@ -18,10 +18,12 @@ profile = {"m12-unified": "Legacy", "m12-modern": "Modern",
            "m12-hwdsp-legacy": "Legacy", "m12-hwdsp-modern": "Modern"}.get(build_id)
 if profile:
     unified = True
-    unified_version = 75 if profile == "Modern" else 74
+    unified_version = 77 if profile == "Modern" else 76
 start = 0x6000 if profile == "Modern" else 0x4000
 if unified:
     slot = 0x41740 if profile == "Modern" else 0x43740
+if profile:
+    slot = 0x4d740 if profile == "Modern" else 0x4f740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
 header = Path("firmware/core/version.h").read_text()
@@ -33,7 +35,7 @@ assert entry["file"] == f"COMPUTE-{release}-{profile or build_id}-BlackBox.fwsc"
 if profile:
     assert manifest["product"] == "COMPUTE" and manifest["version"] == release
     assert manifest["label"] == f"COMPUTE {release}" and entry["profile"] == profile
-    assert entry["layout"] == "LIB5" and manifest["llfxAbi"] == "1.4"
+    assert entry["layout"] == "LIB6" and manifest["llfxAbi"] == "1.4"
 else:
     assert manifest["label"] == f"COMPUTE {release} {build_id}"
     assert manifest["version"] == (unified_version if unified else 72 if m6 else 70)
@@ -70,12 +72,12 @@ for i in range(count):
 
 assert payloads[100, b"ota.bin"] == (out / "ota.bin").read_bytes()
 flash = payloads[0, b"flash.bin"]
-assert len(flash) == (0x48000 if unified else 0x40000 if m6 else 0xa3000)
+assert len(flash) == (0x54000 if profile else 0x48000 if unified else 0x40000 if m6 else 0xa3000)
 app = (out / f"COMPUTE-{release}.bin").read_bytes()
 assert f"COMPUTE {release}".encode() in app and b"OP-PRODUCT:" + product in app
 if profile:
     commit = manifest["build"]
-    assert f"COMPUTE|{release}|{profile}|LIB5|1.4|{commit}\0".encode() in app
+    assert f"COMPUTE|{release}|{profile}|LIB6|1.4|{commit}\0".encode() in app
     assert f"{release} {commit}\0".encode() in app
 else:
     assert build_id.encode() + b"\0" in app
@@ -101,7 +103,7 @@ if m6:
         assert plain[offset+16:].startswith(expected_name + b"\0") and pos+size <= area_size
         assert crc_hqx(plain[pos:pos+size], 0) == crc
     cfg_crc, start, size = descriptor(area_size)
-    assert start == 32 and start + area_size + size <= (0x48000 if unified else 0x40000)
+    assert start == 32 and start + area_size + size <= (0x54000 if profile else 0x48000 if unified else 0x40000)
     assert crc_hqx(plain[area_size+32:area_size+size], 0) == cfg_crc
     assert [descriptor(i)[1:] for i in range(96, 224, 32)] == [
         (0xa3000, 0x1b000), (0, 0xa3000), (0xbe000, 4096), (0xbf000, 0x40000)]

@@ -363,7 +363,7 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     // Reject earlier writers before staging, including third-party hosts
     // ignoring the product ID. The web service has an empty flash.bin.
 #if COMPUTE_DUAL
-    const char *tag=fl_len ? (compute_modern ? "UFS6":"UFS5") : (compute_modern ? "RFS5":"RFS2");
+    const char *tag=fl_len ? (compute_modern ? "UFS8":"UFS7") : (compute_modern ? "RFS8":"RFS7");
     if (!own || (fl_len && fl_len!=M6_STORE_LO) || !ota_memeq(b+i-1+16,(const uint8_t *)tag,4)) return -27;
 #elif COMPUTE_MODERN
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS5",4) :

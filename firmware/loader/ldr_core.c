@@ -257,7 +257,11 @@ static int ldr_session(void)
     // generation before opening either directory or writing the application.
     if (!ota_off || ota_len<136 || ota_read(ota_off,sec,136)) return -5;
     for (i=0x48;i+20<=136;++i) {
-#if COMPUTE_MODERN
+#if COMPUTE_LIB6 && COMPUTE_MODERN
+        if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS8",20)) break;
+#elif COMPUTE_LIB6
+        if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS7",20)) break;
+#elif COMPUTE_MODERN
         if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS6",20)) break;
 #else
         if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS5",20)) break;
@@ -265,9 +269,15 @@ static int ldr_session(void)
     }
     if (i+20>136) return -6;
     for (i=0;i<2;++i) {
+#if COMPUTE_LIB6
+        if (ldr_fread(0xbf000u+i*4096,sec,3384)) return -5;
+        if (ota_rd32(sec)==0x3642494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
+            ota_rd32(sec+3044)==0x01900601 && ota_crc16(sec+4,3376,0)==ota_rd32(sec+3380)) break;
+#else
         if (ldr_fread(0xbf000u+i*4096,sec,3044)) return -5;
         if (ota_rd32(sec)==0x3542494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
             ota_crc16(sec+4,3036,0)==ota_rd32(sec+3040)) break;
+#endif
     }
     if (i==2) {
         ldr_records_erase();

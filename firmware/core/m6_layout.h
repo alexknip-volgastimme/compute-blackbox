@@ -9,10 +9,16 @@ extern unsigned compute_modern;
 #define M6_APP_LO 0x4000u
 #endif
 #if COMPUTE_UNIFIED
+#if COMPUTE_LIB6
+#define M6_STORE_LO 0x54000u
+#define STORE_LOW(a,n) (FL_IN(a,n,M6_STORE_LO,LLP_HI) || FL_IN(a,n,LLP_EXT_LO,LLP_EXT_HI))
+#else
 #define M6_STORE_LO 0x48000u
+#define STORE_LOW(a,n) FL_IN(a,n,M6_STORE_LO,M6_STORE_HI)
+#endif
 // JLFS head, descriptor table, tool and nested cfg in the qualified M12 profile.
 #define M6_APP_SLOT (M6_STORE_LO-M6_APP_LO-0x8c0u)
-#define STORE_RANGE(a,n) (FL_IN(a,n,M6_STORE_LO,M6_STORE_HI) || FL_IN(a,n,0xa4000u,0xa5000u) || \
+#define STORE_RANGE(a,n) (STORE_LOW(a,n) || FL_IN(a,n,0xa4000u,0xa5000u) || \
                           FL_IN(a,n,0xa6000u,0xba000u) || FL_IN(a,n,0xbf000u,0xdf000u) || \
                           FL_IN(a,n,0xe5000u,0xe6000u) || \
                           FL_IN(a,n,0xe7000u,0xee000u) || FL_IN(a,n,0xf0000u,0xfd000u))

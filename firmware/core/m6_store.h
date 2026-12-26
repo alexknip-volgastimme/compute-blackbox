@@ -6,12 +6,25 @@
 #else
 #define STORE_COLD
 #endif
-#if COMPUTE_UNIFIED
+#if COMPUTE_LIB6
+enum { STORE_SECTORS=150, STORE_MAGIC=0x3642494c, STORE_PRESET_BANK=254,
+       BANK_COUNT=8, LIB6_SCHEMA=0x01900601, STORE_REV_MAX=0x3fffffff };
+typedef struct {
+    uint32_t uid;
+    uint8_t mask, length, flags, version;
+    char name[32];
+} BankInfo;
+#elif COMPUTE_UNIFIED
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3542494c };
 #else
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_MAGIC=0x3242494c };
 #endif
-enum { STORE_SLOTS = STORE_SECTORS-2,
+enum {
+#if COMPUTE_LIB6
+       STORE_SLOTS=144,
+#else
+       STORE_SLOTS=STORE_SECTORS-2,
+#endif
        STORE_PAYLOAD = M6_SECTOR-256, LEGACY_MAGIC = 0x3646584c,
        FX_FULL = 7, FX_IO, FX_DAMAGED };
 enum { STORE_FX, STORE_IR, STORE_MICRO };
@@ -33,11 +46,20 @@ typedef struct {
     uint32_t magic, revision, inverse;
     StoreEntry entries[STORE_SLOTS];
     uint8_t owner[STORE_SECTORS]; // Zero, one-based full-page owner, or STORE_SHARED.
+#if COMPUTE_LIB6
+    uint16_t reserved;
+    uint32_t schema, next_uid, reserved_words[2];
+    BankInfo bank[BANK_COUNT];
+#endif
     uint32_t checksum;
 } StoreDirectory;
 #if COMPUTE_UNIFIED
 enum { STORE_SHARED=255, STORE_RESERVE=1, STORE_TAIL_ALIGN=16 };
+#if COMPUTE_LIB6
+_Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==3384,"LIB6 layout");
+#else
 _Static_assert(sizeof(StoreEntry)==20 && sizeof(StoreDirectory)==3044,"LIB5 layout");
+#endif
 _Static_assert(STORE_SHARED>(int)STORE_SECTORS && sizeof(StoreDirectory)<=STORE_PAYLOAD,"LIB5 limits");
 
 static unsigned store_tail_bytes(const StoreEntry *e) { return e->size%STORE_PAYLOAD; }
@@ -62,6 +84,12 @@ _Static_assert(STORE_SLOTS<=sizeof store_names/20,"label cache capacity");
 #include "nam_models.h"
 static unsigned store_addr(unsigned s)
 {
+#if COMPUTE_LIB6
+    unsigned p=s<2 ? 0xbf+s : s<72 ? 0x54+s-2 : s<78 ? 0x9b+s-72 :
+        s==78 ? 0xa4 : s<99 ? 0xa6+s-79 : s<129 ? 0xc1+s-99 :
+        s==129 ? 0xe5 : s<137 ? 0xe7+s-130 : 0xf0+s-137;
+    return p*M6_SECTOR;
+#else
     const unsigned moved=(M6_STORE_LO-0x40000u)/M6_SECTOR;
     // Append extents, preserving every deployed LIB3 sector number.
     if (s>=126) return 0xa6000u+(s-126)*M6_SECTOR;
@@ -74,6 +102,7 @@ static unsigned store_addr(unsigned s)
     if (s<32) return 0xbf000u+s*M6_SECTOR;
     if (s<39) return 0xe7000u+(s-32)*M6_SECTOR;
     return 0xf6000u+(s-39)*M6_SECTOR;
+#endif
 }
 #else
 #define STORE_NAME(e) ((e)->name)
@@ -117,14 +146,40 @@ static int store_import(void)
 #else
 static STORE_COLD int store_valid(const StoreDirectory *d)
 {
+#if COMPUTE_LIB6
+    if (!d->revision || d->revision>STORE_REV_MAX || d->schema!=LIB6_SCHEMA || d->reserved ||
+        d->reserved_words[0] || d->reserved_words[1] || d->bank[0].uid!=1 ||
+        d->bank[0].length!=7 || memcmp(d->bank[0].name,"DEFAULT",7)) return 0;
+    unsigned required=1, owned=0;
+    for (unsigned i=0;i<BANK_COUNT;++i) {
+        const BankInfo *b=d->bank+i;
+        if (!b->uid) {
+            if (b->mask || b->length || b->flags || b->version) return 0;
+            continue;
+        }
+        if (b->uid>=d->next_uid || b->flags || b->version!=1 || !b->length || b->length>31 ||
+            b->name[b->length] || b->name[0]==' ' || b->name[b->length-1]==' ') return 0;
+        for (unsigned j=0;j<b->length;++j) if (b->name[j]<32 || b->name[j]>126) return 0;
+        for (unsigned j=0;j<i;++j)
+            if (d->bank[j].uid==b->uid || (b->length==d->bank[j].length &&
+                !memcmp(b->name,d->bank[j].name,b->length))) return 0;
+        for (unsigned m=b->mask;m;m>>=1) required+=m&1;
+    }
+#endif
     uint8_t count[STORE_SLOTS]={0}, shared[STORE_SECTORS]={0};
     if (d->owner[0] || d->owner[1]) return 0;
     for (unsigned s=2;s<STORE_SECTORS;++s) {
         unsigned owner=d->owner[s];
+#if COMPUTE_LIB6
+        if (owner==STORE_PRESET_BANK) { ++owned; continue; }
+#endif
         if (!owner || owner==STORE_SHARED) continue;
         if (owner>STORE_SLOTS) return 0;
         ++count[owner-1];
     }
+#if COMPUTE_LIB6
+    if (owned!=required) return 0;
+#endif
     for (unsigned i=0;i<STORE_SLOTS;++i) {
         const StoreEntry *e=d->entries+i;
         unsigned tail=store_tail_bytes(e), sector=e->tail_sector, off=e->tail_offset*STORE_TAIL_ALIGN;
@@ -132,6 +187,9 @@ static STORE_COLD int store_valid(const StoreDirectory *d)
             if (count[i] || sector || off || e->size) return 0;
             continue;
         }
+        #if COMPUTE_LIB6
+        if (!e->generation || e->generation>d->revision) return 0;
+#endif
         if (e->size<68 || e->size>FX_CAPACITY || e->kind>STORE_MICRO ||
             e->size/STORE_PAYLOAD!=count[i]) return 0;
         if (!tail) {
@@ -183,6 +241,9 @@ static STORE_COLD unsigned store_mount(void)
         if (d.magic != STORE_MAGIC || d.revision != ~d.inverse || d.checksum != store_checksum(&d)) continue;
 #if COMPUTE_UNIFIED
         if (!store_valid(&d)) continue;
+#if COMPUTE_LIB6
+        if (directory_bank>=0 && library.revision==d.revision && memcmp(&d,&library,sizeof d)) return FX_DAMAGED;
+#endif
 #endif
         if (directory_bank < 0 || (int32_t)(d.revision-library.revision) > 0) {
             library = d;
@@ -405,6 +466,20 @@ static STORE_COLD unsigned store_commit(StoreDirectory *next)
 {
     unsigned bank = directory_bank == 0 ? 1 : 0;
     unsigned addr = store_addr(bank);
+#if COMPUTE_LIB6
+    if (!store_ready || library.revision>=STORE_REV_MAX || next->revision!=library.revision+1 ||
+        !store_valid(next)) return FX_ORDER;
+    next->magic=STORE_MAGIC;
+    next->inverse=~next->revision;
+    next->checksum=store_checksum(next);
+    uint8_t *body=(uint8_t *)next;
+    if (store_erase(addr) || store_program(addr+256,body+256,sizeof *next-256) ||
+        store_verify(addr+256,body+256,sizeof *next-256) ||
+        store_program(addr,body,256) || store_verify(addr,body,256)) {
+        store_ready=0;
+        return FX_IO;
+    }
+#else
     next->magic = UINT32_MAX;
     next->inverse = ~next->revision;
     next->checksum = store_checksum(next);
@@ -412,6 +487,7 @@ static STORE_COLD unsigned store_commit(StoreDirectory *next)
         store_verify(addr, (uint8_t *)next, sizeof *next)) return FX_IO;
     next->magic = STORE_MAGIC;
     if (store_program(addr, &next->magic, 4) || store_verify(addr, (uint8_t *)next, 4)) return FX_IO;
+#endif
     library = *next;
     directory_bank = bank;
     store_ready = 1;
@@ -512,6 +588,9 @@ static STORE_COLD unsigned store_change_kind(uint32_t id, const uint8_t *file, u
         if (rc != FX_DAMAGED) return rc;
     }
 
+#if COMPUTE_LIB6
+    if (library.revision>=STORE_REV_MAX) return FX_ORDER;
+#endif
     StoreDirectory next = library;
     ++next.revision;
     StoreEntry *e = &next.entries[slot];
@@ -541,7 +620,9 @@ static STORE_COLD unsigned store_change_kind(uint32_t id, const uint8_t *file, u
             tail_end=store_pack_tail(&next,slot,file+full*STORE_PAYLOAD);
             if (!tail_end) return FX_FULL;
         }
+#if !COMPUTE_LIB6
         if (store_free_sectors(&next)<STORE_RESERVE) return FX_FULL;
+#endif
 #else
         if (kind!=STORE_MICRO) memcpy(e->name, file+(kind==STORE_IR ? 20 : 40), sizeof e->name);
         unsigned needed = (size+STORE_PAYLOAD-1)/STORE_PAYLOAD;

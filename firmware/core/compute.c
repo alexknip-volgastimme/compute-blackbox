@@ -644,8 +644,8 @@ void fm1_cstart(void)
     // Native SPLs map the JLFS head to the same virtual address. Never
     // infer the profile from the USB client, BLE name or untrusted package.
     unsigned slot=*(const volatile uint32_t *)0x02000028u;
-    if (slot!=0x43740u && slot!=0x41740u) fm1_enter_uboot();
-    compute_modern=slot==0x41740u;
+    if (slot!=0x4f740u && slot!=0x4d740u) fm1_enter_uboot();
+    compute_modern=slot==0x4d740u;
 #endif
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;

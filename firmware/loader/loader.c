@@ -39,6 +39,10 @@
 #define FELUCCA_ID "ota-COMPUTE-Backup_005"
 #elif COMPUTE_MODERN && COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-V23_005"
+#elif COMPUTE_LIB6 && COMPUTE_MODERN
+#define FELUCCA_ID "ota-OpenPocket_907"
+#elif COMPUTE_LIB6
+#define FELUCCA_ID "ota-OpenPocket_906"
 #elif COMPUTE_MODERN
 #define FELUCCA_ID "ota-OpenPocket_905"
 #elif COMPUTE_SERVICE_V4 && FROM_V20

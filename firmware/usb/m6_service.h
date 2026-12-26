@@ -85,11 +85,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #else
             "|Legacy"
 #endif
-            "|LIB5|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+            "|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
         _Static_assert(sizeof identity-1<=STORE_REPLY_BYTES-8,"firmware identity reply");
         reply[7]=FX_OK;
 #if COMPUTE_DUAL
-        static const char other[]="COMPUTE|" COMPUTE_VERSION "|Modern|LIB5|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+        static const char other[]="COMPUTE|" COMPUTE_VERSION "|Modern|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
         _Static_assert(sizeof other==sizeof identity,"profile width");
         memcpy(reply+n,compute_modern ? other : identity,sizeof identity-1);
 #else
