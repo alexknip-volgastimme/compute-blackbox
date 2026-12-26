@@ -166,7 +166,9 @@ done
 iis_obj=$b/iis.o
 core_flags=
 if [ "$expanded" = 1 ]; then
-    core_flags="-Oz -Xclang -mlink-bitcode-file -Xclang $sdk/iis.bc"
+    # Use the r3 short hardware repeat for fixed-size copies in the LIB5
+    # core. Keep the separately timed DSP/ASRC, radio and loader flags.
+    core_flags="-Oz -mllvm -pi32v2-enable-rep-memop -Xclang -mlink-bitcode-file -Xclang $sdk/iis.bc"
     iis_obj=
 else
     "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$iis_obj"
