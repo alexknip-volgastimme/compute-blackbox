@@ -600,6 +600,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1128350258,
+      "version": 1,
+      "name": "CAB2",
+      "category": "Cab",
+      "panelButton": "CAB",
+      "file": "pedal-effects-v1/CAB2.llfx",
+      "sha256": "2b706813ab3c81d86f2e3c709f7ac4e5a3b65805908b8d1329d64326325a4a3b",
+      "packageBytes": 7548,
+      "stateBytes": 2432,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1162949442,
       "version": 2,
       "name": "3 BAND EQ",
