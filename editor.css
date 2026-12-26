@@ -200,13 +200,20 @@ dialog::backdrop {background:#000b}
 .resource-tools>details {padding:4px 9px;border-left:2px solid var(--line)}
 .catalog-tools {color:var(--dim)}
 .catalog-tools .row {margin-left:auto}
-.memory-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;border-block:1px solid var(--line)}
+.memory-totals {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;border-block:1px solid var(--line)}
 .memory-totals>div {min-width:0;padding:8px}
 .memory-totals>div+div {border-left:1px solid var(--line)}
 .memory-totals dt {color:var(--dim)}
 .memory-totals dd {margin:0;color:var(--paper);font-variant-numeric:tabular-nums}
 #memory-view [data-kind=ir] {--memory-color:#9bd799}
 #memory-view [data-kind=nam] {--memory-color:#d0a7eb}
+#memory-view [data-kind=bank] {--memory-color:#51e7bf}
+#memory-view [data-kind=micro] {--memory-color:#ffb68c}
+#memory-empty:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--dim);margin-top:8px}
+#editor-view #memory-empty button {max-width:100%;overflow-wrap:anywhere;border-color:var(--memory-color);color:var(--memory-color);font-size:1rem}
+#editor-view .memory-tile[data-kind=bank]::before {content:"PRESET BANK";font-size:.75rem;line-height:1;color:var(--memory-color)}
+#editor-view .memory-tile[data-kind=bank] small {color:var(--memory-color);line-height:1.1}
+#editor-view .memory-tile[data-kind=bank]>span {font-size:.95rem;line-height:1;max-width:100%;-webkit-line-clamp:1}
 #memory-map {position:relative;min-width:0}
 #editor-view .memory-tile {
   position:absolute;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;

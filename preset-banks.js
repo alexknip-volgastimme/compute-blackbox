@@ -3,6 +3,7 @@ import {storageRequest,le32,importBankRows,installedEffects} from "./llfx.js?v=l
 import {crc32} from "./stock-assets.js?v=native-5";
 import {sha256hex} from "./pxpkg.js";
 import {checkPreset} from "./lib6.js";
+import {sectorBytes} from "./lib5-space.js";
 const enc=new TextEncoder(),dec=new TextDecoder();
 const validName=s=>typeof s==="string" && /^[ -~]{1,31}$/.test(s) && s===s.trim();
 const get=(p,i)=>new DataView(p.buffer,p.byteOffset,p.byteLength).getUint32(i,true);
@@ -164,19 +165,19 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     const enabled=!!device?.demo || device?.firmwareInfo?.layout==="LIB6";
     panel.hidden=!enabled;
     if(!enabled) {key=null;return;}
-    if(key===s.rev && current) return;
     // A normal parameter edit changes the sound revision but not the directory.
-    if(key!==null && current && key.bank===s.bank && key.library===s.library && key.owner===device) {
+    if(key!==null && current && key.bank===s.bank && key.library===s.library && key.owner===device && key.free===s.free) {
       for(const row of banks) {row.rev=s.rev;row.dirty=s.dirty;}
-      return;
+      return banks;
     }
     const rows=await readBanks(link);
     if(rows[0].rev!==s.rev) throw Object.assign(Error("Bank changed."),{pedalStatus:5});
-    banks=rows;current=rows[rows[0].active];key={bank:s.bank,library:s.library,owner:device};
-    select.replaceChildren(...rows.filter(b=>b.uid).map(b=>new Option(b.name+" · "+b.count+"/40 · "+b.pages*4+" KiB",b.index)));
+    banks=rows;current=rows[rows[0].active];key={bank:s.bank,library:s.library,owner:device,free:s.free};
+    select.replaceChildren(...rows.filter(b=>b.uid).map(b=>new Option(b.name+" · "+b.count+"/40 · "+b.pages*sectorBytes/1024+" KiB",b.index)));
     select.value=current.index;
-    $("bank-space").textContent=(current.free*3.75).toFixed(2)+" KiB free";
+    $("bank-space").textContent=(current.free*sectorBytes/1024).toFixed(2)+" KiB free";
     $("bank-delete").disabled=$("bank-rename").disabled=!current.index;
     $("bank-import").disabled=$("bank-new").disabled=rows.every(b=>b.uid);
+    return banks;
   };
 }

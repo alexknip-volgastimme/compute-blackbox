@@ -4,7 +4,7 @@ import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
 import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
 
 const headerBytes=7, entryBytes=37;
-const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",free:"Free space"};
+const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",bank:"Preset bank",free:"Free space"};
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
@@ -71,6 +71,18 @@ export async function readUsage(link,current=()=>true) {
   return snapshot;
 }
 
+// The directory counts banks and a spare together. Reuse the Presets
+// panel's list to show individual banks without additional USB/BLE reads.
+function splitBanks(snapshot,banks) {
+  if (!snapshot.transaction) return;
+  const rows=(banks ?? []).filter(b=>b.uid).map(b=>({
+    kind:"bank",id:b.uid,name:b.name,count:b.count,active:b.index===b.active,allocated:b.pages*sectorBytes
+  }));
+  if (!rows.length || rows.reduce((n,b)=>n+b.allocated,0)!==snapshot.banks)
+    throw Error("Preset banks changed during refresh.");
+  snapshot.entries=snapshot.entries.filter(e=>e.kind!=="banks").concat(rows);
+}
+
 // Split the longest side near half the weight while reserving enough room
 // for both groups to fit readable tiles, even in a densely filled mobile map.
 function place(entries,x,y,width,height,minWidth,minHeight) {
@@ -118,6 +130,8 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     retry.hidden=!retryable;
   }
   function totals(snapshot={}) {
+    $("reserved").parentElement.hidden=!snapshot.transaction;
+    $("reserved").textContent=kb(snapshot.transaction);
     $("used").textContent=kb(snapshot.entries?.reduce((sum,entry)=>sum+entry.allocated,0));
     $("free").textContent=kb(snapshot.free===undefined ? undefined : snapshot.free-(snapshot.reserve ?? 0));
   }
@@ -133,7 +147,8 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     $("description").textContent=[
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
-      entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
+      entry.kind==="bank" ? entry.count+"/40 presets · "+kb(entry.allocated)+(entry.active ? " · Active" : "") :
+        entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
       usage && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
         `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
       ["","Damaged","Incompatible"][entry.status],
@@ -142,17 +157,18 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     $("add").hidden=!module || !!entry.status;
     $("remove").hidden=!module && entry.kind!=="ir";
     $("remove").textContent=entry.kind==="ir" ? "Delete IR" : "Uninstall";
-    $("library").textContent=entry.kind==="ir" ? "Replace in Library" : "Open Library";
+    $("library").textContent=entry.kind==="bank" ? "Open Presets" : entry.kind==="ir" ? "Replace in Library" : "Open Library";
     controls();
   }
   function layout() {
     width=Math.floor(map.getBoundingClientRect().width);
-    if (width<=4 || !entries.length) return;
+    const tiles=entries.filter(e=>e.allocated);
+    if (width<=4 || !tiles.length) return;
     const minWidth=Math.min(112,width), minHeight=72;
-    const height=Math.max(320,Math.ceil(entries.length/Math.floor(width/minWidth))*minHeight);
+    const height=Math.max(320,Math.ceil(tiles.length/Math.floor(width/minWidth))*minHeight);
     map.style.height=height+"px";
-    place(entries,0,0,width,height,minWidth,minHeight);
-    const labels=entries.filter(e=>e.kind!=="llfx").map(({tile})=>tile.firstElementChild);
+    place(tiles,0,0,width,height,minWidth,minHeight);
+    const labels=tiles.filter(e=>e.kind!=="llfx").map(({tile})=>tile.firstElementChild);
     for (const label of labels) label.classList.remove("compact");
     const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
     for (const label of clipped) label.classList.add("compact");
@@ -168,7 +184,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     usage=snapshot;
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
-    entries=snapshot?.entries.filter(e=>["llfx","ir","nam"].includes(e.kind)) ?? [];
+    entries=snapshot?.entries.slice() ?? [];
     if (snapshot?.free>snapshot?.reserve) entries.push({kind:"free",name:"Free space",allocated:snapshot.free-snapshot.reserve});
     entries.sort((a,b)=>b.allocated-a.allocated || a.name.localeCompare(b.name));
     for (const e of entries) {
@@ -176,16 +192,22 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       const name=document.createElement("span");
       const size=document.createElement("small");
       button.type="button";
-      button.className="memory-tile";
+      if (e.allocated) button.className="memory-tile";
       button.dataset.kind=e.kind;
       if (e.kind==="llfx") {
         const label=categoryName(category(e));
         button.style.setProperty("--memory-color",categoryColor(label));
       }
-      button.title=e.name+" · "+kb(e.allocated);
+      const info=e.kind==="bank" ? e.count+"/40 · "+kb(e.allocated) : kb(e.allocated);
+      button.title=e.name+" · "+info;
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
       button.onclick=()=>{select(e);details.showModal();};
+      e.tile=button;
+      if (!e.allocated) {
+        button.textContent=button.title;
+        continue;
+      }
       if (e.kind==="llfx") {
         for (const part of e.name.split(/(\s+)/)) {
           if (!part.trim()) {
@@ -197,12 +219,16 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
           name.append(word);
         }
       } else name.textContent=e.name;
-      size.textContent=kb(e.allocated);
+      size.textContent=info;
       button.append(name,size);
-      e.tile=button;
     }
-    map.replaceChildren(...entries.map(e=>e.tile));
-    map.hidden=!entries.length;
+    // List empty banks without giving them any area on the map.
+    const empty=entries.filter(e=>!e.allocated);
+    $("empty").hidden=!empty.length;
+    $("empty").replaceChildren("Empty banks",...empty.map(e=>e.tile));
+    const tiles=entries.filter(e=>e.allocated);
+    map.replaceChildren(...tiles.map(e=>e.tile));
+    map.hidden=!tiles.length;
     select(entries.find(e=>key(e)===previous));
     if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
     layout();
@@ -235,10 +261,10 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     paint();
     report(device ? "Reading USERSPACE…" : "Connect a pedal to view USERSPACE.");
   }
-  async function sync(link,current,s,interrupted) {
+  async function sync(link,current,s,interrupted,banks) {
     if (device!==current || !visible()) return;
-    if (attempt?.revision===s.library && attempt.free===s.free) return;
-    const request=attempt={revision:s.library,free:s.free};
+    if (attempt?.revision===s.library && attempt.free===s.free && attempt.banks===banks) return;
+    const request=attempt={revision:s.library,free:s.free,banks};
     const valid=()=>device===current && attempt===request && visible();
     map.ariaBusy="true";
     controls();
@@ -246,6 +272,9 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     try {
       const snapshot=await readUsage(link,valid);
       if (!valid()) return;
+      if (banks && (snapshot.revision!==s.library || snapshot.free!==s.free))
+        throw Error("USERSPACE changed during refresh.");
+      splitBanks(snapshot,banks);
       request.revision=snapshot.revision;
       request.free=snapshot.free;
       totals(snapshot);

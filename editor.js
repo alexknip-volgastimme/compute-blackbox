@@ -325,6 +325,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return openAdd(state,undefined,false,entry.id);
     },
     library:entry=>{
+      if (entry.kind==="bank") {
+        $("tab-sound").click();
+        $("bank-list").focus();
+        $("banks").scrollIntoView({block:"nearest"});
+        return;
+      }
       $("tab-library").click();
       if (entry.kind!=="ir") return;
       $("ir-controls").open=true;
@@ -1656,8 +1662,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
-    await syncBanks(link,device,s);
-    await memory.sync(link,device,s,interrupted);
+    const banks=await syncBanks(link,device,s);
+    await memory.sync(link,device,s,interrupted,banks);
     if (selectedDevice!==device) return;
     if (!fast && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
