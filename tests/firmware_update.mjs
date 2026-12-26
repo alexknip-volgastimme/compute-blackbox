@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // One ordinary OTA per profile on a synthetic 1 MiB NOR, using the real host loader.
-import {expandLibrary} from "../web/unified.js";
+import {expandLibrary,readDirectory} from "../web/unified.js";
 import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
 import {execFileSync,spawn} from "node:child_process";
 import {once} from "node:events";
@@ -48,6 +48,19 @@ async function dryRun(pkg) {
 
 mkdirSync("build/host",{recursive:true});
 globalThis.fetch=async p=>new Response(read("web/"+p));
+// Exercise both catalog copies, occupied pages, four scenes and unrelated
+// user bytes on all six directed transitions of the current LIB5 trio.
+const trio=new Set(["0.8.3-fix","0.8.4-dma","0.8.5-lib6-proxy"]);
+const occupied=execFileSync("python3",["-c",`
+import sys
+sys.path.insert(0,"tools/compumulator")
+from fixture import prepare, unified_fixture
+p="web/modules/pedal-effects-v1/"
+fixture=prepare([p+"KENTAUR.llfx"],16,scenes=[1,0,1,1],
+                ir=p+"ir/Atlanta.llir",library_modules=[p+"NAM-DUAL.llfx"])
+sys.stdout.buffer.write(unified_fixture(fixture,expanded=True,packed=True))
+`]);
+const compiled=new Set();
 const candidate="0.5.2-dma2";
 const rollback="0.5.0-blefix";
 const parallel="0.6.1-parallel", ui="0.6.2-ui", dma3="0.5.2-dma3";
@@ -56,6 +69,8 @@ for (const [base,target,prior] of [[defaultVersion,"0.7.7-memory"],["0.7.7-memor
   [defaultVersion,"0.8.2-dma"],["0.8.2-dma",defaultVersion],
   ["0.8.1",defaultVersion],
   ["0.8.3",defaultVersion,"0e41d0cb1efb"],
+  ["0.8.5-lib6-proxy",defaultVersion],[defaultVersion,"0.8.5-lib6-proxy"],
+  ["0.8.5-lib6-proxy","0.8.4-dma"],["0.8.4-dma","0.8.5-lib6-proxy"],
   ["0.8.4-dma",defaultVersion],[defaultVersion,"0.8.4-dma"],
   ["0.8.3",defaultVersion],[defaultVersion,"0.8.3"],
   [defaultVersion,"0.7.10-ble"],["0.7.10-ble",defaultVersion],
@@ -103,10 +118,24 @@ for (const modern of [false,true]) {
   nor.set(part(previous.image,0));
   nor.set(expandLibrary(nor,false,true,current.layout==="LIB5"));
   nor.fill(0x57,0x48000,0x9a000);
+  if (trio.has(base) && trio.has(target)) {
+    assert.deepEqual(part(previous.image,100),part(current.image,100));
+    nor.set(occupied,0x48000);
+    // Non-erased markers even in otherwise unused upper sectors.
+    for (const [lo,hi] of [[0x9a,0xbf],[0xe5,0x100]]) {
+      for (let i=lo;i<hi;i++) if (nor[i*4096]===255) nor.fill(i^0x75,i*4096,i*4096+128);
+    }
+    assert.equal(readDirectory(nor,true,true,true).files.size,3);
+  }
   write(path+".nor",nor);
   write(path+".up",current.image);
   write(path+".wrong",other.image);
-  await run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+Number(modern),"tests/stock.c","-o",path],{stdio:"inherit"});
+  // The host model depends only on the hardware profile. Each invocation
+  // still starts with a fresh process, NOR, source and destination package.
+  if (!compiled.has(path)) {
+    await run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+Number(modern),"tests/stock.c","-o",path],{stdio:"inherit"});
+    compiled.add(path);
+  }
   const params={stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}};
   await run(path,[path+".nor",path+".wrong"],params);
   if (current.layout==="LIB5") {
@@ -121,7 +150,7 @@ for (const modern of [false,true]) {
   const output=new Uint8Array(read(path+".out"));
   assert.deepEqual(output.slice(start,0x48000),part(current.image,0).slice(start));
   assert.deepEqual(output.slice(0,start),nor.slice(0,start));
-  assert.deepEqual(output.slice(0x48000,0xba000),nor.slice(0x48000,0xba000));
-  assert.deepEqual(output.slice(0xbf000,0xe0000),nor.slice(0xbf000,0xe0000));
+  assert.deepEqual(output.slice(0x48000,0xe0000),nor.slice(0x48000,0xe0000));
+  assert.deepEqual(output.slice(0xe5000),nor.slice(0xe5000));
   console.log("PASS",current.profile,base,"→",target,"CLI, OTA, previous loader, boot and library");
 }

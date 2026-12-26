@@ -1,0 +1,32 @@
+{
+  "version": "0.8.5-lib6-proxy",
+  "label": "COMPUTE 0.8.5-lib6-proxy",
+  "product": "COMPUTE",
+  "build": "fb1bfdb8cd6c",
+  "llfxAbi": "1.4",
+  "packages": [
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.8.5-lib6-proxy-Legacy-BlackBox.fwsc",
+      "size": 303941,
+      "sha256": "4c2ab2ce33def1d86762773c4307126ef16740c31e9cb72583d5db534421893f",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS5",
+      "profile": "Legacy",
+      "protocolId": "BlackBox_974"
+    },
+    {
+      "model": "BlackBox",
+      "file": "COMPUTE-0.8.5-lib6-proxy-Modern-BlackBox.fwsc",
+      "size": 303940,
+      "sha256": "a36550e66e59cc0f2d380e9a22c096d0ef17f17fb10a870da040ca0f2b58c45d",
+      "firmware": "COMPUTE",
+      "layout": "LIB5",
+      "loader": "UFS6",
+      "appStart": 24576,
+      "profile": "Modern",
+      "protocolId": "BlackBox_975"
+    }
+  ]
+}
