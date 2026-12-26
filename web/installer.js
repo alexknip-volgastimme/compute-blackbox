@@ -2,15 +2,15 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
-import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-895a6066f1a6";
+import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-88a4f23f8fc3";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-da20ffc3c579";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-a25b6fc9a70d";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-da20ffc3c579";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-a25b6fc9a70d";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -44,6 +44,8 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
+const factory6=(selected,pkg)=>pkg?.layout==="LIB6" &&
+  ["BlackBox_020","BlackBox_023",lib5Factory].includes(selected?.id?.text);
 const transition=(selected,pkg)=>!!selected && !!pkg && (lib6Writers.includes(selected.id?.text) ||
   (pkg.layout==="LIB6" && /^BlackBox_97[45]$/.test(selected.id?.text)) ||
   (pkg.layout==="LIB5" && /^BlackBox_97[67]$/.test(selected.id?.text)));
@@ -51,7 +53,7 @@ const cleanRequired=(selected,pkg)=>!!selected && !!pkg &&
   !transition(selected,pkg) && (pkg.layout==="LIB5" ? selected.firmwareInfo?.layout!=="LIB5" : selected.firmwareInfo?.layout==="LIB5");
 const migration=(selected,pkg)=>{
   const id=selected?.id;
-  return transition(selected,pkg) || ["LIB4","LIB5"].includes(pkg?.layout) && (migrationServices.includes(id?.text) ||
+  return factory6(selected,pkg) || transition(selected,pkg) || ["LIB4","LIB5"].includes(pkg?.layout) && (migrationServices.includes(id?.text) ||
     (id && (id.model==="BlackBox" || id.model==="") &&
      (id.text!==pkg.product || cleanRequested || cleanRequired(selected,pkg))));
 };
@@ -84,9 +86,10 @@ function render() {
     $("device-"+action).disabled = writing || probing || (action==="rom" && (unconfirmed || !hasStore(id)));
   $("devinfo").hidden = !id;
   $("install").hidden = !!loader;
-  const clean=cleanRequired(device,build) && !loader;
-  $("mode-label").hidden=!!loader || legacyLink || clean || crossing || build?.layout==="LIB6";
-  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean || crossing || build?.layout==="LIB6";
+  const clean=(factory6(device,build) || cleanRequired(device,build)) && !loader;
+  const canReset=build?.layout!=="LIB6" || installed?.layout==="LIB6";
+  $("mode-label").hidden=!!loader || legacyLink || clean || crossing || !canReset;
+  $("clean-install").disabled=writing || probing || !!loader || legacyLink || !build || clean || crossing || !canReset;
   $("clean-install").checked=clean || cleanRequested;
   $("install").textContent=$("clean-install").checked ? "Clean Install" : "Install COMPUTE";
   $("clean-install-note").hidden=!(clean || cleanRequested || (loader && migration(device,build)));
@@ -156,22 +159,30 @@ async function install(resume,withBackup=false) {
   const migrate=migration(selected,build);
   const started=performance.now();
   const reset=cleanRequired(selected,build) || cleanRequested;
+  const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
   const withBasic=!legacyLink && $("basic-modules").checked;
   let flashed=false, cancelled=false;
-  const firmwareProgress=(kind,n)=>progress(kind,n,withBasic);
+  const firmwareProgress=(kind,n)=>progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
   writing = true;
   render();
   $("msg").textContent = "";
   $("state").textContent = "Updating";
   firmwareProgress("start");
   try {
-    const folder=transition(selected,build) ? await chooseBackupFolder(resume) : withBackup ? await chooseBackupFolder(true) : null;
+    const folder=factory6(selected,build) ? await chooseBackupFolder() : transition(selected,build) ? await chooseBackupFolder(resume) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles() : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
       let returned;
+      if(reset6) {
+        const choice=await confirmStorage("Clean Install?",
+          "Delete all banks, modules, presets and settings after restart? The installer will first create a backup.","Clean Install");
+        if(!choice) throw Error("Clean Install cancelled.");
+        const source=await midi.selectedLink(selected);
+        try { await saveBackup(source); } finally {source.close();}
+      }
       if (migrate) {
         const writer=new Updater(updater.access,log,{...updater.t,perRequest:0});
         returned=await installUnified(writer,selected,build,folder,(pct,label)=>{
@@ -190,9 +201,21 @@ async function install(resume,withBackup=false) {
         } else await pinned.installOn(await pinned.find(),build.image,build.product,firmwareProgress);
       }
       flashed=true;
+      if(reset6) {
+        const back=await pinned.identify();
+        if(back?.id.text!==build.product) throw Error("Check the pedal after restart. Reset cancelled.");
+        const link=await midi.selectedLink({...back,input:updater.access.inputs.get(back.inputId),output:updater.access.outputs.get(back.outputId)});
+        try {
+          const info=await readFirmwareInfo(link,undefined,true);
+          if(info?.build!==build.build || info.layout!=="LIB6") throw Error("Unexpected build. Reset cancelled.");
+          await clear(link,storageStatus);
+          returned={...back,clean:true};
+        } finally { link.close(); }
+        if(!modules) progress("done");
+      }
       firmwareInstalled(build.version);
       if (modules) {
-        firmwareProgress("done");
+        progress("done",undefined,true);
         const warning="Please wait. Do not disconnect USB.";
         $("msg").textContent=warning;
         const back=returned || await pinned.identify();
@@ -295,7 +318,7 @@ async function manage(action,file) {
           const count=kind=>archive.files.filter(f=>f.kind===kind).length;
           choice=await confirmStorage("Restore user data?",
             "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
-            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets");
+            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets"+(archive.banks ? " in the active bank · "+archive.banks.length+" banks" : ""));
         } else {
           choice=await confirmStorage("Reset COMPUTE data?",
             "This will permanently delete all installed LLFX modules, presets, user micro presets, IRs and NAM captures, and reset pedal settings to defaults. The installed firmware is kept.","Reset");

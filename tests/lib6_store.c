@@ -160,6 +160,78 @@ static void stress(LlpPreset p)
     puts("1000 selection deltas, 128 full-store rewrites, full growth refused");
 }
 
+static unsigned object_faults(unsigned id,unsigned size,unsigned kind,unsigned generation)
+{
+    StoreDirectory before=library;
+    memcpy(prior,nor,sizeof nor);
+    unsigned start=mutations;
+    assert(!store_change_kind(id,size ? file : NULL,size,generation,kind));
+    unsigned commands=mutations-start;
+    StoreDirectory after=library;
+    static uint8_t expected[sizeof nor];
+    memcpy(expected,nor,sizeof nor);
+    for (unsigned j=1;j<=commands;++j) for (fraction=0;fraction<4;++fraction) {
+        memcpy(nor,prior,sizeof nor);
+        reboot();
+        cut_at=mutations+j;
+        assert(store_change_kind(id,size ? file : NULL,size,generation,kind)==FX_IO);
+        cut_at=0;
+        reboot();
+        int committed=!memcmp(&library,&after,sizeof library);
+        assert(committed || !memcmp(&library,&before,sizeof library));
+        const uint8_t *state=committed ? expected : prior;
+        for (unsigned s=2;s<STORE_SECTORS;++s) if (library.owner[s]) {
+            unsigned off=store_addr(s);
+            assert(!memcmp(state+off,nor+off,M6_SECTOR));
+        }
+    }
+    memcpy(nor,expected,sizeof nor);
+    reboot();
+    return commands*4;
+}
+
+static void objects(void)
+{
+    provision();
+    const char *names[]={"KENTAUR.llfx","NAM-DUAL.llfx","ir/Atlanta.llir","squash.llfx"};
+    unsigned ops=0;
+    for (unsigned i=0;i<4;++i) {
+        char path[128];
+        snprintf(path,sizeof path,"web/modules/pedal-effects-v1/%s",names[i]);
+        unsigned n=read_file(path,file,sizeof file);
+        unsigned id=i==2 ? fx_u16(file+6)+1u : fx_u32(file+12);
+        ops+=object_faults(id,n,i==2 ? STORE_IR : STORE_FX,0);
+        assert(!store_file(i,fx_transfer,NULL) && !memcmp(fx_transfer,file,n));
+    }
+    for (unsigned i=0;i<4;++i) {
+        StoreEntry e=library.entries[i];
+        assert(!store_file(i,file,NULL));
+        if (e.kind==STORE_FX) {
+            uint32_t version=e.version+1;
+            memcpy(file+16,&version,4);
+            uint32_t crc=fx_crc32(file,e.size-4);
+            memcpy(file+e.size-4,&crc,4);
+            ops+=object_faults(e.id,e.size,e.kind,e.generation);
+            e=library.entries[i];
+        }
+        ops+=object_faults(e.id,0,e.kind,e.generation);
+    }
+    assert(store_free_sectors(&library)==147);
+    unsigned n=read_file("web/modules/pedal-effects-v1/squash.llfx",file,sizeof file);
+    for (unsigned i=0;i<144;++i) {
+        uint32_t id=0x74000000+i;
+        memcpy(file+12,&id,4);
+        uint32_t crc=fx_crc32(file,n-4);
+        memcpy(file+n-4,&crc,4);
+        assert(!store_change(id,file,n,0));
+    }
+    reboot();
+    for (unsigned i=0;i<144;++i) assert(!store_file(i,fx_transfer,NULL));
+    unsigned start=mutations;
+    assert(store_change(0x75000000,file,n,0)==FX_FULL && mutations==start);
+    printf("LLFX, NAM, IR add/replace/delete %u cuts, 144 object remount PASS\n",ops);
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -211,6 +283,7 @@ int main(int argc,char **argv)
     assert(bank_counts[0]==40 && store_free_sectors(&library)==139);
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }
     assert(store_free_sectors(&library)==147);
+    objects();
     imports_and_power(p);
     stress(p);
     puts("PASS");
