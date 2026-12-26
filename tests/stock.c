@@ -34,7 +34,7 @@ static uint32_t fl_jedec_ram(void) { return 0x856014; }
 #include "../firmware/loader/stock_usb.h"
 #endif
 
-static uint8_t nor[ST_META], seed[ST_META], result[ST_META], host[ST_META+sizeof meta+sizeof stage];
+static uint8_t nor[ST_META], seed[ST_META], result[ST_META], host[ST_META+sizeof meta+sizeof stage+1024];
 static uint8_t reply[640];
 static uint32_t nr, now, limit, calls, cut, requests, drop;
 static jmp_buf loss;
@@ -86,7 +86,10 @@ static int ldr_fread(uint32_t a,void *p,uint32_t n) {
 static unsigned first_erase[256];
 #endif
 static int ldr_erase(uint32_t a) {
-#if COMPUTE_SERVICE_LIB6
+#if COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
+    assert(!(a%4096) && (writable(a) || a==ST_VM ||
+       (a>=(COMPUTE_MODERN ? 0xa0000 : 0xa6000) && a<0xba000 && a!=0xa3000 && a!=0xa5000)));
+#elif COMPUTE_SERVICE_LIB6
     assert(!(a%4096) && (writable(a) || (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN)));
 #elif COMPUTE_LAYOUT
     assert(!(a%4096) && (a<0xbd000 || (a>=ST_BANK && a<ST_END)));
@@ -99,7 +102,10 @@ static int ldr_erase(uint32_t a) {
     memset(nor+a,255,4096); return 0;
 }
 static int ldr_prog(uint32_t a,const void *p,uint32_t n) {
-#if COMPUTE_SERVICE_LIB6
+#if COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
+    assert(n && (a&255)+n<=256 && (writable(a&~4095u) || a==STOCK_PIN ||
+        (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
+#elif COMPUTE_SERVICE_LIB6
     assert(n && (a&255)+n<=256 && (writable(a&~4095u) || a==BACKUP_TAG || a==BACKUP_RECORD));
 #elif COMPUTE_LAYOUT
     assert(n && (a&255)+n<=256 && (a+n<=0xbd000 || (a>=ST_BANK && a+n<=ST_END)));
@@ -159,8 +165,8 @@ static int session(void) {
 static void restart(void) {
     cut=drop=0;
     uint8_t head[32];
-    memcpy(head,nor+0x4000,32); ldr_sfc(head,32,0,0x980f);
-    if (ota_rd16(head)==ota_crc16(head+2,30,0) && !memcmp(nor+0x4000,result+0x4000,32)) {
+    memcpy(head,nor+LDR_APP_LO,32); ldr_sfc(head,32,0,0x980f);
+    if (ota_rd16(head)==ota_crc16(head+2,30,0) && !memcmp(nor+LDR_APP_LO,result+LDR_APP_LO,32)) {
         // Loss during final scratch retirement: app and all sounds must already match.
         assert(!memcmp(nor,result,ST_COPY));
         assert(!memcmp(nor+0xb9000,result+0xb9000,sizeof nor-0xb9000));
@@ -185,7 +191,7 @@ static void fault(unsigned operation,unsigned request) {
         assert(request && rc<0);
     }
 #if COMPUTE_STOCK == 2
-    if (pending(nor+OTA_RES) && erased(nor+0x4000,ST_BLOCK)) assert(!stock_leave());
+    if (pending(nor+OTA_RES) && erased(nor+LDR_APP_LO,ST_BLOCK)) assert(!stock_leave());
 #endif
     restart();
 }
