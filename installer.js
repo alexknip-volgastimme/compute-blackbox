@@ -2,8 +2,8 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
-import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-85faa2171049";
+import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
+import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-e03d9173188a";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
@@ -45,7 +45,7 @@ function log(text) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 const factory6=(selected,pkg)=>pkg?.layout==="LIB6" &&
-  ["BlackBox_020","BlackBox_023",lib5Factory].includes(selected?.id?.text);
+  factorySource(selected?.id);
 const transition=(selected,pkg)=>!!selected && !!pkg && (lib6Writers.includes(selected.id?.text) ||
   (pkg.layout==="LIB6" && /^BlackBox_97[45]$/.test(selected.id?.text)) ||
   (pkg.layout==="LIB5" && /^BlackBox_97[67]$/.test(selected.id?.text)));

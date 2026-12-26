@@ -8,7 +8,6 @@ import {readLibrary,convertLibrary} from "./lib6.js";
 export const up6=["ota-COMPUTE-Up6_001","ota-COMPUTE-Up6_002"];
 export const down6=["ota-COMPUTE-Down6_001","ota-COMPUTE-Down6_002"];
 export const stock6=["ota-COMPUTE-Stock6_001","ota-COMPUTE-Stock6_002"];
-export const lib6Writers=[...up6,...down6];
 export const unifiedID="ota-COMPUTE-Backup_003", factoryID="ota-COMPUTE-From20_003",
   rollbackID="ota-COMPUTE-V20_003";
 export const writerID="ota-COMPUTE-Backup_004", familyID="ota-COMPUTE-Factory_004",
@@ -17,18 +16,49 @@ export const nativeFactory="ota-COMPUTE-Factory_005", modernWriter="ota-COMPUTE-
   modernStock="ota-COMPUTE-V23_005";
 export const lib5Factory="ota-COMPUTE-Factory_010", lib5Writer="ota-COMPUTE-Backup_006",
   lib5ModernWriter="ota-COMPUTE-Backup_007", lib5Stock="ota-COMPUTE-V20_006", lib5ModernStock="ota-COMPUTE-V23_006";
-export const factoryServices=[factoryID,familyID,nativeFactory,lib5Factory];
-const backupWriters=[...lib6Writers,unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter];
-export const migrationServices=[...backupWriters,...factoryServices];
 export const previousLegacy="ota-COMPUTE-Legacy_006", previousModern="ota-COMPUTE-Modern_006",
   previousFactory="ota-COMPUTE-Factory_006";
 export const legacy7="ota-COMPUTE-Legacy_007", modern7="ota-COMPUTE-Modern_007";
 export const layoutLegacy="ota-COMPUTE-Legacy_008", layoutModern="ota-COMPUTE-Modern_008",
   layoutFactory="ota-COMPUTE-Factory_009";
 export const factory7="ota-COMPUTE-Factory_007";
-export const layoutFactories=[layoutFactory,factory7,previousFactory];
-export const layoutServices=[layoutLegacy,layoutModern,...layoutFactories,legacy7,modern7,previousLegacy,previousModern];
+// Retain the exact old identities, bytes and SHA pins for interrupted sessions.
+// New operations use the current revision of the same protocol and layout.
+const revisions=[
+  ["USB_004","USB_005","33998a1f01ee2b155f579b49361a9d479b02ff524c376ad91b7707a8ec91c50e"],
+  ["Factory_010","Factory_011","83a0c52594f600c3a96399ffda02c1a9c39d1da3aef38543131505cec1c2c6b2"],
+  ["Factory_005","Factory_013","c23aab871dc013f68c1f9dbdd7984d5838e72714558e1844af9e7ec783d02cba"],
+  ["Factory_009","Factory_012","74b6bc00241a8b3a50f07af146b157b47b58fcf7ed2bded9f0d56f4eae8ee29a"],
+  ["Legacy_008","Legacy_009","5008fa78ac64d756e7953073d6efcfba38d65620928c5b2ab875d2d0fa423b6f"],
+  ["Modern_008","Modern_009","43921f8c6b77e00d8320dff6adb18654b24cacb3f18bcf63bd12313ba146c633"],
+  ["Up6_001","Up6_003","4faf8846642ff35a54803333577324d72a738421b8defa533931e45d4713da50"],
+  ["Up6_002","Up6_004","800ec899a2124059a9db30dcd044e42ef6578a857ced2e5907c0f0d9096652c3"],
+  ["Down6_001","Down6_003","0a5a9cba732e9c3ffe4e6543d27e6184312c153b4d7fca30406f63b2d80d0e52"],
+  ["Down6_002","Down6_004","28a77e4dfa8212c9c6d355691cdec478524141224375c5a3bc89bb08cdd5fd36"],
+  ["Stock6_001","Stock6_003","edcc96dfb1fffd5f7cb1466b5c866f51158cb4e824d6cdadb896409d6b948db1"],
+  ["Stock6_002","Stock6_004","f1b11aa2fa536d922097dc6b8f3284f2c837d504d72e166e7d4edfb0d2aaf6a4"],
+  ["Backup_006","Backup_008","377c69b8214a6987c9ae545a280b54ae7833c13d5dd28aef35c36506725e7c42"],
+  ["Backup_007","Backup_009","9e75d6099b486194853042159bc82eaf74c3a9e5d8fad65218d1c969fbf95e06"],
+  ["Backup_004","Backup_010","9265a11f38b8afdd69cebceda1fa67cd446a83c9b1c0418acfd084fc062eaaa4"],
+  ["Backup_005","Backup_011","9345f08a5182f799193322bf6c0bde28411502f0ef4c33d8d894bbc7ed5fc7a6"],
+  ["V20_006","V20_007","877d51c11ecf17dbf7e3b02f5ec3c6930bff844fcf6f0d0f429cc1902c683d9b"],
+  ["V23_006","V23_007","62a724b600b725924ebaca5c4675855a8f41088acdc961903bbeb4ef66dd7eb8"],
+  ["V20_004","V20_008","b26a51f79a57e9865b1bfbe9235af172084917f879641c6b276b82ae69ee6af6"],
+  ["V23_005","V23_008","cb07f7c41d96b65353e1c7c3050baf4d0b050f4bb6799ea05bf9e7ac6abdeeaf"],
+].map(([old,id,hash])=>({role:"ota-COMPUTE-"+old,id:"ota-COMPUTE-"+id,hash,
+  file:id.toLowerCase().replace("_","-")+".bin"}));
+export const revisionPaths=Object.fromEntries(revisions.map(r=>[r.id,r.file]));
+export const currentService=role=>revisions.find(r=>r.role===role)?.id ?? role;
+export const serviceRole=id=>revisions.find(r=>r.id===id)?.role ?? id;
+export const allRevisions=ids=>[...new Set([...ids,...ids.map(currentService)])];
+export const lib6Writers=allRevisions([...up6,...down6]);
+export const factoryServices=allRevisions([factoryID,familyID,nativeFactory,lib5Factory]);
+const backupWriters=allRevisions([...lib6Writers,unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter]);
+export const migrationServices=[...backupWriters,...factoryServices];
+export const layoutFactories=allRevisions([layoutFactory,factory7,previousFactory]);
+export const layoutServices=allRevisions([layoutLegacy,layoutModern,...layoutFactories,legacy7,modern7,previousLegacy,previousModern]);
 const serviceHashes={
+  ...Object.fromEntries(revisions.map(r=>[r.id,r.hash])),
   [up6[0]]:"fdfd4d921d870f2e5d2b80b214c06876d9a6b420b01c2a9b0d71c0bdb49be217",
   [up6[1]]:"af12d9ab6e4122b2db4ab028cddf852cb7d87cafa21281adcdce5addb3486357",
   [down6[0]]:"1b3e93898305f30b21ab1a8d33e4929c631fd8acbf0c35273980011ca88262f7",
@@ -162,16 +192,28 @@ export async function officialImage(bytes,version=20) {
   return image;
 }
 
-function calibration(raw,base) {
+function journal(raw,base) {
   const vm=raw.subarray(base,base+4096), records=new Map();
   require(u32(vm,0)===0x55aaaa55,"Missing radio calibration at 0x"+base.toString(16)+". V20 could reinitialize Bluetooth.");
-  for (let i=4;i+4<=vm.length && u32(vm,i)!==0xffffffff;) {
+  let i=4;
+  for (;i+4<=vm.length && u32(vm,i)!==0xffffffff;) {
     const bits=u32(vm,i)>>>8, n=bits>>>12;
     const value=vm.subarray(i+4,i+4+n);
     require(n && value.length===n && (crc16(value)&255)===vm[i],"Invalid RF record.");
     records.set(bits&4095,value);
     i+=4+n;
   }
+  return {records,length:i};
+}
+
+function journalLength(raw) {
+  const {length}=journal(raw,0xbd000);
+  require(blank(raw.subarray(0xbd000+length,0xbe000)),"Non-erased data after VM journal.");
+  return length;
+}
+
+function calibration(raw,base) {
+  const {records}=journal(raw,base);
   for (const [key,n] of [[106,2],[107,7],[108,20],[187,68]])
     require(records.get(key)?.length===n,"Incomplete RF calibration.");
   const trims=records.get(187);
@@ -231,12 +273,16 @@ async function sourceNOR(archive,image,ufw,profile,stagedCapture) {
     require(backupHead(raw)===0xbd000 && geometry(u32(archive,8)),"Missing Modern calibration or unsupported NOR.");
     require(blank(raw.subarray(0xa3000,0xa4000)) && blank(raw.subarray(0xa5000,0xa6000)) &&
       blank(raw.subarray(0xba000,0xbd000)),"Unrecognized reserved Modern VM data.");
-  } else require(equal(raw.subarray(0,start),image.subarray(0,start)),"SPL or configuration differs from V20.");
+  } else if (!equal(raw.subarray(0,start),image.subarray(0,start))) {
+    const serviceSHA256=await sha256hex(ufw.subarray(1024));
+    require(await sha256hex(raw.subarray(0,start))==="dd49e3c322bd57c5aab62d70e7d6512344b0c39fa56253c5ec04f6984229e452" &&
+      revisions.some(r=>r.hash===serviceSHA256),"SPL or configuration differs from known V20-compatible stock.");
+  }
   // V20 app.bin ends at A4280, nested cfg extends through A4F77.
   // Older boards can instead have their only live VM here. Copy it
   // locally before the first tail erase. Never guess at an unknown log.
   const sector=a=>raw.subarray(a,a+4096);
-  const serviceHash=await sha256hex(ufw.subarray(1024));
+  const serviceHash=await serviceForChip(ufw,u32(archive,8));
   const layout=libraryLayout(raw), unified=!!layout;
   if (modern) require(unified && [stock6[1],modernStock,lib5ModernStock].some(id=>serviceHash===serviceHashes[id]),"Use the Modern stock service.");
   else require(unified===[stock6[0],rollbackID,stockWriterID,lib5Stock].some(id=>serviceHash===serviceHashes[id]),"Wrong service for this source layout.");
@@ -446,7 +492,7 @@ export async function readSnapshot(bytes,hash,services) {
 // including its unused bytes. A product string alone is not sufficient.
 export async function checkNativeBackup(bytes,loadBuild) {
   const {raw,layout,staged,jedec}=await readSnapshot(bytes,"",[]);
-  require([0x856014,0xef4014,0xc84014,0xc22014].includes(jedec),"Unsupported recovery NOR.");
+  require(geometry(jedec),"Unsupported recovery NOR.");
   require(!staged && ["LIB5","LIB6"].includes(layout) && equal(bytes.subarray(12,-32),raw),
     "A direct, idle LIB5 or LIB6 capture is required.");
   if(layout==="LIB5") readLibrary(raw,layout);
@@ -457,11 +503,17 @@ export async function checkNativeBackup(bytes,loadBuild) {
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
       return version;
   }
+  // Archived 0.8.8 e8e465483ed3 (PR #36). These are the physical application
+  // ranges only. The physical SPL and the archive still pass all checks above.
+  const previous088=start===0x4000 ?
+    "daba25cfa796994d3a8d9c731b08f4d7f5847c399326069aaa670950ad49196f" :
+    "a23744319f72a5396ab4b99236cdbae85b11cb65f3d9049b67989cc93e4ad2a6";
+  if (layout==="LIB6" && await sha256hex(raw.subarray(start,end))===previous088) return "0.8.8";
   throw Error("The running application does not match a verified recovery package. No changes were made.");
 }
 
 export async function backupPlan(snapshot,current,ufw,active=false,safety=null) {
-  const hash=await sha256hex(ufw.subarray(1024));
+  const hash=await serviceForChip(ufw,u32(current,8));
   if (backupWriters.some(id=>hash===serviceHashes[id]))
     return unifiedPlan(snapshot,current,ufw,active,safety);
   require(nativeStart(snapshot.raw)===0x4000,"Modern snapshots need the native writer.");
@@ -512,7 +564,17 @@ const digestOf=async b=>new Uint8Array(await crypto.subtle.digest("SHA-256",b));
 function sectorTable(out,raw) {
   for (let a=0;a<0x100000;a+=4096) put32(out,a/1024,crc32(raw.subarray(a,a+4096)));
 }
-const geometry=chip=>[0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
+export const newNOR=chip=>chip===0xeb6014 || chip===0xb36014;
+const geometry=chip=>newNOR(chip) || [0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
+
+// Classify by verified binary, never the USB string alone. An old service
+// cannot write a newly admitted chip even if its layout protocol matches.
+async function serviceForChip(ufw,chip) {
+  const sha=await sha256hex(ufw.subarray(1024));
+  const revision=revisions.find(r=>r.hash===sha);
+  require(geometry(chip) && (!newNOR(chip) || revision),"Unsupported NOR or old RAM service. Restart with the current installer.");
+  return revision ? serviceHashes[revision.role] : sha;
+}
 function applicationLibrary(code,slot,modern) {
   if (slot===(modern ? 0x4d740 : 0x4f740) && code.includes(modern ? "UFS8":"UFS7") &&
       ["1.4","1.5"].some(abi=>code.includes((modern ? "|Modern|" : "|Legacy|")+"LIB6|"+abi+"|"))) return "LIB6";
@@ -542,17 +604,50 @@ async function legacyVM(raw) {
   require(blank(raw.subarray(0xa6000,0xba000)),"Unrecognized legacy VM records.");
 }
 
+// A stock restart request is 80 checksummed bytes and a 32-byte filename.
+// The length is the occupied part of the relocated journal, not a constant.
+function factoryRecord(raw,r,base,retired=false) {
+  const id=decoder.decode(raw.subarray(r+8,r+24));
+  if (!/^ota-BlackBox_0(?!00)[0-9]{2}$/.test(id)) return false;
+  const expected=new Uint8Array(112);
+  expected.set([13,90,1,90,65,84],2);
+  expected.set(ascii(id),8);
+  put32(expected,40,0xbd000);
+  put32(expected,44,journalLength(raw));
+  put32(expected,72,base);
+  expected.set(ascii("ota.bin"),88);
+  if (!retired) put16(expected,0,crc16(expected.subarray(2,80)));
+  return equal(raw.subarray(r,r+112),expected) && blank(raw.subarray(r+112,r+256));
+}
+
+// The vendor OTA loader occupies five sectors before the three-sector
+// Factory stage replaces its tail. V20 also leaves a previous first sector
+// at B7000 on devices updated twice (#27). Never skip an arbitrary gap.
+const stockLoaders=[
+  // Size, SHA-256 after the relocated header, SHA-256 of the second sector.
+  [19969,"32c2186875342fe1c89c537a6429590ca92b9b3151c1e5e6db4a54e4a72be957","53d670ce90e2d651913b2417f8c10ea611db6277c5700873502e6818fe3652f8"],
+  [19958,"f1f757c0885ff8777e1df761d71fe9cbd47c0ce32eab8e5ee73829e5f88ee8c0","9d0671fed8f8fc233971737128c79243dd0f6da41cadd6d5377b5f7863b98524"]
+];
+async function stockRemainder(raw) {
+  const prefix=async a=>{
+    const row=stockLoaders.find(([size])=>loaderSize(raw,a)===size);
+    require(row && u16(raw,a+2)===65535 && equal(raw.subarray(a+27,a+32),ascii("SHA-2")) &&
+      await sha256hex(raw.subarray(a+32,a+4096))===row[1],"Unknown factory OTA header or payload at "+address(a)+".");
+    return row;
+  };
+  if (!blank(raw.subarray(0xb7000,0xb8000))) await prefix(0xb7000);
+  const loader=await prefix(0xb8000);
+  require(await sha256hex(raw.subarray(0xb9000,0xba000))===loader[2],"Unknown factory OTA continuation at 0xB9000.");
+}
+
 export function factoryStage(raw,ufw,product) {
   // The factory header has uninitialised padding after LOADER.BIN.
   // Validate the header CRC, exact compressed loader and stock restart request.
   const a=0xba000, r=0xbcf00, n=ufw.length-1024;
-  require(n>8192 && n<=0x2d00 && u32(raw,a+4)===a && u32(raw,a+8)===n &&
-    u16(raw,a)===crc16(raw.subarray(a+2,a+32)) &&
-    equal(raw.subarray(a+16,a+27),ascii("LOADER.BIN\0")) &&
+  require(n>8192 && n<=0x2d00 && loaderSize(raw,a)===n && u16(raw,a+2)===65535 &&
     equal(raw.subarray(a+32,a+n),ufw.subarray(1056)) &&
     blank(raw.subarray(a+n,0xbcd00)) && blank(raw.subarray(0xbcd40,r)) &&
-    pendingAt(raw,r) && u16(raw,r) && u32(raw,r+72)===a &&
-    /^ota-BlackBox_0(?!00)[0-9]{2}\0$/.test(decoder.decode(raw.subarray(r+8,r+25))) &&
+    u16(raw,r) && factoryRecord(raw,r,a) &&
     (!product || equal(raw.subarray(r+8,r+25),ascii("ota-"+product+"\0"))),"Unverified stock staging or VM location.");
 }
 
@@ -565,7 +660,7 @@ export function migrationStarted(raw,factory) {
 // header, payload and config CRCs, and map JLFS at the native address with this chip key.
 export async function migrationSource(archive,ufw,factory) {
   const raw=await verifiedArchive(archive);
-  const hash=await sha256hex(ufw.subarray(1024));
+  const hash=await serviceForChip(ufw,u32(archive,8));
   const service=(factory ? factoryServices : backupWriters).find(id=>serviceHashes[id]===hash);
   require(service && (u32(archive,8)===0x856014 ||
     ([...lib6Writers,writerID,familyID,nativeFactory,modernWriter,lib5Writer,lib5ModernWriter,lib5Factory].includes(service) && geometry(u32(archive,8)))),"Unsupported NOR geometry or migration service.");
@@ -587,12 +682,14 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
       blank(raw.subarray(0xa5000,0xa6000)),"Unsupported Modern VM placement.");
     application(raw,base,base,true);
     require(!migrationStarted(raw,true) && vm===0xbd000,"Factory OTA did not save the journal at BD000.");
-    for (let a=base;a<0xba000;a+=4096) {
+    const ordinary=a=>{
       const page=raw.subarray(a,a+4096);
-      require(blank(page) || (a!==0xa4000 && equal(page,raw.subarray(0xbd000,0xbe000))),
-        "Unknown VM data at 0x"+a.toString(16)+". Keep the original firmware.");
-    }
-    clean.fill(255,0xba000,0xbd000);
+      return blank(page) || (a!==0xa4000 && equal(page,raw.subarray(0xbd000,0xbe000)));
+    };
+    for (let a=base;a<0xb7000;a+=4096)
+      require(ordinary(a),"Unknown VM data at "+address(a)+". Keep the original firmware.");
+    if (![0xb7000,0xb8000,0xb9000].every(ordinary)) await stockRemainder(raw);
+    clean.fill(255,0xb7000,0xbd000);
     layout="factory";
   } else {
     if (!blank(raw.subarray(OTA,END)) && !(allowRetired && await retiredLoader(raw,OTA,END))) checkStage(raw,ufw);
@@ -629,8 +726,9 @@ export async function transitionPlan(archive,current,ufw,build,chosen,staged=fal
   require(layout==="LIB5" && build.layout==="LIB6" || layout==="LIB6" && build.layout==="LIB5",
     "Expected a native LIB5 ↔ LIB6 transition.");
   const start=nativeStart(raw), modern=start===0x6000, six=build.layout==="LIB6";
-  const service=(six ? up6 : down6)[+modern];
-  require(serviceHashes[service]===await sha256hex(ufw.subarray(1024)),"Wrong RAM service.");
+  const role=(six ? up6 : down6)[+modern], sha=await sha256hex(ufw.subarray(1024));
+  const service=allRevisions([role]).find(id=>serviceHashes[id]===sha);
+  require(service,"Wrong RAM service.");
   const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
   require(app?.crcOk && app.len===(six?0x54000:0x48000) &&
     build.product==="BlackBox_"+((six?976:974)+Number(modern)),"Wrong target profile.");
@@ -677,7 +775,7 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   const tag=factory?0xbcd00:TAG;
   const start=nativeStart(live);
   require(start===nativeStart(raw),"Backup and pedal use different native layouts.");
-  const hash=await sha256hex(ufw.subarray(1024));
+  const hash=await serviceForChip(ufw,chip);
   if (!factory) require((start===0x6000)===[up6[1],down6[1],modernWriter,lib5ModernWriter].some(id=>hash===serviceHashes[id]),
     "Writer and SPL profile differ.");
   if (layout==="LIB5") require([...down6,lib5Writer,lib5ModernWriter,lib5Factory].some(id=>hash===serviceHashes[id]),"Use the LIB5 writer.");
@@ -690,6 +788,10 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   }
   const before=safety ? (await verifiedArchive(safety)).slice() : live.slice();
   if (safety) require(u32(safety,8)===chip,"Different NOR.");
+  if (factory && resume) {
+    for (const [a,b] of [[0,start],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,tag],[tag+64,0xbf000],[0xfd000,0x100000]])
+      require(equal(before.subarray(a,b),live.subarray(a,b)),"Protected factory data changed.");
+  }
   if (!factory) {
     if (!blank(before.subarray(OTA,END))) checkStage(before,ufw);
     before.fill(255,OTA,END);
@@ -712,7 +814,7 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   if (!migration && (layout==="LIB5" || sourceLayout==="LIB5"))
     require(layout===sourceLayout,"Clean Install COMPUTE before restoring a LIB5 backup from this pedal.");
   if (!source && !expanded) {
-    require(await sha256hex(ufw.subarray(1024))===serviceHashes[writerID],"Use the legacy restore service.");
+    require(hash===serviceHashes[writerID],"Use the legacy restore service.");
     require(equal(before.subarray(0xa3000,0xbf000),raw.subarray(0xa3000,0xbf000)),
       "Protected VM differs. Use a backup from this pedal.");
   }
@@ -728,6 +830,15 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
     const stage=relocated(ufw,OTA,END-OTA);
     target.set(stage,OTA);
     before.set(stage,OTA);
+  }
+  if (resume) {
+    // The writer completes and verifies both halves before the first erase.
+    const pin=live.subarray(tag,tag+64);
+    if (!pin.subarray(0,32).every((v,i)=>(v^pin[i+32])===255)) {
+      const unbound=live.slice();
+      unbound.fill(255,tag,tag+64);
+      require(equal(before,unbound),"Device data changed before transaction pin was complete.");
+    }
   }
   if (!resume && active) require(equal(live,before),"Device changed since safety copy.");
   const transfer=new Uint8Array(0x100000+1056+32+1024);
@@ -782,6 +893,9 @@ async function knownJournal(raw,a,vm=0xbd000) {
 // Factory services. The last sector can disappear with the restart
 // record. Only accept that exact prefix when the whole sector is erased.
 const loaderBodies=[
+  [11484,"a55a5256c905abae995d02ad31f6ac7fcde93f30c6b7f44f2fc60355461a2c99","b7d6a2033a87cbdfb68c6188dea240fded5812b0d154b997173def9a50f8f571"],
+  [11253,"d02c3f78bdeeab606b3871e7228a2b3dbc5bf4184184ff4b3f9b6f2cbb138ded","30de38c29db00788a5155c13731b5ac1bc675ecc5f0671516c257e2551fe93ee"],
+  [11484,"0856bb0e4225c13c462d49f6881fd374c1a5623120df826ac29c36a52240a0d5","3ead5e9166e0a30e87027a5458615e955c5cbdc68ce6cb028c2296f4af514e43"],
   [11192,"75b3416aeeb46ca7616c9a8886609e9e2a33db64a0403ce9424fe695db20ca93","19423355ddab06e77b255b20d4661ffc3579e5eb3056a0cc26cbe9b6f99a871e"],
   [11020,"597b45fa7993cf641d99d7997a491adf2db8cb8b45787eee09a83b447c8f4071","49b73c8999da38cfc7d774c3b00b4dfc57d7e5f278fd662f7898c369cb21f09e"],
   [11096,"4eb3a04b3100398e9a4ed14dc92175cbb43bda64b398e9c767dddc99908f29e9","dc4d3d5521c7d5c489366241929fe55b4fa13d3cad131ae2d037501c6be6977f"],
@@ -819,21 +933,14 @@ async function retiredLoader(raw,base,end) {
     if (!blank(raw.subarray(base+size,record))) return false;
     if (!blank(raw.subarray(record,end))) {
       // stock_leave invalidates only the CRC16 of the 112-byte record.
-      const expected=new Uint8Array(112);
-      expected.set([13,90,1,90,65,84],2);
-      put32(expected,72,base);
       if (base===OTA) {
+        const expected=new Uint8Array(112);
+        expected.set([13,90,1,90,65,84],2);
+        put32(expected,72,base);
         expected.set(ascii("ota-FM-1_015"),8);
-      } else {
-        const id=decoder.decode(raw.subarray(record+8,record+24));
-        if (!/^ota-BlackBox_0(?!00)[0-9]{2}$/.test(id)) return false;
-        expected.set(ascii(id),8);
-        put32(expected,40,0xbd000);
-        put32(expected,44,173);
-        expected.set(ascii("ota.bin"),88);
-      }
-      if (!equal(raw.subarray(record,record+112),expected) ||
-          !blank(raw.subarray(record+112,end))) return false;
+        if (!equal(raw.subarray(record,record+112),expected) ||
+            !blank(raw.subarray(record+112,end))) return false;
+      } else if (!factoryRecord(raw,record,base,true)) return false;
     }
   }
   const hash=await sha256hex(raw.subarray(base+32,prefix ? cut : base+size));
@@ -859,14 +966,17 @@ export async function directScratch(raw) {
 
 // A later two-sector OTA can replace BB and erase BC, leaving only
 // the first page of a previously canceled three-sector Factory service.
-const factoryFirstPages={
-  11192:"1e630e7053c6cfea6e1e88167b42f9a4fa55fefe6ce3f5341872bca3437bac65",
-  11020:"1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
-  11222:"001914b5d135300e8407577304f9d2946cfcf877e1faa149f30104ef83d175ea",
-  11478:"8d5dc91be90231fed0a50ec493e8311041e760e8f4aef353974ffbf82fad9483",
-  11224:"10376d8b7d4da12acd5c4232c9897b30116d7f23ac1d923c1d5393860e9ac12b",
-  11096:"da912eb7e18359825d33d42884233e45800e72db05587400bd940f719fdfbfd5",
-};
+const factoryFirstPages=new Set([
+  "11192:1e630e7053c6cfea6e1e88167b42f9a4fa55fefe6ce3f5341872bca3437bac65",
+  "11020:1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
+  "11222:001914b5d135300e8407577304f9d2946cfcf877e1faa149f30104ef83d175ea",
+  "11478:8d5dc91be90231fed0a50ec493e8311041e760e8f4aef353974ffbf82fad9483",
+  "11224:10376d8b7d4da12acd5c4232c9897b30116d7f23ac1d923c1d5393860e9ac12b",
+  "11096:da912eb7e18359825d33d42884233e45800e72db05587400bd940f719fdfbfd5",
+  "11484:b03839558aa50c1cc4aa29c56178ab5949fb4271ababef2f6f0fd066f120832a",
+  "11253:73bb3a51efc8fba5be0024127e3c622fe4c4bc8ece3f20c6732ed3857e4368df",
+  "11484:f9b45a353bbf9708194a41bd41e4b805de869a67fc5021cbe200999204ad8c0e",
+]);
 
 export async function restartArea(raw) {
   const pages=[0xba000,0xbb000,0xbc000];
@@ -887,7 +997,7 @@ export async function restartArea(raw) {
   if (base!==0xbc000 && await retiredLoader(raw,base,0xbd000))
     return "retired OTA loader at "+address(base);
   if (base===0xba000 && await retiredLoader(raw,0xbb000,0xbd000) &&
-      factoryFirstPages[loaderSize(raw,base)]===await sha256hex(raw.subarray(base+32,0xbb000)))
+      factoryFirstPages.has(loaderSize(raw,base)+":"+await sha256hex(raw.subarray(base+32,0xbb000))))
     return "retired OTA loaders at 0xBA000 and 0xBB000";
   const rf=remaining.find(a=>u32(raw,a)===0x55aaaa55);
   require(!rf,"Protected RF journal at "+address(rf || base)+" differs from 0xBD000.");
@@ -998,7 +1108,7 @@ export async function matchOriginal(original,archive) {
 export async function layoutPlan(archive,ufw,{image,bank,version,snapshot,sourceProduct}) {
   const raw=await verifiedArchive(archive), chip=u32(archive,8);
   const from=await knownHead(raw), modern=from===0x6000;
-  const hash=await sha256hex(ufw.subarray(1024));
+  const hash=await serviceForChip(ufw,chip);
   const factory=layoutFactories.some(id=>hash===serviceHashes[id]);
   if (factory) factoryStage(raw,ufw,sourceProduct);
   const services=modern ? [layoutModern,modern7,previousModern] : [layoutLegacy,legacy7,previousLegacy];
