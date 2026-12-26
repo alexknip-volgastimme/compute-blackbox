@@ -49,6 +49,9 @@ class Nor:
         self.cut = self.flip = None
         self.erased = []
 
+    def writable(self, addr):
+        return r.HEAD <= addr < r.SIZE and not any(a <= addr < b for a,b in r.PROTECTED)
+
     def execute(self, cmd, out, count, timeout):
         op, addr, length = struct.unpack_from(">HIH", cmd)
         if op in (usb.RUN_APP, usb.ONLINE_DEVICE):
@@ -58,7 +61,7 @@ class Nor:
             if addr == self.flip:
                 self.data[addr] ^= 1
             return bytes(self.data[addr:addr+count])
-        assert r.HEAD <= addr < r.SIZE and not any(a <= addr < b for a,b in r.PROTECTED)
+        assert self.writable(addr)
         if op == usb.ERASE_SECTOR:
             assert not addr % r.BLOCK
             self.erased.append(addr)

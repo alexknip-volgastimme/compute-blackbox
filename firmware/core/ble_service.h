@@ -37,7 +37,7 @@ static struct {
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
-#if DMA_EVIDENCE
+#if COMPUTE_UNIFIED && COMPUTE_BLE
 static unsigned dma_radio_mode(void) { return bt.mode; }
 #endif
 static int external_midi_ready(void)
@@ -168,6 +168,10 @@ static void bt_set(unsigned mode)
     BT_PHASE(BT_WAKE);
     if (responsive && !bt_cpu_handshake()) result=BT_AUDIO;
     BT_PHASE(BT_RESUME);
+#if COMPUTE_UNIFIED && COMPUTE_BLE
+    // Do not attribute callbacks during RF activation to the prior role.
+    budget_changed|=1;
+#endif
     if (!store_resume_audio(previous)) result=BT_AUDIO;
     bt_cpu_checkpoint();
     if (result || !mode) {

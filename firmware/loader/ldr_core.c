@@ -235,9 +235,15 @@ static int ldr_session(void)
     /* 1b. the device's own layout: on a head this loader does not know, nothing is written, and the pedal goes back to
      * its own firmware (the records go, the host is told why: 0xF1000000 + the reason, 1 to 5; then loader.c resets) */
     if ((rc = ldr_head_ok()) != 0) {
+#if COMPUTE_LIB6
+        // A retry can already have an incomplete app. A failed head
+        // read must never retire the only remaining restart request.
+        return -3;
+#else
         ldr_records_erase();
         (void)ota_read(0xF1000000u + (uint32_t)-rc, sec, 8);
         return LDR_REFUSED + rc;
+#endif
     }
     /* 2. the package's app area must decrypt with this chip's key */
     if ((rc = ldr_chip_key(&key)) != 0)
@@ -257,7 +263,11 @@ static int ldr_session(void)
     // generation before opening either directory or writing the application.
     if (!ota_off || ota_len<136 || ota_read(ota_off,sec,136)) return -5;
     for (i=0x48;i+20<=136;++i) {
-#if COMPUTE_MODERN
+#if COMPUTE_LIB6 && COMPUTE_MODERN
+        if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS8",20)) break;
+#elif COMPUTE_LIB6
+        if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS7",20)) break;
+#elif COMPUTE_MODERN
         if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS6",20)) break;
 #else
         if (ota_memeq(sec+i,(const uint8_t *)"FELUCCA-LOADER-1UFS5",20)) break;
@@ -265,21 +275,40 @@ static int ldr_session(void)
     }
     if (i+20>136) return -6;
     for (i=0;i<2;++i) {
+#if COMPUTE_LIB6
+        if (ldr_fread(0xbf000u+i*4096,sec,3384)) return -5;
+        if (ota_rd32(sec)==0x3642494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
+            ota_rd32(sec+3044)==0x01900601 && ota_crc16(sec+4,3376,0)==ota_rd32(sec+3380)) break;
+#else
         if (ldr_fread(0xbf000u+i*4096,sec,3044)) return -5;
         if (ota_rd32(sec)==0x3542494c && ota_rd32(sec+4)==~ota_rd32(sec+8) &&
             ota_crc16(sec+4,3036,0)==ota_rd32(sec+3040)) break;
+#endif
     }
     if (i==2) {
+#if COMPUTE_LIB6
+        return -5;
+#else
         ldr_records_erase();
         (void)ota_read(0xf1000006u,sec,8);
         return LDR_REFUSED-6;
+#endif
     }
 #endif
     /* 2b. the whole package first: nothing is erased for a damaged one */
     if ((rc = ldr_check(fl_off, fl_size, want, sc, sec)) != 0)
         return rc;
     /* 3. app area, sector by sector */
+#if COMPUTE_LIB6
+    // Retain the old app for a no-op. On the first real difference
+    // invalidate its head before writing any body sector. Publish the
+    // first page once, after all other pages have been checked.
+    int head_erased=0;
+    for (uint32_t n=1;n<=LDR_NSEC;++n) {
+        s=n==LDR_NSEC ? LDR_APP_LO : LDR_APP_LO+n*4096;
+#else
     for (s = LDR_APP_LO; s < LDR_APP_HI; s += 0x1000u) {
+#endif
         uint32_t again;
         for (again = 0;; again++) {                      /* as checked in 2b, else read it again */
             for (k = 0; k < 0x1000u; k += 512u)
@@ -295,11 +324,27 @@ static int ldr_session(void)
         if (!ota_memeq(sec, cur, 0x1000u)) {
             uint32_t tries;
             for (tries = 0; tries < 2u; tries++) {
-                if (ldr_erase(s))
-                    return -9;
-                for (k = 0; k < 0x1000u; k += 256u)
+#if COMPUTE_LIB6
+                if (!head_erased || (s==LDR_APP_LO && tries)) {
+                    if (ldr_erase(LDR_APP_LO) || ldr_fread(LDR_APP_LO,cur,4096)) return -9;
+                    for (k=0;k<4096;++k) if (cur[k]!=255) return -9;
+                    head_erased=1;
+                }
+                if (s!=LDR_APP_LO && ldr_erase(s)) return -9;
+                k=s==LDR_APP_LO ? 256 : 0;
+#else
+                if (ldr_erase(s)) return -9;
+                k=0;
+#endif
+                for (; k < 0x1000u; k += 256u)
                     if (ldr_prog(s + k, sec + k, 256))
                         return -10;
+#if COMPUTE_LIB6
+                if (s==LDR_APP_LO) {
+                    if (ldr_fread(s+256,cur+256,3840) || !ota_memeq(cur+256,sec+256,3840)) return -8;
+                    if (ldr_prog(s,sec,256)) return -10;
+                }
+#endif
                 if (ldr_fread(s, cur, 0x1000u))
                     return -8;
                 if (ota_memeq(sec, cur, 0x1000u))

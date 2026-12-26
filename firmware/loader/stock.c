@@ -85,6 +85,14 @@ static int lib4_vm(uint32_t a)
 static int user_directory_present(unsigned generation)
 {
     for (unsigned a=0xbf000;a<=0xc0000;a+=4096) {
+#if COMPUTE_SERVICE_LIB6
+        if (ldr_fread(a,actual,3384)) return 0;
+        if (ota_rd32(actual+4)!=~ota_rd32(actual+8)) continue;
+        if ((!generation || generation==6) && ota_rd32(actual)==0x3642494cu &&
+            ota_rd32(actual+3044)==0x01900601 && ota_crc16(actual+4,3376,0)==ota_rd32(actual+3380)) return 1;
+        if (generation==5 && ota_rd32(actual)==0x3542494cu &&
+            ota_crc16(actual+4,3036,0)==ota_rd32(actual+3040)) return 1;
+#else
         if (ldr_fread(a,actual,3044)) return 0;
         uint32_t magic=ota_rd32(actual);
 #if COMPUTE_SERVICE_LIB5 && FROM_V20
@@ -97,6 +105,7 @@ static int user_directory_present(unsigned generation)
 #endif
         if (valid && ota_rd32(actual+4)==~ota_rd32(actual+8) &&
             ota_crc16(actual+4,3036,0)==ota_rd32(actual+3040)) return 1;
+#endif
     }
     return 0;
 }
@@ -104,10 +113,17 @@ static int user_directory_present(unsigned generation)
 
 static int writable(uint32_t a)
 {
+#if COMPUTE_SERVICE_LIB6 && COMPUTE_BACKUP
+    // Physical allowlist independent of host-supplied flags, including retries.
+    return !(a&4095u) && ((a>=LDR_APP_LO && a<0xa3000) || a==0xa4000 ||
+        (a>=0xa6000 && a<0xba000) || (a>=0xbf000 && a<0xdf000) ||
+        a==0xe5000 || (a>=0xe7000 && a<0xee000) || (a>=0xf0000 && a<0xfd000));
+#else
 #if COMPUTE_SERVICE_V3 && COMPUTE_BACKUP
     if (meta[24] && lib4_vm(a)) return 1;
 #endif
     return (a>=LDR_APP_LO && a<ST_APP_END) || (a>=ST_BANK && a<ST_END);
+#endif
 }
 
 static int pending(const uint8_t *p)

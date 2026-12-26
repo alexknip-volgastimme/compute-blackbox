@@ -11,13 +11,34 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/compute-180.png">
 <link rel="manifest" href="./editor.webmanifest">
 <script type="importmap">
-{"imports":{"./llfx.js?v=editor-081":"./llfx.js?v=dma-085","./llfx.js?v=dma-082":"./llfx.js?v=dma-085"}}
+{
+  "imports": {
+    "./editor-firmware.js?v=1": "./editor-firmware.js?v=lib6-1",
+    "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-1",
+    "./lib5-space.js": "./lib5-space.js?v=lib6-1",
+    "./lib6.js": "./lib6.js?v=lib6-1",
+    "./llfx.js?v=dma-082": "./llfx.js?v=lib6-1",
+    "./llfx.js?v=dma-085": "./llfx.js?v=lib6-1",
+    "./llfx.js?v=editor-081": "./llfx.js?v=lib6-1",
+    "./memory.js?v=editor-081": "./memory.js?v=lib6-1",
+    "./packing.js": "./packing.js?v=lib6-1",
+    "./preset-banks.js": "./preset-banks.js?v=lib6-1",
+    "./pxota.js?v=identity-1": "./pxota.js?v=lib6-1",
+    "./pxpkg.js": "./pxpkg.js?v=lib6-1",
+    "./recovery.js?v=editor-081": "./recovery.js?v=lib6-1",
+    "./stock-midi.js?v=editor-081": "./stock-midi.js?v=lib6-1",
+    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=lib6-1",
+    "./transition.js": "./transition.js?v=lib6-1",
+    "./unified.js": "./unified.js?v=lib6-1",
+    "./unified.js?v=editor-081": "./unified.js?v=lib6-1"
+  }
+}
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=install-1">
 
-<link rel="stylesheet" href="editor.css?v=move-1">
+<link rel="stylesheet" href="editor.css?v=lib6-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 <script defer src="install-web-app.js?v=1"></script>
 </head>
@@ -134,8 +155,21 @@
 
     <fieldset id="live-controls" disabled>
       <aside class="presets"><h2>Presets</h2>
+      <section id="banks" hidden>
+        <label for="bank-list">Preset bank</label>
+        <select id="bank-list"></select>
+        <details><summary>Manage banks</summary>
+          <div class="preset-buttons">
+            <button id="bank-new">New bank</button><button id="bank-rename">Rename</button>
+            <button id="bank-export">Export .llb</button><button id="bank-import">Import .llb</button>
+            <button id="bank-delete">Delete bank</button>
+          </div>
+          <input hidden type="file" id="bank-file" accept=".llb">
+          <small id="bank-space"></small>
+        </details>
+      </section>
       <label><span class="visually-hidden">Search presets</span><input id="preset-search" type="search" placeholder="Search presets"></label>
-      <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
+      <label><span class="visually-hidden">Presets in current bank</span><select id="live-presets" size="10"></select></label>
 
       <details id="preset-actions" open>
         <summary>Manage presets</summary>
@@ -299,4 +333,4 @@
 
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=dma-085"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=lib6-1"></script></body></html>

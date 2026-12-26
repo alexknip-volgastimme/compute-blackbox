@@ -678,7 +678,12 @@ int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     struct ble_vm_info info;
     struct BtVm vm={read_flash,0,0};
     int found=0, error=BT_NO_TRIMS;
-    for (unsigned i=0;i<sizeof vm_areas/sizeof *vm_areas && !found;++i) {
+    unsigned count=sizeof vm_areas/sizeof *vm_areas;
+#if COMPUTE_DUAL
+    extern unsigned compute_modern;
+    if (compute_modern) count=1;
+#endif
+    for (unsigned i=0;i<count && !found;++i) {
         vm.base=vm_areas[i];
         vm.io_error=0;
         found=ble_vm_scan(bt_vm_read,&vm,&info,&trims,0,0);

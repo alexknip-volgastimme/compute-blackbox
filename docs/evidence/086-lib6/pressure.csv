@@ -1,0 +1,5 @@
+profile,case,dma,first_blocks,dma8_faults,dma16_faults,late,overwritten,masked,pending,final,diagnostics
+Legacy,sustained,8 → 16,8 / 6420,490,0,167,5,0,1,16,late DMA block / overwritten pending DMA block / DMA stopped during audio / unexpected hardware MUTE / dma6.faults increased
+Legacy,transient,8 → 16 → 8,8 / 6420 / 128304,490,0,167,5,0,0,8,late DMA block / overwritten pending DMA block / DMA stopped during audio / unexpected hardware MUTE / dma6.faults increased
+Modern,sustained,8 → 16,8 / 6420,490,0,167,5,0,1,16,late DMA block / overwritten pending DMA block / DMA stopped during audio / unexpected hardware MUTE / dma6.faults increased
+Modern,transient,8 → 16 → 8,8 / 6420 / 128304,490,0,167,5,0,0,8,late DMA block / overwritten pending DMA block / DMA stopped during audio / unexpected hardware MUTE / dma6.faults increased

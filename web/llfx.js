@@ -39,7 +39,7 @@ async function pedalError(link, header, code) {
 
 async function exchange(link, header, data, attempts=3) {
   if (link.exchange) {
-    const reply=await link.exchange(header,data,[4,6,7,11,14,38,42,50].includes(header[0]) ? 20000 : 2500);
+    const reply=await link.exchange(header,data,[4,6,7,11,14,38,42,50,67,68].includes(header[0]) ? 20000 : 2500);
     if (reply[0]===7 && [4,11].includes(header[0]))
       throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
     if (reply[0]) throw await pedalError(link,header,reply[0]);
@@ -50,13 +50,13 @@ async function exchange(link, header, data, attempts=3) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < attempts; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,11,34,38,47,50,51,52,56,57].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38,47,50,51,52,56,57,67,68].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61,65,66].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3]+256*d[4] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61,65,66,67].includes(header[0]) && d[3] !== 8) || (d[4] && !(header[0]===61 && d[4]===2 && d[3]===8)) || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -879,6 +879,9 @@ export async function copilotAction(link,action,epoch,slot) {
   return performanceState(await exchange(link,transaction()(42,action+256),args,1));
 }
 
+export function importBankRows(link,bytes,metadata) {
+  return transfer(link,bytes,1,false,68,[],metadata);
+}
 export function storageRequest(link,op,index=0,data=[],attempts=3) {
   return exchange(link,transaction()(op,index),data,attempts);
 }

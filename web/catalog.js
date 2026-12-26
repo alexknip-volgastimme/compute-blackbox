@@ -9,13 +9,14 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
+  release("0.8.6-lib6", "de82a881e2978c31ee2988fff25399ef022b85893eb2a332a3f7244d840d70be"),
   release("0.8.5-lib6-proxy", "9d44b19f90436661b6ec750b820dbbe6454dd2dded8946a749bb84ab19dae395"),
   release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];
 export const defaultVersion = builds[0].version;
 // Keep recovery and diagnostic images out of the public picker.
 export function installerChoices() {
-  return [builds[0], ...experiments.filter(entry=>["0.8.4-dma","0.8.5-lib6-proxy"].includes(entry.version))];
+  return [builds[0], ...experiments.filter(entry=>["0.8.4-dma","0.8.5-lib6-proxy","0.8.6-lib6"].includes(entry.version))];
 }
 
 async function getBytes(url) {
@@ -41,7 +42,7 @@ export async function loadBuild(version, modern=false) {
   const profile = modern ? "Modern" : "Legacy";
   const entry = build.paired ? packages.find(p => p.profile === profile) : packages[0];
   if (build.paired && (meta.product !== "COMPUTE" || meta.version !== version ||
-      packages.length !== 2 || entry?.protocolId !== (modern ? "BlackBox_975" : "BlackBox_974")))
+      packages.length !== 2 || entry?.protocolId !== "BlackBox_"+((entry?.layout==="LIB6" ? 976 : 974)+Number(modern))))
     throw Error("Inconsistent firmware profile");
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
   return { ...pkg, label, displayLabel: build.modern || version===archivedModern ? "COMPUTE · Previous experimental build" : build.displayLabel ?? label, sha256: entry.sha256,

@@ -1,0 +1,108 @@
+{
+  "A-drive-8": {
+    "spl.sequence": 233,
+    "spl.block": 128,
+    "spl.offset": 112,
+    "nam_lane.jobs": 3767,
+    "nam_lane.split": 9
+  },
+  "D-drive-8": {
+    "spl.sequence": 233,
+    "spl.block": 128,
+    "spl.offset": 0,
+    "nam_lane.jobs": 3752,
+    "nam_lane.split": 8
+  },
+  "drive-8-nam": {
+    "prefix": 120,
+    "unequal": 15006,
+    "peak_lsb": 5,
+    "rms_dbfs": -137.191,
+    "first_frame": 120
+  },
+  "drive-8-spl": {
+    "prefix": 112,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf",
+    "first_frame": null
+  },
+  "scene-8": {
+    "prefix": 120,
+    "unequal": 21384,
+    "peak_lsb": 129844,
+    "rms_dbfs": -57.791,
+    "first_frame": 1264,
+    "active_A": 10712,
+    "active_D": 10720,
+    "active_D_padded": 10744
+  },
+  "scene-8-edge": {
+    "prefix": 120,
+    "unequal": 21146,
+    "peak_lsb": 146710,
+    "rms_dbfs": -62.865,
+    "first_frame": 1296,
+    "command_shift": 32,
+    "active_D": 10696,
+    "step": 48
+  },
+  "scene-8-sync": {
+    "prefix": 376,
+    "unequal": 21436,
+    "peak_lsb": 190838,
+    "rms_dbfs": -54.545,
+    "first_frame": 1248,
+    "active_D": 10760,
+    "active_A": 10712
+  },
+  "scene-8-active": {
+    "prefix": 376,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf",
+    "first_frame": null,
+    "command_shift": 48,
+    "active_D": 10712,
+    "active_A": 10712
+  },
+  "scene-minimal": {
+    "prefix": 120,
+    "unequal": 21384,
+    "peak_lsb": 129844,
+    "rms_dbfs": -57.791,
+    "first_frame": 1264,
+    "active_A": 10712,
+    "active_D": 10720,
+    "active_D_padded": 10744
+  },
+  "scene-minimal-edge": {
+    "prefix": 120,
+    "unequal": 21146,
+    "peak_lsb": 146710,
+    "rms_dbfs": -62.865,
+    "first_frame": 1296,
+    "command_shift": 32,
+    "active_D": 10696,
+    "step": 48
+  },
+  "scene-minimal-sync": {
+    "prefix": 376,
+    "unequal": 21436,
+    "peak_lsb": 190838,
+    "rms_dbfs": -54.545,
+    "first_frame": 1248,
+    "active_D": 10760,
+    "active_A": 10712
+  },
+  "scene-minimal-active": {
+    "prefix": 376,
+    "unequal": 0,
+    "peak_lsb": 0,
+    "rms_dbfs": "-inf",
+    "first_frame": null,
+    "command_shift": 48,
+    "active_D": 10712,
+    "active_A": 10712
+  }
+}

@@ -160,15 +160,16 @@ fn main_run() -> Result<()> {
     if stock.board != Board::BlackBox {
         return Err("expected BlackBox firmware".into());
     }
+    let lib6 = matches!(stock.identity.as_str(), "BlackBox_976" | "BlackBox_977");
     let expanded = matches!(stock.identity.as_str(), "BlackBox_974" | "BlackBox_975");
     let unified = expanded || stock.identity == "BlackBox_973";
-    let base = if unified { 0x48000 } else { 0x40000 };
+    let base = if lib6 { 0x54000 } else if unified { 0x48000 } else { 0x40000 };
     if let Some(file) = j["fixture"].as_str() {
         if stock.app_end > base {
             return Err("firmware has no M6 library partition".into());
         }
         let data = fs::read(file)?;
-        if (data.len() == 0xb5000) != expanded || (data.len() == 0xb3000) != (unified && !expanded) {
+        if (data.len() == 0xa9000) != lib6 || (data.len() == 0xb5000) != expanded || (data.len() == 0xb3000) != (unified && !expanded) {
             return Err("wrong library layout".into());
         }
         stock

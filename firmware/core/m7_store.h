@@ -103,7 +103,15 @@ _Static_assert(LLP_EXT_HI<=0xa3000 && sizeof(LlpBank)-LLP2_BANK_BYTES<=STORE_PAY
 _Static_assert(sizeof(LlpPreset)==LLP5_PRESET_BYTES && sizeof(LlpInstance)==24 && __builtin_offsetof(LlpPreset,extra)==444 && __builtin_offsetof(LlpPreset,scene_color)==LLP1_PRESET_BYTES &&
                LLP_LOG+sizeof(LlpCursor)<=STORE_PAYLOAD,"LLP1 layout");
 // Explicitly initialized on mount (NOLOAD on the board).
+#if COMPUTE_LIB6
+static LlpPreset llp_bank __attribute__((section(".noinit")));
+#define LLP_VALUE(slot) llp_bank
+#define LLP_CACHE_KEY(slot) ((int)(slot))
+#else
+#define LLP_VALUE(slot) llp_bank.preset[(slot)%LLP_PER_GROUP]
+#define LLP_CACHE_KEY(slot) ((int)((slot)/LLP_PER_GROUP))
 static LlpBank llp_bank __attribute__((section(".noinit")));
+#endif
 typedef struct {
     uint32_t generation;
     uint16_t offset;
@@ -112,7 +120,11 @@ typedef struct {
     uint8_t used, scene[LLP_PER_GROUP], color[LLP_PER_GROUP];
     char name[LLP_PER_GROUP][FX_SLOTS+1];
 } LlpGroup;
+#if COMPUTE_LIB6
+static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".noinit")));
+#else
 static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".fx_states")));
+#endif
 static int llp_cached = -1, llp_ready;
 static unsigned llp_selected = LLP_SLOTS, llp_generation;
 _Static_assert(LLP_HI - LLP_LO == 2*LLP_GROUPS*M6_SECTOR && LLP_HI <= 0xa3000,
@@ -196,6 +208,9 @@ static int llp_valid(const LlpPreset *p)
     return 1;
 }
 
+#if COMPUTE_LIB6
+#include "bank_store.h"
+#else
 // Read one copy, then replay its selection journal. Revisions are global:
 // writes to other groups can separate successive records in this journal.
 // LLP2 leaves 12 erased bytes between the snapshot CRC and the aligned
@@ -469,3 +484,5 @@ static unsigned llp_write(unsigned slot,unsigned scene,const LlpPreset *replacem
 }
 
 #include "m7_work.h"
+
+#endif

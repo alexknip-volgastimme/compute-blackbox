@@ -10,7 +10,11 @@
 #if COMPUTE_M6
 #include "../core/m6_layout.h"
 #if COMPUTE_M7
+#if COMPUTE_LIB6
+#define FL_LLP_OK(off,n) FL_IN(off,n,LLP_WORK_LO,LLP_WORK_HI)
+#else
 #define FL_LLP_OK(off,n) (FL_IN(off,n,LLP_LO,LLP_HI) || FL_IN(off,n,LLP_EXT_LO,LLP_EXT_HI) || FL_IN(off,n,LLP_WORK_LO,LLP_WORK_HI))
+#endif
 #define FL_PREFS_OK(off,n) FL_IN(off,n,PANEL_PREFS_LO,PANEL_PREFS_HI)
 #else
 #define FL_LLP_OK(off,n) 0
@@ -26,15 +30,20 @@
 #endif
 static const volatile char product[32] __attribute__((used, aligned(4))) =
 #if COMPUTE_MODERN
-    "OP-PRODUCT:BlackBox_975";
+    "OP-PRODUCT:BlackBox_977";
 #elif COMPUTE_UNIFIED
-    "OP-PRODUCT:BlackBox_974";
+    "OP-PRODUCT:BlackBox_976";
 #elif COMPUTE_M6
     "OP-PRODUCT:BlackBox_972";
 #else
     "OP-PRODUCT:BlackBox_970";
 #endif
+#if COMPUTE_DUAL
+static const volatile char modern_product[32] __attribute__((used,aligned(4)))="OP-PRODUCT:BlackBox_977";
+#define FELUCCA_ID_PTR ((const char *)(compute_modern ? modern_product : product) + 11)
+#else
 #define FELUCCA_ID_PTR ((const char *)product + 11)
+#endif
 #include "fm1_timer.h"
 #include "fm1_flash.h"
 static volatile uint32_t usb_ms;
@@ -435,7 +444,11 @@ static void update_init(void)
     nor_jedec=id;
 #endif
     flash_ok = (id & 0xff) == 0x14;
+#if COMPUTE_LIB6
+    if (flash_ok && ota_boot_cleanup()<0) flash_ok=0;
+#else
     if (flash_ok) ota_boot_cleanup();
+#endif
 #if COMPUTE_M6
     store_supported = flash_ok && store_image_layout(fm1_xip_ptr(M6_APP_LO));
 #endif

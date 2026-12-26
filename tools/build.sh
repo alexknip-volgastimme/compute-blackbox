@@ -119,10 +119,10 @@ case "${1:-default}" in
     *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5, m6 or adaptive" >&2; exit 2 ;;
 esac
 if [ "$expanded" = 1 ]; then
-    id=Legacy; b=build/m12-unified; version=74; slot=0x43740
+    id=Legacy; b=build/m12-unified; version=76; slot=0x4F740
 fi
 if [ "$modern" = 1 ]; then
-    id=Modern; b=build/m12-modern; version=75; slot=0x41740
+    id=Modern; b=build/m12-modern; version=77; slot=0x4D740
 fi
 if [ "$hardware_dsp" = 1 ]; then
     if [ "$modern" = 1 ]; then b=build/m12-hwdsp-modern; else b=build/m12-hwdsp-legacy; fi
@@ -155,7 +155,7 @@ compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
         -DCOMPUTE_HWDSP=$hardware_dsp "-DCOMPUTE_VERSION=\"$release\"" \
-        -DCOMPUTE_MODERN=$modern -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_DUAL=$expanded -DCOMPUTE_MODERN=0 -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -166,7 +166,9 @@ done
 iis_obj=$b/iis.o
 core_flags=
 if [ "$expanded" = 1 ]; then
-    core_flags="-Oz -Xclang -mlink-bitcode-file -Xclang $sdk/iis.bc"
+    # Use the r3 short hardware repeat for fixed-size copies in the LIB5
+    # core. Keep the separately timed DSP/ASRC, radio and loader flags.
+    core_flags="-Oz -mllvm -pi32v2-enable-rep-memop -Xclang -mlink-bitcode-file -Xclang $sdk/iis.bc"
     iis_obj=
 else
     "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$iis_obj"
@@ -203,16 +205,19 @@ if [ "$ble" = 1 ]; then
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
     service_obj="$service_obj $b/ble-radio.o"
 fi
-"$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
+app_limit=$slot
+image_flags=
+if [ "$expanded" = 1 ]; then app_limit=0x4D740; image_flags=--defsym=LIB6_IMAGE=1; fi
+"$ld" --gc-sections -e _start --defsym=APP_SIZE=$app_limit --defsym=LIBRARY_POOL=$m6 $image_flags -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj $iis_obj -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done
 cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 # Match the reference loader compilation independently of the app's CPU/FPU flags.
-"$cc" -target pi32v2 -DCOMPUTE_MODERN=$modern -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
+"$cc" -target pi32v2 -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
 "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
-    -DCOMPUTE_MODERN=$modern -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
+    -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
 "$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
 "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
 "$od" -h "$b/compute.elf" > "$b/app-sections.txt"

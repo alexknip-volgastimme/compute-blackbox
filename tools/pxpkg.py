@@ -134,11 +134,11 @@ def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END, start=0x40
 
 
 def flash_image(app, sdk, key=KEY, m6=False, slot=None):
-    start = 0x6000 if slot == 0x41740 else 0x4000
-    end = (0x48000 if slot in (0x41740, 0x43740) else 0x40000) if m6 else AREA_END
+    start = 0x6000 if slot in (0x41740, 0x4D740) else 0x4000
+    end = (0x54000 if slot in (0x4D740, 0x4F740) else 0x48000 if slot in (0x41740, 0x43740) else 0x40000) if m6 else AREA_END
     if slot is None:
         slot = APP_SLOT - (AREA_END - end)
-    if slot not in ((0x3A740, 0x3B740, 0x41740, 0x43740) if m6 else (APP_SLOT,)):
+    if slot not in ((0x3A740, 0x3B740, 0x41740, 0x43740, 0x4D740, 0x4F740) if m6 else (APP_SLOT,)):
         raise ValueError("unsupported application slot")
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"
@@ -226,13 +226,19 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
     outdir.mkdir(parents=True, exist_ok=True)
     if (slot==0x43740) != (version in (73,74)): raise ValueError("layout/product mismatch")
     if (slot==0x41740) != (version==75): raise ValueError("modern profile/product mismatch")
+    if (slot==0x4F740) != (version==76) or (slot==0x4D740) != (version==77):
+        raise ValueError("LIB6 slot/profile mismatch")
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
     if label:
         man["label"] = label
     for model in MODELS:
         product = f"{model}_{900 + version}"
-        pkg = ufw(flash_image(with_product(app, product), files, m6=m6, slot=slot), ota, product)
+        dual = all(PRODUCT_MARK + p + b"\0" in app for p in ((b"BlackBox_976", b"BlackBox_977") if version in (76,77) else (b"BlackBox_974", b"BlackBox_975")))
+        if (dual and version not in (74,75,76,77)) or (not dual and version in (76,77)):
+            raise ValueError("unexpected dual profile product")
+        executable = app if dual else with_product(app, product)
+        pkg = ufw(flash_image(executable, files, m6=m6, slot=slot), ota, product)
         filename = f"{name}-{model}.fwsc"
         (outdir / filename).write_bytes(pkg)
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
@@ -242,11 +248,14 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         if version == 75:
             man["packages"][-1].update(firmware="COMPUTE", layout="LIB5", loader="UFS6", appStart=0x6000)
         print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
-    if version in (74, 75):
+        if version in (76,77):
+            man["packages"][-1].update(firmware="COMPUTE", layout="LIB6", loader="UFS8" if version==77 else "UFS7", appStart=0x6000 if version==77 else 0x4000)
+    if version in (74, 75, 76, 77):
         # The same immutable string is returned over USB and BLE (op 9, index 1).
-        profile = "Modern" if version == 75 else "Legacy"
+        profile = "Modern" if version in (75,77) else "Legacy"
         entry, = man["packages"]
-        identity = app.split(b"COMPUTE|", 1)[1].split(b"\0", 1)[0].decode("ascii")
+        identities = [x.split(b"\0",1)[0].decode("ascii") for x in app.split(b"COMPUTE|")[1:]]
+        identity, = [x for x in identities if f"|{profile}|" in x]
         release, hardware, layout, abi, commit = identity.split("|")
         if hardware != profile or layout != entry["layout"] or label != f"COMPUTE {release} {profile}":
             raise ValueError("firmware identity mismatch")

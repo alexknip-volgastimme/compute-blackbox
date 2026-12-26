@@ -70,12 +70,16 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         if (rc) return rc;
         int mode=llp_pause();
         if (mode==-2) return FX_AUDIO_BUSY;
+#if COMPUTE_LIB6
+        rc=bank_reset();
+#else
         for (unsigned addr=LLP_LO;addr<LLP_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_EXT_LO;addr<LLP_EXT_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_WORK_LO;addr<LLP_WORK_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
+#endif
         llp_work_reset();
         for (unsigned i=0;i<STORE_SLOTS && !rc;++i)
             if (library.entries[i].kind==STORE_MICRO)

@@ -17,7 +17,25 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
-#if COMPUTE_LAYOUT && FROM_V20
+#if COMPUTE_SERVICE_LIB6
+#if !COMPUTE_BACKUP
+#if COMPUTE_MODERN
+#define FELUCCA_ID "ota-COMPUTE-Stock6_002"
+#else
+#define FELUCCA_ID "ota-COMPUTE-Stock6_001"
+#endif
+#elif FROM_LIB6
+#if COMPUTE_MODERN
+#define FELUCCA_ID "ota-COMPUTE-Down6_002"
+#else
+#define FELUCCA_ID "ota-COMPUTE-Down6_001"
+#endif
+#elif COMPUTE_MODERN
+#define FELUCCA_ID "ota-COMPUTE-Up6_002"
+#else
+#define FELUCCA_ID "ota-COMPUTE-Up6_001"
+#endif
+#elif COMPUTE_LAYOUT && FROM_V20
 #define FELUCCA_ID "ota-COMPUTE-Factory_009"
 #elif COMPUTE_LAYOUT && COMPUTE_MODERN
 #define FELUCCA_ID "ota-COMPUTE-Modern_008"
@@ -39,6 +57,10 @@
 #define FELUCCA_ID "ota-COMPUTE-Backup_005"
 #elif COMPUTE_MODERN && COMPUTE_STOCK
 #define FELUCCA_ID "ota-COMPUTE-V23_005"
+#elif COMPUTE_LIB6 && COMPUTE_MODERN
+#define FELUCCA_ID "ota-OpenPocket_907"
+#elif COMPUTE_LIB6
+#define FELUCCA_ID "ota-OpenPocket_906"
 #elif COMPUTE_MODERN
 #define FELUCCA_ID "ota-OpenPocket_905"
 #elif COMPUTE_SERVICE_V4 && FROM_V20

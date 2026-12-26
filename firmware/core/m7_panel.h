@@ -435,9 +435,15 @@ static int prefs_save_all(unsigned logo,unsigned live,unsigned change,unsigned k
     return prefs_save_config(logo,live,change,keep,midi_clock_source,midi_thru,master_range);
 }
 
+#if COMPUTE_LIB6
+#include "bank_control.h"
+#endif
 static unsigned global_value(unsigned item)
 {
     switch (item) {
+#if COMPUTE_LIB6
+    case GLOBAL_BANK: return bank_active;
+#endif
     case 0: return preset_change;
     case 1: return keep_last_state;
     case 2: return midi_clock_source;
@@ -461,6 +467,9 @@ static const char *global_label(unsigned item,unsigned value)
     static const char *const feet[]={"SCENES","PRESETS","PRESETS IF EXT","SCENES IF EXT"};
     if (item==GLOBAL_FSW) return feet[value];
     if (item==GLOBAL_RECALL) return value ? "LAST USED" : "ALWAYS A";
+#if COMPUTE_LIB6
+    if (item==GLOBAL_BANK) return value<BANK_COUNT && library.bank[value].uid ? library.bank[value].name : "DEFAULT";
+#endif
     if (item==0) return preset_change_labels[value];
     if (item==2) return clocks[value];
     static const char *const ranges[]={"-12 dB","-6 dB","0 dB","+6 dB","+12 dB"};
@@ -1071,6 +1080,15 @@ static void setup_pick_turn(int step,int shifted)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
+#if COMPUTE_LIB6
+    if (item->service==GLOBAL_PICK && item->field==GLOBAL_BANK) {
+        for (unsigned i=0;i<BANK_COUNT;++i) {
+            llp_value=wrapped(llp_value,step<0 ? -1 : 1,BANK_COUNT);
+            if (library.bank[llp_value].uid) break;
+        }
+        return;
+    }
+#endif
     if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : item->field==GLOBAL_FSW ? 4 : item->field%2 ? 2 : 3);
     else llp_panel_turn(step,shifted);
     llp_message=0;
@@ -1086,6 +1104,16 @@ static void setup_pick_apply(void)
     }
 #endif
     const SetupItem *item=setup_item(setup_cursor);
+#if COMPUTE_LIB6
+    if (item->service==GLOBAL_PICK && item->field==GLOBAL_BANK) {
+        if (llp_value!=bank_active && preset_change!=PRESET_AUTO_DISCARD && sound_changed()) {
+            confirm_open(ASK_BANK,llp_value);
+            return;
+        }
+        unsigned rc=bank_switch(llp_value);
+        if (rc) {llp_panel_result(rc); return;}
+    } else
+#endif
     if (item->service==GLOBAL_PICK && item->field>=GLOBAL_LATENCY) {
         unsigned rc=item->field==GLOBAL_LATENCY ? set_latency_override(llp_value) : set_panel_option(item->field,llp_value);
         if (rc) {llp_panel_result(rc); return;}
@@ -1567,7 +1595,7 @@ static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigne
     confirm_slot=slot;
     confirm_choice=kind==ASK_REPLACE;
     confirm_foot=0;
-    confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW) && sound_changed();
+    confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW || kind==ASK_BANK) && sound_changed();
     confirm_revision=confirmation_revision();
     llp_message=0;
     page=CONFIRM_VIEW;
@@ -1603,6 +1631,9 @@ static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
     if (kind==ASK_SAVE_AS && save_then_load>=0) {
         unsigned next=save_then_load, previous=save_then_origin;
         save_then_load=-1;
+#if COMPUTE_LIB6
+        if (next>LLP_SLOTS) { page=SETTINGS_GROUP; return bank_switch(next-LLP_SLOTS-1); }
+#endif
         return perform_preset(next==LLP_SLOTS ? ASK_NEW : llp_exists(next) ? ASK_LOAD : ASK_CREATE,next,previous);
     }
     if (kind==ASK_SAVE_AS) {
@@ -1647,7 +1678,7 @@ static __attribute__((noinline,minsize)) unsigned confirm_push(void)
     if (confirm_save && confirm_choice==1) {
         if (llp_active<0) {
             llp_panel_open();
-            save_then_load=confirm_slot;
+            save_then_load=confirm_slot+(confirm_kind==ASK_BANK ? LLP_SLOTS+1 : 0);
             save_then_origin=confirm_origin;
             llp_field=LLP_SAVE_AS;
             return llp_panel_push();
@@ -1658,6 +1689,9 @@ static __attribute__((noinline,minsize)) unsigned confirm_push(void)
     page=confirm_origin;
     panel_dirty=1;
     if (confirm_kind<=ASK_SAVE_AS || confirm_kind==ASK_NEW) return perform_preset(confirm_kind,confirm_slot,confirm_origin);
+#if COMPUTE_LIB6
+    if (confirm_kind==ASK_BANK) { page=SETTINGS_GROUP; return bank_switch(confirm_slot); }
+#endif
     if (confirm_kind==ASK_SERIAL) {
         unsigned rc=chain_route(0);
         chain_level=CH_BLOCKS;

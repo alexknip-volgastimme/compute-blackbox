@@ -9,7 +9,9 @@ import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,mic
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
-import {startMemory} from "./memory.js?v=editor-081";
+import {startMemory} from "./memory.js?v=lib6-1";
+import {bankControls} from "./preset-banks.js?v=lib6-1";
+import {planPacking} from "./packing.js";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance"].every(key=>a[key]===b[key]);
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
 const prepareCab=async (...args)=>(await import("./cab-wav.js")).prepareCab(...args);
@@ -81,7 +83,7 @@ export function pitchText(value) {
   return (cents>0 ? "+" : "")+interval+" ST";
 }
 
-export async function updateInstalled(link,catalog,status,send) {
+export async function updateInstalled(link,catalog,status,send,lib6=false) {
   // Read under the MIDI lock: another editor may have updated the library since polling.
   const installed=await installedEffects(link);
   if (!installed.length) return "No modules installed on the pedal.";
@@ -89,7 +91,8 @@ export async function updateInstalled(link,catalog,status,send) {
   if (!updates.length) return "All installed modules are up to date.";
   const completed=[];
   const summary=message=>[message,...completed].join("\n");
-  for (const row of updates) {
+  const order=lib6 ? planPacking(updates.map(x=>x.packageBytes)).map(i=>updates[i]) : updates;
+  for (const row of order) {
     status(`Updating ${completed.length+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
       const result=await installOnline(link,row,send,installed);
@@ -1624,6 +1627,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
     }
   }
+  const syncBanks=bankControls($,transact,()=>installed,()=>online);
   async function sync(link,device,fast=false) {
     let snapshot=await readState(link,state);
     for (let retry=0;;++retry) {
@@ -1652,6 +1656,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
+    await syncBanks(link,device,s);
     await memory.sync(link,device,s,interrupted);
     if (selectedDevice!==device) return;
     if (!fast && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
@@ -2262,7 +2267,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   $("library-update-all").onclick=()=>{
     return transact(async link=>{
       status("Checking GitHub and installed modules…");
-      return updateInstalled(link,await refresh(),status,sendModule);
+      return updateInstalled(link,await refresh(),status,sendModule,selectedDevice?.firmwareInfo?.layout==="LIB6");
     });
   };
   $("library-local").onclick=()=>{

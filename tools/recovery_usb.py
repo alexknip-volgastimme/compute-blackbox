@@ -79,7 +79,9 @@ class Uboot:
             raise GuardError(f"command {op:04X} is not allowed in this run")
         cdb = (op.to_bytes(2, "big") + args).ljust(16, b"\xff")
         err = None
-        for _ in range(tries):
+        # A missing status can follow a completed erase or page program.
+        # Only a fresh capture or a whole-sector erase can authorize replay.
+        for _ in range(1 if op in WRITE_OPS else tries):
             try:
                 data = self.msc.execute(cdb, out, 16 if answer else in_len, timeout)
             except DeviceGone:

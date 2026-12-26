@@ -19,6 +19,13 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
+#if COMPUTE_LIB6
+    if (p[0]==ED_BANK || p[0]==ED_BANK_IMPORT) {
+        unsigned size=0;
+        reply[7]=bank_exchange(p,length,reply+8,&size);
+        return 8+size;
+    }
+#endif
     if ((p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) || p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ || p[0]==STORAGE_WORK_LOAD) {
         unsigned size=0;
         reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,length,reply+8,&size) :
@@ -85,10 +92,20 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #else
             "|Legacy"
 #endif
+#if COMPUTE_LIB6
+            "|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+#else
             "|LIB5|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+#endif
         _Static_assert(sizeof identity-1<=STORE_REPLY_BYTES-8,"firmware identity reply");
         reply[7]=FX_OK;
+#if COMPUTE_DUAL
+        static const char other[]="COMPUTE|" COMPUTE_VERSION "|Modern|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+        _Static_assert(sizeof other==sizeof identity,"profile width");
+        memcpy(reply+n,compute_modern ? other : identity,sizeof identity-1);
+#else
         memcpy(reply+n,identity,sizeof identity-1);
+#endif
         return n+sizeof identity-1;
     }
 #endif
@@ -280,7 +297,7 @@ static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsi
 #if COMPUTE_BLE
     if (p[0]==58 && decoded==14 && fx_u32(p+1)) {
         unsigned page=fx_u16(p+5);
-        if (page<=13+2*EX_SLOTS+BT_SCALE_PAGE || (page>=27 && page<=34+DMA_EVIDENCE))
+        if (page<=13+2*EX_SLOTS+BT_SCALE_PAGE || (page>=27 && page<=34+9*DMA_EVIDENCE))
             return bt_diagnostic_exchange(p);
     }
 #endif

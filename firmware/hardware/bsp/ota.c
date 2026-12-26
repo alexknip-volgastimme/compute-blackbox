@@ -362,7 +362,10 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
 #if COMPUTE_UNIFIED && !defined(FELUCCA_LOADER)
     // Reject earlier writers before staging, including third-party hosts
     // ignoring the product ID. The web service has an empty flash.bin.
-#if COMPUTE_MODERN
+#if COMPUTE_DUAL
+    const char *tag=fl_len ? (compute_modern ? "UFS8":"UFS7") : (compute_modern ? "RFS8":"RFS7");
+    if (!own || (fl_len && fl_len!=M6_STORE_LO) || !ota_memeq(b+i-1+16,(const uint8_t *)tag,4)) return -27;
+#elif COMPUTE_MODERN
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS5",4) :
         (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS6",4)))) return -27;
 #else
@@ -462,7 +465,11 @@ static int ota_session(void)
 #endif
     if (!FELUCCA_OTA_RAMONLY && (ota_prog(OTA_RES, parm, sizeof parm) || ota_fread(OTA_RES, back, sizeof back) ||
         !ota_memeq(back, parm, sizeof parm))) {
+#if !COMPUTE_LIB6
         ota_unstage();
+#endif
+        // A failed readback may hide a committed record. On LIB6 leave
+        // the loader intact and decide at restart with a fresh read.
         ota_show(9, -14);
         return -14;
     }
@@ -475,6 +482,27 @@ static int ota_session(void)
  * never started): erase it so the SPL does not re-enter the loader */
 static int ota_boot_cleanup(void)
 {
+#if COMPUTE_LIB6
+    // CPU0 still owns the inactive transfer buffer. An interrupted stage
+    // can leave just the body, even if both headers read as erased.
+    uint8_t *b=OTA_SCRATCH;
+    if (ota_fread(OTA_RES,b,80)) return -1;
+    if (ota_rd16(b+6)==0x5441 && ota_rd16(b) && ota_rd16(b)==ota_crc16(b+2,78,0))
+        return -1; // Never discard a live service on fallback into the app.
+    int used=0;
+    for (uint32_t end=OTA_AREA+OTA_AREA_LEN;end>OTA_AREA;end-=4096) {
+        for (uint32_t a=end-4096;a<end;a+=256) {
+            if (ota_fread(a,b,256)) return -1;
+            unsigned i=0;
+            while (i<256 && b[i]==255) ++i;
+            if (i==256) continue;
+            if (ota_erase(end-4096)) return -1;
+            used=1;
+            break;
+        }
+    }
+    return used;
+#else
     uint8_t a[4], r[8];
     uint32_t i, used = 0;
     if (ota_fread(OTA_AREA, a, 4) || ota_fread(OTA_RES, r, 8))
@@ -486,4 +514,5 @@ static int ota_boot_cleanup(void)
     if (used)
         ota_unstage();
     return (int)used;
+#endif
 }

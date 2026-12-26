@@ -27,20 +27,33 @@ enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
 static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};
 static unsigned ui_screen, next_row;
 
-static __attribute__((noinline,minsize)) void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned face,
-                 uint16_t fg,uint16_t bg,unsigned shape)
+// Four register arguments on pi32v2. Constant cell geometry folds at the
+// call site, instead of spilling four more arguments for every widget.
+_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && FX_TITLE<8,"cell geometry");
+static __attribute__((noinline,minsize)) void put_cell(unsigned layout,const char *s,uint16_t fg,uint16_t bg)
 {
-    UiCell *c=&target[row][col];
+    UiCell *c=&target[layout&7][(layout>>3)&3];
     unsigned n=0;
     while (s[n] && n<sizeof c->text-1) { c->text[n]=s[n]; ++n; }
     c->text[n]=0;
-    c->width=w; c->font=face; c->shape=shape; c->fg=fg; c->bg=bg;
+    c->width=layout>>8; c->font=(layout>>5)&3; c->shape=layout>>16; c->fg=fg; c->bg=bg;
 }
 
-static __attribute__((noinline,minsize)) void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t bg)
+static inline __attribute__((always_inline)) void cell(unsigned row,unsigned col,unsigned w,const char *s,
+                                                       unsigned face,uint16_t fg,uint16_t bg,unsigned shape)
 {
-    memset(target[row],0,sizeof(UiRow));
-    cell(row,0,240,s,face,fg,bg,FLAT);
+    put_cell(row|(col<<3)|(face<<5)|(w<<8)|(shape<<16),s,fg,bg);
+}
+
+static __attribute__((noinline,minsize)) void put_line(unsigned layout,const char *s,uint16_t fg,uint16_t bg)
+{
+    memset(target[layout&7],0,sizeof(UiRow));
+    put_cell(layout|(240u<<8),s,fg,bg);
+}
+
+static inline __attribute__((always_inline)) void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t bg)
+{
+    put_line(row|(face<<5),s,fg,bg);
 }
 
 // Keep the focus mark in the bottom gutter so the fill always shows the effect state.
@@ -789,7 +802,7 @@ static const char *bank_name(unsigned slot)
 
 static __attribute__((noinline,minsize)) void confirmation_view(void)
 {
-    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel"};
+    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel","Preset bank"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
     char info[40], *end=info;
     if (confirm_kind==ASK_REPLACE) {
@@ -803,6 +816,10 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         line(5,"PARA select and confirm",SMALL,UI_DIM,BLK);
         return;
     }
+#if COMPUTE_LIB6
+    if (confirm_kind==ASK_BANK) memcpy(info,library.bank[confirm_slot].name,32);
+    else
+#endif
     if (confirm_kind==ASK_NEW) memcpy(info,"New empty preset",17);
     else if (confirm_kind==ASK_SERIAL) memcpy(info,"Keep FX in A > B order",23);
     else if (confirm_kind<=ASK_SAVE_AS) {
@@ -917,7 +934,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
         for (unsigned r=1;r<5;++r) line(r,"",SMALL,UI_DIM,BLK);
     }
     if (hub) {
-#ifdef BUILD_ID
+#if defined(BUILD_ID) && !COMPUTE_BLE
         line(1,COMPUTE_VERSION "  " BUILD_ID,SMALL,UI_DIM,BLK);
 #endif
 #if COMPUTE_BLE

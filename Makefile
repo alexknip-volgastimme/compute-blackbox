@@ -22,6 +22,10 @@ test:
 	build/host/m3-usb
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
 	build/host/lcd
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd_stream.c -o build/host/lcd-stream
+	build/host/lcd-stream
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/dma_history.c -o build/host/dma-history
+	build/host/dma-history
 	python3 tests/test_m2_clocks.py
 	python3 tests/test_m2_digital.py
 check: firmware test
@@ -690,3 +694,25 @@ spl2-test: m7-test
 	python3 sdk/llfx/build.py tests/fixtures/minimum-dma/conditional.json tests/fixtures/minimum-dma/pass.c build/host/dma-conditional.llfx
 	build/host/spl2 --minimum-dma build/host/dma-static.llfx build/host/dma-conditional.llfx
 	node tests/minimum_dma.mjs
+
+.PHONY: lib6-store-test
+lib6-store-test:
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/store-mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/store-wet-delay.o
+	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -O1 -DCOMPUTE_LIB6=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
+	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/store-mistress.o build/host/store-wet-delay.o tests/lib6_store.c -lm -o build/host/lib6-store
+	build/host/lib6-store
+
+.PHONY: lib6-writers
+lib6-writers:
+	mkdir -p build/lib6-test
+	set -eu; for modern in 0 1; do for reverse in 0 1; do \
+	  mode=up; model=v4; if [ "$$reverse" = 1 ]; then mode=down; fi; if [ "$$modern" = 1 ]; then model=modern; fi; \
+	  $(CC) -O2 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_M6=1 -DCOMPUTE_STOCK=2 -DFROM_V20=0 \
+	    -DCOMPUTE_MODERN=$$modern -DCOMPUTE_SERVICE_LIB6=1 -DCOMPUTE_SERVICE_V3=1 -DCOMPUTE_SERVICE_V4=1 \
+	    -DFROM_LIB6=$$reverse -DCOMPUTE_LIB6=$$reverse -DCOMPUTE_DUAL=$$reverse -DMODEL_PROFILE=$$modern \
+	    tests/backup_usb.c -o build/lib6-test/$$mode$$model; \
+	done; done

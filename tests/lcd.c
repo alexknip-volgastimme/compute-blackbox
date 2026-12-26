@@ -67,9 +67,28 @@ static void fits(const char *label, unsigned x, unsigned y, unsigned scale, unsi
     assert(windows == strlen(label) && right <= limit && ink && shades);
 }
 
+// RGB565 checksum from the uncompressed 0.8.4-dma renderer. Include
+// widths, every printable glyph and both scales (including blank margins).
+static uint32_t glyph_pixels(void)
+{
+    uint32_t hash=2166136261u;
+    for (unsigned scale=1;scale<=2;scale++)
+        for (char c=32;c<127;c++) {
+            lcd_text(0,0,(char[]){c,0},0xf800,0x001f,scale);
+            hash=(hash^right)*16777619u;
+            for (unsigned y=0;y<LCD_FONT_HEIGHT*scale;y++)
+                for (unsigned x=0;x<right;x++)
+                    hash=(hash^screen[y][x])*16777619u;
+        }
+    return hash;
+}
+
 int main(void)
 {
+    assert(glyph_pixels()==0xaef69f8cu);
     sweep();
+    fits("0.8.5-lib6-proxy",8,193,1,240);
+    fits("BUILD 000000000000",8,215,1,240);
     fits("COMPUTE 0.2.2", 8, 3, 1, 240);
     fits("bench-trace-48000-64", 8, 25, 1, 240);
     fits("100%", 8, 67, 2, 156);

@@ -65,7 +65,7 @@ static void tap_reset(void);
 static int tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, live_fsw, recall_last, pref_edit, pref_error;
-enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL };
+enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL, ASK_BANK };
 enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
 static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
 static unsigned confirm_foot;
@@ -98,7 +98,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8 };
 #ifndef external_midi_ready
 #if COMPUTE_BLE
 static int external_midi_ready(void);
@@ -128,6 +128,9 @@ static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
     {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},{GLOBAL_PICK,GLOBAL_RECALL,"RECALL SCENE"},
     {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
+#if COMPUTE_LIB6
+    {GLOBAL_PICK,GLOBAL_BANK,"PRESET BANK"},
+#endif
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"},
@@ -1241,7 +1244,7 @@ static void panel_render(int diagnostics)
     if ((page==FX_VIEW || page==FX_EDIT) && !fx_live.slot[fx_selected]) panel_home();
 #endif
 #if COMPUTE_M7
-    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,"COMPUTE " COMPUTE_VERSION);
+    if (painted==CPU_VIEW && page!=CPU_VIEW) panel_line(25,COMPUTE_VERSION);
 #endif
     int changed_page = painted != page;
 #if COMPUTE_M5

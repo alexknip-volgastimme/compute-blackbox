@@ -1,0 +1,6 @@
+case,start,debounce_and_dispatch_ms,masked_ms,irq_ms,signal_ms,peak_irq_us,late,overwritten,diagnostics
+unified-pq,6000,4.333,102.333,106.833,108.542,130.255,0,0,masked DMA completions
+unified-cross,6000,4.5,102.333,107.0,108.708,130.278,0,0,masked DMA completions
+unified-full,6000,4.5,102.333,107.0,108.708,130.278,0,0,masked DMA completions
+unified-same,6000,4.667,6.667,11.5,13.0,127.528,0,0,masked DMA completions
+unified-panel,62210,21.292,102.333,123.792,125.333,130.5,0,0,masked DMA completions

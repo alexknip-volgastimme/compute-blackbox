@@ -95,7 +95,7 @@ await removeEffect(link,b);
 assert(!(await installedEffects(link)).some(m=>m.id===b.id));
 assert.equal((await state()).ids[1],0);
 const usage=await storageRequest(link,5,0,[1]);
-assert.equal(usage[4],144);assert(usage[5]<usage[4]);
+assert.equal(usage[4],148);assert(usage[5]<usage[4]);
 // Use the real capture converter and the same virtual upload/edit path as TONE3000.
 const template=await readFile(new URL("pedal-effects-v1/NAM-DUAL.llfx",root));
 globalThis.fetch=async url=>{

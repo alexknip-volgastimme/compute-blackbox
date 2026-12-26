@@ -39,17 +39,32 @@ static void nor_range(unsigned a, unsigned n)
 #endif
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);
 }
+#if COMPUTE_LIB6
+static unsigned reads6, bytes6;
+#endif
 static int store_read(uint32_t a, void *p, unsigned n)
 {
+#if COMPUTE_LIB6
+    ++reads6;
+    bytes6+=n;
+#endif
     nor_range(a, n);
     if (fail_read || (fail_read_after && !--fail_read_after)) return -1;
     memcpy(p, nor+a, n);
     return 0;
 }
+#if COMPUTE_LIB6
+static unsigned wear[256], prefix_cut;
+#endif
 static int nor_command(unsigned a, const uint8_t *src, unsigned n)
 {
     nor_range(a, n);
     unsigned cut = ++mutations == cut_at;
+#if COMPUTE_LIB6
+    if (!src) ++wear[a>>12];
+    if (src) assert((a&4095)+n<=3840);
+    if (cut && prefix_cut && n>prefix_cut) n=prefix_cut;
+#endif
     for (unsigned i = 0; i < n; ++i) {
         uint8_t mask = !cut || fraction == 3 ? 255 : fraction == 0 ? 0 :
             fraction == 1 ? (i < n/2 ? 255 : 0) : ((i & 1) ? 0x55 : 0xaa);
