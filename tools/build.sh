@@ -155,7 +155,7 @@ compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
         -DCOMPUTE_HWDSP=$hardware_dsp "-DCOMPUTE_VERSION=\"$release\"" \
-        -DCOMPUTE_MODERN=$modern -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_DUAL=$expanded -DCOMPUTE_MODERN=0 -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_NOR_DUMP=$dump -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -205,7 +205,9 @@ if [ "$ble" = 1 ]; then
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
     service_obj="$service_obj $b/ble-radio.o"
 fi
-"$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
+app_limit=$slot
+if [ "$expanded" = 1 ]; then app_limit=0x41740; fi
+"$ld" --gc-sections -e _start --defsym=APP_SIZE=$app_limit --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj $iis_obj -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"

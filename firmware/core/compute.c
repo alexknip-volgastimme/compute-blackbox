@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <stdint.h>
+#if COMPUTE_DUAL
+// Keep the profile in SRAM even while the SFC is unavailable.
+unsigned compute_modern;
+#endif
 #include "raw.h"
 #include "fm1_time.h"
 #include "fm1_sys.h"
@@ -636,6 +640,13 @@ void fm1_cstart(void)
 #endif
     fm1_irq_init();
     for (dest = _bss_start; dest < _bss_end;) *dest++ = 0;
+#if COMPUTE_DUAL
+    // Native SPLs map the JLFS head to the same virtual address. Never
+    // infer the profile from the USB client, BLE name or untrusted package.
+    unsigned slot=*(const volatile uint32_t *)0x02000028u;
+    if (slot!=0x43740u && slot!=0x41740u) fm1_enter_uboot();
+    compute_modern=slot==0x41740u;
+#endif
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;
 #if COMPUTE_BLE

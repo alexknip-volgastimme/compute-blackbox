@@ -362,7 +362,10 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
 #if COMPUTE_UNIFIED && !defined(FELUCCA_LOADER)
     // Reject earlier writers before staging, including third-party hosts
     // ignoring the product ID. The web service has an empty flash.bin.
-#if COMPUTE_MODERN
+#if COMPUTE_DUAL
+    const char *tag=fl_len ? (compute_modern ? "UFS6":"UFS5") : (compute_modern ? "RFS5":"RFS2");
+    if (!own || (fl_len && fl_len!=M6_STORE_LO) || !ota_memeq(b+i-1+16,(const uint8_t *)tag,4)) return -27;
+#elif COMPUTE_MODERN
     if (!own || (fl_len==0 ? !ota_memeq(b+i-1+16,(const uint8_t *)"RFS5",4) :
         (fl_len!=M6_STORE_LO || !ota_memeq(b+i-1+16,(const uint8_t *)"UFS6",4)))) return -27;
 #else

@@ -8,7 +8,10 @@
 #include <stdint.h>
 #include "fm1_cc.h"
 
-#if COMPUTE_MODERN
+#if COMPUTE_DUAL
+extern unsigned compute_modern;
+#define FM1_APP_BASE (compute_modern ? 0x6000u : 0x4000u)
+#elif COMPUTE_MODERN
 #define FM1_APP_BASE 0x6000u
 #else
 #define FM1_APP_BASE 0x4000u

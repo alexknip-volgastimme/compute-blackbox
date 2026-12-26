@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Both native SPLs map app_dir_head at the same virtual address.
-#if COMPUTE_MODERN
+#if COMPUTE_DUAL
+extern unsigned compute_modern;
+#define M6_APP_LO (compute_modern ? 0x6000u : 0x4000u)
+#elif COMPUTE_MODERN
 #define M6_APP_LO 0x6000u
 #else
 #define M6_APP_LO 0x4000u

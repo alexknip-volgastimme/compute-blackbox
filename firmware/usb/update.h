@@ -34,7 +34,12 @@ static const volatile char product[32] __attribute__((used, aligned(4))) =
 #else
     "OP-PRODUCT:BlackBox_970";
 #endif
+#if COMPUTE_DUAL
+static const volatile char modern_product[32] __attribute__((used,aligned(4)))="OP-PRODUCT:BlackBox_975";
+#define FELUCCA_ID_PTR ((const char *)(compute_modern ? modern_product : product) + 11)
+#else
 #define FELUCCA_ID_PTR ((const char *)product + 11)
+#endif
 #include "fm1_timer.h"
 #include "fm1_flash.h"
 static volatile uint32_t usb_ms;

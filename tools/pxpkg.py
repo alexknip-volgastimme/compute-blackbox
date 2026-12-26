@@ -232,7 +232,11 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         man["label"] = label
     for model in MODELS:
         product = f"{model}_{900 + version}"
-        pkg = ufw(flash_image(with_product(app, product), files, m6=m6, slot=slot), ota, product)
+        dual = all(PRODUCT_MARK + p + b"\0" in app for p in (b"BlackBox_974", b"BlackBox_975"))
+        if dual and version not in (74,75):
+            raise ValueError("unexpected dual profile product")
+        executable = app if dual else with_product(app, product)
+        pkg = ufw(flash_image(executable, files, m6=m6, slot=slot), ota, product)
         filename = f"{name}-{model}.fwsc"
         (outdir / filename).write_bytes(pkg)
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
@@ -246,7 +250,8 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         # The same immutable string is returned over USB and BLE (op 9, index 1).
         profile = "Modern" if version == 75 else "Legacy"
         entry, = man["packages"]
-        identity = app.split(b"COMPUTE|", 1)[1].split(b"\0", 1)[0].decode("ascii")
+        identities = [x.split(b"\0",1)[0].decode("ascii") for x in app.split(b"COMPUTE|")[1:]]
+        identity, = [x for x in identities if f"|{profile}|" in x]
         release, hardware, layout, abi, commit = identity.split("|")
         if hardware != profile or layout != entry["layout"] or label != f"COMPUTE {release} {profile}":
             raise ValueError("firmware identity mismatch")
