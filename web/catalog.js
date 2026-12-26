@@ -9,7 +9,7 @@ const builds = [
   release("0.8.3-fix", "e627e66fb2431899db9310820bf9e4af8a6911b83cef82fafac27cfc4156e7fa"),
 ];
 const experiments = [
-  release("0.8.6-lib6", "16eec2ece8afd4d13f2ab81c036b59b5a94c3cfbcb82bd19a231846334fc2ae6"),
+  release("0.8.6-lib6", "de82a881e2978c31ee2988fff25399ef022b85893eb2a332a3f7244d840d70be"),
   release("0.8.5-lib6-proxy", "9d44b19f90436661b6ec750b820dbbe6454dd2dded8946a749bb84ab19dae395"),
   release("0.8.4-dma", "f00662f580fc77232a1502b0c728b7d55a746e94907b9d69e017800dfd609dfc"),
 ];

@@ -27,6 +27,12 @@ async function info(link) {
   if (end<0 || (b.length!==end+1 && b.length!==end+5)) throw Error("Invalid storage info");
   return {microGeneration:b.length===end+5 ? word(b,end+1) : 0,prefs:word(b,0),revision:word(b,4),capacity:b[8],build:decode.decode(b.slice(9,end))};
 }
+// UFS7/8 requires a provisioned directory. Ask the running app to
+// mount the directory and preset banks before arming a fresh update.
+export async function checkRefresh(link) {
+  const d=await info(link);
+  if (d.capacity!==144 || !d.revision) throw Error("LIB6 storage is unavailable. No update was started.");
+}
 async function directory(link) {
   const effects=await installedEffects(link);
   const irs=await installedEffects(link,true,12);

@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib5Factory,lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=editor-081";
-import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-5e0c4cde5f01";
+import {chooseBackupFolder,stockUI,installUnified,modernHint} from "./stock.js?v=stock-b703824c72bc";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-bab797bcf179";
+import {loadBuild,defaultVersion,installerChoices} from "./catalog.js?v=dist-93bb96dde9a5";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-bab797bcf179";
+import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-93bb96dde9a5";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -176,6 +176,10 @@ async function install(resume,withBackup=false) {
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
       let returned;
+      if (!resume && !migrate && build.layout==="LIB6") {
+        const source=await midi.selectedLink(selected);
+        try { await checkRefresh(source); } finally {source.close();}
+      }
       if(reset6) {
         const choice=await confirmStorage("Clean Install?",
           "Delete all banks, modules, presets and settings after restart? The installer will first create a backup.","Clean Install");

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
-import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
+import {checkRefresh,basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
 import {upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
@@ -53,6 +53,11 @@ const status=()=>{};
 const snapshot=async()=>parseBackup(await makeBackup(link,status));
 const signature=b=>[b.active,b.prefs,...b.files.map(f=>[f.kind,f.id,f.sha256].join("/")).sort()];
 try {
+  if (six) {
+    await checkRefresh(link);
+    assert.deepEqual(operations,[43]);
+    await assert.rejects(checkRefresh({send(){throw Error("Read failed");}}));
+  }
   const nam=packNamBank(await bytes("modules/pedal-effects-v1/NAM-DUAL.llfx"),
     Array.from({length:7},(_,i)=>({name:"Test "+i,weights:new Array(1871).fill(0)})));
   assert(nam.length>16*3840);
