@@ -1075,7 +1075,7 @@ static unsigned llp_load_transaction(unsigned slot,int create_empty)
     }
     LlpPreset preset;
     if (create_empty) llp_empty_defaults(&preset);
-    else preset=llp_bank.preset[slot%LLP_PER_GROUP];
+    else preset=LLP_VALUE(slot);
     return llp_recall(slot,&preset,old_mode,1,create_empty);
 }
 
@@ -1253,7 +1253,7 @@ static unsigned llp_restore_work(const LlpWorking *work,int mode)
     if (work->dirty && slot>=0) {
         unsigned rc=llp_cache(slot);
         if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
-        baseline=llp_bank.preset[slot%LLP_PER_GROUP];
+        baseline=LLP_VALUE(slot);
     } else llp_empty_defaults(&baseline);
     unsigned rc=llp_recall(slot,&work->preset,mode,0,0);
     if (!rc && work->dirty) saved_sound=baseline;

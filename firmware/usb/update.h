@@ -10,7 +10,11 @@
 #if COMPUTE_M6
 #include "../core/m6_layout.h"
 #if COMPUTE_M7
+#if COMPUTE_LIB6
+#define FL_LLP_OK(off,n) FL_IN(off,n,LLP_WORK_LO,LLP_WORK_HI)
+#else
 #define FL_LLP_OK(off,n) (FL_IN(off,n,LLP_LO,LLP_HI) || FL_IN(off,n,LLP_EXT_LO,LLP_EXT_HI) || FL_IN(off,n,LLP_WORK_LO,LLP_WORK_HI))
+#endif
 #define FL_PREFS_OK(off,n) FL_IN(off,n,PANEL_PREFS_LO,PANEL_PREFS_HI)
 #else
 #define FL_LLP_OK(off,n) 0

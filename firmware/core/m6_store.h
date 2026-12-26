@@ -358,6 +358,12 @@ static STORE_COLD unsigned store_span(unsigned slot,unsigned pos,unsigned *secto
 {
     const StoreEntry *e=&library.entries[slot];
     if (pos>=e->size) return 0;
+#if COMPUTE_LIB6
+    if (e->size-pos<STORE_PAYLOAD) {
+        *address=store_addr(e->tail_sector)+e->tail_offset*STORE_TAIL_ALIGN;
+        return e->size-pos;
+    }
+#endif
     while (*sector<STORE_SECTORS) {
         unsigned s=(*sector)++;
         if (library.owner[s]!=slot+1) continue;

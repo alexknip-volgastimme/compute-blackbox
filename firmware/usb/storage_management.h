@@ -65,6 +65,10 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         return llp_decode(p+7,n-7,&preset);
     }
     if (p[0]==STORAGE_CLEAR && n==7 && !offset) {
+#if COMPUTE_LIB6
+        // LIB5's bulk clear erases sectors that now hold live objects.
+        return FX_ORDER;
+#else
         FxSetup empty={.enabled=0};
         unsigned rc=fx_publish(&empty);
         if (rc) return rc;
@@ -104,6 +108,7 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             }
         }
         return store_resume_audio(mode) ? rc : FX_MODE;
+#endif
     }
     if (p[0]==STORAGE_PREFS && n==11 && !offset) {
         uint32_t word=fx_u32(p+7);

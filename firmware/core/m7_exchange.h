@@ -74,21 +74,25 @@ static __attribute__((noinline,minsize)) unsigned llp_import(unsigned slot, unsi
     if (slot>=LLP_SLOTS) return FX_FORMAT;
     if (!store_supported) return FX_IO;
     // Retry after a lost ACK without another erase or an audio interruption.
-    if (llp_ready && llp_cached == (int)(slot/LLP_PER_GROUP) && llp_exists(slot) &&
-        !memcmp(&llp_bank.preset[slot%LLP_PER_GROUP],preset,sizeof *preset)) return FX_OK;
+    if (llp_ready && llp_cached == LLP_CACHE_KEY(slot) && llp_exists(slot) &&
+        !memcmp(&LLP_VALUE(slot),preset,sizeof *preset)) return FX_OK;
     int mode=llp_pause();
     if (mode==-2) return FX_IO;
     unsigned rc = llp_cache(slot);
-    if (!rc && llp_exists(slot) && !memcmp(&llp_bank.preset[slot%LLP_PER_GROUP], preset, sizeof *preset)) {
+    if (!rc && llp_exists(slot) && !memcmp(&LLP_VALUE(slot), preset, sizeof *preset)) {
         return store_resume_audio(mode) ? FX_OK : FX_MODE;
     }
     if (!rc && llp_generation!=base) rc=FX_ORDER;
     if (!rc) {
+#if COMPUTE_LIB6
+        rc=bank_replace(slot,preset,llp_selected==LLP_SLOTS ? slot : llp_selected);
+#else
         LlpBank b=llp_bank;
         b.selected = llp_selected==LLP_SLOTS ? slot : llp_selected;
         b.used |= 1u<<(slot%LLP_PER_GROUP);
         b.preset[slot%LLP_PER_GROUP]=*preset;
         rc=llp_checkpoint(&b);
+#endif
         if (!rc) ++preset_epoch;
         if (!rc && (int)slot==llp_active) {
             saved_sound=*preset;
@@ -136,14 +140,14 @@ static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p,
         fx_u32(p+7)!=llp_generation) return FX_ORDER;
     unsigned offset=fx_u16(p+11);
     if (offset>=LLP5_FILE_BYTES) return FX_BOUNDS;
-    if (llp_cached != (int)(slot/LLP_PER_GROUP)) {
+    if (llp_cached != LLP_CACHE_KEY(slot)) {
         int mode=llp_pause();
         if (mode==-2) return FX_IO;
         unsigned rc=llp_cache(slot);
         if (!store_resume_audio(mode)) return FX_MODE;
         if (rc) return rc;
     }
-    LlpPreset preset=llp_bank.preset[slot%LLP_PER_GROUP];
+    LlpPreset preset=LLP_VALUE(slot);
     if (p[0]==STORAGE_PRESET) preset.scene=llp_scene_pending && (int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
     unsigned format=llp_extended(&preset);
     unsigned file_size=format==3 ? LLP5_FILE_BYTES : format==2 ? LLP4_FILE_BYTES : format || p[0]==STORAGE_PRESET ?
