@@ -65,21 +65,21 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         return llp_decode(p+7,n-7,&preset);
     }
     if (p[0]==STORAGE_CLEAR && n==7 && !offset) {
-#if COMPUTE_LIB6
-        // LIB5's bulk clear erases sectors that now hold live objects.
-        return FX_ORDER;
-#else
         FxSetup empty={.enabled=0};
         unsigned rc=fx_publish(&empty);
         if (rc) return rc;
         int mode=llp_pause();
         if (mode==-2) return FX_AUDIO_BUSY;
+#if COMPUTE_LIB6
+        rc=bank_reset();
+#else
         for (unsigned addr=LLP_LO;addr<LLP_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_EXT_LO;addr<LLP_EXT_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_WORK_LO;addr<LLP_WORK_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
+#endif
         llp_work_reset();
         for (unsigned i=0;i<STORE_SLOTS && !rc;++i)
             if (library.entries[i].kind==STORE_MICRO)
@@ -108,7 +108,6 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             }
         }
         return store_resume_audio(mode) ? rc : FX_MODE;
-#endif
     }
     if (p[0]==STORAGE_PREFS && n==11 && !offset) {
         uint32_t word=fx_u32(p+7);

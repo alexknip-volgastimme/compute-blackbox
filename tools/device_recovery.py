@@ -141,19 +141,26 @@ def application(raw):
 
 
 def lib5_identity(raw):
-    """Recognize the two LIB5 application identities for recovery diagnostics."""
+    """Recognize native packed layouts for read-only recovery diagnostics."""
     _, start, _ = descriptor(decode(raw[96:128]), b"app_dir_head")
     if start not in (0x4000, 0x6000):
         return None
-    area = bytearray(raw[start:0x48000])
+    area = bytearray(raw[start:0x54000])
     pxpkg.sfc(area,0,len(area),0,pxpkg.KEY)
     expected, entry, end = descriptor(area[:32], b"app_area_head")
     if entry != 0x02000120 or not 0x120 <= end <= len(area) or crc(area[32:end]) != expected:
         return None
-    found = re.search(rb"COMPUTE\|([^|\x00]+)\|(Legacy|Modern)\|LIB5\|1\.4\|[0-9a-f]{12,40}\x00",area[:end])
-    profile, loader = (b"Modern",b"UFS6") if start==0x6000 else (b"Legacy",b"UFS5")
-    if found and found[2]==profile and loader in area[:end]:
-        return f"COMPUTE {found[1].decode()} {profile.decode()} LIB5"
+    modern = start == 0x6000
+    profile = b"Modern" if modern else b"Legacy"
+    for generation, boundary, tag in ((5, 0x48000, 5), (6, 0x54000, 7)):
+        if end > boundary - start or struct.unpack_from("<I", area, 40)[0] != boundary - start - 0x8c0:
+            continue
+        loader = f"UFS{tag + int(modern)}".encode()
+        layout = f"LIB{generation}"
+        marker = rb"COMPUTE\|([^|\x00]+)\|" + profile + rb"\|" + layout.encode() + rb"\|1\.4\|[0-9a-f]{12,40}\x00"
+        found = re.search(marker, area[:end])
+        if found and loader in area[:end]:
+            return f"COMPUTE {found[1].decode()} {profile.decode()} {layout}"
     return None
 
 
@@ -163,7 +170,7 @@ def describe(raw):
     except ValueError:
         packed=None
     if packed:
-        return packed,"LIB5"
+        return packed,packed.split()[-1]
     try:
         app, length = application(raw)
     except ValueError:
@@ -402,8 +409,8 @@ def main():
         backup, saved_id = unpack(args.file.read_bytes(), args.sha256)
         name, layout = describe(backup)
         print(name, layout or "layout unverified", "· SHA-256", digest(backup).hex())
-        if layout=="LIB5":
-            check(args.action=="inspect","Use native Backup & Restore to write a LIB5 snapshot.")
+        if layout in ("LIB5", "LIB6"):
+            check(args.action=="inspect", f"Use native Backup & Restore to write a {layout} snapshot.")
             print("Use probe-layout with the original .compute-device for read-only ROM comparison.")
             return
         if args.stock_proof:

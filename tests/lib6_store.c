@@ -49,6 +49,116 @@ static void check_cut(unsigned slot,LlpPreset p)
     reboot();
     assert(!bank_replace(slot,&p,slot));
 }
+static void imports_and_power(LlpPreset p)
+{
+    provision();
+    assert(!bank_replace(7,&p,7));
+    LlpWorking w={.origin=7,.preset=p,.dirty=1,.bank=llp_sound_epoch()};
+    assert(!llp_work_write(&w));
+    const uint8_t name[]="Stage";
+    for (unsigned j=0;j<8;++j) {
+        fx_transfer[737*j]=j*5;
+        memcpy(fx_transfer+737*j+1,&p,sizeof p);
+    }
+    unsigned start=mutations;
+    fx_transfer[0]=5;
+    assert(bank_edit(BANK_IMPORT,1,name,5,8)==FX_FORMAT && mutations==start);
+    fx_transfer[0]=0;
+    memcpy(prior,nor,sizeof nor);
+    assert(!bank_edit(BANK_IMPORT,1,name,5,8));
+    unsigned commands=mutations-start;
+    for (unsigned i=1;i<=commands;++i) {
+        memcpy(nor,prior,sizeof nor);
+        reboot();
+        cut_at=mutations+i; fraction=2;
+        assert(bank_edit(BANK_IMPORT,1,name,5,8));
+        cut_at=0;
+        reboot();
+        assert(!bank_active && llp_exists(7));
+        assert((!library.bank[1].uid && !bank_counts[1]) ||
+               (library.bank[1].uid==2 && bank_counts[1]==8));
+    }
+    memcpy(nor,prior,sizeof nor);
+    reboot();
+    assert(!bank_edit(BANK_IMPORT,1,name,5,8));
+    assert(!llp_work_mount(&w) && w.magic && w.bank==llp_sound_epoch());
+    assert(!bank_focus(1) && bank_counts[1]==8 && store_free_sectors(&library)==144);
+    for (unsigned i=0;i<8;++i) assert(llp_exists(5*i) && !llp_cache(5*i));
+    assert(bank_edit(BANK_DELETE,1,NULL,0,0));
+    assert(!bank_focus(0));
+    assert(!bank_edit(BANK_DELETE,1,NULL,0,0));
+    assert(!bank_edit(BANK_CREATE,1,name,5,0));
+    reboot();
+    assert(library.bank[1].uid==3 && !bank_counts[1] && store_free_sectors(&library)==146);
+    assert(!bank_edit(BANK_RENAME,1,(const uint8_t *)"Gig",3,0));
+    assert(!llp_work_mount(&w) && w.magic && w.bank==llp_sound_epoch());
+    fail_read_after=1;
+    assert(llp_mount()==FX_IO);
+    reboot();
+    memcpy(prior,nor,sizeof nor);
+    start=mutations;
+    assert(!bank_reset());
+    unsigned reset=mutations-start;
+    for (unsigned i=1;i<=reset;++i) {
+        memcpy(nor,prior,sizeof nor);
+        reboot();
+        cut_at=mutations+i; fraction=2;
+        assert(bank_reset());
+        cut_at=0;
+        reboot();
+        assert(!llp_work_mount(&w));
+        if (library.bank[1].uid) assert(llp_exists(7) && w.magic && w.bank==llp_sound_epoch());
+        else assert(!llp_exists(7) && (!w.magic || w.bank!=llp_sound_epoch()));
+    }
+    printf("Import %u cuts, reset %u, UID, checkpoint, duplicate, read failure PASS\n",commands,reset);
+}
+
+static void stress(LlpPreset p)
+{
+    provision();
+    for (unsigned i=0;i<5;++i) assert(!bank_replace(i,&p,i));
+    memset(wear,0,sizeof wear);
+    unsigned start=mutations;
+    for (unsigned j=0;j<10000;++j) {
+        p.scene=j&3;
+        assert(!bank_replace(0,&p,0));
+        if (!(j%137)) {
+            reboot();
+            assert(!llp_cache(0) && llp_bank.scene==p.scene);
+        }
+    }
+    unsigned high=0,sum=0,used=0;
+    for (unsigned s=0;s<256;++s) if (wear[s]) {
+        ++used;sum+=wear[s];
+        if (wear[s]>high) high=wear[s];
+        if (getenv("WEAR")) printf("wear,%02x,%u\n",s,wear[s]);
+    }
+    assert(high<160 && used>100 && sum<10200);
+    printf("10000 hot saves, erases %u, programs %u, sectors %u, max %u, directories %u/%u\n",
+        sum,mutations-start-sum,used,high,wear[191],wear[192]);
+    unsigned revision=library.revision;
+    for (unsigned i=0;i<1000;++i) assert(!bank_select(i%5,i%4));
+    reboot();
+    assert(llp_selected==4 && llp_last_scene(4)==3 && revision==library.revision);
+    // Populate all free page owners with synthetic, size-valid full extents.
+    // No module is recalled from these dummy extents.
+    StoreDirectory d=library;
+    unsigned k=0;
+    for (unsigned s=2;s<STORE_SECTORS;++s) if (!d.owner[s]) {
+        StoreEntry *e=d.entries+k;
+        e->generation=1; e->id=k+1; e->version=1;
+        d.owner[s]=k+1;
+        e->size+=3840;
+        if (e->size+3840>FX_CAPACITY) ++k;
+    }
+    ++d.revision;
+    assert(!store_commit(&d) && !store_free_sectors(&library));
+    assert(bank_replace(5,&p,5)==FX_FULL);
+    for (unsigned i=0;i<128;++i) assert(!bank_replace(1,&p,1));
+    assert(!store_free_sectors(&library) && library.revision==d.revision);
+    puts("1000 selection deltas, 128 full-store rewrites, full growth refused");
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -99,5 +209,7 @@ int main(int argc,char **argv)
     assert(bank_counts[0]==40 && store_free_sectors(&library)==139);
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }
     assert(store_free_sectors(&library)==147);
+    imports_and_power(p);
+    stress(p);
     puts("PASS");
 }

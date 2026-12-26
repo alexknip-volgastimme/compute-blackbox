@@ -94,6 +94,29 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
     return rc;
 }
 
+// Explicit reset. Unpublish all owned preset pages in one transaction.
+// Keep the shared spare, UID high-water mark and every object owner.
+static __attribute__((noinline)) unsigned bank_reset(void)
+{
+    if (!llp_ready || !store_ready || !bank_spare ||
+        library.revision>=STORE_REV_MAX || llp_generation>=UINT32_MAX-1) return FX_ORDER;
+    StoreDirectory next=library;
+    memset(next.bank+1,0,sizeof next.bank-sizeof *next.bank);
+    next.bank[0].mask=0;
+    for (unsigned s=2;s<STORE_SECTORS;++s)
+        if (next.owner[s]==STORE_PRESET_BANK && s!=bank_spare) next.owner[s]=0;
+    next.reset_tick=next.watermark=llp_generation+1;
+    ++next.revision;
+    unsigned rc=store_commit(&next);
+    if (rc) return rc;
+    bank_active=0;
+    memset(journal.cursor,0,sizeof journal.cursor);
+    journal.tick=next.watermark;
+    journal.active=1;
+    if (journal_rotate(NULL)) return FX_IO;
+    return llp_mount();
+}
+
 static unsigned bank_read(unsigned b,unsigned index,unsigned off,uint8_t *out,unsigned *size)
 {
     if (off>=737 || index>=bank_counts[b]) return FX_BOUNDS;

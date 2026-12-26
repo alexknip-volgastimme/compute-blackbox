@@ -812,11 +812,22 @@ static void llp_displace(const FxSetup *retained)
     fm1_irq_on();
 }
 
+// A directory-only edit may advance the allocator watermark without
+// changing the current sound, its UID or its work checkpoint.
+static unsigned llp_sound_epoch(void)
+{
+#if COMPUTE_LIB6
+    return journal.tick;
+#else
+    return llp_generation;
+#endif
+}
+
 static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,unsigned scene,unsigned target_scene)
 {
     unsigned old_slot=llp_selected;
     unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
-    uint32_t generation=llp_generation;
+    uint32_t generation=llp_sound_epoch();
     int mode=park_preset_audio();
     if (mode<0) return FX_MODE;
     LlpWorking checkpoint;
@@ -832,8 +843,8 @@ static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,
     if (llp_exists(old_slot) && (old_slot!=slot || target_scene!=scene) &&
         (llp_write(slot,old_slot==slot ? old_scene : target_scene,NULL) ||
          llp_write(old_slot,old_scene,NULL))) return FX_IO;
-    if (keep_last_state && checkpoint.magic && checkpoint.bank==generation && llp_generation!=generation) {
-        checkpoint.bank=llp_generation;
+    if (keep_last_state && checkpoint.magic && checkpoint.bank==generation && llp_sound_epoch()!=generation) {
+        checkpoint.bank=llp_sound_epoch();
         if (llp_work_write(&checkpoint)) return FX_IO;
     }
     return FX_MODE;
@@ -1126,7 +1137,7 @@ static unsigned llp_new(void)
 
 static __attribute__((noinline,minsize)) void llp_capture_work(LlpWorking *work)
 {
-    *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_generation,.preset=llp_edit};
+    *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_sound_epoch(),.preset=llp_edit};
     llp_capture(&work->preset);
     unsigned scene=work->preset.scene;
     work->preset.scene=saved_sound.scene;
@@ -1268,7 +1279,7 @@ static unsigned llp_recover_work(void)
     LlpWorking work;
     unsigned rc=llp_work_mount(&work);
     if (!rc && !work.magic) {work_restore="No checkpoint"; rc=FX_ORDER;}
-    if (!rc && work.bank!=llp_generation) {work_restore="Checkpoint outdated"; rc=FX_ORDER;}
+    if (!rc && work.bank!=llp_sound_epoch()) {work_restore="Checkpoint outdated"; rc=FX_ORDER;}
     if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
     rc=llp_restore_work(&work,mode);
     if (rc) work_restore="Recall failed";
@@ -1333,7 +1344,12 @@ static int llp_boot(void)
     llp_work_reset();
     if (!store_supported || llp_mount()) return 0;
     if (keep_last_state && !llp_recover_work()) return 1;
-    if (!llp_exists(llp_selected)) return 0;
+    if (!llp_exists(llp_selected)) {
+#if COMPUTE_LIB6
+        llp_active=LLP_TEMP;
+#endif
+        return 0;
+    }
     unsigned rc=llp_apply(llp_selected);
     if (rc) adaptive_notice("Preset load failed");
     return 1;

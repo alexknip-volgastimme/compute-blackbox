@@ -107,6 +107,12 @@ static unsigned journal_mount(unsigned ticks[BANK_COUNT][40])
         }
         else journal.tick=d.tick;
     }
+    if (journal.tick<library.reset_tick) {
+        // A reset may have committed just before losing power. Old cursors
+        // and work belong to the previous contents, including DEFAULT.
+        journal=(BankSnapshot){.magic=J_MAGIC,.active=1,.tick=library.reset_tick,.serial=journal.serial};
+        journal_row=J_ROWS;
+    }
     int b=bank_index(journal.active);
     bank_active=b<0 ? 0 : b;
     LlpWorking w;

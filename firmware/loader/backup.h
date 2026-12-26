@@ -15,6 +15,11 @@
 
 static int backup_range(uint32_t a)
 {
+#if COMPUTE_SERVICE_LIB6
+    // Panel preferences are identical on both sides. MIDI/EQ uses 9AF00.
+    // Read and verify in place during conversion, allow same-layout Restore.
+    if (a==0x9a000 && meta[25]!=meta[26]) return 0;
+#endif
     return writable(a) && (FROM_V20 || ! (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN));
 }
 
@@ -38,7 +43,7 @@ static int backup_check(uint32_t a, uint8_t *p)
 #endif
     if (!expected(a,p)) return 0;
 #if COMPUTE_SERVICE_LIB6
-    if (backup_range(a) && a>=(meta[25]==6 ? 0x54000u : 0x48000u) &&
+    if (a!=0x9a000 && backup_range(a) && a>=(meta[25]==6 ? 0x54000u : 0x48000u) &&
         !erased(p+3840,256)) return 0;
 #endif
 #if COMPUTE_SERVICE_V3
