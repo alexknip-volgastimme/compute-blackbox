@@ -21,17 +21,17 @@ function part(image,type) {
   return image.slice(entry.off,entry.off+entry.len);
 }
 
-async function dryRun(pkg) {
+async function dryRun(pkg,source=pkg) {
   const input={id:"in",state:"connected",name:"In A",open(){}};
   const output={id:"out",state:"connected",name:"Out B",open(){},send(frame) {
     let body;
     if (frame.join()===HS_QUERY.join()) {
-      const id=[...new TextEncoder().encode(pkg.product.padEnd(27,"\0"))];
+      const id=[...new TextEncoder().encode(source.product.padEnd(27,"\0"))];
       body=[0,89,17,27,0,0,...id,~id.reduce((a,b)=>a+b,0)&255];
     } else {
       const request=unpack7(frame.slice(1,-1));
       assert.equal(request[6],9);
-      const data=request[11] ? [...new TextEncoder().encode(`COMPUTE|${pkg.version}|${pkg.profile}|${pkg.layout}|1.4|${pkg.build}`)] :
+      const data=request[11] ? [...new TextEncoder().encode(`COMPUTE|${source.version}|${source.profile}|${source.layout}|1.4|${source.build}`)] :
         [16,255,1,255,255,255,255];
       const payload=[...request.slice(6,13),0,...data];
       body=[0,89,73,payload.length,0,0,...payload,~payload.reduce((a,b)=>a+b,0)&255];
@@ -109,7 +109,7 @@ for (const modern of [false,true]) {
   } else previous=await loadBuild(base,modern);
   const lib4=await loadBuild(rollback,modern);
   const other=await loadBuild(target,!modern);
-  await dryRun(current);
+  await dryRun(current,trio.has(base) && trio.has(target) ? previous : current);
   const path="build/host/"+current.profile;
   const start=modern?0x6000:0x4000;
   assert.equal(previous.layout,current.layout);
