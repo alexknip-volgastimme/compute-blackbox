@@ -58,7 +58,6 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         DmaReport dma;
 #if DMA_EVIDENCE
         DmaSnapshot adaptive;
-        DmaHistoryView history;
 #endif
         BtRunDiagnostic run;
         BtLinkDiagnostic links[2];
@@ -73,6 +72,14 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         uint8_t stage[EX_SLOTS], peer[2];
     } report __attribute__((section(".ble.report")));
     static uint32_t recall_snapshot[21] __attribute__((section(".ble.report")));
+#if DMA_EVIDENCE
+    // CPU0-only op 58 cursor. No radio DMA, no overlap with the ring.
+    static DmaHistoryView history
+#if !COMPUTE_LIB6
+        __attribute__((section(".ble.report")))
+#endif
+        ;
+#endif
     static uint32_t token;
     _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
     unsigned page_id=fx_u16(p+5);
@@ -117,7 +124,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
 #if DMA_EVIDENCE
             PAGE(35,report.adaptive);
             case DMA_LOG_PAGE ... DMA_LOG_PAGE+DMA_LOG_SIZE-1:
-                data=dma_history_page(&report.history,page_id-DMA_LOG_PAGE);
+                data=dma_history_page(&history,page_id-DMA_LOG_PAGE);
                 if (!data) {
                     ota_send_msg(FX_REPLY,reply,n); // FX_ORDER, restart from page 1
                     return 1;
@@ -165,7 +172,7 @@ static __attribute__((noinline,section(".xip_cold"))) int bt_diagnostic_exchange
         bt_irq_timing_read(&report.timing.irq);
 #if DMA_EVIDENCE
         dma_snapshot(&report.adaptive);
-        dma_history_begin(&report.history);
+        dma_history_begin(&history);
 #endif
         _Static_assert(sizeof audio_faults==sizeof report.timing.audio,"DMA cause counters");
         fm1_irq_off();
