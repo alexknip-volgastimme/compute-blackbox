@@ -1,12 +1,12 @@
 {
   "id": "0x54445231",
-  "version": 1,
+  "version": 2,
   "name": "TUBE DRIVER",
   "category": "DRV",
   "abi_minor": 4,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 336,
+  "state_bytes": 332,
   "latency_frames": 7,
   "parameters": [
     {
