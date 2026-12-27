@@ -101,7 +101,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 def installer_choices(browser, origin=ORIGIN, local=True):
     page_url = origin + ("/index.html" if local else "/")
     for previous in ("", "0.8.8", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
-                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown"):
+                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown", "0.9.5", "0.9.5-fix"):
         query = "?version=" + previous if previous else ""
         page = browser.new_page(viewport={"width": 390 if previous else 1280, "height": 850})
         errors = []
@@ -113,7 +113,9 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         basic = page.locator("#basic-modules")
         clean = page.locator("#clean-install")
         status = page.locator("#pkgver")
-        expect(status).to_have_text("COMPUTE " + default_version)
+        testing = previous == "0.9.5-fix"
+        expect(status).to_have_text("COMPUTE " + (previous if testing else default_version))
+        expect(page.locator("#recommended")).to_have_text("Testing" if testing else "Recommended")
         expect(picker).to_have_count(0)
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
         if not query:

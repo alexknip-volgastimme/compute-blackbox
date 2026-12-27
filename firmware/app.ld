@@ -73,7 +73,12 @@ SECTIONS {
     /* LLFX banks use the contiguous executable SRAM above resident RAM code. */
     .fx_pool (NOLOAD) : { *(.fx_pool) } > DSPPOOL
     /* LLFX descriptors are independent of the variable-sized DSP histories. */
-    .fx_states (NOLOAD) : { *(.fx_states) } > RAMTEXT
+    .fx_states (NOLOAD) : {
+        _fx_states_start = .;
+        *(.fx_states)
+        . = ALIGN(4);
+        _fx_states_end = .;
+    } > RAMTEXT
     _llfx_banks = ALIGN(., 16);
     _llfx_end = LIBRARY_POOL ? ORIGIN(RAMTEXT) + LENGTH(RAMTEXT) : _llfx_banks + 3 * 4096;
     ASSERT(_llfx_end <= ORIGIN(RAMTEXT) + LENGTH(RAMTEXT), "LLFX banks exceed RAMTEXT")

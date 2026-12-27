@@ -495,6 +495,17 @@ int main(int argc, char **argv)
         assert(plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE).mode<0);
         history->faults=~0u;
         history->retry=fm1_ticks()-2*1000000u*FM1_TICKS_PER_US;
+        DmaDecision recheck=plan_graph_for(&next,0,-1,90,8,DMA_TOPOLOGY);
+        assert(recheck.mode<0 && recheck.probe_modes==0xf8);
+        recheck=plan_graph_for(&next,0,-1,90,16,DMA_USER_ENABLE);
+        assert(recheck.mode<0 && recheck.probe_modes==0xb8);
+        assert(!plan_graph_for(&next,0,-1,90,8,DMA_TOGGLE).probe_modes);
+        GraphKey stream_key=graph_key(&next,LOAD_IN);
+        GraphTiming *stream=timing_for(&stream_key);
+        stream->faults=0xf8;
+        recheck=plan_graph_for(&next,LOAD_IN,-1,90,8,DMA_TOPOLOGY);
+        assert(recheck.mode<0 && !recheck.probe_modes);
+        stream->faults=0;
         assert(fx_toggle(1)==FX_MODE && fx_live.enabled==1);
         assert(opens==opened && dma_admission.attempts==attempts);
         history->faults=history->retry=0;

@@ -305,7 +305,7 @@ async function readReport(copy) {
     if (!current()) return;
     const time=new Date().toISOString();
     const format=scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
-      (await import("./bluetooth-report.js?v=dma-084")).formatBluetoothReport;
+      (await import("./bluetooth-report.js?v=dma-095-fix")).formatBluetoothReport;
     if (!current()) return;
     const table=[];
     const text=format(diagnostic,selected,scope,table)+"\nRead at "+time;

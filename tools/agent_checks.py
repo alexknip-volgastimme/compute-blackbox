@@ -83,6 +83,7 @@ SPECIAL = {
 SYSTEM_HOST = ["test", "abi14-test", "spl2-test", "wireless-library-test", "sequence-host-test"]
 SYSTEM_MODEL = [
     "dma_admission_compumulator",
+    "dma_history_compumulator",
     "dma_bypass_compumulator",
     "dma_topology_compumulator",
     "llfx_release_compumulator",

@@ -44,8 +44,8 @@ def run(browser):
                 const header = unpack7(frame.slice(1, -1)).slice(6, 13);
                 if (![9,43].includes(header[0])) throw Error('Unexpected MIDI command');
                 const info = header[0]===43 ? [0,0,0,0,1,0,0,0,144,65,0] : header[5] === 1
-                    ? new TextEncoder().encode(window.abi16 ? 'COMPUTE|0.9.3|Legacy|LIB6|1.6|b7e06875a5f1'
-                        : 'COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
+                    ? new TextEncoder().encode(window.installed || (window.abi16 ? 'COMPUTE|0.9.3|Legacy|LIB6|1.6|b7e06875a5f1'
+                        : 'COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a'))
                     : [16, 255, 1, 255, 255, 255, 128];
                 const body = [...header, 0, ...info];
                 input.onmidimessage({data: [
@@ -63,15 +63,22 @@ def run(browser):
         Updater.prototype.installOn = async function (device) {
             if (device.id.text !== 'BlackBox_976') throw Error('Wrong install target');
             device.link.close();
+            if (!window.skipRestart) window.installed = window.target;
         };
         Updater.prototype.resume = async function () {
             const device = await this.find(id => id.text === 'ota-OpenPocket_906');
             if (!device) return false;
             device.link.close();
+            window.inLoader = false;
+            window.installed = window.target;
             return true;
         };
     }""", [pxota.value.url, handshake, identity("BlackBox_976"), identity("ota-OpenPocket_906")])
     version = page.locator("#pkgver").inner_text().split()[-1]
+    page.evaluate("""async version => {
+        const {build} = await (await fetch('./firmware/' + version + '/manifest.json')).json();
+        window.target = 'COMPUTE|' + version + '|Legacy|LIB6|1.6|' + build;
+    }""", version)
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected")
     page.locator("#mode-label summary").click()
@@ -92,7 +99,11 @@ def run(browser):
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text("COMPUTE 0.9.3")
     expect(page.locator("#install")).to_be_enabled()
+    page.evaluate("window.skipRestart = true")
+    page.locator("#install").click()
+    expect(page.locator("#msg")).to_contain_text("Could not confirm")
     assert not attempts
+    page.evaluate("window.skipRestart = false")
     with page.expect_console_message(predicate=lambda msg: "[COMPUTE statistics]" in msg.text):
         page.locator("#install").click()
         expect(page.locator("#msg")).to_contain_text("Completed · Package sent")

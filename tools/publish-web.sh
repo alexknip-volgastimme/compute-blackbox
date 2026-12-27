@@ -48,7 +48,10 @@ for attempt in 1 2 3; do
     fi
     git -C "$tmp/pages" rm --quiet --ignore-unmatch -- nam-backup.js "$preview/nam-backup.js"
     git archive "$source:web" > "$tmp/web.tar"
-    tar -xf "$tmp/web.tar" -C "$tmp/pages"
+    # Keep the byte-identical engineering reference on main only.
+    git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- firmware/0.9.5
+    tar --exclude=firmware/0.9.5 -xf "$tmp/web.tar" -C "$tmp/pages"
+    test ! -e "$tmp/pages/firmware/0.9.5"
     node "$tmp/main/tools/editor-offline.mjs" "$tmp/pages"
     git -C "$tmp/pages" add -f -A
     if ! git -C "$tmp/pages" diff --cached --quiet; then

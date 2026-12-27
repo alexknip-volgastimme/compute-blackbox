@@ -68,6 +68,8 @@ def events(items, frames, watches):
             if not msg or msg[0] < 128 or (msg[0] == 240 and msg[-1] != 247):
                 raise ValueError("expected a complete MIDI message in hex")
             add(midi=list(msg))
+        elif "dma_veto" in item:
+            add(dma_veto=integer(item["dma_veto"], 1, 255))
         elif "expect" in item:
             for key in item["expect"]:
                 if key not in watches:

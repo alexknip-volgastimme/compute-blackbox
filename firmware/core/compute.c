@@ -203,7 +203,6 @@ static __attribute__((minsize)) void run(void)
     FM1_PR(FM1_PC,FM1_DIE)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
-    memset(&spl,0,sizeof spl);
     // Keep the full package identity in the app. The logo already spells
     // COMPUTE, and a long prerelease name needs its own display line.
     static const char identity[] __attribute__((used))="COMPUTE " COMPUTE_VERSION;
@@ -643,6 +642,12 @@ void fm1_cstart(void)
 #endif
     fm1_irq_init();
     for (dest = _bss_start; dest < _bss_end;) *dest++ = 0;
+#if COMPUTE_M7
+    // Volatile graph history, worker banks and instance descriptors live
+    // outside BSS. Never carry a qualification or a veto across a reset.
+    extern uint32_t _fx_states_start[], _fx_states_end[];
+    for (dest = _fx_states_start; dest < _fx_states_end;) *dest++ = 0;
+#endif
 #if COMPUTE_DUAL
     // Native SPLs map the JLFS head to the same virtual address. Never
     // infer the profile from the USB client, BLE name or untrusted package.

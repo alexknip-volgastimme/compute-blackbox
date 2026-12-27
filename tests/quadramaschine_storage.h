@@ -84,12 +84,15 @@ static int test_quadramaschine_storage(const char *file)
     assert(fx_live.enabled==1 && inst->state[last]==91 && active_mode==DMA48_8);
     unsigned attempts=dma_admission.attempts;
     assert(fx_publish(&measured_graph)==FX_MODE && dma_admission.attempts==attempts);
+    // Panel and editor topology changes must go through the same cooldown.
+    assert(fx_publish_route(&measured_graph,DMA_TOPOLOGY)==FX_MODE);
+    assert(!strcmp(adaptive_reason,"DMA trial: retry shortly") && dma_admission.attempts==attempts);
     inst->state[last]=0;
     // The short cooldown expires and the same running graph can be qualified
     // again with the zero history suffix omitted from the scratch copy.
     clock_ticks+=1100000u*FM1_TICKS_PER_US;
     next_event=clock_ticks+period;
-    assert(!fx_publish(&measured_graph) && fx_live.slot[0]==inst && fx_live.enabled==1);
+    assert(!fx_publish_route(&measured_graph,DMA_TOPOLOGY) && fx_live.slot[0]==inst && fx_live.enabled==1);
     assert(dma_admission.attempts==attempts+1 && dma_admission.selected==8);
     assert(!(veto->faults&(1u<<DMA48_8)) && !(veto->budget&(1u<<DMA48_8)));
     inst->ticks8=saved8; inst->ticks16=saved16;

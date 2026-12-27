@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 WATCH = """
+observing hint_cursor dma_admission.compatible dma_serial
 midi_voice_pending page setup_group bt.failure bt.mode bt.menu bt.section bt.settings.role llp_value
 auto_tap.mode auto_tap.attenuation tap_mode preset_bpm tuning tuner.note
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
@@ -80,6 +81,21 @@ def debug_fields(elf):
         return node
 
     fields = {}
+    # Fault injection uses the guest's own GraphTiming layout and active key.
+    if "timings" in variables:
+        array = resolve(variables["timings"])
+        record = resolve(dies[array["type"]])
+        count = next(c["count"] for c in array["children"] if c["tag"] == "subrange_type")
+        for field in record["children"]:
+            key = field.get("name")
+            if key in ("faults", "budget", "probe_failed", "qualified", "used"):
+                offset = field["data_member_location"]
+                width = resolve(field)["byte_size"]
+                # ".faults" is reserved for monotonic hardware counters.
+                name = "fault_mask" if key == "faults" else key
+                fields["observing." + name] = ("observing", 0, width, offset)
+                if key == "used":
+                    fields["timings.last_used"] = ("timings", (count - 1) * record["byte_size"] + offset, 1)
     if "stats" in variables:
         array = resolve(variables["stats"])
         if array["tag"] == "array_type":

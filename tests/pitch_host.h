@@ -23,14 +23,20 @@ static int test_pitch_chain(char **argv)
     probe_on = 1;
     assert(!fx_stage(&next, pitch_image, pitch_bytes, 3, 0));
     FxInstance *pitch = next.slot[3];
-    // ABI 1.4 POLYPITCH uses the generic, uncached 8192-frame probe.
-    assert(pitch->process == timed_pitch && probe_frames == 2*8192);
+    // ABI 1.4 POLYPITCH takes the generic cold windows, then reuses
+    // only their cost while allocating fresh DSP state for a live edit.
+    assert(pitch->process == timed_pitch && !pitch->hint_hit && probe_frames == 2*8192);
     assert(fx_signed_control(pitch,0) && fx_get(pitch,0)==24);
     assert(fx_control(pitch_image,0).max==48);
     assert(pitch->ticks16 >= 600 && pitch->ticks8 >= 600);
     assert(!pitch->window_ticks[2]);
     for (unsigned i = 0; i < fx_state_bytes(pitch_image); ++i) assert(!pitch->state[i]);
-    assert(!fx_stage(&next, pitch_image, pitch_bytes, 4, 0) && probe_frames == 4*8192);
+    assert(!fx_stage(&next, pitch_image, pitch_bytes, 4, 0));
+    FxInstance *second = next.slot[4];
+    assert(second->hint_hit && probe_frames == 2*8192);
+    assert(second->ticks8 == pitch->ticks8 && second->ticks16 == pitch->ticks16);
+    assert(second->state != pitch->state && second->process == timed_pitch);
+    for (unsigned i = 0; i < fx_state_bytes(pitch_image); ++i) assert(!second->state[i]);
     next.slot[4] = 0;
     next.enabled &= ~(1u << 4);
     probe_on = 0;

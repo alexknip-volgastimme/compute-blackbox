@@ -11,7 +11,8 @@ from copilot_browser import EDITOR_CAPS, ORIGIN, PORTS, packed, serve
 from editor_events_browser import EventPedal, connect
 
 
-CURRENT = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+CURRENT = "0.9.4"
+TESTING = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
 
 
 def manifest(version):
@@ -82,7 +83,8 @@ def connect_installer(browser, model, target):
     expect(page.locator("#firmware-version")).to_have_count(0)
     expect(page.locator("#recommended")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
-    target = CURRENT
+    target = TESTING if target == TESTING else CURRENT
+    expect(page.locator("#recommended")).to_have_text("Testing" if target == TESTING else "Recommended")
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -105,6 +107,18 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
+    for installed, link, expected in [(CURRENT, TESTING, TESTING), (TESTING, CURRENT, CURRENT),
+                                      (CURRENT, "0.9.5", CURRENT)]:
+        page, errors = connect_installer(browser, Pedal(modern, True, installed), link)
+        expect_package(page, expected, modern)
+        expect(page.locator("#install")).to_be_enabled()
+        expect(page.locator("#clean-install")).not_to_be_checked()
+        expect(page.locator("#basic-modules")).not_to_be_checked()
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_have_text("Connected")
+        expect(page.locator("#pkgver")).to_have_text("COMPUTE " + expected)
+        assert not errors, errors
+        page.close()
     for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0", "0.9.1", "0.9.3"):
         pedal = Pedal(modern, True, installed)
         if installed == "0.8.8":

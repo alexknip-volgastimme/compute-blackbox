@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
-import {dmaLines} from "./dma-report.js?v=dma-084";
+import {dmaLines} from "./dma-report.js?v=dma-095-fix";
 const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mismatch", "RF clock gate",
   "BBP timeout", "RF SPI timeout", "RF opcode", "DMA memory or guards", "PLL pointer", "BB BASE",
   "BB END", "BB enable", "Reset during BLE session or transition", "Audio transition", "Radio stalled", "Calibration timer"];

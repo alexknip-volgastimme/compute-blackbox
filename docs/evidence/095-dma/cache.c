@@ -64,6 +64,14 @@ int main(void)
     assert(fx_profile_key(inst)!=measured.key);
     clock_domain=clock;
     assert(fx_profile_key(inst)==measured.key);
+    assert(inst->hint_hit && !setup.slot[0]->hint_hit);
+    // Isolate the implementation field from the independent image CRC guard.
+    FxInstance revised=*inst;
+    revised.image=file;
+    file[16]^=1;
+    assert(fx_profile_key(&revised)!=measured.key);
+    file[16]^=1;
+    assert(fx_profile_key(&revised)==measured.key);
     // A falsely low cost is not a permanent qualification. The graph
     // must learn a later peak, and discard that window on a key change.
     uint32_t key=fx_budget_key(inst);

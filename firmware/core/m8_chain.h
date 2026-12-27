@@ -283,6 +283,30 @@ static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned e
             return FX_MODE;
         }
     }
+    // A replacement may need a muted retest. Keep the original route and
+    // its storage intact in that case, even if staging needs more RAM.
+    // Ordinary destructive replacements still reuse contiguous banks.
+    if (old && enabled && fixed_mode<0) {
+        unsigned crc=fx_u32(fx_transfer+library.entries[entry].size-4);
+        for (unsigned i=0;i<sizeof timings/sizeof *timings;++i) {
+            GraphTiming *t=timings+i;
+            if (!t->used || t->key.image[slot]!=crc || !(t->faults|t->budget) ||
+                t->key.enabled!=(next.enabled|bit) || t->key.split!=!!next.parallel ||
+                t->key.mhz!=clock_domain || t->key.services!=requested_services()) continue;
+            unsigned others=next.enabled & ~bit;
+            while (others) {
+                unsigned j=__builtin_ctz(others);
+                if (next.slot[j]->crc!=t->key.image[j]) break;
+                others &= others-1;
+            }
+            if (others) continue;
+            rc=fx_stage(&next,fx_transfer,library.entries[entry].size,slot,next.parallel);
+            if (!rc) rc=fx_publish_edit(&next);
+            if (rc) return rc;
+            shortcut_owner=BUTTON_NONE;
+            goto replaced;
+        }
+    }
     if (old) {
         next.slot[slot]=NULL;
         next.enabled &= ~bit;
@@ -310,6 +334,7 @@ static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned e
         panel_dirty=1;
         return rc;
     }
+replaced:
     llp_missing &= ~bit;
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&llp_edit.midi[i];

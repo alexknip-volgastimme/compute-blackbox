@@ -300,6 +300,8 @@ static unsigned wet_dma_max(const FxSetup *graph,const FxInstance *async)
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int transition)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
+    int user_enable=transition==DMA_USER_ENABLE;
+    if (user_enable) transition=DMA_TOGGLE;
 #if COMPUTE_M7
     if (latency_override==LATENCY_SAFE && minimum_frames<16) minimum_frames=16;
     unsigned declared=dma_minimum(graph,services).frames;
@@ -308,6 +310,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if DMA_EVIDENCE
     d.event.declared=declared;
     d.event.effective=minimum_frames;
+    // A hard refusal can return before the per-size loop.
+    for (unsigned j=0;j<5;++j) d.event.row[j].reason=EV_RESOURCE;
 #endif
     int locked=fixed>=0 ? fixed : services&(LOAD_IN|LOAD_OUT) ?
         (active_mode>=0 ? active_mode : last_stream_mode) : -1;
@@ -444,6 +448,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     }
 #endif
     GraphTiming *record = find_timing(&d.key);
+    unsigned vetoed=0;
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
 #if COMPUTE_M7
@@ -479,6 +484,11 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
                 unsigned live=(measured_slots&(1u<<slot)) ? fx_budget_cost(inst,frames) : 0;
                 unsigned measured = frames > 16 ? inst->window_ticks[j-3] : 0;
                 unsigned cost=live ? live : measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
+#if DMA_EVIDENCE
+                if (live) ev->flags|=EV_LIVE_COST;
+                else if (inst->hint_hit) ev->flags|=EV_HINT;
+                else if (wet_enabled(inst) || split_effect(inst)) ev->flags|=EV_WORKER_COST;
+#endif
 #if COMPUTE_M7
                 if (clock_domain==396) cost=(cost*10+10)/11;
 #endif
@@ -581,6 +591,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             d.probe_modes |= 1u<<i;
         }
         if (veto && fixed < 0) {
+            if (!vetoed && !d.probe_modes) d.estimate=demand;
+            vetoed|=1u<<i;
             if (transition!=DMA_RECOVER) continue;
 #if COMPUTE_M7
             // Low load at a larger size cannot disprove a smaller block's
@@ -685,10 +697,19 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     }
 #endif
 #if COMPUTE_WET && COMPUTE_M7
+    // History is a veto on direct starts, not on a user-requested test.
+    // Only reconsider sizes which survived every structural constraint.
+    // Keep an ordinary edit (including a partial veto) on its normal path.
+    if (d.mode<0 && !d.probe_modes && vetoed && d.key.enabled &&
+        (transition==DMA_TOPOLOGY || user_enable) &&
+        !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) && !tuning) {
+        d.probe_modes=vetoed;
+        d.reason="DMA history";
+    }
     // Repeated CC/scene commands must not mute the same live graph for
     // another full sweep after every eligible size failed measurement.
     // A changed key, explicit re-evaluation or resource retry is still legal.
-    if (d.mode<0 && enabling && active_mode>=0 && record && record->retry &&
+    if (d.mode<0 && enabling && !user_enable && active_mode>=0 && record && record->retry &&
         !record->retry_ram && !(d.probe_modes & ~(record->budget|record->faults))) {
         d.probe_modes=0;
         d.reason="DMA trial over budget";
@@ -928,6 +949,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     } else {
         d=plan_graph_for(next,services,hold_dma && fixed>=0 ? active_mode : fixed,
                          limit,floor,transition);
+        if (transition==DMA_USER_ENABLE) transition=DMA_TOGGLE;
     }
     if (hold_dma && fixed>=0 && d.mode>=0 && !d.warning) d.reason="Scene / DMA held";
     // No publication below can allocate a different record while this
@@ -995,6 +1017,9 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // probe_route rechecks USB under exclusion before staging.
         dma_recovery.requested=0;
         record=timing_for(&d.key);
+        // A history-only retry starts at the shortest allowed period and
+        // stops at the first successful measurement AND bank validation.
+        if (fixed<0 && !(d.probe_modes & ~(record->faults|record->budget))) ascending=1;
         unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
         if (rc) {
 #if DMA_EVIDENCE

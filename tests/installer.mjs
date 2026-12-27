@@ -57,12 +57,16 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-// The installer is rolled back while firmware development stays on 0.9.5.
+// The testing pair is opt-in. The original 0.9.5 is never a recovery target.
 assert.equal(defaultBuild,"0.9.4");
-assert.equal(candidate,"0.9.5");
+assert.equal(candidate,"0.9.5-fix");
+for (const modern of [false,true,null]) for (const previous of [0,1])
+  await assert.rejects(loadBuild("0.9.5",modern,previous),/Withdrawn/);
 for(const modern of [false,true]) {
   const active=await loadBuild(defaultBuild,modern);
-  assert.equal((await loadBuild(candidate,modern)).build,"5f28e779b9f4");
+  const test=await loadBuild(candidate,modern);
+  assert.equal(test.build,"d3de6d7ed4eb");
+  assert.equal((await (await loadBuild(candidate,null)).packageFor(modern)).sha256,test.sha256);
   assert.equal(active.build,"e15353f4ad16");
   assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
@@ -139,7 +143,8 @@ for (const ext of ["json", "fwsc"]) {
   await assert.rejects(loadBuild("m5-kentaur-01"), /SHA-256/);
 }
 const packages=[];
-globalThis.fetch = async path=>{
+const trackPackage = globalThis.fetch = async path=>{
+  if (String(path).endsWith("workers.dev/event")) return new Response(null,{status:204});
   if (String(path).endsWith(".fwsc")) packages.push(path);
   return original(path);
 };
@@ -193,7 +198,10 @@ output.send = frame => {
 };
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});
 Updater.prototype.identify = async () => identified;
-Updater.prototype.installOn = async () => { installs++; };
+Updater.prototype.installOn = async () => {
+  installs++;
+  identity=`COMPUTE|${current.version}|Legacy|LIB6|1.6|${current.build}`;
+};
 const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
@@ -236,7 +244,9 @@ assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
 // Direct stock install with USB loss after the transaction is bound.
-{
+for (const current of [await loadBuild(candidate),await loadBuild(defaultBuild)]) {
+  window.location.search="?version="+current.version;
+  await (await import(new URL(entry+"&factory="+current.version,root))).ready;
   identified.id={text:"BlackBox_020",model:"BlackBox",version:20};
   identity=null;
   packages.length=0;
@@ -264,6 +274,7 @@ assert.equal(el("mode-label").hidden,true);
     return folder;
   };
   const folder={
+    queryPermission:async()=>"denied", // each factory run has a distinct backup folder
     entries:()=>entries.entries(),
     getFileHandle:async name=>{
       let saved;
@@ -515,18 +526,16 @@ Updater.prototype.installOn=async()=>{
 el("basic-modules").checked=true;
 await el("install").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
-assert.match(el("msg").textContent,/Firmware installed. Basic module replacement stopped/);
-assert.equal(telemetry.length,1);
-assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:defaultBuild,module:null});
+assert.match(el("msg").textContent,/Could not confirm.*Basic module replacement stopped/);
+assert.deepEqual(telemetry,[]);
 el("basic-modules").checked=false;
 identified={...rebooted,id:{text:"ota-OpenPocket_906",model:"ota-OpenPocket"}};
 await el("connect").onclick();
-Updater.prototype.resume=async()=>true;
+Updater.prototype.resume=async()=>{identified=rebooted;return true;};
 await el("resume").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
-assert.equal(telemetry.length,2);
-assert.notEqual(telemetry[0].id,telemetry[1].id);
-assert.equal(telemetry[1].version,defaultBuild);
+assert.equal(telemetry.length,1);
+assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:defaultBuild,module:null});
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
@@ -567,7 +576,8 @@ for (const version of ["",...fallbackLinks,defaultBuild,"0.9.5","0.9.3","0.9.1",
   assert.equal(el("basic-modules").checked,false);
   assert.equal(el("clean-install").checked,false);
 }
-for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
+for (const query of ["?version=0.7.8","?version=m5-dma16-01",
+  "?version=0.9.5&recovery=advanced&restore=experimental&previous=1","?archive=0.9.5&build=0.9.5"]) {
   window.location.search=query;
   await (await import(new URL(entry+"&scenario="+encodeURIComponent(query),root))).ready;
   assert.equal(el("pkgver").textContent,"COMPUTE "+recommended);
@@ -575,6 +585,42 @@ for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
   identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket",version:902}};
   await el("connect").onclick();
   assert(el("resume").disabled);
+}
+globalThis.fetch=trackPackage;
+for (const modern of [false,true]) {
+  const test=await loadBuild(candidate,modern), recommended=await loadBuild(defaultBuild,modern);
+  for (const [from,to] of [[recommended,test],[test,recommended]]) {
+    window.location.search="?version="+to.version;
+    await (await import(new URL(entry+"&test="+to.file,root))).ready;
+    const info=b=>`COMPUTE|${b.version}|${b.profile}|LIB6|1.6|${b.build}`;
+    identity=info(from);
+    identified={...rebooted,id:{text:to.product,model:"BlackBox",version:976+Number(modern)}};
+    packages.length=0;
+    await el("connect").onclick();
+    assert.equal(el("recommended").textContent,to===test ? "Testing" : "Recommended");
+    assert.equal(el("pkgver").textContent,to.label);
+    assert.equal(el("install").disabled,false);
+    assert.deepEqual(packages,["./firmware/"+to.version+"/"+to.file]);
+    Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
+    Updater.prototype.installOn=async(_,image,product)=>{
+      assert.equal(product,to.product);
+      assert.deepEqual(image,to.image);
+      identity=info(to);
+    };
+    await el("install").onclick();
+    assert.match(el("msg").textContent,/Completed · Package sent/);
+    assert.equal(el("pkgver").textContent,to.label);
+    assert.equal(el("d-fw").textContent,to.label);
+    Updater.prototype.installOn=async()=>{identity=info(from);};
+    await el("install").onclick();
+    assert.match(el("msg").textContent,/Could not confirm/);
+    assert.equal(el("pkgver").textContent,to.label);
+    el("basic-modules").checked=true;
+    await el("install").onclick();
+    assert.match(el("msg").textContent,/Could not confirm.*Basic Pack installation cancelled/);
+    el("basic-modules").checked=false;
+    Updater.prototype.find=originalFind;
+  }
 }
 // An explicit recovery link cannot start a fresh install.
 window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";

@@ -239,6 +239,15 @@ static int test_replace_module(const char *drive,const char *delay)
     assert(!fx_validate(fx_transfer,n) && !store_change(3,fx_transfer,n,0));
     delay_size=read_file(delay,delay_file,sizeof delay_file);
     assert(!store_change(fx_u32(delay_file+12),delay_file,delay_size,0));
+    unsigned alt=read_file(drive,fx_transfer,sizeof fx_transfer);
+    ota_wr32(fx_transfer+12,0x76543210);
+    library_revision(alt,2);
+    assert(!store_change(0x76543210,fx_transfer,alt,0));
+    for (unsigned i=0;i<100;++i) {
+        assert(!llp_new() && !fx_live.enabled);
+        assert(!chain_add(0,0) && fx_live.enabled==1);
+        assert(!chain_remove(0) && !fx_live.enabled && running);
+    }
     assert(!chain_add(0,0) && !chain_add(0,1));
     assert(!fx_toggle(1) && !(fx_live.enabled&2));
     llp_edit.enabled[1] &= ~2u;
@@ -248,6 +257,23 @@ static int test_replace_module(const char *drive,const char *delay)
     FxInstance *survivor=fx_live.slot[0];
     const uint8_t *shared=survivor->image;
     assert(shared==fx_live.slot[1]->image);
+    // Keep the old image on cooldown, then requalify the replacement.
+    FxSetup target=fx_live;
+    assert(!store_read_module(5) && !fx_stage(&target,fx_transfer,alt,1,0));
+    GraphKey key=graph_key(&target,requested_services());
+    GraphTiming *history=timing_for(&key);
+    FxInstance *original=fx_live.slot[1];
+    unsigned attempts=dma_admission.attempts;
+    history->faults=history->probe_failed=0xf8;
+    history->retry=fm1_ticks();
+    assert(replace_command(5,1)==FX_MODE && dma_admission.attempts==attempts);
+    assert(fx_live.slot[1]==original && fx_live.enabled==3 && llp_edit.slot[1].id && running);
+    history->retry-=2*1000000u*FM1_TICKS_PER_US;
+    assert(!replace_command(5,1) && dma_admission.attempts==attempts+1);
+    assert(fx_live.slot[1]!=original && fx_live.slot[0]==survivor && running);
+    assert(history->faults==0xb8 && history->probe_failed==0xb8);
+    history->faults=history->probe_failed=0;
+    assert(!replace_command(0,1) && fx_live.slot[1]->image==shared);
     for (unsigned mode=0;mode<2;++mode) {
         assert(!set_latency(mode ? DMA48_16 : -1,80));
         for (unsigned rep=0;rep<4;++rep) {

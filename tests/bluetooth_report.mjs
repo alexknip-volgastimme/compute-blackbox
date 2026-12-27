@@ -275,6 +275,8 @@ function logged(length=124,duplicate=false) {
     const bytes=new Uint8Array(124),v=new DataView(bytes.buffer);
     if (page>=42) {
       bytes.set(evidence.slice(0,88));
+      bytes[10]=4;
+      bytes[28+9]|=32|64|128;
       v.setUint32(0,duplicate ? 42 : page,true);
       v.setUint32(88,5945,true);
       v.setUint32(92,0x76549810,true);
@@ -288,7 +290,8 @@ for (const scope of ["dma","full"]) {
   assert.equal(d.history.length,2);
   const text=formatBluetoothReport(d,device,scope);
   for (const part of ["#42 · 5945 ms","preset 2 → 1","0x76549810","admission/cursor","original resumed",
-      "CPU1 online · busy","DMA128","No saved rise"]) assert(text.includes(part),part);
+      "CPU1 online · busy","DMA128","No saved rise","LLFX cost cache","live slot peak","worker allowance",
+      "probe blocked by USB / REAMP","measured sizes 4"]) assert(text.includes(part),part);
   assert(text.indexOf("#42")<text.indexOf("#43"));
 }
 await assert.rejects(bluetoothDiagnostic(logged(123)),/Incomplete DMA history/);

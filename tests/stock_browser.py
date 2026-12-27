@@ -263,7 +263,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(page.locator("#stock-verify")).to_be_visible()
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE 0.9.5")
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE 0.9.4")
     expect(page.locator("#install")).to_be_enabled()
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")

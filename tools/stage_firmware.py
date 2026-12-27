@@ -16,6 +16,7 @@ semver = rf"{number}\.{number}\.{number}(?:-{identifier}(?:\.{identifier})*)?(?:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare fresh builds to the staged release")
+    parser.add_argument("--testing", action="store_true", help="stage a link-only pair without changing Recommended")
     parser.add_argument("--hardware-dsp", action="store_true", help="archive a Hardware DSP pair")
     parser.add_argument("--experimental", "--experiment", action="store_true", help="archive a diagnostic pair")
     parser.add_argument("--refresh-build", action="store_true", help="publish a new build of the current version with new package filenames")
@@ -23,11 +24,15 @@ def main():
     experimental = args.experimental or args.hardware_dsp
     check = args.check
     refresh = args.refresh_build
+    if args.testing and (experimental or refresh):
+        parser.error("Testing pairs are immutable and separate from the recovery archive")
     if refresh and (check or args.hardware_dsp):
         parser.error("--refresh-build cannot be combined with --check or --hardware-dsp")
     version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
     if args.hardware_dsp:
         version += ".hwdsp.1"
+    if version == "0.9.5" or (version == "0.9.5-fix" and not (args.testing or check)):
+        parser.error("0.9.5 is withdrawn. Stage 0.9.5-fix only with --testing")
     if not re.fullmatch(semver, version):
         raise SystemExit("Invalid COMPUTE SemVer")
     dest = Path("web/firmware") / version
@@ -72,6 +77,9 @@ def main():
                'displayLabel:"COMPUTE · Hardware DSP diagnostic"},')
     archive = Path("web/firmware-archive.js")
     history = archive.read_text()
+    testing = args.testing or (check and version == "0.9.5-fix")
+    if testing:
+        marker = "const testing = [\n"
     # Historical diagnostic commands stage an offline archive entry only.
     if experimental:
         marker = "=> [\n"
@@ -80,7 +88,7 @@ def main():
     end = source.index("];", start)
     if check:
         # Check the active entry, or the requested archived diagnostic.
-        selected = row in source.splitlines()
+        selected = row in source[start:end].splitlines()
         if not selected or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")
     elif refresh:
@@ -100,15 +108,15 @@ def main():
         if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")
         previous = source[start:end]
-        if not experimental and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
+        if not (experimental or testing) and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
             raise SystemExit("Expected one active firmware pair")
         split = history.index("=> [\n") + 5
         dest.mkdir()
         for name, data in files.items():
             (dest / name).write_bytes(data)
-        if not experimental:
+        if not (experimental or testing):
             archive.write_text(history[:split] + previous + history[split:])
-        catalog.write_text(source[:start] + row + "\n" + (previous if experimental else "") + source[end:])
+        catalog.write_text(source[:start] + row + "\n" + (previous if experimental or testing else "") + source[end:])
     print(f"COMPUTE {version} · {common['build']} · manifest SHA-256 {digest}")
 
 

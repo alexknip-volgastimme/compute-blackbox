@@ -213,6 +213,7 @@ def capture(args):
             job["save_nor"] = str(out / "settings.nor")
         job["stacks"] = stacks
         job["watch"] = watches
+        job["stale_dma_history"] = script.get("stale_dma_history", False)
         job["events"] = scenario.events(script.get("events", []), frames, watches)
         job["needs_usb"] = args.usb_capture or job["usb_playback"] or any("midi" in e for e in job["events"])
         (tmp / "input.pcm").write_bytes(pcm.little(samples))

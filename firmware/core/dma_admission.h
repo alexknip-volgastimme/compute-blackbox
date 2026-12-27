@@ -103,6 +103,9 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
     if (history->retry && fm1_ticks()-history->retry<1000000u*FM1_TICKS_PER_US) {
+#if DMA_EVIDENCE
+        decision->event.trial=EV_COOLDOWN;
+#endif
         adaptive_notice("DMA trial: retry shortly");
         return FX_MODE;
     }
@@ -315,13 +318,10 @@ restore:
             if (dma_admission.result==PROBE_FAULT || dma_admission.result==PROBE_OVER_BUDGET)
                 history->probe_failed|=bit;
             if (dma_admission.result==PROBE_ACCEPTED) {
-                history->probe_failed &= ~bit;
                 passed|=bit;
                 if (ascending) probing=0;
                 history->demand[mode]=dma_admission.peak+reserve;
                 history->window[mode]=dma_admission.interval;
-                history->faults &= ~bit;
-                history->budget &= ~bit;
             } else if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
             else if (dma_admission.result==PROBE_OVER_BUDGET) {
                 history->budget|=bit;
@@ -373,7 +373,13 @@ restore:
             if (cab) spl.bound=1;
             unsigned demand=history->demand[mode];
             unsigned headroom=100-100*demand/history->window[mode];
-            history->qualified|=passed|(1u<<mode);
+            // A successful synthetic window alone cannot erase a veto.
+            // Only the chosen size also passed real bank startup.
+            unsigned bit=1u<<mode;
+            history->probe_failed &= ~bit;
+            history->faults &= ~bit;
+            history->budget &= ~bit;
+            history->qualified|=bit|(passed & ~(history->faults|history->budget));
             decision->mode=mode;
             decision->headroom=headroom;
             decision->warning=demand>history->window[mode]*limit/100;
@@ -390,12 +396,15 @@ restore:
         dma_admission.faults=stats[mode].faults-faults;
         dma_admission.result=dma_admission.faults ? PROBE_FAULT : PROBE_START;
         dma_admission.per_mode[mode]=dma_admission.result;
+        if (dma_admission.faults) {
+            history->faults |= 1u<<mode;
+            history->probe_failed |= 1u<<mode;
+        }
         if (failed || invalid_banks(&stats[mode])!=invalid || (test_nam && !worker_online()) ||
             !dma_admission.faults) {
             passed=0;
             dma_admission.result=dma_admission.per_mode[mode]=PROBE_START;
         } else {
-            history->faults |= 1u<<mode;
             if (ascending) probing=1;
         }
 #if DMA_EVIDENCE
