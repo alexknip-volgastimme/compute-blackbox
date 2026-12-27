@@ -350,7 +350,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="1b2fc92d69412c8ed780224cbdb6ee78fb2148465028ff5e2035148f5e168149";
+const basicManifestSHA256="f70a12c694ee468463e2ccfa63ea5e40ec81d047c5c29dafed731ed36d4fe38b";
 export async function basicFiles(version,abi) {
   const legacy=abi ? abi!=="1.5" : version!==undefined && version!=="0.8.8";
   const digest=legacy ? "ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076" : basicManifestSHA256;
