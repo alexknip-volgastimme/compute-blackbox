@@ -498,6 +498,33 @@ const lib5Apps=[
   ["0.8.5-lib6-proxy","cceec153d57d1f5c544733cb006aaa7656ecd1de5b8c4709fd7abb44d6c9c313","2471ee11f95f54989b9cbb8cd3f0bb5653c9889035acf626a755a63b3a66c763"],
 ];
 
+// SHA-256 of flash.bin from the physical JLFS start to 0x54000, including
+// padding. ABI 1.4/1.5 upgrades must work without the old release server.
+// Version, build, Legacy (0x4000), Modern (0x6000).
+const oldLib6Apps=[
+  ["0.8.6-lib6","007054af9318",
+    "c2aacdf5e15ed29e4a539c9a48d1eea60423a1e30c2f449d5c3c01c9f2f2e413",
+    "0d9d4fda01f403d032c185212e32587f9b55d7f6c9edecbfcfa166685ef136c2"],
+  ["0.8.7-switching","d3ae06b6b235",
+    "22fa38b9c3f5b43c18fd559f5abeae2213c500017065510c8a7ef6d797e41f8f",
+    "3e4102116ee479a9dda2990be8bcf85d3205ca275b84627837117be75630a500"],
+  ["0.8.8","e8e465483ed3",
+    "daba25cfa796994d3a8d9c731b08f4d7f5847c399326069aaa670950ad49196f",
+    "a23744319f72a5396ab4b99236cdbae85b11cb65f3d9049b67989cc93e4ad2a6"],
+  ["0.8.8","b1816411fa4a",
+    "1c0e8da9a81e3d1d5d9f3fa53752fbff9347afa4a13f56032306a15026182181",
+    "899727cd720ca1341e73be3e7a0be5ae63b85fb1b81c089c8871a3a72f8f1fa5"],
+  ["0.8.9","120b31202a92",
+    "8ed387e592a90ae9938076ff5cccb528a493f38ba7b36655a9afbae3948bcf48",
+    "8b901ca19d864f680ddd67048dba5e49453983750638bfaa5af76d75e66b8563"],
+  ["0.8.9","d6abd858b1d0",
+    "57d12d80c307b3308879b66e9b1ac595032acaa3c0b1cd60ffe2abd428710dc7",
+    "90e01f490b318c9b028af7ad0c3b2f660640f0f9fa0b208d0eca496dfd6c2d92"],
+  ["0.8.9","4af861b4c835",
+    "cf21c41abcae7c79b647afadaf0a5c34b25b293f100519b8991b9cdec87c1df5",
+    "7a4920389225be75f8f8426ef34ee2f9196e0d7871991f9f72db34a11140e993"],
+];
+
 // The installer must not start a layout change with a capture that the
 // independent emergency tool would refuse. Compare the whole native app,
 // including its unused bytes. A product string alone is not sufficient.
@@ -514,10 +541,11 @@ export async function checkNativeBackup(bytes,loadBuild) {
     require(known,"Unknown source firmware. No changes were made.");
     return known[0];
   }
-  // Only request the pinned package named by the CRC-checked application.
-  // A dual build embeds both profiles. Match the physical JLFS boundary.
-  const {version}=lib6Identity(raw);
-  if (["0.9.4","0.9.3","0.9.1","0.9.0","0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"].includes(version)) {
+  const {version,build}=lib6Identity(raw);
+  const known=oldLib6Apps.find(row=>row[0]===version && row[1]===build);
+  if (known && await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3])
+    return version;
+  if (["0.9.4","0.9.3","0.9.1","0.9.0"].includes(version)) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
@@ -528,19 +556,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
   const previous093=start===0x4000 ?
     "a34fd8aceeb58dc21dbfe3da30142c7a7dc4703399bcad0743b09527882aaec4" :
     "f27dd40296cc392e5bfd8d01acccd9936581537f0336c6b23579c6edb0e81a57";
-  const previous089=start===0x4000 ?
-    "57d12d80c307b3308879b66e9b1ac595032acaa3c0b1cd60ffe2abd428710dc7" :
-    "90e01f490b318c9b028af7ad0c3b2f660640f0f9fa0b208d0eca496dfd6c2d92";
-  const previous088=start===0x4000 ?
-    "daba25cfa796994d3a8d9c731b08f4d7f5847c399326069aaa670950ad49196f" :
-    "a23744319f72a5396ab4b99236cdbae85b11cb65f3d9049b67989cc93e4ad2a6";
-  const previousWordmark=start===0x4000 ?
-    "8ed387e592a90ae9938076ff5cccb528a493f38ba7b36655a9afbae3948bcf48" :
-    "8b901ca19d864f680ddd67048dba5e49453983750638bfaa5af76d75e66b8563";
-  const hash=await sha256hex(raw.subarray(start,end));
-  if (hash===previous093) return "0.9.3";
-  if (hash===previousWordmark || hash===previous089) return "0.8.9";
-  if (hash===previous088) return "0.8.8";
+  if (version==="0.9.3" && await sha256hex(raw.subarray(start,end))===previous093) return version;
   throw Error("The running application does not match a verified recovery package. No changes were made.");
 }
 
