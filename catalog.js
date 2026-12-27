@@ -6,16 +6,22 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.9.3", "9032b76678d27ee254f9756e6237e591851c9619ddf0aa2eaa1d417d6de21148"),
+  release("0.9.3", "e2025ee84735037ec6296a3d0c1dea626137c7aaf93e747021ac4d112be2faf0"),
 ];
 export const defaultVersion = builds[0].version;
-const previous089 = [
-  {...release("0.8.9", "e910b4775cf103ccef46be608e8ca8f721d157a78727db50dd5415eced183245"),
-    manifest:"manifest-d6abd858b1d0.json"},
-  {...release("0.8.9", "0f1630392d42b4f6880380d526744cff793530f1bdb8b17d263b8d1b49e63016"),
-    manifest:"manifest-120b31202a92.json"},
-];
-export function archivedBuildCount(version) { return version==="0.8.9" ? previous089.length : 0; }
+const archivedPairs = {
+  "0.9.3": [
+    {...release("0.9.3", "9032b76678d27ee254f9756e6237e591851c9619ddf0aa2eaa1d417d6de21148"),
+      manifest:"manifest-b7e06875a5f1.json"},
+  ],
+  "0.8.9": [
+    {...release("0.8.9", "e910b4775cf103ccef46be608e8ca8f721d157a78727db50dd5415eced183245"),
+      manifest:"manifest-d6abd858b1d0.json"},
+    {...release("0.8.9", "0f1630392d42b4f6880380d526744cff793530f1bdb8b17d263b8d1b49e63016"),
+      manifest:"manifest-120b31202a92.json"},
+  ],
+};
+export function archivedBuildCount(version) { return archivedPairs[version]?.length ?? 0; }
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
@@ -24,7 +30,7 @@ async function getBytes(url) {
 }
 
 export async function loadBuild(version, modern=false, previous=0) {
-  let build = previous && archivedBuildCount(version) ? previous089[previous-1] : builds.find(entry => entry.version === version);
+  let build = previous && archivedBuildCount(version) ? archivedPairs[version][previous-1] : builds.find(entry => entry.version === version);
   if (!build) {
     const {archive} = await import("./firmware-archive.js?v=archive3-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);

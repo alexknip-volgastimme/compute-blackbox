@@ -522,6 +522,9 @@ export async function checkNativeBackup(bytes,loadBuild) {
   }
   // Archived builds. These hashes cover the physical application range.
   // The SPL and the archive itself still pass the checks above.
+  const previous093=start===0x4000 ?
+    "a34fd8aceeb58dc21dbfe3da30142c7a7dc4703399bcad0743b09527882aaec4" :
+    "f27dd40296cc392e5bfd8d01acccd9936581537f0336c6b23579c6edb0e81a57";
   const previous089=start===0x4000 ?
     "57d12d80c307b3308879b66e9b1ac595032acaa3c0b1cd60ffe2abd428710dc7" :
     "90e01f490b318c9b028af7ad0c3b2f660640f0f9fa0b208d0eca496dfd6c2d92";
@@ -532,6 +535,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
     "8ed387e592a90ae9938076ff5cccb528a493f38ba7b36655a9afbae3948bcf48" :
     "8b901ca19d864f680ddd67048dba5e49453983750638bfaa5af76d75e66b8563";
   const hash=await sha256hex(raw.subarray(start,end));
+  if (hash===previous093) return "0.9.3";
   if (hash===previousWordmark || hash===previous089) return "0.8.9";
   if (hash===previous088) return "0.8.8";
   throw Error("The running application does not match a verified recovery package. No changes were made.");
