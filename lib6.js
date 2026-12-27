@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pure, offline transformation. The RAM writer independently restricts the
 // physical addresses. Neither application nor SPL bytes are taken from a bank.
-import {readDirectory,physical,checkVm} from "./unified.js";
+import {checkModule} from "./module-library.js?v=ui-081";
+import {checkImpulse} from "./llfx.js?v=editor-081";
+import {readDirectory,physical,checkVm,resourceLabel} from "./unified.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {crc16} from "./pxpkg.js";
 import {midiDefaults} from "./midi-defaults.js";
@@ -318,6 +320,82 @@ function read6(raw,store) {
   }
   return {...store,banks,active,work:work??null};
 }
+export function validMicroBank(bytes,version) {
+  if (![1,2].includes(version) || bytes.length<68 || bytes.length>3840 ||
+      get(bytes,0)!==(version===2 ? 0x3255504d : 0x3155504d)) return false;
+  const count=get(bytes,4);
+  if (!count || count>68) return false;
+  let offset=8;
+  for (let i=0;i<count;++i) {
+    if (offset+56>bytes.length-4) return false;
+    const wide=bytes[offset+15];
+    if (wide!==0 && (![1,2].includes(wide) || version!==2)) return false;
+    const label=bytes.subarray(offset+16,offset+32), end=label.indexOf(0);
+    if (!get(bytes,offset) || (!wide && bytes[offset+12]>192) || bytes[offset+13]>3 ||
+        bytes[offset+14]>1 || (wide && !bytes[offset+12] && bytes[offset+14]) ||
+        end<=0 || label.subarray(0,end).some(v=>v<32 || v>126)) return false;
+    offset+=wide===2 ? 96 : wide ? 64 : 56;
+  }
+  return offset===bytes.length-4 && crc32(bytes.subarray(0,-4))===get(bytes,bytes.length-4);
+}
+
+// Firmware reads MID1 directly, but only accepts MEQ2. The two EQ formats
+// have identical frequency, Q and slot fields and 1 dB steps. Convert the
+// last valid MEQ1 in its own slot, even if the journal is completely full.
+export function upgradePanel(raw) {
+  let eq,recall=false;
+  for (let off=0x9af00;off+24<=0x9b000;off+=24) {
+    const row=raw.subarray(off,off+24);
+    if (!sealed(row)) continue;
+    if (get(row,0)===0x3144494d && row[4]<=16) {
+      const cc=row.subarray(5,12);
+      if (cc.every((n,i)=>n===128 || n<128 && cc.indexOf(n)===i)) recall=row[16]===1;
+    }
+    if (get(row,0)===0x3151454d && row[19]<=3 && [4,9,14].every(i=>
+      row[i]<=12 && row[i+1]<=12 && row[i+2]<=12 && row[i+3]<=90 &&
+      row[i+4]>=4 && row[i+4]<=100)) eq=row;
+  }
+  if (eq) {
+    set(eq,0,0x3251454d); // MEQ2
+    for (const i of [4,9,14]) for (let j=i;j<i+3;++j) eq[j]+=6;
+    seal(eq);
+  }
+  return recall;
+}
+
+// readDirectory has already verified the allocation, identities and CRCs.
+// Validate the installed bytes for the target, independent of the catalog,
+// old firmware's store_file verdict or the currently running graph.
+export function checkMigrationResources(logical,abi) {
+  if (abi!=="1.6") throw Error("Expected an ABI 1.6 target.");
+  for (const object of logical.files.values()) {
+    const {entry,file}=object, kind=entry[11]>>>6;
+    try {
+      if (kind===0) {
+        if (file[5]!==1 || file[6]<1 || file[6]>6)
+          throw Error("Unsupported LLFX ABI "+file[5]+"."+file[6]+" for target "+abi);
+        checkModule(file);
+      } else if (kind===1) {
+        if (checkImpulse(file)>=32) throw Error("Invalid IR slot.");
+      } else if (get(entry,0)!==1 || !validMicroBank(file,get(file,0)===0x3255504d ? 2 : 1))
+        throw Error("Invalid Micro Preset library.");
+    } catch (error) {
+      throw Error(resourceLabel(object)+" · "+error.message);
+    }
+  }
+  const missing=new Set();
+  const inspect=p=>{
+    if (!p) return;
+    for (let i=0;i<16;++i) {
+      const id=get(p,32+24*i);
+      if (id && !logical.files.has("0/"+id)) missing.add("0x"+id.toString(16).padStart(8,"0"));
+    }
+  };
+  for (const bank of logical.banks) bank.positions.forEach(inspect);
+  inspect(logical.work?.preset);
+  return [...missing];
+}
+
 export function readLibrary(raw,layout) {
   check(raw.length===1048576 && ["LIB5","LIB6"].includes(layout));
   checkVm(raw,true);

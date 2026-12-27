@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-627fc6893025";
+import {chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-18764c4ec430";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-7af21e92a748";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-c70085699779";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-7af21e92a748";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-c70085699779";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -65,6 +65,8 @@ function render() {
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
   $("state").className="pill"+(id && !unconfirmed ? " ok" : unconfirmed ? " warn" : "");
   const installed=device?.firmwareInfo;
+  $("verify-upgrade").hidden=installed?.abi!=="1.6" || installed.build!==build?.build;
+  $("verify-upgrade").disabled=writing || probing || unconfirmed;
   const crossing=transition(device,build);
   const clean=factory6(device,build);
   const canReset=!loader && !legacyLink && installed?.layout==="LIB6" && build?.layout==="LIB6";
@@ -141,41 +143,31 @@ async function connect(manual) {
 async function install(resume,withBackup=false) {
   if (writing || probing || !device || !build || (legacyLink && !resume)) return;
   const selected = device;
-  const migrate=migration(selected,build);
   const started=performance.now();
   const reset=cleanRequested;
-  const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
-  const relocate=!resume && !reset && !migrate && build.llfxAbi==="1.6" &&
+  const relocate=!resume && !reset && build.layout==="LIB6" && build.llfxAbi==="1.6" &&
     /^BlackBox_97[67]$/.test(selected.id.text) && selected.firmwareInfo?.abi!=="1.6";
+  const migrate=relocate || migration(selected,build);
+  const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
   const withBasic=!relocate && !legacyLink && $("basic-modules").checked;
-  let flashed=false, cancelled=false, recovered=false;
-  const firmwareProgress=(kind,n)=>progress((reset6 || relocate) && kind==="done" ? "reboot" : kind,n,withBasic);
+  let flashed=false, cancelled=false, recovered=false, warning;
+  const firmwareProgress=(kind,n)=>progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
   writing = true;
   render();
   $("msg").textContent = "";
   $("state").textContent = "Updating";
   firmwareProgress("start");
   try {
-    const destination=relocate && window.showSaveFilePicker ? await window.showSaveFilePicker({
-      suggestedName:"COMPUTE_"+new Date().toISOString().slice(0,10)+".compute-backup"
-    }) : null;
-    const folder=migration(selected,build) ? await chooseBackupFolder(resume,factory6(selected,build)) : withBackup ? await chooseBackupFolder(true) : null;
+    const folder=migrate ? await chooseBackupFolder(resume,factory6(selected,build)) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles(build.version,build.llfxAbi) : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
-      let returned,archive;
+      let returned;
       if (!resume && !migrate && build.layout==="LIB6") {
         const source=await midi.selectedLink(selected);
-        try {
-          await checkRefresh(source);
-          if(relocate) {
-            $("msg").textContent="Saving original backup and checking storage";
-            archive=planUpgrade(await saveBackup(source,destination || "download"),true);
-            log("Restore requires "+archive.required+" of 147 user pages");
-          }
-        } finally {source.close();}
+        try { await checkRefresh(source); } finally {source.close();}
       }
       if(reset6) {
         const choice=await confirmStorage("Clean Install?",
@@ -186,11 +178,15 @@ async function install(resume,withBackup=false) {
       }
       if (migrate) {
         const writer=new Updater(updater.access,log,{...updater.t,perRequest:0});
+        let stage;
         returned=await installUnified(writer,selected,build,folder,(pct,label)=>{
+          if (stage!==label && pct!==null) log("Stage · "+label);
+          stage=label;
           $("msg").textContent=label;
           if (pct===null) return;
           progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot",undefined,withBasic,pct);
         },reset,log);
+        warning=returned.warning;
         if (returned.build.version!==defaultVersion) {
           recovered=true;
           return;
@@ -205,19 +201,14 @@ async function install(resume,withBackup=false) {
         } else await pinned.installOn(await pinned.find(),build.image,build.product,firmwareProgress);
       }
       flashed=true;
-      if(reset6 || relocate) {
+      if(reset6) {
         const back=await pinned.identify();
         if(back?.id.text!==build.product) throw Error("Check the pedal after restart. Reset cancelled.");
         const link=await midi.selectedLink({...back,input:updater.access.inputs.get(back.inputId),output:updater.access.outputs.get(back.outputId)});
         try {
           const info=await readFirmwareInfo(link,undefined,true);
           if(info?.build!==build.build || info.layout!=="LIB6") throw Error("Unexpected build. Reset cancelled.");
-          if(archive) {
-            const report=text=>{$("msg").textContent=text;storageStatus(text);};
-            await prepareRestore(link,archive,report);
-            await restore(link,archive,report);
-            await verifyRestore(link,archive,report);
-          } else await clear(link,storageStatus);
+          await clear(link,storageStatus);
           returned={...back,clean:true};
         } finally { link.close(); }
         if(!modules) progress("done");
@@ -268,13 +259,14 @@ async function install(resume,withBackup=false) {
       drawSteps();
     }
     $("msg").textContent = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
+    if (warning) $("msg").textContent+=" · "+warning;
   } catch (error) {
     log(error.message);
-    const details=/\b(?:LIB\d|NOR|SPL|JLFS|VM|Legacy|Modern)\b/i.test(error.message) ?
+    const details=!relocate && !lib6Writers.includes(selected.id.text) && /\b(?:LIB\d|NOR|SPL|JLFS|VM|Legacy|Modern)\b/i.test(error.message) ?
       "Could not verify the device or complete the transfer. Reconnect and check the pedal status." : error.message;
     $("msg").textContent = error.name==="AbortError" ?
       (flashed ? "Firmware installed. Basic Pack installation cancelled." : resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
-      (flashed && relocate ? "Use Restore with the downloaded .compute-backup. " : flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
+      (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
   } finally {
     log($("msg").textContent);
     $("install-progress").hidden=true;
@@ -282,41 +274,15 @@ async function install(resume,withBackup=false) {
     await connect();
   }
 }
-async function saveBackup(link,destination) {
+async function saveBackup(link) {
   const blob=await makeBackup(link,storageStatus);
   const archive=await parseBackup(blob);
-  if(destination && destination!=="download") {
-    const writable=await destination.createWritable();
-    await writable.write(blob);
-    await writable.close();
-    const saved=await destination.getFile();
-    if(await saved.text()!==await blob.text()) throw Error("Could not verify the saved backup.");
-    return archive;
-  }
   const download=$("download-backup");
   if (!download.hidden) URL.revokeObjectURL(download.href);
   download.href=URL.createObjectURL(blob);
   download.download="COMPUTE_Backup_"+archive.created.slice(0,10)+".compute-backup";
   download.hidden=false;
   download.click();
-  if(destination==="download") {
-    const input=document.createElement("input");
-    input.type="file";
-    const saved=await new Promise((resolve,reject)=>{
-      input.onchange=()=>resolve(input.files[0]);
-      input.oncancel=()=>reject(Error("Backup verification cancelled."));
-      const dialog=$("storage-confirm");
-      $("confirm-title").textContent="Verify downloaded backup";
-      $("confirm-warning").textContent="Select the downloaded file to check it before updating.";
-      $("confirm-summary").hidden=$("save-first").parentElement.hidden=true;
-      $("confirm-apply").textContent="Select backup";
-      dialog.returnValue="cancel";
-      dialog.onclose=()=>dialog.returnValue==="apply" ? input.click() : input.oncancel();
-      dialog.showModal();
-    });
-    if(!saved || await saved.text()!==await blob.text()) throw Error("Backup verification failed.");
-  }
-  return archive;
 }
 function storageStatus(text) {
   $("storage-status").textContent=text;
@@ -343,6 +309,13 @@ async function manage(action,file) {
   render();
   try {
     await usePedal(async()=>{
+      if (action==="verify") {
+        storageStatus("Checking the original backup…");
+        const warning=await verifyUpgrade(selected,build,file,
+          p=>storageStatus("Verifying installation… "+Math.floor(p*100)+"%"));
+        storageStatus("Verified firmware, banks, working preset, library and settings. "+(warning || ""));
+        return;
+      }
       const link=await midi.selectedLink(selected);
       try {
         if (action==="backup") {
@@ -383,6 +356,12 @@ async function manage(action,file) {
   }
 }
 $("backup").onclick=()=>manage("backup");
+$("verify-upgrade").onclick=()=>$("upgrade-file").click();
+$("upgrade-file").onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if (file) return manage("verify",file);
+};
 $("clear").onclick=()=>manage("clear");
 $("restore").onclick=()=>$("backup-file").click();
 $("backup-file").onchange=event=>{

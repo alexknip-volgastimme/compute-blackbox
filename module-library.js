@@ -195,6 +195,9 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       b[bank+7]!==b[32] || bankBytes!==10+b[bank+5]*(16+width))) throw Error("Invalid micro preset bank");
   if (state>0x3e000 || entry>=code || ((entry|code)&1) || bank+bankBytes+4!==b.length)
     throw new Error("Invalid LLFX bounds");
+  if (packed && !b[35] && code>=16 && (entry<16 || nam) &&
+      String.fromCharCode(...b.subarray(payload,payload+16))==="LLFX-LATENCY-R0\x01")
+    throw Error("Incompatible LLFX dynamic latency entry");
   if (sequencePort && b.subarray(payload+code,payload+code+64).some(v=>v>24 && v<232))
     throw new Error("Invalid factory pitch sequence");
   function label(offset,length) {

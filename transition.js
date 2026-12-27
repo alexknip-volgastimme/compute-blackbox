@@ -27,8 +27,13 @@ async function documentFor(bytes,plan,build) {
   return {content,sha256:await sha256hex(json(content))};
 }
 export async function saveTransition(folder,base,bytes,plan,build,save) {
+  await save(await folder.getFileHandle(base+".compute-device",{create:true}),bytes);
+  await saveManifest(folder,base,bytes,plan,build,save);
+}
+// The LIB6 upgrade has already saved and reread the Full Backup before
+// checking compatibility. Never reopen that safety copy for writing.
+export async function saveManifest(folder,base,bytes,plan,build,save) {
   const write=async(ext,data)=>save(await folder.getFileHandle(base+"."+ext,{create:true}),data);
-  await write("compute-device",bytes);
   const doc=await documentFor(bytes,plan,build);
   for(const b of doc.content.banks) await write(b.uid+".llb",json(b.document));
   // Publish the manifest last. save() reads back every byte after close.
@@ -62,8 +67,8 @@ export function verifyTransition(raw,plan,layout) {
   const expected=readLibrary(plan.target,layout),live=readLibrary(raw,layout);
   if(live.active!==expected.active || live.files.size!==expected.files.size ||
      live.banks.length!==expected.banks.length ||
-     [...expected.files].some(([key,o])=>!same(o.file,live.files.get(key)?.file)) ||
-     expected.banks.some((b,i)=>b.selected!==live.banks[i].selected || b.uid!==live.banks[i].uid || b.name!==live.banks[i].name ||
+     [...expected.files].some(([key,o])=>o.i!==live.files.get(key)?.i || !same(o.file,live.files.get(key)?.file)) ||
+     expected.banks.some((b,i)=>b.index!==live.banks[i].index || b.selected!==live.banks[i].selected || b.uid!==live.banks[i].uid || b.name!==live.banks[i].name ||
        b.positions.some((p,j)=>p ? !same(p,live.banks[i].positions[j]) : live.banks[i].positions[j])) ||
      !!expected.work!==!!live.work ||
      [[0,layout==="LIB6"?0x54000:0x48000],[0xa3000,0xa4000],[0xa5000,0xa6000],[0xba000,0xbf000],

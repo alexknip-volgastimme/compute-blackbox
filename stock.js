@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {readLibrary} from "./lib6.js";
-import {saveTransition,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify3";
+import {saveTransition,saveManifest,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify3";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion,archivedBuildCount} from "./catalog.js?v=dist-7af21e92a748";
+import {loadBuild,defaultVersion,archivedBuildCount} from "./catalog.js?v=dist-c70085699779";
 import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-089-pono";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
-import {verifiedArchive,backupDevice} from "./recovery.js?v=editor-081";
-import {storageRequest} from "./llfx.js?v=editor-081";
+import {verifiedArchive,backupDevice,deviceArchive} from "./recovery.js?v=editor-081";
+import {storageRequest,editorState} from "./llfx.js?v=editor-081";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-7af21e92a748";
+import {validPrefs} from "./storage.js?v=dist-c70085699779";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -377,7 +377,13 @@ async function fullBackup({selected,updater,file,progress,state}) {
     }
   }
   const start=direct ? 1 : 28;
-  const archive=await capture(service,p=>progress(start+(90-start)*p,"Reading and verifying the 1 MiB snapshot…"));
+  let archive;
+  try { archive=await capture(service,p=>progress(start+(90-start)*p,"Reading and verifying the 1 MiB snapshot…")); }
+  catch (error) {
+    if (!direct || !error.backup) throw error;
+    await saveFull(file,error.backup,true);
+    throw Error("Full backup saved and verified. "+operationError(error)+" Reconnect the pedal before continuing.");
+  }
   const raw=await verifiedArchive(archive);
   if (!direct) {
     if (factory) factoryStage(raw,reader); else checkStage(raw,reader);
@@ -765,17 +771,146 @@ export function stockUI($,run) {
   };
 }
 
+function operationError(error) {
+  const code=({2:"FX_ABI",6:"FX_MODE",9:"FX_DAMAGED",16:"FX_AUDIO_BUSY"})[error.pedalStatus];
+  const status=error.pedalStatus && (code || "Device status")+" ("+error.pedalStatus+")";
+  return [error.operation,status,error.message].filter(Boolean).join(" · ");
+}
+
+// Neither the working sound nor pending edits can be inferred from Flash.
+// Check RAM without STORAGE_INFO or a per-object read, including just before
+// handing control to the service (the folder/confirmation can take minutes).
+async function checkWorkingSound(selected,previous) {
+  const link=await selectedLink(selected);
+  try {
+    const info=await readFirmwareInfo(link,undefined,true);
+    check(info && ["layout","profile","abi","version","build"].every(k=>info[k]===selected.firmwareInfo[k]),
+      "Source firmware changed. Reconnect and retry.");
+    const state=await editorState(link,true,true,true,true);
+    check(state.sceneCc!==undefined,"Cannot confirm unsaved edits. Save your preset and reconnect.");
+    if (state.active>=254) {
+      // ED_STATE omits sound_changed() for TEMP and empty slots. BANK_LIST
+      // exposes it even when the pedal booted with an empty bank.
+      const bank=await storageRequest(link,67,0,[0,0],1);
+      state.dirty=bank[12]!==0 || state.ids.some(Boolean);
+    }
+    check(!state.dirty,"Save your edited or temporary preset on the pedal, then retry the update.");
+    check(!previous || ["rev","active","scene","bank","library"].every(k=>state[k]===previous[k]),
+      "Working preset changed during backup. Save your preset and retry.");
+    return state;
+  } finally { link.close(); }
+}
+
+async function prepareUpgrade(updater,selected,build,folder,progress,ufw,id,confirm,log) {
+  const info=selected.firmwareInfo, state={};
+  const base="COMPUTE-"+Date.now()+"-"+crypto.randomUUID().slice(0,8);
+  const file=ext=>folder.getFileHandle(base+"."+ext,{create:true});
+  let service,source,live,verified=false,operation="source identity";
+  const stage=(pct,label,op)=>{ operation=op; log(label+" "+op); progress(pct,label); };
+  const start=async()=>{
+    operation="ED_STATE before staging";
+    await checkWorkingSound(selected,sound);
+    operation="Stage "+id;
+    service=await startService(updater,{...selected,route},ufw,progress,state,id);
+  };
+  let sound,route;
+  try {
+    log("Source "+info?.version+" · Build "+info?.build+" · ABI "+info?.abi+" · "+info?.profile);
+    check(info?.layout==="LIB6" && ["1.4","1.5"].includes(info.abi) &&
+      info.profile===build.profile && selected.id.text===build.product,"Reconnect to confirm the installed ABI and hardware profile.");
+    route=await operationRoute(selected);
+    check(["nor","store"].includes(route),"Cannot confirm the source USB protocol.");
+    stage(1,"Backing up device…","ED_STATE");
+    sound=await checkWorkingSound(selected);
+    log("Active preset "+sound.active+" · DMA "+sound.dma);
+    if (route==="nor") {
+      operation="Full Backup";
+      try { source=await capture(selected,p=>progress(1+10*p,"Backing up device…")); }
+      catch (error) {
+        log(operationError(error));
+        if (error.backup) {
+          stage(12,"Verifying backup…","Full Backup readback");
+          source=await saveFull(file,error.backup,true);
+          verified=true;
+          if (!audioBlocked(error)) {
+            operation="Full Backup";
+            throw error;
+          }
+          check(await confirm(progress,operationError(error)+" Full backup saved and verified. Keep USB connected. Recheck the pedal against this backup and continue?"),
+            "Update cancelled. Keep your verified backup.");
+        } else if (error.operation!=="NOR_OPEN" || !audioBlocked(error)) throw error;
+      }
+    }
+    if (!source) {
+      check(await confirm(progress,"Direct NOR backup unavailable. Start the temporary USB backup service? It uses OTA scratch only. Firmware and user data will stay unchanged until you approve the update."),
+        "Backup cancelled.");
+      await start();
+      stage(26,"Backing up device…","RAM service NOR read");
+      live=await capture(service,p=>progress(26+6*p,"Backing up device…"));
+      stage(32,"Verifying backup…","Staged Full Backup readback");
+      checkStage(await verifiedArchive(live),ufw);
+      await saveFull(file,live,false);
+      // Keep the exact staged dump as well as a bootable recovery copy.
+      // readSnapshot removes only the verified OTA service in E0000..E4FFF.
+      const {raw,jedec}=await readSnapshot(live,"",[ufw]);
+      source=await deviceArchive({bytes:raw,jedec,sha256:await sha256hex(raw)});
+    }
+    stage(service?33:12,"Verifying backup…","Full Backup readback");
+    if (!verified) source=await saveFull(file,source,true);
+    verified=true;
+    log("Verified backup "+base+".compute-device · SHA-256 "+await sha256hex(source));
+    operation="Native recovery check";
+    await checkNativeBackup(source,loadBuild);
+    stage(service?34:13,"Checking compatibility…","LIB6 and LLFX");
+    const preview=await transitionPlan(source,source,ufw,build,undefined,false,
+      ()=>stage(service?35:14,"Checking available space…","LLP6 placement"));
+    check(preview.source && Object.keys(preview.source).every(k=>preview.source[k]===info[k]),
+      "Backup does not match the connected source firmware.");
+    // Recall Last journals scene changes separately from the dirty flag.
+    // USB audio can defer that write even when ED_STATE is stable.
+    if (preview.recall && sound.active<40) {
+      const {banks,active,work}=preview.logical, bank=banks.find(b=>b.uid===active);
+      const prefs=new DataView(preview.target.buffer).getUint32(0x9a000,true);
+      const working=validPrefs(prefs) && prefs!==0xffffffff && (prefs&1024) && work;
+      const saved=working ? work.preset : bank.positions[bank.selected];
+      check(saved && (working ? work.origin : bank.selected)===sound.active && (saved[424]&3)===sound.scene,
+        "Current preset or scene is still in RAM. Save it on the pedal and retry.");
+    }
+    log(preview.logical.files.size+" resources · "+preview.logical.banks.length+" banks · "+preview.free+" free pages");
+    if (preview.missing.length) log("Preserved preset references to absent modules: "+preview.missing.join(", "));
+    operation="Migration manifest readback";
+    await saveManifest(folder,base,source,preview,build,save);
+    check(await confirm(progress,"Update to COMPUTE "+build.version+"? Full backup verified. All "+preview.logical.banks.length+
+      " banks and "+preview.logical.files.size+" resources will be kept. Keep USB connected and save this folder for Resume."),
+      "Update cancelled.");
+    if (!service) await start();
+    stage(36,"Verifying backup…","Compare staged NOR with verified source");
+    live=await capture(service,p=>progress(36+3*p,"Verifying backup…"),source);
+    const plan=await transitionPlan(source,live,ufw,build,undefined,true);
+    check(!plan.resume && same(plan.transfer,preview.transfer),"Unexpected pending transaction. Reconnect and use Resume.");
+    return {service,plan};
+  } catch (error) {
+    const next=service || state.starting ? "Reconnect. Before writing, choose Return to current firmware and retry." :
+      "No firmware written. Reconnect and retry Install COMPUTE.";
+    throw Error(operation+" · "+operationError(error)+" Verified backup: "+(verified ? "yes" : "no")+". "+next);
+  }
+}
+
 // Resume reconstructs the plan from the verified source used before writing.
-async function installTransition(updater,selected,build,folder,progress,serviceFor,confirm) {
+async function installTransition(updater,selected,build,folder,progress,serviceFor,confirm,log) {
   check(folder,"Select a folder for the required device and library backup.");
   const connected=lib6Writers.includes(selected.id.text);
   const modern=modernHint(selected.id);
-  const role=connected ? serviceRole(selected.id.text) : (build.layout==="LIB6"?up6:down6)[+modern];
+  const upgrade=!connected && /^BlackBox_97[67]$/.test(selected.id.text) && build.layout==="LIB6";
+  const role=connected ? serviceRole(selected.id.text) : (upgrade || build.layout==="LIB5"?down6:up6)[+modern];
   const id=connected ? selected.id.text : currentService(role);
   check(serviceRole(id)===role,"Choose the same target version and profile to resume.");
+  log("Target "+build.version+" · Build "+build.build+" · ABI "+build.llfxAbi+" · "+build.profile+" · "+id);
   const ufw=await serviceFor(id), state={};
   let service=selected,plan;
-  if(!connected) {
+  if (upgrade) {
+    ({service,plan}=await prepareUpgrade(updater,selected,build,folder,progress,ufw,id,confirm,log));
+  } else if(!connected) {
     check(await operationRoute(selected)==="nor","Direct NOR backup is required. Reconnect in USB MIDI mode.");
     const source=await capture(selected,p=>progress(12*p,"Backing up and checking the pedal…"));
     progress(12,"Verifying the backup and available space…");
@@ -811,29 +946,63 @@ async function installTransition(updater,selected,build,folder,progress,serviceF
         }
         return current;
       }));
+    log("Verified backup for Resume · "+build.version+" · Build "+build.build);
     check(await confirm(progress,"Resume installation of COMPUTE "+build.version+"? Keep USB connected."),"Resume cancelled.");
   }
   const next=handoff(updater,service),link=await selectedLink(service);
   try {
     check(await capabilities(link,service.id)==="writer","Migration service changed.");
+    progress(40,"Updating COMPUTE…");
     const result=await updater.write({link,id:service.id},plan.transfer,(_,n)=>
-      progress(40+Math.min(51,n*51/3798),n<1800?"Verifying the device…":n<2400?"Installing firmware…":
-        "Restoring and verifying the library and presets…"));
-    check(result.finished,(errors[result.refused] || "Migration interrupted")+".");
+      progress(40+Math.min(51,n*51/3798),n<2400?"Updating COMPUTE…":"Restoring user data…"));
+    check(result.finished,result.refused ? "RAM writer "+result.refused+" · "+(errors[result.refused] || "Transfer refused") : "Migration interrupted.");
   } catch(error) {
-    throw Error(error.message+" Reconnect and resume using the original backup folder.");
+    throw Error("RAM writer · "+operationError(error)+" Reconnect and resume using the original verified backup folder.");
   } finally { link.close(); }
-  progress(92,"Waiting for the pedal…");
+  progress(92,"Verifying installation…");
   await wait(updater.t.afterWrite);
-  const back=await next(build.product,updater.t.backWait),confirmed=await selectedLink(back);
+  try {
+    const back=await next(build.product,updater.t.backWait);
+    const warning=await verifyInstallation(back,build,plan,p=>progress(96+3*p,"Verifying installation…"));
+    log("Verified firmware, banks, working preset, library and settings.");
+    return {...back,build,clean:false,warning};
+  } catch (error) {
+    throw Error("Installation written. Verification failed · "+operationError(error)+
+      " Keep the verified backup. Reconnect. Use Resume if the writer is still running."+
+      (plan.source ? " Otherwise use Advanced → Verify upgrade with the original .compute-device file." : ""));
+  }
+}
+
+async function verifyInstallation(back,build,plan,progress) {
+  const confirmed=await selectedLink(back);
   try {
     const info=await readFirmwareInfo(confirmed,undefined,true);
-    check(info?.layout===build.layout && info.profile===build.profile && info.build===build.build,
+    check(info?.layout===build.layout && info.profile===build.profile && info.build===build.build &&
+      info.version===build.version && info.abi===build.llfxAbi,
       "The pedal did not confirm the requested firmware.");
   } finally { confirmed.close(); }
-  const final=await capture(back,p=>progress(96+3*p,"Verifying the installation…"));
+  let warning;
+  const final=await capture(back,progress).catch(error=>{
+    if (!error.backup) throw error;
+    warning=operationError(error)+" · Data verified. Restart the pedal and check audio.";
+    return error.backup;
+  });
+  check(same(final.subarray(8,12),plan.transfer.subarray(0x100008,0x10000c)),"Different NOR.");
   verifyTransition(await verifiedArchive(final),plan,build.layout);
-  return {...back,build,clean:false};
+  return warning;
+}
+
+// A disconnect after the writer rebooted cannot be resumed in the app.
+// Recreate the expected image from its verified source without staging OTA.
+export async function verifyUpgrade(selected,build,file,progress) {
+  check(file.size===0x10002c && selected.id.text===build.product,"Select the original .compute-device file.");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  await checkNativeBackup(bytes,loadBuild);
+  const ufw=await fetchService(currentService(down6[+modernHint(selected.id)]));
+  const plan=await transitionPlan(bytes,bytes,ufw,build);
+  check(plan.source,"Select the pre-upgrade LIB6 backup.");
+  try { return await verifyInstallation(selected,build,plan,progress); }
+  catch (error) { throw Error(operationError(error)); }
 }
 
 export async function installUnified(updater,selected,build,folder,progress,reset=false,log=()=>{},
@@ -843,7 +1012,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
     check(folder,"Select a writable folder for your backup.");
   } else if (lib6Writers.includes(selected.id.text) || build.layout==="LIB6" || /^BlackBox_97[67]$/.test(selected.id.text)) {
     check(!reset && ["LIB5","LIB6"].includes(build.layout),"Use the native LIB5 or LIB6 migration with a backup.");
-    return installTransition(updater,selected,build,folder,progress,serviceFor,confirmClean);
+    return installTransition(updater,selected,build,folder,progress,serviceFor,confirmClean,log);
   }
   const connected=migrationServices.includes(selected.id.text);
   const route=connected ? "writer" : await operationRoute(selected);

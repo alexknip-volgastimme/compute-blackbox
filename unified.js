@@ -63,6 +63,13 @@ function libraryCheck(ok,message) {
   if (!ok) throw new LibraryError("damaged",message);
 }
 
+export function resourceLabel({entry,file}) {
+  const kind=entry[11]>>>6, offset=kind===1 ? 20 : 40;
+  const name=kind===2 ? "Micro Presets" : new TextDecoder().decode(file.subarray(offset,offset+20))
+    .split("\0")[0].replace(/[^ -~]/g,"?").trim() || (kind ? "IR" : "LLFX");
+  return name+" (ID 0x"+u32(entry,0).toString(16).padStart(8,"0")+", v"+u32(entry,4)+")";
+}
+
 export function readDirectory(raw,v2,expanded=false,packed=false,lib6Pages=null) {
   const slots=expanded ? 144 : v2 ? 114 : 78, width=v2 ? 20 : 40;
   const offset=12+slots*width, end=lib6Pages ? 3380 : (offset+slots+2+3)&~3;
@@ -130,11 +137,12 @@ export function readDirectory(raw,v2,expanded=false,packed=false,lib6Pages=null)
         file.set(page(tailSector).subarray(tailOffset,tailOffset+tail),at);
       } else libraryCheck(!tailSector && !tailOffset,"Unexpected library tail.");
     }
-    const magic=u32(file,0);
-    libraryCheck((kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
-      kind===1 ? magic===0x3152494c && u16(file,6)+1===id : [0x3155504d,0x3255504d].includes(magic)) &&
-      crc32(file.subarray(0,-4))===u32(entry,12) && u32(file,size-4)===u32(entry,12),
-      "Library checksum or identity mismatch at entry "+i);
+    const magic=u32(file,0), label=resourceLabel({entry,file});
+    libraryCheck(crc32(file.subarray(0,-4))===u32(entry,12) && u32(file,size-4)===u32(entry,12),
+      label+" · CRC32 checksum mismatch at entry "+i);
+    libraryCheck(kind===0 ? magic===0x58464c4c && u32(file,12)===id && u32(file,16)===u32(entry,4) :
+      kind===1 ? magic===0x3152494c && u16(file,6)+1===id : [0x3155504d,0x3255504d].includes(magic),
+      label+" · File header or identity mismatch at entry "+i);
     files.set(key,{entry,file,i});
     bytes+=size;
   }

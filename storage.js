@@ -8,7 +8,7 @@ import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {readUsage} from "./memory.js?v=editor-081";
 import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,restoreCursor,selectBank} from "./preset-banks.js";
 import {planPacking} from "./packing.js";
-import {pages6,expandPreset,presetFile,upgradeLLP} from "./lib6.js";
+import {pages6,expandPreset,presetFile,upgradeLLP,validMicroBank} from "./lib6.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {freePages,planPacked} from "./lib5-space.js";
 
@@ -85,7 +85,13 @@ export async function makeBackup(link,status) {
   if(device.microGeneration) entries.push({name:"Micro Presets",id:1,version:1,kind:"micro",generation:device.microGeneration});
   for (const e of entries) {
     status("Reading "+e.name);
-    const bytes=await resource(link,e);
+    let bytes;
+    try { bytes=await resource(link,e); }
+    catch (error) {
+      const code=({2:"FX_ABI",6:"FX_MODE",9:"FX_DAMAGED",16:"FX_AUDIO_BUSY"})[error.pedalStatus];
+      throw Error("STORAGE_READ "+e.name+" (ID "+e.id+", v"+e.version+") · "+
+        (code ? code+" ("+error.pedalStatus+"). The running firmware refused export. Try Full Backup." : error.message));
+    }
     if (e.kind==="fx") {
       const module=archivedModule(bytes);
       if (module.id!==e.id || module.version!==e.version) throw Error("Module directory changed: "+e.name);
@@ -145,20 +151,6 @@ export async function makeBackup(link,status) {
   }
   return new Blob([JSON.stringify({content,sha256:await digest(content)})],{type:"application/json"});
 }
-function validMicroBank(bytes,version) {
-  if (![1,2].includes(version) || bytes.length<68 || bytes.length>3840 ||
-      word(bytes,0)!==(version===2 ? 0x3255504d : 0x3155504d)) return false;
-  const count=word(bytes,4);
-  if (!count || count>68) return false;
-  let offset=8;
-  for (let i=0;i<count;++i) {
-    const wide=bytes[offset+15];
-    if (wide!==0 && (![1,2].includes(wide) || version!==2)) return false;
-    offset+=wide===2 ? 96 : wide ? 64 : 56;
-  }
-  return offset===bytes.length-4 && crc32(bytes.subarray(0,-4))===word(bytes,bytes.length-4);
-}
-
 export async function parseBackup(file) {
   if (file.size>2*1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());

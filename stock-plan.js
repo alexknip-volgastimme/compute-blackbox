@@ -4,7 +4,7 @@ import {verifiedArchive} from "./recovery.js?v=editor-081";
 import {crc32} from "./stock-assets.js?v=native-5";
 
 import {checkVm,expandLibrary,readDirectory,LibraryError} from "./unified.js?v=editor-081";
-import {readLibrary,convertLibrary,factoryLibrary} from "./lib6.js";
+import {readLibrary,convertLibrary,encodeLibrary,checkMigrationResources,upgradePanel,factoryLibrary} from "./lib6.js";
 export const up6=["ota-COMPUTE-Up6_001","ota-COMPUTE-Up6_002"];
 export const down6=["ota-COMPUTE-Down6_001","ota-COMPUTE-Down6_002"];
 export const stock6=["ota-COMPUTE-Stock6_001","ota-COMPUTE-Stock6_002"];
@@ -514,7 +514,10 @@ export async function checkNativeBackup(bytes,loadBuild) {
     require(known,"Unknown source firmware. No changes were made.");
     return known[0];
   }
-  for(const version of ["0.9.4","0.9.3","0.9.1","0.9.0","0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"]) {
+  // Only request the pinned package named by the CRC-checked application.
+  // A dual build embeds both profiles. Match the physical JLFS boundary.
+  const {version}=lib6Identity(raw);
+  if (["0.9.4","0.9.3","0.9.1","0.9.0","0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"].includes(version)) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
@@ -748,25 +751,53 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
   return {clean,layout,vm,raw};
 }
 
+function lib6Identity(raw) {
+  const profile=nativeStart(raw)===0x6000 ? "Modern" : "Legacy";
+  const app=application(raw,0x54000,0xa3000);
+  const identities=decoder.decode(app.subarray(0x120,0x120+u32(app,40)))
+    .matchAll(/COMPUTE\|([^|\0]+)\|(Legacy|Modern)\|LIB6\|(1\.[456])\|([a-f0-9]{12,40})\0/g);
+  const match=[...identities].find(m=>m[2]===profile);
+  require(match,"Missing native application identity.");
+  return {version:match[1],profile,layout:"LIB6",abi:match[3],build:match[4]};
+}
+
 // LIB5 and LIB6 have native SPLs and overlapping user ranges. A preview
 // computes exactly the same pin and full plan as the staged transaction.
-export async function transitionPlan(archive,current,ufw,build,chosen,staged=false) {
+export async function transitionPlan(archive,current,ufw,build,chosen,staged=false,onSpace=()=>{}) {
   const {clean,layout,vm,raw}=await migrationSource(archive,ufw,false);
-  require(layout==="LIB5" && build.layout==="LIB6" || layout==="LIB6" && build.layout==="LIB5",
+  const upgrade=layout==="LIB6" && build.layout==="LIB6" && build.llfxAbi==="1.6";
+  require(upgrade || layout==="LIB5" && build.layout==="LIB6" || layout==="LIB6" && build.layout==="LIB5",
     "Expected a native LIB5 ↔ LIB6 transition.");
   const start=nativeStart(raw), modern=start===0x6000, six=build.layout==="LIB6";
-  const role=(six ? up6 : down6)[+modern], sha=await sha256hex(ufw.subarray(1024));
+  // Down6 is the FROM_LIB6 recovery writer. It accepts both 6→5 and
+  // 6→6 transfers. Up6 requires a LIB5 source directory.
+  const role=(layout==="LIB5" ? up6 : down6)[+modern], sha=await sha256hex(ufw.subarray(1024));
   const service=allRevisions([role]).find(id=>serviceHashes[id]===sha);
   require(service,"Wrong RAM service.");
   const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
   require(app?.crcOk && app.len===(six?0x54000:0x48000) &&
     build.product==="BlackBox_"+((six?976:974)+Number(modern)),"Wrong target profile.");
   const logical=readLibrary(clean,layout);
-  const {target,free}=convertLibrary(clean,layout,chosen,build.llfxAbi==="1.6");
+  let source,missing,recall;
+  if (upgrade) {
+    source=lib6Identity(clean);
+    require(["1.4","1.5"].includes(source.abi) && logical.dir[3067]===1 &&
+      (chosen===undefined || chosen===logical.active),"Expected a narrow LIB6 library and its active bank.");
+    missing=checkMigrationResources(logical,build.llfxAbi);
+    onSpace();
+  }
+  const {target,free}=upgrade ? encodeLibrary(clean,logical,"LIB6",logical.active,true) :
+    convertLibrary(clean,layout,chosen,build.llfxAbi==="1.6");
   target.set(build.image.subarray(app.off+start,app.off+app.len),start);
   require(libraryLayout(target)===build.layout,"Target layout mismatch.");
+  if (upgrade) {
+    recall=upgradePanel(target);
+    const info=lib6Identity(target);
+    require(info.abi===build.llfxAbi && info.profile===build.profile && info.version===build.version &&
+      info.build===build.build,"Target firmware identity mismatch.");
+  }
   const plan=await unifiedPlan({raw:target,vm,expanded:true,layout:build.layout},current,ufw,staged,archive,false,true);
-  return {...plan,target,logical,free,layout,service,chosen:chosen??logical.active};
+  return {...plan,target,logical,free,layout,service,source,missing,recall,chosen:chosen??logical.active};
 }
 export async function migrationPlan(archive,current,ufw,build,factory,reset=false) {
   const {clean,layout,vm,raw}=await migrationSource(archive,ufw,factory);

@@ -106,8 +106,14 @@ export async function hardwareDspDiagnostic(link,test,isolated,progress) {
 // Raw bytes never leave the USB link and browser memory.
 export async function dumpNor(link, progress, previous) {
   if (link.exchange) throw Error("NOR dump requires USB MIDI.");
-  const header=transaction(), request=i=>exchange(link,header(61,i),[]);
-  let failed=false;
+  const header=transaction(), request=async i=>{
+    try { return await exchange(link,header(61,i),[]); }
+    catch (error) {
+      error.operation=i===65535 ? "NOR_OPEN" : i===65534 ? "NOR_CLOSE" : "NOR_READ "+i;
+      throw error;
+    }
+  };
+  let capture;
   try {
     const info=await request(65535);
     const fast=info.length===9 && info[8]===4;
@@ -155,14 +161,17 @@ export async function dumpNor(link, progress, previous) {
     }
     const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",first)),
       v=>v.toString(16).padStart(2,"0")).join("");
-    return {bytes:first,sha256,jedec};
-  } catch (error) {
-    failed=true;
-    throw error;
+    capture={bytes:first,sha256,jedec};
+    return capture;
   } finally {
-    if (!link.lost) {
-      try { await request(65534); } catch (error) { if (!failed) throw error; }
-    } else if (!failed) throw Error("USB MIDI disconnected.");
+    try {
+      if (link.lost) throw Error("USB MIDI disconnected.");
+      await request(65534);
+    } catch (error) {
+      // Preserve the first failure on incomplete reads. A close failure
+      // after both passes must not discard the only verified snapshot.
+      if (capture) throw Object.assign(error,{operation:"NOR_CLOSE",capture});
+    }
   }
 }
 
@@ -291,7 +300,7 @@ function impulseChecksum(file) {
 
 // Operation 11 installs a library resource at the stable slot in its LIR1
 // header. BEGIN's effect-slot and topology bytes are zero for this operation.
-export async function uploadImpulse(link, file, options) {
+export function checkImpulse(file) {
   if (file.length < 172 || file.length > 65534) throw new Error("Invalid LIR1 size");
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const taps = view.getUint32(16, true);
@@ -303,9 +312,6 @@ export async function uploadImpulse(link, file, options) {
       file.length !== 172 + small * 132 + large * 516)
     throw new Error("Invalid LIR1 header or partition lengths");
   const originalSlot=view.getUint16(6,true);
-  const slot=options?.destinationSlot ?? originalSlot;
-  if (originalSlot>=8 || !Number.isInteger(slot) || slot<0 || slot>=8)
-    throw new Error("CAB IR supports slots 0–7.");
   const name=file.subarray(20,40), end=name.indexOf(0);
   if (end<1 || !name.subarray(0,end).every(x=>x>=32 && x<=126)) throw new Error("Invalid LIR1 name");
   for (let off=40;off<168;off+=4)
@@ -315,6 +321,13 @@ export async function uploadImpulse(link, file, options) {
     off+=i<small ? 132 : 516;
   }
   if (impulseChecksum(file)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
+  return originalSlot;
+}
+export async function uploadImpulse(link, file, options) {
+  const originalSlot=checkImpulse(file);
+  const slot=options?.destinationSlot ?? originalSlot;
+  if (originalSlot>=8 || !Number.isInteger(slot) || slot<0 || slot>=8)
+    throw new Error("CAB IR supports slots 0–7.");
   if (slot!==originalSlot) {
     file=new Uint8Array(file);
     const header=new DataView(file.buffer);

@@ -105,7 +105,12 @@ export async function backupDevice(link, progress, archive) {
     "NOR read access unavailable. Reconnect the pedal and retry Full Backup.");
   const previous=archive && {bytes:await verifiedArchive(archive),
     jedec:new DataView(archive.buffer,archive.byteOffset).getUint32(8,true)};
-  const capture = await dumpNor(link, progress, previous);
+  let capture;
+  try { capture=await dumpNor(link,progress,previous); }
+  catch (error) {
+    if (error.capture) error.backup=await deviceArchive(error.capture);
+    throw error;
+  }
   const bytes = await deviceArchive(capture);
   // Always allow saving a complete, verified capture, even for a damaged image.
   let info;
