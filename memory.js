@@ -159,21 +159,37 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     box.type="checkbox";box.checked=checked;label.append(box,text);body.append(label);
     return box;
   }
-  function impact(list) {
+  function impact(list,parent=body) {
     if(!list?.length)return;
     const d=document.createElement("details"),s=document.createElement("summary");
-    s.textContent=list.length+" affected presets";d.append(s,list.join("\n"));body.append(d);
+    s.textContent=list.length+" affected presets";d.append(s,list.join("\n"));parent.append(d);
   }
   const ask=(title,text,ok,list)=>choose(title,action=>{
     body.append(text);impact(list);action(ok,()=>true);
   });
-  const conflicts=(items,list,wireless)=>choose("Version conflicts",action=>{
+  const conflicts=(items,wireless,review)=>choose("Version conflicts",action=>{
     body.append((wireless?"USB is required for byte comparison. ":"")+
-      "Check to replace. Unchecked items keep their installed versions. Sound or Micro Preset compatibility may change.");
+      "Uncheck to keep an installed version. Replacing effects may change the sound or Micro Preset compatibility.");
     const boxes=items.map(e=>checkbox(e.name+" · v"+e.version+" → v"+e.incoming.version+
-      (e.kind==="micro"?" · Replace all user Micro Presets":""),false));
-    impact(list);
-    action("Review installation",()=>items.filter((_,i)=>!boxes[i].checked));
+      (e.kind==="micro"?" · Replace all user Micro Presets":""),true));
+    const summary=document.createElement("div");
+    summary.setAttribute("aria-live","polite");
+    body.append(summary);
+    const keep=()=>items.filter((_,i)=>!boxes[i].checked);
+    const install=action("Install",keep);
+    function refreshSummary() {
+      try {
+        const {description,order,list}=review(keep());
+        summary.textContent=description;
+        impact(list,summary);
+        install.disabled=!order.length;
+      } catch(error) {
+        summary.textContent=error.message;
+        install.disabled=true;
+      }
+    }
+    for(const box of boxes)box.onchange=refreshSummary;
+    refreshSummary();
   });
   const bankName=(name,proposed,replace)=>choose(name+" already exists",action=>{
     const field=document.createElement("input");

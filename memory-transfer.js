@@ -189,23 +189,32 @@ export async function execute(link,action,selection,ctx) {
     todo.push(item);
   }
   if(!todo.length)return skipped+" already installed.";
-  if(conflicts.length) {
-    const affectedList=await affected(conflicts);
-    const keep=await ctx.conflicts(conflicts,affectedList,wireless);
-    if(!keep)return;
-    for(const e of keep)todo.splice(todo.indexOf(e.incoming),1);
-    skipped+=keep.length;
+  const replacements=new Set(conflicts.map(e=>e.incoming));
+  const usageIndex=conflicts.some(e=>e.kind!=="micro") ? await index() : null;
+  // Preview and commit use the same selection and copy-on-write space check.
+  function review(keep) {
+    const kept=new Set(keep.map(e=>e.incoming));
+    const selected=todo.filter(e=>!kept.has(e));
+    const {required,available:free,order}=plan(usage,rows,selected);
+    const space=kb(required)+" required · "+kb(free)+" available";
+    ensure(required<=free,space+". Free another "+kb(required-free)+".");
+    const dependenciesMissing=missing(items,available([...directory.values(),...selected]));
+    const records=banksOnly(selected);
+    const presets=records.reduce((n,b)=>n+b.positions.filter(Boolean).length,0);
+    const description=[presets+" presets · "+records.length+" banks · "+selected.filter(e=>e.kind==="llfx").length+" effects",
+      (skipped+kept.size)+" already installed or kept · "+order.length+" to write",space,warning(dependenciesMissing),
+      selected.filter(e=>!replacements.has(e)).map(e=>e.replace?e.replace.name+" (replace)":e.name).join(", ")].filter(Boolean).join("\n");
+    const list=[...new Set(selected.filter(e=>replacements.has(e)).flatMap(e=>usageIndex?.get(key(e))??[]))];
+    return {order,description,list};
   }
-  if(!todo.length)return "Kept installed versions.";
-  const {required,available:free,order}=plan(usage,rows,todo);
-  const space=kb(required)+" required · "+kb(free)+" available";
-  ensure(required<=free,space+". Free another "+kb(required-free)+".");
-  const dependenciesMissing=missing(items,available([...directory.values(),...todo]));
-  const presets=banksOnly(todo).reduce((n,b)=>n+b.positions.filter(Boolean).length,0);
-  const description=[presets+" presets · "+banksOnly(todo).length+" banks · "+todo.filter(e=>e.kind==="llfx").length+" effects",
-    skipped+" already installed or kept · "+order.length+" to write",space,warning(dependenciesMissing),
-    todo.map(e=>e.replace?e.replace.name+" (replace)":e.name).join(", ")].filter(Boolean).join("\n");
-  if(!await ask("Install in Memory",description,"Install"))return;
+  let keep=[];
+  if(conflicts.length) {
+    keep=await ctx.conflicts(conflicts,wireless,review);
+    if(!keep)return;
+  }
+  const {order,description}=review(keep);
+  if(!order.length)return "Kept installed versions.";
+  if(!conflicts.length && !await ask("Install in Memory",description,"Install"))return;
   await verify();
   if(!device.demo && !wireless)for(const e of order) {
     report("Validating "+e.name+"…");
