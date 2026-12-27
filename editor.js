@@ -229,7 +229,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const definitions=controlCache(), samples=new Map(), intents=new Map();
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
-  let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
+  let gesture=null, pointerGesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   const interrupted=Symbol("foreground command");
   let eventStream=null, eventTimer=0;
   const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
@@ -319,7 +319,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
   let refreshUsage=false,usageChecked=0;
   const memory=startMemory({
-    refresh:()=>{refreshUsage=true;poll();},
+    refresh:()=>{refreshUsage=true;poll(false,true);},
     category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
       online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
     canAdd:entry=>!!state && !locked && !working && room(state) &&
@@ -487,7 +487,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     dragSlot=null; $("live-chain").classList.remove("moving");
     midi=null; midiKey=""; midiRevision=null; globalMidiKey="";
     $("midi-rows").replaceChildren(); $("midi-commands").replaceChildren();
-    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
+    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=pointerGesture=null;
     document.body.classList.remove("inspecting");
     lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
     state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
@@ -515,7 +515,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       selectedDevice=current;
       if (!!previousAbi!==!!supports15() && !catalogUrl) {
         online=[];
-        refreshCatalog();
+        refreshCatalog(false);
       }
       manualTalk.clear();
       reset();
@@ -539,12 +539,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if ([edit.route,edit.param,edit.enable,edit.scene].includes(op)) {
       if (!state || locked || working) return;
       if ((op===edit.param || op===edit.route) && (intents.has("scene") || activeIntent?.key==="scene")) return;
-      if (op===edit.scene) gesture=null;
+      if (op===edit.scene) gesture=pointerGesture=null;
       const key=momentary ? Symbol() : op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
       if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
-      if (intents.has(key) && (op===edit.param || op===edit.route)) ++coalescedEdits;
+      const queued=intents.has(key);
+      if (queued && (op===edit.param || op===edit.route)) ++coalescedEdits;
       intents.set(key,{key,op,bytes,momentary,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
-      markPending();
+      // Replacing a value in the same gesture doesn't change its busy indicator.
+      if (!queued && activeIntent?.key!==key) markPending();
       if (!draining) {
         draining=true;
         pending=pending.then(drainEdits).finally(()=>{
@@ -696,7 +698,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           if(!$("sound-feedback").hidden)soundFeedback("");
           if(maskChanged)updateMasks(state);
           else if(dirtyChanged)paintStatus(state);
-          if(!$("settings").hidden)requestAnimationFrame(()=>{
+          // Record discrete edits without updating hidden timing text on every drag step.
+          if (!$("settings").hidden || (!gesture && !intents.size)) requestAnimationFrame(()=>{
             if (selectedDevice===intent.device)
               $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
                 Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms"+
@@ -705,10 +708,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         });
       } catch(error) {
         if (intent.device===selectedDevice) {
-          gesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
+          gesture=pointerGesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
           status(error.message,true,true); onStage(selectedDevice,"Synchronizing");
         }
-      } finally {activeIntent=null; markPending();}
+      } finally {
+        activeIntent=null;
+        // Keep a dragged control stable between acknowledgements.
+        if (pointerGesture!==intent.key && !intents.has(intent.key)) markPending();
+      }
     }
   }
   // EttoreBox sound view: the signal strip selects one block inspector.
@@ -740,11 +747,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     chain.classList.toggle("routed",!!routed);
     const restoreFocus=chain.contains(document.activeElement);
     function select(i) {
+      const current=!junction && focusSlot===i;
       junction=null;
       if (focusSlot!==i) ++selectionEpoch;
       focusSlot=i;
       if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
       const row=slots.find(item=>item.i===i);
+      // Opening the current inspector on touch only changes visibility.
+      if (current && row && !row.loading && row.revision===s.rev) return;
       if (row && !row.missing && (row.loading || row.revision!==s.rev)) {
         row.loading=true;
         detailDue=true; requestDetails();
@@ -950,7 +960,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       nameObserver.disconnect();
       for (const button of chain.querySelectorAll(".tsel")) nameObserver.observe(button);
       nameObserver.observe($("block"));
-      requestAnimationFrame(fitNames);
     }
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     const block=$("block");
@@ -1047,9 +1056,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const finish=()=>{
         controlScene=lastSubmitted=null;
         if (gesture===key) gesture=null;
+        if (pointerGesture===key) {pointerGesture=null;markPending();}
         if (!draining && detailDue) window.setTimeout(poll,0);
       };
-      slider.onpointerdown=()=>{if (valid()) begin();};
+      slider.onpointerdown=()=>{if (valid()) {begin(); pointerGesture=key;}};
       slider.oninput=()=>{
         display();
         if (valid()) {if (controlScene===null) begin(); submit();}
@@ -1736,7 +1746,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   async function sync(link,device,fast=false) {
     // Idle cache writes do not advance the editor revision. Piggyback on
     // the slow poll while Memory is visible, keeping event reads compact.
-    const checkUsage=refreshUsage || (!fast && !$("memory-view").hidden && performance.now()-usageChecked>=5000);
+    const checkUsage=supports15() && (refreshUsage || (!fast && !$("memory-view").hidden && performance.now()-usageChecked>=5000));
     refreshUsage=false;
     let snapshot=await readState(link,checkUsage ? null : state);
     if(checkUsage)usageChecked=performance.now();
@@ -1767,8 +1777,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
-    const banks=await syncBanks(link,device,s);
-    await memory.sync(link,device,s,interrupted,banks);
+    // Bluetooth initialization holds the controls locked. The first
+    // interruptible poll can read the eight bank slots after Sound is ready.
+    const deferBanks=locked && !state && device.transport==="Bluetooth" && soundSelected();
+    const banks=await syncBanks(link,device,s,deferBanks);
+    if (!deferBanks) await memory.sync(link,device,s,interrupted,banks);
     if (selectedDevice!==device) return;
     if (!fast && soundSelected() && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
@@ -1805,9 +1818,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const a=state[key], b=s[key];
       return a===b || (Array.isArray(b) && a?.length===b.length && b.every((v,i)=>v===a[i]));
     })) {
+      const masksChanged=state.scene!==s.scene || state.masks.some((mask,i)=>mask!==s.masks[i]);
+      const statusChanged=state.name!==s.name || state.dirty!==s.dirty;
       if(state.name!==s.name)$("live-name").value=s.name;
       Object.assign(state,s);
-      updateMasks(state);
+      if (masksChanged) updateMasks(state);
+      else if (statusChanged) paintStatus(state);
       detailDue=true;
       return loadDetail(link,device,state);
     }
@@ -1882,7 +1898,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         window.setTimeout(poll,0);
     });
   }
-  function poll(fromEvent=false) {
+  function poll(fromEvent=false,openingMemory=false) {
     if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) {
       if (fromEvent && selectedDevice) scheduleEvents(eventInterval(selectedDevice));
       return;
@@ -1904,8 +1920,16 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       };
       const event=stream?.latest;
       const started=performance.now();
-      // Revision values can wrap or collide. Only the authoritative read
-      // orders state; never apply notification values to the editor.
+      // The directory carries its own revision and capacity. On an explicit
+      // open, try those against the last synced inventory before spending a
+      // BLE round trip on ED_STATE. Events and periodic polls stay authoritative.
+      if (openingMemory && device.transport==="Bluetooth" && !event && state && !detailDue && state.library===libraryRevision) {
+        const banks=syncBanks.cached(device,state);
+        if (banks || device.firmwareInfo?.layout!=="LIB6")
+          await memory.sync(background,device,state,interrupted,banks,true);
+      }
+      // Always recheck banks and idle DMA cache writes. Revision values
+      // can wrap or collide, so never apply notification values as state.
       await sync(background,device,fromEvent);
       if (event && stream===eventStream) {
         const now=performance.now();
@@ -2387,8 +2411,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("library-online").replaceChildren(...sections.values());
     $("library-count").textContent=packageControls.length+" effects";
   }
-  async function refresh() {
-    if(!catalogUrl)definitions.refresh();
+  async function refresh(reloadDefinitions=true) {
+    if(!catalogUrl && reloadDefinitions)definitions.refresh();
     refreshing=true;
     controls();
     try {
@@ -2403,9 +2427,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       controls();
     }
   }
-  const refreshCatalog=()=>refresh().catch(e=>status(e.message,true,false));
+  const refreshCatalog=(reload=true)=>refresh(reload).catch(e=>status(e.message,true,false));
   $("library-search").oninput=$("library-filter").onchange=controls;
-  $("library-refresh").onclick=refreshCatalog;
+  $("library-refresh").onclick=()=>refreshCatalog();
   $("library-update-all").onclick=()=>{
     return transact(async link=>{
       status("Checking GitHub and installed modules…");

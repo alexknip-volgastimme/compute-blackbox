@@ -87,6 +87,13 @@ export async function execute(link,action,selection,ctx) {
     return;
   }
   if(action==="delete") {
+    // A cached tile may predate a pedal-side bank switch. Never authorize
+    // discarding a different working preset based on its old active flag.
+    for(const entry of banksOnly(selection)) {
+      const row=find(entry);
+      ensure(row?.index && row.count===entry.count && row.name===entry.name &&
+        (row.index===row.active)===entry.active);
+    }
     const list=banks.length?await affected(selection):[];
     const switching=selection.some(e=>e.active);
     const message=["Delete "+selection.map(e=>e.name).join(", ")+"?",banks.length?"":"Usage unknown. Check your presets before deleting.",

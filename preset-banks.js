@@ -175,17 +175,28 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
       }
     });
   };
-  const sync=async (link,device,s)=>{
+  const cached=(device,s)=>key && current && key.owner===device && key.bank===s.bank &&
+    key.library===s.library && key.free===s.free ? banks : undefined;
+  const sync=async (link,device,s,defer=false)=>{
     const enabled=!!device?.demo || device?.firmwareInfo?.layout==="LIB6";
     panel.hidden=!enabled;
     if(!enabled) {key=null;return;}
+    if(defer) {
+      key=current=null;
+      banks=[];
+      panel.inert=true;
+      select.replaceChildren(new Option("Reading banks…",""));
+      $("bank-space").textContent="";
+      return;
+    }
     // A normal parameter edit changes the sound revision but not the directory.
-    if(key!==null && current && key.bank===s.bank && key.library===s.library && key.owner===device && key.free===s.free) {
+    if(cached(device,s)) {
       for(const row of banks) {row.rev=s.rev;row.dirty=s.dirty;}
       return banks;
     }
     const rows=await readBanks(link);
     if(rows[0].rev!==s.rev) throw Object.assign(Error("Bank changed."),{pedalStatus:5});
+    panel.inert=false;
     banks=rows;current=rows[rows[0].active];key={bank:s.bank,library:s.library,owner:device,free:s.free};
     select.replaceChildren(...rows.filter(b=>b.uid).map(b=>new Option(b.name+" · "+b.count+"/40 · "+b.pages*sectorBytes/1024+" KiB",b.index)));
     select.value=current.index;
@@ -194,6 +205,7 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     $("bank-import").disabled=$("bank-new").disabled=rows.every(b=>b.uid);
     return banks;
   };
+  sync.cached=cached;
   sync.action=(action,uid,report)=>{
     const row=banks.find(b=>b.uid===uid);
     if(!row)return;

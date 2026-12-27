@@ -22,6 +22,8 @@ The pedal displays use raster glyphs derived from Liberation Sans Bold. See
 fonts/Liberation.txt for the notices and SIL OFL 1.1 license.
 VT323 by Peter Hull is distributed under SIL OFL 1.1. See fonts/OFL.txt.
 Font source: https://github.com/google/fonts/tree/main/ofl/vt323
+Iosevka Aile by Renzhi Li and its editor subsets are distributed under SIL OFL 1.1.
+See fonts/Iosevka-OFL.txt and https://github.com/be5invis/Iosevka
 Silkscreen by the Silkscreen Project Authors is distributed under SIL OFL 1.1.
 See fonts/Silkscreen-OFL.txt and https://github.com/google/fonts/tree/main/ofl/silkscreen
 

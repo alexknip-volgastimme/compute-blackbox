@@ -112,15 +112,20 @@ export function editorControl(h,p,style,k,bindSlider,format,linear=false) {
   const buttons=[];
   const set=n=>{
     if(p.readOnly) return;
-    slider.value=Math.max(p.min,Math.min(p.max,n));
+    const next=Math.max(p.min,Math.min(p.max,n));
+    if (slider.valueAsNumber===next) return;
+    slider.value=next;
     slider.oninput();
   };
   const submit=n=>{set(n);slider.onchange();};
   let dial;
   function paint() {
     const n=Number(slider.value), progress=(n-p.min)/(p.max-p.min||1);
-    output.value=format(n);
-    slider.setAttribute("aria-valuetext",output.value);
+    const text=String(format(n));
+    if (output.value!==text) {
+      output.value=text;
+      slider.setAttribute("aria-valuetext",text);
+    }
     if(linear) {
       slider.style.setProperty("--position",progress*100+"%");
     } else if(knob) {
@@ -131,7 +136,7 @@ export function editorControl(h,p,style,k,bindSlider,format,linear=false) {
     for(const [j,button] of buttons.entries()) {
       if(style===6) {
         button.setAttribute("aria-checked",String(n===p.max));
-        button.textContent=format(n);
+        if (button.textContent!==text) button.textContent=text;
       } else button.setAttribute("aria-pressed",String(n===p.min+j*p.step));
     }
   }
@@ -177,6 +182,10 @@ export function editorControl(h,p,style,k,bindSlider,format,linear=false) {
     if(style===7) buttons.forEach((b,j)=>{b.textContent=format(p.min+j*p.step);});
     paint();
   };
-  control.confirmValue=n=>{slider.value=n;paint();};
+  control.confirmValue=n=>{
+    if (slider.valueAsNumber===n) return;
+    slider.value=n;
+    paint();
+  };
   return control;
 }

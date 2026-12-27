@@ -24,18 +24,18 @@ export async function readUsage(link,current=()=>true) {
     let page;
     try { page=await storageRequest(link,5,cursor,[2]); }
     catch (error) {
-      if (!cursor && [1,5].includes(error.pedalStatus)) throw Error("USERSPACE directory unavailable.");
+      if (!cursor && [1,5].includes(error.pedalStatus)) throw Error("Memory directory unavailable.");
       throw error;
     }
     if (!current()) return;
     if (page.length<headerBytes || (page.length-headerBytes)%entryBytes || page.length>headerBytes+3*entryBytes)
-      throw Error("Invalid USERSPACE directory page.");
+      throw Error("Invalid memory directory page.");
     const view=new DataView(page.buffer,page.byteOffset,page.byteLength);
     const revision=view.getUint32(0,true), total=page[4]*sectorBytes, free=page[5]*sectorBytes, next=page[6];
     if (free>total || !total || (next && (next<=cursor || page.length!==headerBytes+3*entryBytes)))
-      throw Error("Invalid USERSPACE capacity or directory cursor.");
+      throw Error("Invalid memory capacity or directory cursor.");
     if (snapshot && (snapshot.revision!==revision || snapshot.total!==total || snapshot.free!==free))
-      throw Error("USERSPACE changed during refresh.");
+      throw Error("Memory changed during refresh.");
     snapshot={revision,total,free,entries};
     for (let i=headerBytes;i<page.length;i+=entryBytes) {
       const id=view.getUint32(i,true), version=view.getUint32(i+4,true), generation=view.getUint32(i+8,true);
@@ -47,7 +47,7 @@ export async function readUsage(link,current=()=>true) {
       const identity=type+"/"+id;
       if (status>2 || !allocated || !size || size>allocated || seen.has(identity) ||
           (tail ? tail<2 || tail>=2+total/sectorBytes || !tailBytes(size) : !!tailBytes(size)))
-        throw Error("Invalid USERSPACE entry.");
+        throw Error("Invalid memory entry.");
       seen.add(identity);
       const name=label || (kind==="ir" ? "IR "+id : kind==="micro" ? kindNames.micro : kindNames[kind]+" "+id.toString(16));
       entries.push({id,version,generation,kind,status,allocated,size,name,tail});
@@ -56,7 +56,7 @@ export async function readUsage(link,current=()=>true) {
   } while (cursor);
   const slots=new Map();
   for (const e of entries) if (e.tail) slots.set(e.tail,(slots.get(e.tail) ?? 0)+tailBytes(e.size));
-  if ([...slots.values()].some(n=>n>sectorBytes)) throw Error("Invalid shared USERSPACE allocation.");
+  if ([...slots.values()].some(n=>n>sectorBytes)) throw Error("Invalid shared memory allocation.");
   snapshot.slack=[...slots.values()].reduce((sum,n)=>sum+sectorBytes-n,0);
   const lib6=snapshot.total===148*sectorBytes;
   snapshot.reserve=lib6 ? 0 : Math.min(reserveSectors*sectorBytes,snapshot.free);
@@ -68,7 +68,7 @@ export async function readUsage(link,current=()=>true) {
     entries.push({name:"Preset banks",kind:"banks",allocated:pages,size:pages-sectorBytes});
   }
   if (entries.reduce((sum,e)=>sum+e.allocated,snapshot.free+snapshot.slack)!==snapshot.total)
-    throw Error("USERSPACE allocations do not match capacity.");
+    throw Error("Memory allocations do not match capacity.");
   return snapshot;
 }
 
@@ -81,7 +81,7 @@ function splitBanks(snapshot,banks) {
   }));
   if (!rows.length || rows.reduce((n,b)=>n+b.allocated,0)!==snapshot.banks)
     throw Error("Preset banks changed during refresh.");
-  snapshot.entries=snapshot.entries.filter(e=>e.kind!=="banks").concat(rows);
+  snapshot.entries=snapshot.entries.filter(e=>e.kind!=="banks" && e.kind!=="bank").concat(rows);
 }
 
 // Split the longest side near half the weight while reserving enough room
@@ -341,16 +341,16 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     map.style.height=height+"px";
     place(tiles,0,0,width,height,minWidth,minHeight);
     const labels=tiles.filter(e=>e.kind!=="llfx").map(({tile})=>tile.firstElementChild);
-    for (const label of labels) label.classList.remove("compact");
-    const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
-    for (const label of clipped) label.classList.add("compact");
     let names=tiles.filter(e=>e.kind==="llfx").map(({tile})=>tile.firstElementChild);
+    for (const label of labels) label.classList.remove("compact");
     for (const name of names) name.style.fontSize="";
+    const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
     for (const size of [1.05,.9,.75,.625,.5]) {
       names=names.filter(name=>name.scrollWidth>name.clientWidth || name.scrollHeight>name.clientHeight);
       if (!names.length) break;
       for (const name of names) name.style.fontSize=size+"rem";
     }
+    for (const label of clipped) label.classList.add("compact");
   }
   function paint(snapshot) {
     usage=snapshot;
@@ -425,8 +425,9 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
     layout();
     if (entries.length && !observer) {
-      observer=new ResizeObserver(()=>{
-        if (width!==Math.floor(map.getBoundingClientRect().width)) layout();
+      observer=new ResizeObserver(([entry])=>{
+        // Hiding the tab reports zero. Keep the last visible geometry for reuse.
+        if (entry.contentRect.width && width!==Math.floor(entry.contentRect.width)) layout();
       });
       observer.observe(map);
     }
@@ -453,25 +454,31 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     map.ariaBusy=null;
     totals();
     paint();
-    report(device ? "Reading USERSPACE…" : "Connect a pedal to view USERSPACE.");
+    report(device ? "Reading memory…" : "Connect a pedal to view Memory.");
   }
-  async function sync(link,current,s,interrupted,banks) {
+  async function sync(link,current,s,interrupted,banks,opening=false) {
     if(device!==current)return;
     if(!visible()) {
       if(attempt && (attempt.revision!==s.library || attempt.banks!==banks || attempt.free!==s.free || attempt.dmaCache!==s.dmaCache))attempt=null;
       return;
     }
-    if (attempt?.revision===s.library && attempt.free===s.free && attempt.banks===banks && attempt.dmaCache===s.dmaCache) return;
+    const sameDirectory=attempt?.revision===s.library && attempt.free===s.free;
+    if (sameDirectory && attempt.banks===banks && attempt.dmaCache===s.dmaCache) return;
     const request=attempt={revision:s.library,free:s.free,banks,dmaCache:s.dmaCache};
     const valid=()=>device===current && attempt===request && visible();
     map.ariaBusy="true";
     controls();
-    report("Reading USERSPACE…");
+    report("Reading memory…");
     try {
-      const snapshot=await readUsage(link,valid);
+      // Bank labels and the reclaimable DMA tile can change on their own.
+      const snapshot=sameDirectory && usage ? {...usage} : await readUsage(link,valid);
       if (!valid()) {if(attempt===request)attempt=null;return;}
-      if (banks && (snapshot.revision!==s.library || snapshot.free!==s.free))
-        throw Error("USERSPACE changed during refresh.");
+      if (snapshot.revision!==s.library || (banks && snapshot.free!==s.free)) {
+        // An event may still be in transit. Discard a stale bank list and
+        // ask the editor to refresh the authoritative state before painting.
+        if (opening) {attempt=null;return;}
+        if (banks) throw Error("Memory changed during refresh.");
+      }
       splitBanks(snapshot,banks);
       snapshot.dmaCache=s.dmaCache;
       snapshot.rows=banks;
@@ -496,7 +503,6 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     if(!attempt)return invalidate();
     // Keep an in-flight read or its Retry prompt across quick tab changes.
     if(!usage)return;
-    if(width!==map.clientWidth)layout();
     // A background cache write changes ED_STATE without changing the library.
     refresh();
   },sync,controls,run,
