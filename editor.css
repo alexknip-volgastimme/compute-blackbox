@@ -573,9 +573,8 @@ footer {padding:10px 0}
   .ui4-row:has(>:nth-child(4):last-child)>* {flex-basis:40%}
 }
 @media (min-width: 701px) {
-  /* Keep the chain on the editor axis, with the full scrollport for long routes. */
-  .sound>:not(.chain-wrap) {max-width:1024px;margin-inline:auto}
-  .chain-wrap,#live-chain.routed {justify-content:safe center}
+  /* Align Sound with Presets and leave the full width for long chains. */
+  .sound>:not(.chain-wrap) {max-width:1024px}
   .chain-wrap {border-block:1px solid rgb(115 148 179 / 16%);padding-block:7px;margin-bottom:8px}
   .ui4 .ui4-row {justify-content:center}
   .ui4-row>.ui4-control {max-width:140px}
