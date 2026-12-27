@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "primary": ["RATE", "DIVISION", "DEPTH", "WAVE", "MODE", "WIDTH"],
+  "controls": {
+    "RATE": {"widget":"slider"},
+    "DEPTH": {"widget":"slider"},
+    "WIDTH": {"visible":["MODE",1],"widget":"slider"}
+  }
+}

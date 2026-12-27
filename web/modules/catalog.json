@@ -914,6 +914,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1414679857,
+      "version": 1,
+      "name": "TREMOLO",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/tremolo.llfx",
+      "sha256": "d1d73d168a6facc9bda4b2ec6d95d686cbc6bb10c6c6f231f1c4ecdc3f55c1da",
+      "packageBytes": 3316,
+      "stateBytes": 80,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.8"
+    },
+    {
       "id": 1161955336,
       "version": 2,
       "name": "HARMONIC TREM",

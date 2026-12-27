@@ -1,0 +1,25 @@
+{
+  "id": "0x54524D31",
+  "version": 1,
+  "name": "TREMOLO",
+  "category": "MOD",
+  "abi_minor": 5,
+  "audio_headroom": true,
+  "sync_target": "RATE",
+  "state_bytes": 80,
+  "latency_frames": 0,
+  "parameters": [
+    {"name":"RATE","bits":8,"min":1,"max":150,"default":40,"step":1,
+      "display":{"unit":"Hz","curve":"linear","points":[0.1,15]}},
+    {"name":"DEPTH","bits":8,"min":0,"max":100,"default":60,"step":1},
+    {"name":"WAVE","bits":8,"min":0,"max":4,"default":3,"step":1,
+      "choices":["SINE","TRIANGLE","SQUARE","BIAS","PHOTO"]},
+    {"name":"MODE","bits":8,"min":0,"max":2,"default":0,"step":1,
+      "choices":["TREMOLO","PAN","HARMONIC"]},
+    {"name":"WIDTH","bits":8,"min":0,"max":100,"default":100,"step":1},
+    {"name":"SYNC","min":0,"max":18,"default":0,"step":1,"unit":"sync"}
+  ],
+  "metadata": {
+    "stable": {"RATE":[0,8],"DEPTH":[8,8],"WAVE":[16,8],"MODE":[24,8],"WIDTH":[32,8],"SYNC":[40,5]}
+  }
+}
