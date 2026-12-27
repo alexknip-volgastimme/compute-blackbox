@@ -1278,6 +1278,21 @@
       "minFirmware": "0.8.8"
     },
     {
+      "id": 1396917297,
+      "version": 1,
+      "name": "SCHIM DLY",
+      "category": "Delay",
+      "origin": "COMPUTE",
+      "panelButton": "DLY",
+      "file": "pedal-effects-v1/schim-dly.llfx",
+      "sha256": "f1c88cd72fef39b7a9b0827cb238d358a34c1a8a2c80899df995e42d6502b52b",
+      "packageBytes": 4034,
+      "stateBytes": 58908,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.8"
+    },
+    {
       "id": 1095582292,
       "version": 3,
       "name": "AMBIENT",
