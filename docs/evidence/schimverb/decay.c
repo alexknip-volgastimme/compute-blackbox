@@ -62,5 +62,16 @@ int main(void)
     assert(short_tail < factory && long_tail > factory);
 #ifndef BASELINE
     assert(factory >= 8 && plain >= 15 && dark >= 7);
+    // The upper DECAY steps used to hit the gain ceiling in small rooms.
+    for (unsigned size = 0; size <= 100; ++size) {
+        float last = 0.f;
+        for (unsigned d = 0; d <= 100; ++d) {
+            uint8_t p[44] = {d, size};
+            Control s = {0};
+            update(&s, p);
+            assert(s.gain > last && s.gain <= .9955f);
+            last = s.gain;
+        }
+    }
 #endif
 }

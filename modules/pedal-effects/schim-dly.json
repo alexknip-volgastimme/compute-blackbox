@@ -1,6 +1,6 @@
 {
   "id": "0x53434431",
-  "version": 1,
+  "version": 2,
   "name": "SCHIM DLY",
   "lcd_name": "SCHIM DLY",
   "category": "DLY",
@@ -8,7 +8,7 @@
   "sync_target": "TIME",
   "raw_input": true,
   "audio_headroom": true,
-  "state_bytes": 58908,
+  "state_bytes": 64736,
   "latency_frames": 0,
   "sync_tail_ms": 2450,
   "parameters": [

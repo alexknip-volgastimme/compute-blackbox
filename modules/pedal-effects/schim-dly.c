@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "dsp.h"
+#define PITCH_SEARCH_FRAMES 256
+#include "pitch-grains.h"
 #include "levels.h"
 
 // PALINDROM DLY v3 halfband, RAW attack and stereo sum/difference path.
-// Both heads walk one PCM16 ring. No spare window or playback queue.
+// TIME only clocks the PCM16 echo. A separate live SOLA voice runs at
+// 24 kHz even during the first echo interval and across reverse turns.
 enum {
     WET_RATE = 24000, MIN_TIME = 240, MAX_TIME = 28800,
-    RING = MAX_TIME + 2, ONE = 65536, SPATIAL = 256,
+    ECHO = MAX_TIME + 2, SPATIAL = 256, EDGE = 48,
+    HISTORY = 1280, WIDTH = 880,
     QUIET_SAMPLES = 3360, QUIET_LEVEL = 12000, ATTACK_LEVEL = 24000
 };
 
@@ -17,12 +20,13 @@ typedef struct {
 typedef struct {
     uint32_t controls[2], sync;
     unsigned ready, phase, quiet, peak, raw_first;
-    unsigned period, target, recorded, triggered, pitch, capture_step;
-    float loudest;
-    unsigned focus;
+    unsigned period, target, recorded, triggered, pitch;
+    unsigned cursor, valid;
+    float ratio, ratio_target, amount, bass;
+    Grain heads;
     int start, write, direction, read;
-    unsigned position, step, limit, remaining, continuous;
-    unsigned spatial_pos, fade_pos, fade_left;
+    unsigned remaining, continuous;
+    unsigned spatial_pos, edge_pos, fade_pos, fade_left;
     float feedback, feedback_target, input_first, odd_left, odd_right, dc_in, dc_out;
     Halfband down, up_left, up_right;
     Filter lp[3];
@@ -33,10 +37,13 @@ typedef struct {
 typedef struct {
     Engine e;
     float spatial[SPATIAL];
-    int16_t pcm[RING];
+    float edge[2 * EDGE];
+    float history[HISTORY + WINDOW];
+    int16_t pcm[ECHO];
 } Schim;
 
-_Static_assert(sizeof(Schim) == 58908, "SCHIM manifest state size");
+_Static_assert(WIDTH + OFFSET + WINDOW + 4 + OFFSET / 8 + 20 <= HISTORY, "SOLA anchors");
+_Static_assert(sizeof(Schim) == 64736, "SCHIM manifest state size");
 
 INLINE float clamp(float x, float lo, float hi)
 {
@@ -101,8 +108,7 @@ INLINE int attack(Engine *e, unsigned peak)
     return 0;
 }
 
-// Fixed sixth-order Butterworth anti-alias filter before storage. Scale
-// its cutoff down for accelerated playback, including recirculated audio.
+// Limit only the pitch feed. The plain echo keeps its bandwidth.
 INLINE Poles lowpass(float sn, float cs, float damping)
 {
     float a = sn * damping;
@@ -110,11 +116,8 @@ INLINE Poles lowpass(float sn, float cs, float damping)
     return (Poles){.5f * (1.f - cs) * norm, -2.f * cs * norm, (1.f - a) * norm};
 }
 
-static void set_pitch(Engine *e, unsigned pitch)
+static void tune_filter(Engine *e, float rate)
 {
-    e->pitch = pitch;
-    float rate = exp2_control(((int)pitch - 24) * (1.f / 12.f));
-    e->capture_step = (unsigned)(rate * ONE + .5f);
     float phase = (7600.f / WET_RATE) / __builtin_fmaxf(1.f, rate);
     float sn = sine(phase), cs = sine(phase + .25f);
     e->poles[0] = lowpass(sn, cs, .96592583f);
@@ -122,50 +125,84 @@ static void set_pitch(Engine *e, unsigned pitch)
     e->poles[2] = lowpass(sn, cs, .25881905f);
 }
 
+INLINE float tap(const Schim *s, unsigned w, float delay)
+{
+    unsigned n = (unsigned)delay;
+    if (n >= s->e.valid) return 0.f;
+    unsigned i = w + HISTORY - n;
+    if (i >= HISTORY) i -= HISTORY;
+    float a = s->history[i];
+    float b = n + 1 < s->e.valid ? s->history[i ? i - 1 : HISTORY - 1] : 0.f;
+    return a + (delay - n) * (b - a);
+}
+
+// Read valid taps immediately. Only the correlation search needs a full
+// history. Never wait for TIME, re-arm on a note, or seek at an echo edge.
+INLINE float shimmer(Schim *s, float x)
+{
+    Engine *e = &s->e;
+    e->amount = follow(e->amount, e->pitch == 24 ? 0.f : 1.f, .006f);
+    if (!e->amount) {
+        if (e->valid) {
+            e->valid = e->heads.step = e->heads.pending = 0;
+            e->bass = 0.f;
+            for (unsigned i = 0; i < 3; ++i) e->lp[i] = (Filter){0};
+        }
+        return 0.f;
+    }
+    // Track the glide, not the knob. Switching IIR poles directly on
+    // alternate blocks can amplify even a single impulse indefinitely.
+    if (!(e->cursor & 15) && e->ratio != e->ratio_target)
+        tune_filter(e, e->ratio);
+    e->bass += .012f * (x - e->bass);
+    x = filter(e->lp, e->poles[0], x - e->bass, 2.f);
+    x = filter(e->lp + 1, e->poles[1], x, 2.f);
+    x = filter(e->lp + 2, e->poles[2], x, 2.f);
+    unsigned w = e->cursor;
+    s->history[w] = x;
+    if (w < WINDOW) s->history[w + HISTORY] = x;
+    e->cursor = w + 1 == HISTORY ? 0 : w + 1;
+    if (e->valid < HISTORY) ++e->valid;
+    if (e->ratio != e->ratio_target) {
+        float delta = e->ratio_target - e->ratio;
+        if (__builtin_fabsf(delta) < .0001f) {
+            e->ratio = e->ratio_target;
+            tune_filter(e, e->ratio);
+        } else e->ratio += .004f * delta;
+    }
+    PitchHeads h = pitch_heads_ring(&e->heads, e->valid == HISTORY ? s->history : 0,
+                                    HISTORY, w, WIDTH, (1.f - e->ratio) / WIDTH);
+    float a = tap(s, w, h.first), b = tap(s, w, h.second);
+    return e->amount * (b + h.gain * (a - b));
+}
+
 INLINE int wrap(int i)
 {
-    if (i < 0) return i + RING;
-    return i >= RING ? i - RING : i;
+    if (i < 0) return i + ECHO;
+    return i >= ECHO ? i - ECHO : i;
 }
 
 INLINE void fade(Engine *e)
 {
-    e->fade_pos = e->spatial_pos - 1;
-    e->fade_left = 48;
+    e->fade_pos = e->edge_pos;
+    e->fade_left = EDGE;
 }
 
 static void launch(Engine *e, unsigned reverse)
 {
-    unsigned length = e->recorded;
+    // Always consume a full capture at unity speed. Reading before
+    // writing lets both directions share the same 1.2 second ring.
+    unsigned span = e->recorded;
     e->recorded = e->triggered = 0;
-    e->remaining = e->period = e->target;
-    e->position = 0;
-    e->step = e->capture_step;
-    // Keep at most T output samples plus the interpolation tap.
-    // On slow reads centre the crop on the strongest recorded sample.
-    // A reverse attack can move from the start to the end of the next
-    // window. Always taking the prefix would lose that second repeat.
-    unsigned span = length, offset = 0;
-    if (e->step < ONE) {
-        unsigned needed = (((e->period - 1) * e->step) >> 16) + 2;
-        if (needed < span) {
-            span = needed;
-            if (e->focus > span / 2) offset = e->focus - span / 2;
-            if (offset > length - span) offset = length - span;
-        }
-    }
-    e->limit = span << 16;
-    e->read = wrap(e->start + e->direction * (int)offset);
+    e->period = e->target;
+    e->remaining = span;
+    e->read = e->start;
     if (reverse) {
         e->read = wrap(e->read + e->direction * ((int)span - 1));
         e->direction = -e->direction;
     }
-    // Write immediately beyond the live arc in playback order. At t the
-    // writer has wrapped into at most span+t-RING old samples. This is
-    // <= floor(t*step/ONE) even at 1/4 speed by the bound on span above.
-    // Always interpolate before reusing a sample.
     e->write = e->start = wrap(e->read + e->direction * (int)span);
-    unsigned straight = !reverse && e->step == ONE && length == e->period;
+    unsigned straight = !reverse && span == e->period;
     if (!straight || !e->continuous) fade(e);
     e->continuous = straight;
 }
@@ -173,31 +210,29 @@ static void launch(Engine *e, unsigned reverse)
 INLINE float playback(Schim *s)
 {
     Engine *e = &s->e;
-    if (!e->remaining) return 0.f;
-    unsigned i = e->position >> 16, fraction = e->position & (ONE - 1);
-    int at = wrap(e->read + e->direction * (int)i);
-    float x = s->pcm[at];
-    if (fraction && i + 1 < (e->limit >> 16)) {
-        float y = s->pcm[wrap(at + e->direction)];
-        x += (fraction * (1.f / ONE)) * (y - x);
+    float x = 0.f;
+    if (e->remaining) {
+        x = s->pcm[e->read] * (1.f / 8192.f);
+        e->read = wrap(e->read + e->direction);
+        --e->remaining;
     }
-    e->position += e->step;
-    --e->remaining;
-    if (e->position >= e->limit) e->remaining = 0;
-    return x * (1.f / 8192.f);
+    // Smooth only the reversing signal, before it recirculates. The
+    // outgoing 2 ms and the new capture occupy disjoint halves here.
+    if (e->fade_left) {
+        float t = (EDGE - e->fade_left--) * (1.f / EDGE);
+        if (!e->fade_pos) e->fade_pos = 2 * EDGE;
+        float last = s->edge[--e->fade_pos];
+        x = last + t * t * (3.f - 2.f * t) * (x - last);
+    }
+    s->edge[e->edge_pos] = x;
+    if (++e->edge_pos == 2 * EDGE) e->edge_pos = 0;
+    return x;
 }
 
 INLINE void record(Schim *s, float x, int active)
 {
     Engine *e = &s->e;
-    x = filter(e->lp, e->poles[0], x, 2.f);
-    x = filter(e->lp + 1, e->poles[1], x, 2.f);
-    x = filter(e->lp + 2, e->poles[2], x, 2.f);
     x = clamp(x * 8192.f, -32767.f, 32767.f);
-    if (e->capture_step < ONE && (!e->recorded || __builtin_fabsf(x) > e->loudest)) {
-        e->loudest = __builtin_fabsf(x);
-        e->focus = e->recorded;
-    }
     if (active) x += x < 0.f ? -.5f : .5f;
     s->pcm[e->write] = (int16_t)x;
     e->write = wrap(e->write + e->direction);
@@ -208,13 +243,6 @@ INLINE void stereo(Schim *s, float x, float *l, float *r)
 {
     Engine *e = &s->e;
     unsigned pos = e->spatial_pos;
-    // Fold back the outgoing edge across a turn or into a silent gap.
-    // Use the existing width taps' history, outside the feedback path.
-    if (e->fade_left) {
-        float t = (48 - e->fade_left--) * (1.f / 48.f);
-        float last = s->spatial[e->fade_pos-- & (SPATIAL - 1)];
-        x = last + t * t * (3.f - 2.f * t) * (x - last);
-    }
     s->spatial[pos] = x;
     e->spatial_pos = (pos + 1) & (SPATIAL - 1);
     float side = .20f * (s->spatial[(pos - 30) & (SPATIAL - 1)] -
@@ -229,13 +257,20 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
     e->target = (unsigned)(clamp(.5f * time, MIN_TIME, MAX_TIME) + .5f);
     llfx_levels_set(&e->levels, p[6], p[5]);
     e->feedback_target = clamp(p[4], 0.f, 100.f) * .01f;
+    unsigned pitch = p[2] > 48 ? 48 : p[2];
+    if (!e->ready || e->pitch != pitch) {
+        e->pitch = pitch;
+        e->ratio_target = exp2_control(((int)pitch - 24) * (1.f / 12.f));
+    }
     if (!e->ready) {
         e->period = e->target;
         e->quiet = QUIET_SAMPLES;
         e->direction = 1;
         e->continuous = 1;
         e->feedback = e->feedback_target;
-        e->pitch = 49;
+        e->ratio = e->ratio_target;
+        tune_filter(e, e->ratio);
+        e->amount = pitch == 24 ? 0.f : 1.f;
         e->ready = 1;
     }
     e->controls[0] = llfx_clock_word(p, 0);
@@ -252,6 +287,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         volatile unsigned char *bytes = (volatile unsigned char *)e;
         for (unsigned i = 0; i < sizeof(*e); ++i) bytes[i] = 0;
         for (unsigned i = 0; i < SPATIAL; ++i) s->spatial[i] = 0.f;
+        for (unsigned i = 0; i < 2 * EDGE; ++i) s->edge[i] = 0.f;
     }
     uint32_t sync = llfx_clock_word(p, LLFX_SYNC_FRAMES);
     if (!e->ready || e->sync != sync ||
@@ -259,7 +295,6 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         configure(e, p, sync);
     const int32_t *raw = llfx_raw_input(p);
     float feedback = raw ? e->feedback_target : __builtin_fminf(e->feedback_target, .55f);
-    unsigned pitch = p[2] > 48 ? 48 : p[2];
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float mid = (float)llfx_mono(pcm) * (1.f / LLFX_FS);
         float l = e->odd_left, r = e->odd_right;
@@ -269,30 +304,32 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         } else {
             unsigned peak = raw ? raw_peak(raw, i) : 0;
             if (e->raw_first > peak) peak = e->raw_first;
-            // Keep the playing grain on a new phrase. If attacks come
-            // faster than TIME, play the previous attack's short recording
-            // now so repeated triggers cannot starve the delay.
-            if (attack(e, peak) && p[7] && (p[3] || pitch != 24)) {
+            // RAW re-aligns reverse captures only. A forward delay never
+            // discards the previous phrase when the next note arrives.
+            if (attack(e, peak) && p[7] && p[3]) {
                 if (e->triggered && e->recorded) launch(e, p[3]);
                 e->recorded = 0;
                 e->start = e->write;
                 e->triggered = 1;
                 e->continuous = 0;
             }
-            // Latch the pitch at capture so every sample gets the matching
-            // prefilter. Neither edits nor reader exhaustion move the clock.
-            if (!e->recorded && pitch != e->pitch) set_pitch(e, pitch);
             float input = .5f * (even(&e->down, mid) + odd(&e->down, e->input_first));
             unsigned playing = e->remaining;
             float wet = playback(s);
             e->feedback = follow(e->feedback, feedback, .003f);
-            float clipped = clamp(wet * e->feedback, -1.75f, 2.f);
+            float clipped = clamp(wet * e->feedback * .99f, -1.75f, 2.f);
             // 45 Hz high-pass in the regeneration path.
             float fb = .99415f * (clipped - e->dc_in) + .9883f * e->dc_out;
             e->dc_in = clipped;
             e->dc_out = fb;
-            record(s, input + fb, raw != 0);
-            stereo(s, wet, &l, &r);
+            // One transposer serves the live note and its returns. Blend
+            // inside a single bounded feedback path, with no second loop.
+            float source = input + fb;
+            float voice = shimmer(s, source);
+            float send = source * (1.f - .40f * e->amount) + .36f * voice;
+            // Leave no rounding gain in a decaying, unexcited PCM16 loop.
+            record(s, send, __builtin_fabsf(input) >= 1.f / 16384.f);
+            stereo(s, wet + .72f * voice, &l, &r);
             if (e->recorded == e->period) launch(e, p[3]);
             else if (playing && !e->remaining) fade(e);
             e->odd_left = odd(&e->up_left, l);

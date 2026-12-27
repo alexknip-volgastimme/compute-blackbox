@@ -57,11 +57,13 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-assert.equal(defaultBuild,"0.9.5");
-assert.equal(candidate,defaultBuild);
+// The installer is rolled back while firmware development stays on 0.9.5.
+assert.equal(defaultBuild,"0.9.4");
+assert.equal(candidate,"0.9.5");
 for(const modern of [false,true]) {
-  const active=await loadBuild(candidate,modern);
-  assert.equal((await loadBuild("0.9.4",modern)).build,"e15353f4ad16");
+  const active=await loadBuild(defaultBuild,modern);
+  assert.equal((await loadBuild(candidate,modern)).build,"5f28e779b9f4");
+  assert.equal(active.build,"e15353f4ad16");
   assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
   assert.equal((await loadBuild("0.9.1",modern)).build,"b5342d6d7c21");
@@ -69,7 +71,7 @@ for(const modern of [false,true]) {
   assert.equal(active.llfxAbi,"1.6");
   assert.equal(active.profile,modern?"Modern":"Legacy");
   assert.equal(active.product,modern?"BlackBox_977":"BlackBox_976");
-  assert.equal((await (await loadBuild(candidate,null)).packageFor(modern)).sha256,active.sha256);
+  assert.equal((await (await loadBuild(defaultBuild,null)).packageFor(modern)).sha256,active.sha256);
 }
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
@@ -554,7 +556,7 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const version of ["",...fallbackLinks,defaultBuild,"0.9.4","0.9.3","0.9.1","0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+for (const version of ["",...fallbackLinks,defaultBuild,"0.9.5","0.9.3","0.9.1","0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
   window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
   url.searchParams.set("scenario",version);

@@ -72,10 +72,18 @@ with tempfile.TemporaryDirectory() as tmp:
     probe(work, "decay")
     probe(work, "check")
 
-subprocess.run(["sh", "tools/build.sh", "m12-modern"], check=True)
-fw, = Path("build/m12-modern").glob("*.fwsc")
-subprocess.run([sys.executable, evidence / "strict.py", fw, "web/modules/pedal-effects-v1/schimverb.llfx", package], check=True)
-
+# Rebuild the pinned Modern installer input with its matching ELF.
+with tempfile.TemporaryDirectory() as temp:
+    tree = Path(temp) / "modern"
+    subprocess.run(["git", "worktree", "add", "--detach", tree, "e15353f4ad168d370a4fe8ad5308678067920be7"], check=True)
+    try:
+        subprocess.run(["sh", "tools/build.sh", "m12-modern"], cwd=tree, check=True)
+        fw, = (tree / "build/m12-modern").glob("*.fwsc")
+        assert hashlib.sha256(fw.read_bytes()).hexdigest() == "7cf35492a0d4e6484defe135a54b9bb5fd6fcd6a9b3c3ca6521060bb8718076b"
+        print("Verified Modern 0.9.4 firmware SHA-256", flush=True)
+        subprocess.run([sys.executable, evidence / "strict.py", fw, "web/modules/pedal-effects-v1/schimverb.llfx", package], check=True)
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", tree], check=True)
 import importlib.util
 if importlib.util.find_spec("numpy"):
     python = sys.executable

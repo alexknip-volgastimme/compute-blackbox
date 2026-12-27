@@ -144,33 +144,50 @@ def verify_host(proc):
     assert render(proc, x, params(wet=0), block=7) == x
     assert not any(render(proc, x, params(wet=0, dry=0)))
     wet = dict(wet=61, dry=0, feedback=0, retrig=0)
-    # Measure signed pitch independently of the reader using rising zero crossings.
-    n = 4800
-    x = tone(1000, n*4)
+    # No direct dry or echo in this window. The pitch must be audible
+    # immediately, regardless of TIME or the direction of later repeats.
+    n = 12000
+    x = tone(1000, 2*n)
     for st in range(-24, 25):
-        ratio = 2**(st/12)
-        for reverse in (0, 1):
-            y = mono(render(proc, x, params(100, st, reverse, **wet)))
-            assert not any(y[:n])
-            for i in (n, 2*n, 3*n):
-                part = y[i+150:i+int(n/max(1, ratio))-50]
-                crossings = [j-a/(b-a) for j, (a, b) in enumerate(zip(part, part[1:])) if a < 0 <= b]
-                hz = 48000*(len(crossings)-1)/(crossings[-1]-crossings[0])
-                assert abs(hz/(1000*ratio)-1) < .001, (st, reverse, hz)
-                if ratio >= 1.25:
-                    assert max(map(abs, y[i+int(n/ratio)+400:i+n-16])) < 50
-    print("PASS 49 pitches x 2 directions, 3 launches per pitch, error <0.1%")
-    # Pitch edits at a new capture must leave every subsequent start on the grid.
-    pitches = [24, -24, 12, 0, 7, -4]*12
-    edits = {960*i:params(20, st, 1, **wet) for i, st in enumerate(pitches)}
-    y = mono(render(proc, tone(1000, 960*(len(pitches)+1)), params(), edits=edits))
-    for j, st in enumerate(pitches, 1):
-        segment = y[960*j:960*(j+1)]
-        assert max(map(abs, segment[130:215])) > FS*.12, (j, st)
-        if st >= 12:
-            assert max(map(abs, segment[810:930])) < 50, (j, st)
-        if st <= 0:
-            assert max(map(abs, segment[810:930])) > FS*.12, (j, st)
+        a = mono(render(proc, x, params(1200, st, 0, **wet)))
+        b = mono(render(proc, x, params(250, st, 1, **wet)))
+        assert a[:n] == b[:n], st
+        if not st:
+            assert not any(a) and max(map(abs, b[n:])) > FS*.12
+            continue
+        target = 1000*2**(st/12)
+        part = a[4800:]
+        crossings = [j-v/(w-v) for j, (v, w) in enumerate(zip(part, part[1:])) if v < 0 <= w]
+        hz = 48000*(len(crossings)-1)/(crossings[-1]-crossings[0])
+        assert abs(hz/target-1) < .003, (st, hz, target)
+        for start in range(4800, 2*n, 480):
+            assert max(map(abs, a[start:start+480])) > FS*.035, (st, start)
+    print("PASS live pitch range, continuous 10 ms windows, independent of TIME/REVERSE")
+
+    # Exercise the actual defaults, including the RAW trigger. +12 used
+    # to leave the last 125 ms of every reverse echo silent.
+    x = tone(440, 6*n)
+    for st in (12, 24):
+        y = mono(render(proc, x, params(pitch=st, dry=0, wet=61)))
+        first = next(i for i, v in enumerate(y) if abs(v) > FS*.005)
+        assert first < 960, first
+        floor = min(max(map(abs, y[i:i+960])) for i in range(2400, len(y)-959, 480))
+        assert floor > FS*.008, (st, floor)
+        print(f"+{st} onset {first/48:.2f} ms, minimum 20 ms peak {floor/FS:.4f} FS")
+    edits = {i*3840:params(100, st, i%2, 80, 61, 0)
+             for i, st in enumerate((12, -12, 7, 24, 0, -24, 12))}
+    changed = render(proc, x, params(), block=8, edits=edits)
+    assert changed == render(proc, x, params(), block=16, edits=edits)
+    assert max(map(abs, changed)) < FS
+    # Adversarial automation must neither pump the anti-alias filters
+    # nor resurrect their state when returning from unison in silence.
+    x = [FS//4]*2 + [0]*31998
+    edits = {8*i:params(1200, 24 if i%2 else -12, 0, **wet) for i in range(2000)}
+    y = render(proc, x, params(), block=8, edits=edits)
+    assert max(map(abs, y)) < FS and not any(y[16000:])
+    x = tone(740, 8000)+[0]*48000
+    edits = {2048:params(1200, 0, 0, **wet), 16000:params(1200, 12, 0, **wet)}
+    assert not any(render(proc, x, params(1200, 12, 0, **wet), edits=edits)[32000:])
     # Two distinct timestamps distinguish a true reversal from a delayed copy.
     for ms in (10, 250, 800, 1200):
         t = ms*48
@@ -185,24 +202,25 @@ def verify_host(proc):
                 mid = mono(y[2*at:2*(at+t)])
                 peak = max(range(t), key=lambda k: abs(mid[k]))
                 assert abs(peak - (2*t//3 if reverse and j == 1 else t//3)) < 20, (ms, reverse, peak)
-    # A two-note attack must survive three successive octave shifts in both directions.
+    # A sustained chord must already be shifted before the first echo.
+    # Measure both voices, the first echo and regeneration independently.
+    def amplitude(part, hz):
+        w = 2*math.pi*hz/48000
+        return 2*math.hypot(sum(v*math.sin(w*i) for i,v in enumerate(part)),
+                            sum(v*math.cos(w*i) for i,v in enumerate(part)))/len(part)
+
+    t = 24000
+    x = [int((a+b)*.5) for a,b in zip(tone(320, t), tone(480, t))] + [0]*(6*t)
     for st in (-12, 12):
-        t = 12000
-        x = [0]*(8*t)
-        for f in (320, 480):
-            pulse(x, 1400, 1920, FS*.13, f)
         for reverse in (0, 1):
-            y = mono(render(proc, x, params(250, st, reverse, 80, 61, 0, 0)))
-            for j in (1, 2, 3):
-                part = y[j*t:(j+1)*t]
-                def power(freq):
-                    w = 2*math.pi*freq/48000
-                    return abs(complex(sum(v*math.sin(w*i) for i,v in enumerate(part)),
-                                       sum(v*math.cos(w*i) for i,v in enumerate(part))))
-                for f in (320, 480):
-                    target = f*2**(st*j/12)
-                    assert power(target) > max(1e6, 4*power(target*1.2)), (st, reverse, j, f)
-    print("PASS stereo dry and wet, order, 10–1200 ms, polyphonic feedback ±12/24/36 st")
+            y = mono(render(proc, x, params(500, st, reverse, 80, 61, 0, 0)))
+            for f in (320, 480):
+                target = f*2**(st/12)
+                for j in (0, 1, 2):
+                    part = y[j*t+4800:(j+1)*t-2400]
+                    wanted = amplitude(part, target)
+                    assert wanted > max(FS*.002, 3*amplitude(part, target*1.13)), (st, reverse, j, f, wanted)
+    print("PASS stereo dry and wet, order, 10–1200 ms, live chord and pitched returns")
     # RAW sidechain differs from the in-chain input. Reset the recording
     # at frame 960 even when the phrase reaches this slot 600 frames later.
     x = [0]*20000
@@ -222,9 +240,9 @@ def verify_host(proc):
     reset[16] = 1
     x = tone(440, 57600)+[0]*130000
     assert not any(render(proc, x, params(1200), edits={57600:reset})[115200:])
-    p = params(50, 24, 0, **wet)
-    good = level(render(proc, tone(750, 4800), p), 2600, 2900)
-    alias = level(render(proc, tone(6000, 4800), p), 2600, 2900)
+    p = params(500, 24, 0, **wet)
+    good = level(render(proc, tone(750, 4800), p), 3200, 4600)
+    alias = level(render(proc, tone(6000, 4800), p), 3200, 4600)
     assert good > FS*.1 and alias < good*.003, (good, alias)
     # A continuously recirculating forward loop should shed DC and sub-bass.
     for hz in (5, 800):
@@ -232,6 +250,11 @@ def verify_host(proc):
         first = level(y, 12000, 16800)
         last = level(y, 40800, 45600)
         assert last < .01*first if hz == 5 else last > .95*first
+    # A connected RAW port also exists throughout digital silence.
+    impulse = [3*FS//4]*2 + [0]*800000
+    for st in (0, 12, -12):
+        tail = render(proc, impulse, params(10, st, 0, 100, 61, 0, 0))
+        assert not any(tail[-4800:]), (st, max(map(abs, tail[-4800:])))
     print("PASS RAW attack/re-arm, SYNC, reset, HPF and anti-aliasing")
 
 
@@ -239,7 +262,7 @@ def verify_package(proc, path, work):
     from pi32_model import translate
     img = path.read_bytes()
     assert img[:8] == b"LLFX\x82\x01\x05\x01"
-    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 1, 48000)
+    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 2, 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert img[40:60].split(b"\0")[:2] == [b"SCHIM DLY", b"DLY"]
     assert img[32] == 10 and img[35:38] == bytes(3)
