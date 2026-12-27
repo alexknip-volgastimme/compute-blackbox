@@ -520,7 +520,7 @@ footer {padding:10px 0}
 .ui4 [hidden] {display:none!important}
 .ui4 .prm,.ui4 .choice {grid-template-columns:minmax(0,1fr);justify-items:stretch}
 .ui4 input[type=range],.ui4 select {min-width:0;max-width:100%}
-@container (max-width: 560px) { .ui4>.ui4-block {grid-column:1/-1!important} }
+@container (max-width:min(560px,37em)) { .ui4>.ui4-block {grid-column:1/-1!important} }
 #live-presets option:nth-child(4n+5) {border-top:1px solid var(--line);padding-top:6px}
 
 /* UI 4 uses one MIDI Learn action for the whole module. */
@@ -554,10 +554,29 @@ footer {padding:10px 0}
   .ui4 .ui4-row {justify-content:center}
   .ui4-row>.ui4-control {max-width:140px}
 }
-@media (min-width: 701px) and (pointer:fine) {
-  .ui4 .ui4-dial {width:44px}
-  .ui4-dial::after {inset:4px;background-size:2px 11px,auto}
-  .ui4 .ui4-control {gap:3px;margin:4px 0}
+/* Fit dense instrument panels in a desktop window next to a DAW. */
+@media (min-width:701px) and (pointer:fine) {
+  #block:has(.ui4) {max-width:900px;padding:6px 8px 8px;font-size:.8125rem;line-height:1.25}
+  #block:has(.ui4) .block-head {display:flex;gap:4px 6px;margin-bottom:4px}
+  #editor-view #block:has(.ui4) h2 {font-size:1.65rem}
+  #block:has(.ui4) :is(.pos,.grid-learn,summary) {font-size:.75rem}
+  #block:has(.ui4) .params {row-gap:6px}
+  #editor-view #block:has(.ui4) :is(button,select) {min-height:25px;padding:3px 6px;font-size:.75rem}
+  #block .ui4 {gap:4px;font:500 .75rem/1.2 var(--control-font)}
+  .ui4 .ui4-block {padding:4px 5px}
+  #block .ui4-block>:is(h4,summary) {margin:0 0 2px;font:600 .6875rem/1.2 var(--control-font)}
+  .ui4 .ui4-row {gap:2px}
+  .ui4 .ui4-row>.ui4-control {flex-basis:49px;max-width:104px}
+  .ui4 .ui4-dial {width:34px}
+  .ui4-dial::after {inset:2px;background:linear-gradient(var(--paper),var(--paper)) center 3px/2px 10px no-repeat,var(--panel)}
+  .ui4-dial.bipolar::before {height:5px;top:-2px}
+  .ui4 .ui4-control {gap:2px;margin:2px 0;text-align:center}
+  .ui4 .ui4-control>span {font-size:.625rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
+  .ui4 .ui4-control output {font-size:.6875rem}
+  #editor-view #block .ui4 .ui4-strip button {font-size:.625rem;min-height:24px;padding:2px 1px}
+  .ui4-strip:has(>:nth-child(4):last-child) button {flex-basis:40%}
+  .ui4 .ui4-matrix :is(td,th) {padding:2px 4px}
+  #editor-view #block .ui4-matrix input[type=range] {min-height:25px}
 }
 
 /* Shared column labels and a signed slider keep repeated routes on one line. */
@@ -580,7 +599,7 @@ footer {padding:10px 0}
 }
 .ui4-fader input::-webkit-slider-thumb {appearance:none;width:14px;height:14px;border-radius:50%;background:var(--color)}
 .ui4-fader input::-moz-range-thumb {width:14px;height:14px;border:0;border-radius:50%;background:var(--color)}
-@container (max-width:540px) {
+@container (max-width:min(540px,36em)) {
   .ui4-matrix,.ui4-matrix :is(thead,tbody) {display:block}
   .ui4-matrix tr {display:grid;grid-template-columns:1.6em repeat(2,minmax(0,1fr));align-items:center}
   .ui4-matrix th:first-child {width:auto;grid-row:1/-1}
@@ -589,13 +608,4 @@ footer {padding:10px 0}
   #block .params .ui4-matrix td .choice {min-width:0}
   #block .ui4-matrix .ui4-fader {grid-template-columns:auto minmax(0,1fr) 4em}
   #block .ui4-matrix td .ui4-fader>span {display:block;font-size:.875em;color:var(--dim)}
-}
-@media (min-width:2400px) {
-  .sound:has(#block .ui4) {
-    display:grid;grid-template-columns:minmax(0,1120px) 1120px;
-    column-gap:16px;align-content:start;align-items:start;
-    grid-template-rows:repeat(5,max-content);
-  }
-  .sound:has(#block .ui4)>:not(#block) {grid-column:1;min-width:0}
-  .sound:has(#block .ui4)>#block {grid-column:2;grid-row:1/6}
 }
