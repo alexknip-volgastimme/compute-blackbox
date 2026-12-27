@@ -25,6 +25,14 @@
   --code: var(--compute-black);
 }
 
+.compute-mark {
+  display: flex;
+  align-items: center;
+  min-height: 37px;
+}
+.connection-head h2 img { display: block; }
+.cp-bar h1 img { vertical-align: middle; }
+
 /* Match the other footer links while keeping native button semantics. */
 footer button#install-web-app {
   background: none;

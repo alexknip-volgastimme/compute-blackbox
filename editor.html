@@ -6,10 +6,10 @@
 <meta name="tone3000-client-id" content="t3k_pub_Hpmv7SQtF0MEC_uyNpcs6p5Zh_EHkb6G">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0b">
-<link rel="icon" href="./icons/compute.ico">
-<link rel="icon" type="image/svg+xml" sizes="any" href="./icons/compute.svg">
-<link rel="apple-touch-icon" sizes="180x180" href="./icons/compute-180.png">
-<link rel="manifest" href="./editor.webmanifest">
+<link rel="icon" href="./icons/compute.ico?v=pono">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./icons/compute.svg?v=pono">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/compute-180.png?v=pono">
+<link rel="manifest" href="./editor.webmanifest?v=pono">
 <script type="importmap">
 {
   "imports": {
@@ -53,14 +53,14 @@
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
-<link rel="stylesheet" href="compute.css?v=install-1">
+<link rel="stylesheet" href="compute.css?v=pono">
 
 <link rel="stylesheet" href="editor.css?v=release-091">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 <script defer src="install-web-app.js?v=1"></script>
 </head>
 <body><main class="wrap" id="editor-view">
-  <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
+  <header class="appbar"><div><h1 class="compute-mark"><img src="./icons/compute-wordmark.svg" width="108" height="24" alt="COMPUTE"></h1><span>Editor</span></div>
   <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">Library</button><button id="tab-memory" aria-pressed="false" aria-controls="memory-view">Memory</button><a href="#copilot">Copilot</a><button id="tab-settings" aria-pressed="false">Settings</button></nav>
     <nav><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor</a><a href="index.html">Firmware installer</a></nav>
   </header>
@@ -314,7 +314,7 @@
 </main>
 <main id="copilot" aria-label="COMPUTE Copilot" hidden>
   <header class="cp-bar">
-    <h1>COMPUTE <span>/ COPILOT</span></h1>
+    <h1><img src="./icons/compute-wordmark.svg" width="81" height="18" alt="COMPUTE"> <span>/ COPILOT</span></h1>
     <div class="cp-tools">
       <button id="cp-full" aria-label="Enter fullscreen" title="Fullscreen" hidden>⛶</button>
       <a href="#sound" aria-label="Return to editor">Editor</a>
