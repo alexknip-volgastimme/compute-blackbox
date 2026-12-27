@@ -68,6 +68,8 @@ export function decodeModuleUI(bytes,count) {
   return {sequence,fields,sections,...(placements.length || alternate.size ? {placements,version:3} : {version:tree ? 2 : 1})};
 }
 
+export const isHexAccent=value=>typeof value==="string" && /^#[0-9a-fA-F]{6}$/.test(value);
+
 // The JSON footer immediately precedes the compact panel layout. The pedal
 // validates its length only. All references are zero-based descriptor indices.
 export function editorLayout(b,end,meta,count) {
@@ -89,7 +91,7 @@ export function editorLayout(b,end,meta,count) {
     check(typeof block.title==="string" && /^[^<>\x00-\x1f]{1,48}$/u.test(block.title));
     integer(block.span,editor.columns);
     if("fold" in block) check(typeof block.fold==="boolean");
-    if("accent" in block) integer(block.accent,7,0);
+    if("accent" in block && !isHexAccent(block.accent)) integer(block.accent,7,0);
     check(("table" in block)!==("rows" in block));
     const rows=block.table??block.rows;
     check(Array.isArray(rows) && rows.length);

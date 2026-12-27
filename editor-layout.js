@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {isHexAccent} from "./module-ui.js?v=ui-081";
+
 // Only called for an explicit, validated UI 4 definition.
 export function editorGrid(h,editor,widgets,palette) {
   const grid=h("div",{className:"ui4"});
@@ -8,7 +10,8 @@ export function editorGrid(h,editor,widgets,palette) {
     const box=h(fold?"details":"section",{className:"ui4-block"},
       h(fold?"summary":"h4",{textContent:block.title}));
     if(fold) box.open=!block.fold;
-    if(block.accent!==undefined) box.style.setProperty("--accent",palette[block.accent]);
+    const {accent}=block;
+    if(accent!==undefined) box.style.setProperty("--accent",isHexAccent(accent)?accent:palette[accent]);
     box.style.gridColumn="span "+block.span;
     const table=block.table && h("table",{});
     for(const row of block.table||block.rows) {
