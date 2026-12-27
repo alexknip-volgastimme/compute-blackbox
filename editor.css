@@ -550,13 +550,15 @@ footer {padding:10px 0}
   .ui4-row:has(>:nth-child(4):last-child)>* {flex-basis:40%}
 }
 @media (min-width: 701px) {
-  #block:has(.ui4) {max-width:1120px}
+  /* Keep the chain on the editor axis, with the full scrollport for long routes. */
+  .sound>:not(.chain-wrap) {max-width:1024px;margin-inline:auto}
+  .chain-wrap,#live-chain.routed {justify-content:safe center}
   .ui4 .ui4-row {justify-content:center}
   .ui4-row>.ui4-control {max-width:140px}
 }
 /* Fit dense instrument panels in a desktop window next to a DAW. */
 @media (min-width:701px) and (pointer:fine) {
-  #block:has(.ui4) {max-width:900px;padding:6px 8px 8px;font-size:.8125rem;line-height:1.25}
+  #block:has(.ui4) {padding:6px 8px 8px;container-name:instrument;font-size:.8125rem;line-height:1.25}
   #block:has(.ui4) .block-head {display:flex;gap:4px 6px;margin-bottom:4px}
   #editor-view #block:has(.ui4) h2 {font-size:1.65rem}
   #block:has(.ui4) :is(.pos,.grid-learn,summary) {font-size:.75rem}
@@ -567,8 +569,11 @@ footer {padding:10px 0}
   #block .ui4-block>:is(h4,summary) {margin:0 0 2px;font:600 .6875rem/1.2 var(--control-font)}
   .ui4 .ui4-row {gap:2px}
   .ui4 .ui4-row>.ui4-control {flex-basis:49px;max-width:104px}
-  .ui4 .ui4-dial {width:34px}
-  .ui4-dial::after {inset:2px;background:linear-gradient(var(--paper),var(--paper)) center 3px/2px 10px no-repeat,var(--panel)}
+  .ui4 .ui4-dial {width:34px;--line:#586c82}
+  .ui4-dial::after {
+    inset:5px;box-shadow:0 0 0 2px var(--surface);
+    background:linear-gradient(var(--paper),var(--paper)) center 2px/2px 10px no-repeat,#354558
+  }
   .ui4-dial.bipolar::before {height:5px;top:-2px}
   .ui4 .ui4-control {gap:2px;margin:2px 0;text-align:center}
   .ui4 .ui4-control>span {font-size:.625rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
@@ -577,6 +582,22 @@ footer {padding:10px 0}
   .ui4-strip:has(>:nth-child(4):last-child) button {flex-basis:40%}
   .ui4 .ui4-matrix :is(td,th) {padding:2px 4px}
   #editor-view #block .ui4-matrix input[type=range] {min-height:25px}
+  @container instrument (min-width:560px) {
+    .ui4 .ui4-dial {width:36px}
+    .ui4 .ui4-control>span {font-size:.6875rem}
+  }
+  @container instrument (min-width:760px) {
+    #block .ui4 {gap:6px;font-size:.8125rem}
+    .ui4 .ui4-block {padding:6px 8px}
+    #block .ui4-block>:is(h4,summary) {font-size:.8125rem;margin-bottom:4px}
+    .ui4 .ui4-row {gap:4px}
+    .ui4 .ui4-row>.ui4-control {max-width:116px}
+    .ui4 .ui4-control {gap:3px;margin:3px 0}
+    .ui4 .ui4-dial {width:40px}
+    .ui4 .ui4-control>span,.ui4 .ui4-control output {font-size:.75rem;letter-spacing:normal}
+    #editor-view #block .ui4 .ui4-strip button {font-size:.6875rem;padding-inline:3px}
+    #editor-view #block:has(.ui4) :is(button,select) {min-height:28px;font-size:.8125rem}
+  }
 }
 
 /* Shared column labels and a signed slider keep repeated routes on one line. */
