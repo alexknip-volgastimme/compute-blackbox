@@ -15,7 +15,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-02T09:38:27Z"
     },
     {
       "id": 1212634161,
@@ -30,7 +31,8 @@
       "stateBytes": 48,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T16:50:12Z"
     },
     {
       "id": 1296515412,
@@ -45,20 +47,8 @@
       "stateBytes": 160,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161953538,
-      "version": 1,
-      "name": "OPTO LA-2",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "ettorebox/opto-la-2.llfx",
-      "sha256": "f9ee559469ec6686d924a0955f1ec39551302fab03a301016a466f07a65f15ba",
-      "origin": "LEGACY",
-      "packageBytes": 818,
-      "stateBytes": 28,
-      "splitStateBytes": 0
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T17:15:19Z"
     },
     {
       "id": 1330860378,
@@ -73,46 +63,8 @@
       "stateBytes": 28,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161953539,
-      "version": 1,
-      "name": "SLOW SWELL",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "ettorebox/slow-swell.llfx",
-      "sha256": "cac6806b3c14cb6bf37c7dd53d3d94c0730c3b5ef8962a35c2d078fabd22c1ac",
-      "origin": "LEGACY",
-      "packageBytes": 1162,
-      "stateBytes": 556,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1397838664,
-      "version": 2,
-      "name": "SQUASH",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/squash.llfx",
-      "sha256": "5bb41fc7152a2385a693d7f31bd098dd61a97bdd727a89f345d85131b59650fe",
-      "origin": "LEGACY",
-      "packageBytes": 504,
-      "stateBytes": 16,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161953537,
-      "version": 1,
-      "name": "STUDIO",
-      "category": "Comp",
-      "panelButton": "FX",
-      "file": "ettorebox/studio.llfx",
-      "sha256": "563a887ce67e5001992b6d7a758ee8131280e5df11179592e7b2d5d09d721bba",
-      "origin": "LEGACY",
-      "packageBytes": 1042,
-      "stateBytes": 32,
-      "splitStateBytes": 0
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-11-30T22:03:05Z"
     },
     {
       "id": 1178948675,
@@ -128,7 +80,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-14T20:30:02Z"
     },
     {
       "id": 1330664515,
@@ -144,7 +97,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-14T20:33:44Z"
     },
     {
       "id": 1296314929,
@@ -159,7 +113,8 @@
       "stateBytes": 392,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-21T11:11:15Z"
     },
     {
       "id": 1111765553,
@@ -174,7 +129,8 @@
       "stateBytes": 440,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-22T22:29:32Z"
     },
     {
       "id": 1297306673,
@@ -189,7 +145,8 @@
       "stateBytes": 216,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-21T11:48:23Z"
     },
     {
       "id": 1347830834,
@@ -204,7 +161,8 @@
       "stateBytes": 256,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-24T13:10:57Z"
     },
     {
       "id": 1380144196,
@@ -219,7 +177,8 @@
       "stateBytes": 264,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T20:10:31Z"
     },
     {
       "id": 1480079428,
@@ -234,7 +193,8 @@
       "stateBytes": 240,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T20:10:31Z"
     },
     {
       "id": 1481917252,
@@ -249,7 +209,8 @@
       "stateBytes": 232,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T20:10:31Z"
     },
     {
       "id": 1380732209,
@@ -264,7 +225,8 @@
       "stateBytes": 152,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-19T10:10:31Z"
     },
     {
       "id": 1095582769,
@@ -279,7 +241,8 @@
       "stateBytes": 284,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-19T19:52:57Z"
     },
     {
       "id": 1263292238,
@@ -294,20 +257,8 @@
       "stateBytes": 164,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161954306,
-      "version": 2,
-      "name": "M77 OD",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "ettorebox/m77-od.llfx",
-      "sha256": "723ee856025fd268aafa6b5dc63584e7f13537ee8105af71d6f478a0463399b5",
-      "origin": "LEGACY",
-      "packageBytes": 3112,
-      "stateBytes": 324,
-      "splitStateBytes": 0
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-11-30T11:15:29Z"
     },
     {
       "id": 1297434166,
@@ -323,7 +274,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-21T21:37:02Z"
     },
     {
       "id": 1212892721,
@@ -338,20 +290,8 @@
       "stateBytes": 312,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161954307,
-      "version": 1,
-      "name": "SWEDE HM-2",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "ettorebox/swede-hm-2.llfx",
-      "sha256": "05f4bda1a33436e40f9e00d2c73a0b9b05e20bb0f48305f0331faabe0e3e9013",
-      "origin": "LEGACY",
-      "packageBytes": 2538,
-      "stateBytes": 292,
-      "splitStateBytes": 0
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-21T22:38:45Z"
     },
     {
       "id": 1213018673,
@@ -366,7 +306,8 @@
       "stateBytes": 300,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T06:07:49Z"
     },
     {
       "id": 1414480945,
@@ -381,7 +322,8 @@
       "stateBytes": 264,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-19T22:32:51Z"
     },
     {
       "id": 1347568689,
@@ -396,7 +338,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-24T19:58:41Z"
     },
     {
       "id": 1295201073,
@@ -411,33 +354,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161954308,
-      "version": 1,
-      "name": "TREBLE BOOST",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "ettorebox/treble-boost.llfx",
-      "sha256": "3e0fa328cefd7340a332daade66e04e0f7327ff0231f2db651749cd14bf91219",
-      "origin": "LEGACY",
-      "packageBytes": 3744,
-      "stateBytes": 300,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954304,
-      "version": 1,
-      "name": "TS9",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "ettorebox/ts9.llfx",
-      "sha256": "c2dde16fa5d92a732464d275921512750cbf446b2c1abf0d8f1c355d91f685e7",
-      "origin": "LEGACY",
-      "packageBytes": 2932,
-      "stateBytes": 292,
-      "splitStateBytes": 0
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-24T19:58:41Z"
     },
     {
       "id": 1127757889,
@@ -452,7 +370,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-25T16:54:39Z"
     },
     {
       "id": 1247169841,
@@ -467,7 +386,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.6"
+      "minFirmware": "0.4.6",
+      "addedAt": "2026-12-20T14:31:12Z"
     },
     {
       "id": 1481917249,
@@ -483,7 +403,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "description": "Inspired by the Blue channel of the Bogner Ecstasy 101B."
+      "description": "Inspired by the Blue channel of the Bogner Ecstasy 101B.",
+      "addedAt": "2026-12-25T07:26:23Z"
     },
     {
       "id": 1347826994,
@@ -498,7 +419,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-24T13:10:57Z"
     },
     {
       "id": 1112363841,
@@ -513,7 +435,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-24T19:31:29Z"
     },
     {
       "id": 1312902468,
@@ -528,7 +451,8 @@
       "stateBytes": 84708,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.5.0-alpha-nam4"
+      "minFirmware": "0.5.0-alpha-nam4",
+      "addedAt": "2026-12-01T00:31:40Z"
     },
     {
       "id": 1347179590,
@@ -544,7 +468,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-21T13:07:22Z"
     },
     {
       "id": 1111836755,
@@ -559,7 +484,8 @@
       "stateBytes": 368,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-22T22:12:31Z"
     },
     {
       "id": 1128350257,
@@ -574,20 +500,8 @@
       "stateBytes": 4500,
       "splitStateBytes": 31484,
       "uiVersion": 2,
-      "minFirmware": "0.5.0-alpha-fft3"
-    },
-    {
-      "id": 1128353616,
-      "version": 1,
-      "name": "CAB OPEN",
-      "category": "Cab",
-      "panelButton": "CAB",
-      "file": "pedal-effects-v1/CAB-OPEN.llfx",
-      "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391",
-      "origin": "LEGACY",
-      "packageBytes": 11936,
-      "stateBytes": 672,
-      "splitStateBytes": 0
+      "minFirmware": "0.5.0-alpha-fft3",
+      "addedAt": "2026-11-30T11:58:36Z"
     },
     {
       "id": 1128350286,
@@ -603,7 +517,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-21T15:08:23Z"
     },
     {
       "id": 1162949442,
@@ -619,98 +534,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
-    },
-    {
-      "id": 1161955072,
-      "version": 1,
-      "name": "5 BAND",
-      "category": "EQ",
-      "panelButton": "FX",
-      "file": "ettorebox/5-band.llfx",
-      "sha256": "9c2cbab1873d6aea9f33c71ac0233cc8ebe1ee4869b47261bd7f2b1b07b8299f",
-      "origin": "LEGACY",
-      "packageBytes": 2264,
-      "stateBytes": 152,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1162948912,
-      "version": 2,
-      "name": "GRAPHIC 10",
-      "category": "EQ",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/graphic-10.llfx",
-      "sha256": "1c2b8cf7135a85001ea462058f383da989409e1473badf76c7d812b6526c02fa",
-      "origin": "LEGACY",
-      "packageBytes": 5748,
-      "stateBytes": 824,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1162954549,
-      "version": 2,
-      "name": "GRAPHIC 5",
-      "category": "EQ",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/graphic-5.llfx",
-      "sha256": "1d0f32f197d242d530afa46862303d663115f1e437154919a7ce2f473215287a",
-      "origin": "LEGACY",
-      "packageBytes": 4108,
-      "stateBytes": 428,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1162956850,
-      "version": 2,
-      "name": "PARAMETRIC EQ",
-      "category": "EQ",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/parametric-eq.llfx",
-      "sha256": "e3dcdb6eacf99070d5ced05742287b2b3faa6d5f9d6478ed76aa89cb9402382d",
-      "origin": "LEGACY",
-      "packageBytes": 4574,
-      "stateBytes": 196,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1162957652,
-      "version": 2,
-      "name": "STUDIO EQ",
-      "category": "EQ",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/studio-eq.llfx",
-      "sha256": "4f65ed5dcfd49df2a3e7c4fd8de092b056eb74e008c9047da163b5f8b738123b",
-      "origin": "LEGACY",
-      "packageBytes": 5580,
-      "stateBytes": 416,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161953796,
-      "version": 1,
-      "name": "DETUNE",
-      "category": "Pitch",
-      "panelButton": "FX",
-      "file": "ettorebox/detune.llfx",
-      "sha256": "631eb18dd70356ed24e9c5d986ce5bb64ecbb0969b6c06dd6f2710f5c591f4e7",
-      "origin": "LEGACY",
-      "packageBytes": 1846,
-      "stateBytes": 8320,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161953797,
-      "version": 1,
-      "name": "LOW OCTAVE",
-      "category": "Pitch",
-      "panelButton": "FX",
-      "file": "ettorebox/low-octave.llfx",
-      "sha256": "5b91539ebf1014ea7b4f9d2646183119faba591e1e8777596bb7cb9b8db6e443",
-      "origin": "LEGACY",
-      "packageBytes": 4642,
-      "stateBytes": 620,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-16T11:57:25Z"
     },
     {
       "id": 1161953792,
@@ -725,7 +550,8 @@
       "stateBytes": 2452,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-11-30T19:20:14Z"
     },
     {
       "id": 1346982988,
@@ -740,7 +566,8 @@
       "splitStateBytes": 0,
       "origin": "COMPUTE",
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-15T19:55:53Z"
     },
     {
       "id": 1347703629,
@@ -756,7 +583,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-01T00:08:36Z"
     },
     {
       "id": 1347371860,
@@ -771,7 +599,8 @@
       "stateBytes": 16776,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-11-30T12:26:22Z"
     },
     {
       "id": 1347441492,
@@ -786,7 +615,8 @@
       "stateBytes": 16724,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.4.5"
+      "minFirmware": "0.4.5",
+      "addedAt": "2026-12-20T10:33:55Z"
     },
     {
       "id": 1414680147,
@@ -802,7 +632,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-20T10:33:55Z"
     },
     {
       "id": 1212240461,
@@ -818,7 +649,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-11-30T12:26:22Z"
     },
     {
       "id": 1364018993,
@@ -834,7 +666,8 @@
       "splitStateBytes": 0,
       "uiVersion": 3,
       "minFirmware": "0.8.1",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-24T10:15:22Z"
     },
     {
       "id": 1211707696,
@@ -851,61 +684,8 @@
       "uiVersion": 2,
       "minFirmware": "0.4.5",
       "description": "Vintage variable-delay harmonizer with regenerated pitch repeats and RAW INPUT attack switching.",
-      "archived": true
-    },
-    {
-      "id": 1161955335,
-      "version": 2,
-      "name": "BIAS TREMOLO",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/bias-tremolo.llfx",
-      "sha256": "c75ae219fa9e5593bbce6293fb0c71a3bda871cf245cf1e2c87358e0fa25a12a",
-      "origin": "LEGACY",
-      "packageBytes": 980,
-      "stateBytes": 24,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1128612680,
-      "version": 2,
-      "name": "CE CHORUS",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/ce-chorus.llfx",
-      "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9",
-      "origin": "LEGACY",
-      "packageBytes": 996,
-      "stateBytes": 4648,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1145654606,
-      "version": 3,
-      "name": "DIMENSION",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/dimension.llfx",
-      "sha256": "f49e2c5f80c8cd695813b58e1be1447eedd13b384bacb54717883e37b399b7cc",
-      "origin": "LEGACY",
-      "packageBytes": 836,
-      "stateBytes": 2808,
-      "splitStateBytes": 0,
-      "uiVersion": 2,
-      "minFirmware": "0.4.5"
-    },
-    {
-      "id": 1161955336,
-      "version": 2,
-      "name": "HARMONIC TREM",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/harmonic-trem.llfx",
-      "sha256": "4b05d84aa659cc79257257a99a63f3acad1ae26ad8765fba7fc4ee604fec485c",
-      "origin": "LEGACY",
-      "packageBytes": 1816,
-      "stateBytes": 48,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-25T09:27:35Z"
     },
     {
       "id": 1162625348,
@@ -921,59 +701,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
-    },
-    {
-      "id": 1161955334,
-      "version": 2,
-      "name": "OPTO TREMOLO",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/opto-tremolo.llfx",
-      "sha256": "f5aecec565360feb4ef579684916c02daa97aae5fc79e98d11a6353a2c86f2d8",
-      "origin": "LEGACY",
-      "packageBytes": 1196,
-      "stateBytes": 32,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1346910512,
-      "version": 2,
-      "name": "PHASE 90",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/phase-90.llfx",
-      "sha256": "a53c74b57ae678b26fe02eca2abc9a72ae6d352f2f35b75fafefc4f65d89e1c5",
-      "origin": "LEGACY",
-      "packageBytes": 766,
-      "stateBytes": 36,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955337,
-      "version": 2,
-      "name": "ROTARY",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/rotary.llfx",
-      "sha256": "77f97a13531140247c8d3166774259dbad1247cbcbe074eeace4604cda1f2a51",
-      "origin": "LEGACY",
-      "packageBytes": 1826,
-      "stateBytes": 592,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1398034254,
-      "version": 2,
-      "name": "SMALL STONE",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/small-stone.llfx",
-      "sha256": "cfcf3d77e8c2ccb18a5e2fb9918b8ac138a820fd5d024d20949ea8ba391be8cf",
-      "origin": "LEGACY",
-      "packageBytes": 838,
-      "stateBytes": 44,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-21T22:50:56Z"
     },
     {
       "id": 1398035796,
@@ -989,7 +718,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-01T00:08:36Z"
     },
     {
       "id": 1431716401,
@@ -1005,20 +735,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
-    },
-    {
-      "id": 1161955338,
-      "version": 2,
-      "name": "VIBRATO",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/vibrato.llfx",
-      "sha256": "9a66eb50ecec2e122aea53254eee0fcbf99786c69d3229a2916a0b526eb6315e",
-      "origin": "LEGACY",
-      "packageBytes": 1026,
-      "stateBytes": 2080,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-21T11:34:56Z"
     },
     {
       "id": 1346917202,
@@ -1034,7 +752,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T05:40:59Z"
     },
     {
       "id": 1179405895,
@@ -1050,7 +769,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T07:57:46Z"
     },
     {
       "id": 1380930637,
@@ -1066,7 +786,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T08:40:27Z"
     },
     {
       "id": 1380535879,
@@ -1082,7 +803,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T08:49:45Z"
     },
     {
       "id": 1146048582,
@@ -1098,7 +820,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-14T15:55:10Z"
     },
     {
       "id": 1128415812,
@@ -1114,7 +837,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-20T08:26:57Z"
     },
     {
       "id": 1128809806,
@@ -1130,98 +854,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
-    },
-    {
-      "id": 1161955585,
-      "version": 4,
-      "name": "ANALOG BBD",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/analog-bbd.llfx",
-      "sha256": "d4266e250d95af485a62d1e80376a7a4a795c4c12b892632c74bbd6fca301560",
-      "origin": "LEGACY",
-      "packageBytes": 3332,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955591,
-      "version": 4,
-      "name": "DUAL TAP",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/dual-tap.llfx",
-      "sha256": "e382a61bbb67738045729009078cf50cd8c4025314e5832f84b6946f13081a24",
-      "origin": "LEGACY",
-      "packageBytes": 3512,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955590,
-      "version": 4,
-      "name": "LO-FI",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/lo-fi.llfx",
-      "sha256": "4de5ad0ce1505b18e560d3d9821612fa904e736729d0caa619e44bd6c82f34be",
-      "origin": "LEGACY",
-      "packageBytes": 3660,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955586,
-      "version": 4,
-      "name": "MEMORY MAN",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/memory-man.llfx",
-      "sha256": "5fa6c35feff287661a48099f909e93f987e53d379a78b22c3fa11d295dfaa55f",
-      "origin": "LEGACY",
-      "packageBytes": 2984,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1380275780,
-      "version": 5,
-      "name": "REVERSE DELAY",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "pedal-effects-v1/reverse-delay.llfx",
-      "sha256": "33ca7ca7a086d4690fad6cd8571efc8b88bdc44c79c883facee2d92794107d3a",
-      "origin": "LEGACY",
-      "packageBytes": 1546,
-      "stateBytes": 97180,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955588,
-      "version": 4,
-      "name": "SPACE ECHO",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/space-echo.llfx",
-      "sha256": "93d1274534ecb7f22d043ab55a68c1121603ced43e8698a9d67ad3ce170f9733",
-      "origin": "LEGACY",
-      "packageBytes": 4738,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161955587,
-      "version": 4,
-      "name": "TAPE EP-3",
-      "category": "Delay",
-      "panelButton": "DLY",
-      "file": "ettorebox/tape-ep-3.llfx",
-      "sha256": "5116ac6134a1093742a09a82817ead4aaf352c49ff610e74c140359d5311a356",
-      "origin": "LEGACY",
-      "packageBytes": 3502,
-      "stateBytes": 98260,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-14T17:16:40Z"
     },
     {
       "id": 1145326642,
@@ -1237,7 +871,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T08:16:27Z"
     },
     {
       "id": 1313102129,
@@ -1253,7 +888,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-22T19:13:31Z"
     },
     {
       "id": 1347175473,
@@ -1269,59 +905,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
-    },
-    {
-      "id": 1095582292,
-      "version": 3,
-      "name": "AMBIENT",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/ambient.llfx",
-      "sha256": "af29ab9fd35bfc0edd3f5597c6392be4f2ea438ad62834a77cb530b2fa842e28",
-      "origin": "LEGACY",
-      "packageBytes": 3820,
-      "stateBytes": 34980,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1129596996,
-      "version": 3,
-      "name": "CATHEDRAL",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/cathedral.llfx",
-      "sha256": "fc08032a57ea3609b3a858d30780bab99c056336d7f8140b16749beb4aaee620",
-      "origin": "LEGACY",
-      "packageBytes": 4066,
-      "stateBytes": 34980,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1195463748,
-      "version": 4,
-      "name": "GATED",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/gated.llfx",
-      "sha256": "6a7f0cb9bb1794c6c6001aebc90573a81ee62057d7474ae2ae78cb22f9891519",
-      "origin": "LEGACY",
-      "packageBytes": 4398,
-      "stateBytes": 18608,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1212238924,
-      "version": 3,
-      "name": "HALL",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/hall.llfx",
-      "sha256": "c7c25611442de0bf2c0cbd1eba5b66fa0812083da51c1d88d4ff3e6f479d31e1",
-      "origin": "LEGACY",
-      "packageBytes": 3960,
-      "stateBytes": 34980,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-22T20:04:37Z"
     },
     {
       "id": 1313161804,
@@ -1337,33 +922,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
-    },
-    {
-      "id": 1347174740,
-      "version": 3,
-      "name": "PLATE",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/plate.llfx",
-      "sha256": "fe1037dc16e8757df2b829148bfd87602da12f7686bdbfaa2d8ee78c3c3f595f",
-      "origin": "LEGACY",
-      "packageBytes": 3466,
-      "stateBytes": 34912,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1380929357,
-      "version": 3,
-      "name": "ROOM",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/room.llfx",
-      "sha256": "eeedde9749f8c3bbe85b2a22d6077d6fc66b7991ae1447e8386ad8544c3e5363",
-      "origin": "LEGACY",
-      "packageBytes": 3958,
-      "stateBytes": 10404,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-11-30T19:46:25Z"
     },
     {
       "id": 1380275761,
@@ -1379,7 +939,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-22T20:11:28Z"
     },
     {
       "id": 1396918362,
@@ -1395,20 +956,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
-    },
-    {
-      "id": 1397246285,
-      "version": 4,
-      "name": "SHIMMER",
-      "category": "Reverb",
-      "panelButton": "REV",
-      "file": "pedal-effects-v1/shimmer.llfx",
-      "sha256": "3150d7818f157fa3f4c76e9531a0b47d6503cce549e98f59a94d715971008262",
-      "origin": "LEGACY",
-      "packageBytes": 4844,
-      "stateBytes": 43244,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-11-30T19:29:35Z"
     },
     {
       "id": 1397772849,
@@ -1424,111 +973,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
-    },
-    {
-      "id": 1161956103,
-      "version": 1,
-      "name": "12-STRING",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/12-string.llfx",
-      "sha256": "d8217a71e7f64e725d857464c10fc1614191613bc365663deacd8365896ceebf",
-      "origin": "LEGACY",
-      "packageBytes": 1624,
-      "stateBytes": 8324,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956104,
-      "version": 1,
-      "name": "ACOUSTIC",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/acoustic.llfx",
-      "sha256": "f3df5e7f4d7955c6fe9a7b536cbf0eb9e8539742dfa020c76825b409fc1274a1",
-      "origin": "LEGACY",
-      "packageBytes": 2486,
-      "stateBytes": 4292,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956106,
-      "version": 1,
-      "name": "BARITONE",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/baritone.llfx",
-      "sha256": "eec1b7cbe18f7c67c9f7e202da7ff068b5e66365b9691dc1ac5116f1e9226da5",
-      "origin": "LEGACY",
-      "packageBytes": 2584,
-      "stateBytes": 8812,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956102,
-      "version": 1,
-      "name": "BASS SYNTH",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/bass-synth.llfx",
-      "sha256": "457062f61b3a8448736a7b331658b08a7e803a78f2b03e4afafc93315fade964",
-      "origin": "LEGACY",
-      "packageBytes": 1902,
-      "stateBytes": 284,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956099,
-      "version": 1,
-      "name": "CHOIR",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/choir.llfx",
-      "sha256": "ac3e46364c3af69fb850ae36f2ef88e1a3d9092605d1e293ed9e53611093f0aa",
-      "origin": "LEGACY",
-      "packageBytes": 6104,
-      "stateBytes": 12720,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1129271879,
-      "version": 2,
-      "name": "CHURCH ORGAN",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/church-organ.llfx",
-      "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2",
-      "origin": "LEGACY",
-      "packageBytes": 1740,
-      "stateBytes": 10432,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956100,
-      "version": 1,
-      "name": "MONO SYNTH",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/mono-synth.llfx",
-      "sha256": "6eae35645efc794db2189aa6a21197857a087a403e2adec23f9bfb31b2459b35",
-      "origin": "LEGACY",
-      "packageBytes": 3180,
-      "stateBytes": 10040,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956096,
-      "version": 1,
-      "name": "ORGAN",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/organ.llfx",
-      "sha256": "7cedc8d7dd0f1efef225021f989028899f6b4cbec0f2a5484c60e5c8d38d1deb",
-      "origin": "LEGACY",
-      "packageBytes": 3820,
-      "stateBytes": 8460,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-22T20:34:08Z"
     },
     {
       "id": 1330792271,
@@ -1544,87 +990,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.6",
-      "archived": true
-    },
-    {
-      "id": 1161956107,
-      "version": 3,
-      "name": "PAD",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/pad.llfx",
-      "sha256": "2ce4b0da30cb388360f4c1d211afebef21ce2df3a94d0ac6463a97d5f919cc04",
-      "origin": "LEGACY",
-      "packageBytes": 6796,
-      "stateBytes": 12844,
-      "splitStateBytes": 0,
-      "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
-    },
-    {
-      "id": 1161956101,
-      "version": 2,
-      "name": "PWM SYNTH",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/pwm-synth.llfx",
-      "sha256": "2b3a48bf20e0e1106f6e4ce034b136a6d4c9c01c601848fee2af08ac957d67a3",
-      "origin": "LEGACY",
-      "packageBytes": 2178,
-      "stateBytes": 288,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956105,
-      "version": 1,
-      "name": "SITAR",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/sitar.llfx",
-      "sha256": "4556eaf8306e2e3c1968e68208169c031740987d2878baae903080582801905c",
-      "origin": "LEGACY",
-      "packageBytes": 2318,
-      "stateBytes": 8540,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956098,
-      "version": 1,
-      "name": "STRINGS",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/strings.llfx",
-      "sha256": "96cfcf680657c367cd2984f6d88d7c9b496cbcfa1f27d370dd7a624d8179fecc",
-      "origin": "LEGACY",
-      "packageBytes": 5912,
-      "stateBytes": 12720,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956108,
-      "version": 1,
-      "name": "TAPE FLUTE",
-      "category": "Synth",
-      "panelButton": "FX",
-      "file": "ettorebox/tape-flute.llfx",
-      "sha256": "96b3a6328fa13d8a03b77fbc3cb894b67ae874ce20889566e1681f1dd83e38d0",
-      "origin": "LEGACY",
-      "packageBytes": 6990,
-      "stateBytes": 10036,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161956109,
-      "version": 1,
-      "name": "EPIANO",
-      "category": "Synth",
-      "origin": "LEGACY",
-      "panelButton": "FX",
-      "file": "ettorebox/epiano.llfx",
-      "sha256": "4455902add3bfeb88e2f6743a7d5a64ce5891edc4023ff56c8422857963154da",
-      "packageBytes": 6686,
-      "stateBytes": 7676,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-10T08:43:37Z"
     },
     {
       "id": 1396912178,
@@ -1640,7 +1007,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-09T23:37:56Z"
     },
     {
       "id": 1162761811,
@@ -1656,46 +1024,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
-    },
-    {
-      "id": 1161954049,
-      "version": 2,
-      "name": "AUTO WAH",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/auto-wah.llfx",
-      "sha256": "ea5a74c8cd69e00e518560890d0ab6d6e16ecbe93d20a929bcac9ba87a1b0bc4",
-      "origin": "LEGACY",
-      "packageBytes": 1090,
-      "stateBytes": 44,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954051,
-      "version": 1,
-      "name": "BITCRUSHER",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/bitcrusher.llfx",
-      "sha256": "21e39f6553745ba2e2faca9402b9d598f7dc26185a25ff4ef53ec4446c633f87",
-      "origin": "LEGACY",
-      "packageBytes": 720,
-      "stateBytes": 24,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954048,
-      "version": 1,
-      "name": "ENVELOPE WAH",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/envelope-wah.llfx",
-      "sha256": "c05a664a8c392cf6beb5f51754a506078b4cd4edc0595e89088ea6687fe8cc9d",
-      "origin": "LEGACY",
-      "packageBytes": 900,
-      "stateBytes": 40,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-24T21:03:44Z"
     },
     {
       "id": 1179795789,
@@ -1711,7 +1041,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-25T12:22:13Z"
     },
     {
       "id": 1196181844,
@@ -1727,7 +1058,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-11-30T15:12:20Z"
     },
     {
       "id": 1380274260,
@@ -1743,7 +1075,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-15T15:23:12Z"
     },
     {
       "id": 1398035019,
@@ -1759,59 +1092,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
-    },
-    {
-      "id": 1161954053,
-      "version": 1,
-      "name": "LO-FI RADIO",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/lo-fi-radio.llfx",
-      "sha256": "77b2bf574c9b4ef3f5f4fb10a18ff06b9e61aeced781f8082bb065e5883297f4",
-      "origin": "LEGACY",
-      "packageBytes": 2206,
-      "stateBytes": 68,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954052,
-      "version": 2,
-      "name": "SLICER",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/slicer.llfx",
-      "sha256": "07584666fb79930d6a597d5fe032e98c3493a424f277d2c3581a48ea7ed314e9",
-      "origin": "LEGACY",
-      "packageBytes": 1054,
-      "stateBytes": 32,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954054,
-      "version": 1,
-      "name": "SQUARE SYNTH",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/square-synth.llfx",
-      "sha256": "881f59be85157c20f701e3d53211e548df9e058a40ad02a844ecc5db5d598b51",
-      "origin": "LEGACY",
-      "packageBytes": 1022,
-      "stateBytes": 80,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954055,
-      "version": 1,
-      "name": "WAH",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/wah.llfx",
-      "sha256": "5eac5fa7a7f113a01eb7317959afd0771e78c44e00c7a4635719ba818d96a722",
-      "origin": "LEGACY",
-      "packageBytes": 1690,
-      "stateBytes": 40,
-      "splitStateBytes": 0
+      "archived": true,
+      "addedAt": "2026-12-06T16:25:47Z"
     },
     {
       "id": 1179405635,
@@ -1828,7 +1110,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-18T08:27:21Z"
     },
     {
       "id": 1431519821,
@@ -1844,7 +1127,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-03T19:45:20Z"
     },
     {
       "id": 1297109573,
@@ -1860,7 +1144,8 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-21T18:05:34Z"
     },
     {
       "id": 1398035028,
@@ -1876,7 +1161,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-09T19:07:02Z"
     },
     {
       "id": 1345467441,
@@ -1892,7 +1178,8 @@
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5",
-      "archived": true
+      "archived": true,
+      "addedAt": "2026-12-10T20:11:06Z"
     },
     {
       "id": 1397769547,
@@ -1907,7 +1194,8 @@
       "stateBytes": 13292,
       "splitStateBytes": 0,
       "uiVersion": 2,
-      "minFirmware": "0.7.0-midi"
+      "minFirmware": "0.7.0-midi",
+      "addedAt": "2026-12-13T18:36:04Z"
     }
   ]
 }

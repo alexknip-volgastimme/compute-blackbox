@@ -42,14 +42,6 @@ const localOnly = {
     "minFirmware": "0.4.6",
     "file": "midimaschine.llfx"
   },
-  "1161956107": {
-    "version": 2,
-    "sha256": "445da1e2240cd36d6de832d434d4bd3b08f0991165effd16b6c4556f774c5fc1",
-    "packageBytes": 6540,
-    "uiVersion": null,
-    "minFirmware": null,
-    "file": "pad.llfx"
-  },
   "1196181844": {
     "version": 9,
     "sha256": "58e0f694a43124fa179bd9b7daaa3bbf29c97ff385bebbbac4b43fec409c2011",

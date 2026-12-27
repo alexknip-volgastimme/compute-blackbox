@@ -423,10 +423,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     memory.controls(libraryWritable && !locked && !working);
     if ($("add-dialog").open) addControls();
     if ($("module-library").hidden) return;
-    renderCatalog();
+    const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
+    renderCatalog(filter==="new");
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     const canAdd=ready && room(state);
-    const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
     const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
     if(libraryView && view.every((v,i)=>libraryView[i]===v))return;
     libraryView=view;
@@ -447,7 +447,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       element.hidden=!search.includes(query) ||
         (filter==="installed" && !saved) || (filter==="available" && !!saved) ||
         (filter==="updates" && !upgrade) ||
-        (["compute","legacy"].includes(filter) && row.origin?.toLowerCase()!==filter);
+        (filter==="compute" && row.origin!=="COMPUTE");
     }
     for (const section of $("library-online").children)
       section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
@@ -2395,18 +2395,22 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
   }
-  let renderedOnline, renderedInstalled, renderedImpulses;
-  function renderCatalog() {
-    if (online===renderedOnline && installed===renderedInstalled) return;
-    renderedOnline=online; renderedInstalled=installed;
+  let renderedOnline, renderedInstalled, renderedImpulses, renderedByDate;
+  function renderCatalog(byDate) {
+    if (online===renderedOnline && installed===renderedInstalled && byDate===renderedByDate) return;
+    renderedOnline=online; renderedInstalled=installed; renderedByDate=byDate;
     packageControls=[];
     const sections=new Map();
     const published=new Set(online.map(row=>row.id));
     const saved=new Map(installed.map(row=>[row.id,row]));
-    for (const row of orderedModules([...online,...installed.filter(e=>!published.has(e.id))],online)) {
-      if (!sections.has(row.category))
-        sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
-      sections.get(row.category).append(packageRow(row,saved.get(row.id)));
+    const rows=byDate
+      ? online.slice().sort((a,b)=>(Date.parse(b.addedAt)||0)-(Date.parse(a.addedAt)||0))
+      : orderedModules([...online,...installed.filter(e=>!published.has(e.id))],online);
+    for (const row of rows) {
+      const heading=byDate ? row.addedAt?.slice(0,10) || "Undated" : row.category;
+      if (!sections.has(heading))
+        sections.set(heading,h("section",{className:"module-category"},h("h3",{textContent:heading})));
+      sections.get(heading).append(packageRow(row,saved.get(row.id)));
     }
     $("library-online").replaceChildren(...sections.values());
     $("library-count").textContent=packageControls.length+" effects";
@@ -2419,7 +2423,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const legacy=!catalogUrl && !supports15();
       const list=await moduleCatalog(catalogUrl,legacy);
       if (legacy!==(!catalogUrl && !supports15())) throw Error("Pedal changed. Reload the library.");
-      online=orderedModules(list,list);
+      online=orderedModules(list.filter(row=>row.origin!=="LEGACY"),list);
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
     } finally {
