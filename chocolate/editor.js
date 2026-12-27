@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {cc} from "../midi-defaults.js";
-import {Draft,ID,original,plus,models,STRIDE,slot,sequence,hex,validSysEx,actions,assigned,templates,
-  triggers,banks,types,initial,polarity,letters,loadSettings} from "./settings.js?v=073";
+import {bankMessages,Draft,ID,original,plus,models,STRIDE,slot,sequence,hex,validSysEx,actions,assigned,templates,
+  triggers,banks,types,initial,polarity,letters,loadSettings} from "./settings.js?v=090";
 import {identify,readDevice,writeDevice,plan} from "./protocol.js?v=073";
 import {ports,openUSB} from "./usb.js?v=073";
 
@@ -168,6 +168,17 @@ function drawBank(s,b,name) {
       }
     })));
     if (!seq.length) bank.firstChild.append(button(draft.model===original ? "+ MIDI / SysEx" : "+ SysEx",()=>editSysEx(s,b)));
+  }
+  if(!seq.length) {
+    let target=0,program=0,cc=0;
+    const series=messages=>edit(()=>messages.forEach((row,i)=>draft.put(slot(s,b,i),...row)));
+    const channel=data[draft.model.channel];
+    bank.append(line(select("Bank",Array.from({length:8},(_,i)=>i),target,n=>target=n),
+      select("Preset",Array.from({length:40},(_,i)=>String(i).padStart(2,"0")),program,n=>program=n),
+      button("+ Bank Select + PC",()=>series(bankMessages(channel,target,program)))));
+    bank.append(line(select("Bank Prev / Next CC",numbers,cc,n=>cc=n),
+      button("+ Bank command",()=>series([[1,channel,1,cc,127],[1,channel,1,cc,0]]))),
+      hint("Assign the same CC to Bank Prev or Bank Next in COMPUTE. Both commands default to Off."));
   }
   for (const p of seq) {
     const type=data[p+2];

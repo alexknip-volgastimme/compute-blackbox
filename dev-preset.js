@@ -58,7 +58,7 @@ function snapshot(entry,image) {
   const meta=(image[4]&128)?labelEnd-v.getUint16(labelEnd-2,true):0;
   const stable=!!(meta&&count&&image[meta+11]);
   const schema=stable&&wide?image[meta+10+14*count]:0;
-  const data=new Uint8Array(32), d=new DataView(data.buffer);
+  const data=new Uint8Array(64), d=new DataView(data.buffer);
   const overrides=entry.values??{};
   for(const key of Object.keys(overrides)) if(Number(key)>=count) fail("Unknown control "+key);
   for(let i=0;i<count;i++) {
@@ -69,19 +69,20 @@ function snapshot(entry,image) {
     if(!integer(value,min,max)||(value-min)%step) fail("Control "+i+" outside LLFX range");
     if(stable) {
       const field=meta+10+14*i;
-      bits(data,image[field],image[field+1],value+Number(!schema));
-    } else if(packed) bits(data,image[off+20],image[off+21],value);
+      bits(data,image[field]|((image[field+1]&224)<<3),image[field+1]&31,value+Number(!schema));
+    } else if(packed) bits(data,image[off+20]|((image[off+21]&224)<<3),image[off+21]&31,value);
     else d.setUint16(2*i,value,true);
   }
-  const tag=stable?(schema?"Y":sequence?"Q":"S"):packed?(wide?"X":sequence?"W":image[33]===3?"N":"P"):"";
-  const used=wide?32:sequence?24:16;
+  const tag=stable?(schema?"Y":sequence?"Q":"S"):packed?(image[4]&32?"Z":wide?"X":sequence?"W":image[33]===3?"N":"P"):"";
+  const used=image[4]&32?64:wide?32:sequence?24:16;
   if(data.subarray(used).some(Boolean)) fail("Snapshot overflow");
   return {data,count:schema||count,tag,used};
 }
 export function compileDevPreset(spec,images) {
   validateSpec(spec);
-  const bytes=new Uint8Array(712), v=new DataView(bytes.buffer);
-  bytes.set([76,76,80,52]); v.setUint32(4,bytes.length,true);
+  const large=spec.chain.some(e=>images.get(e.id)?.[4]&32);
+  const bytes=new Uint8Array(large?1260:712), v=new DataView(bytes.buffer);
+  bytes.set([76,76,80,large?54:52]); v.setUint32(4,bytes.length,true);
   const masks=[0,0,0,0];
   for(let i=0;i<16;i++) bytes[40+24*i+21]=spec.name.charCodeAt(i)||0;
   for(const [i,entry] of spec.chain.entries()) {
@@ -93,7 +94,7 @@ export function compileDevPreset(spec,images) {
     bytes.set(data.subarray(0,16),at+4);
     bytes[at+20]=count;
     if(tag) {bytes[at+22]=tag.charCodeAt(0);bytes[at+23]=52;}
-    bytes.set(data.subarray(16,used),452+16*i);
+    bytes.set(data.subarray(16,used),452+(large?48:16)*i);
     for(let s=0;s<4;s++) if((entry.scenes??"ABCD").includes("ABCD"[s])) masks[s]|=1<<i;
   }
   masks.forEach((mask,i)=>v.setUint16(424+2*i,mask,true));
@@ -110,7 +111,7 @@ export function compileDevPreset(spec,images) {
     bytes[439]|=end<<3;
   }
   [0x47ff,0xfb20,0x8fe0,0xc31f].forEach((color,i)=>v.setUint16(444+2*i,color,true));
-  v.setUint32(708,llpCRC(bytes),true);
+  v.setUint32(bytes.length-4,llpCRC(bytes),true);
   return bytes;
 }
 export async function fetchDevPreset(installed) {

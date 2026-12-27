@@ -158,7 +158,7 @@ async function openEditor(pedal,key,disconnected,show,initialize,log) {
   async function request(body,timeout,readOnly=false) {
     checkConnection();
     if (pending) throw new Error("Bluetooth editor busy");
-    if (body.length>80) throw new Error("Editor request exceeds Bluetooth limit");
+    if (body.length>112) throw new Error("Editor request exceeds Bluetooth limit");
     if (++serial>0xffffffff) {disconnect();throw new Error(message);}
     const response=new Promise(resolve=>{
       pending={resolve,bytes:new Uint8Array(140),received:0};

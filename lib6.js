@@ -28,33 +28,36 @@ const sealed=a=>get(a,a.length-4)===crc32(a.subarray(0,-4));
 const seal=a=>set(a,a.length-4,crc32(a.subarray(0,-4)));
 const newest=(a,b)=>!a || ((b.tick-a.tick)|0)>0 ? b : a;
 export function checkPreset(p) {
-  check(p?.length===736 && p[424]<64 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
+  const wide=p?.length===1248, stride=wide?48:16, tail=wide?1212:700;
+  check((wide || p?.length===736) && p[424]<64 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
     !(p[432]&64) && p[433]<128 && p[428]<=1);
   // Keep the offline migration / LLB validator in sync with llp_valid.
   const mix=p[425]>>1,parallel=p[425]&1,pre=p[426]>>3,mid=p[430]>>3,end=p[431]>>3;
   const mode=p[424]>>2&3;
-  check(mode ? (mix|(p[424]&32)<<2)<=200 && p.subarray(733).every(v=>v<=200)
-             : p[424]<4 && get(p,732)<=255 && mix<=101);
+  check(mode ? (mix|(p[424]&32)<<2)<=200 && p.subarray(tail+33).every(v=>v<=200)
+             : p[424]<4 && get(p,tail+32)<=255 && mix<=101);
   check(mode || mix ? parallel && pre<=mid && mid<=end && end<=16 && pre!==end : !(pre|mid|end));
   check(p[429]<26 && (p[430]&7)<5 && (p[431]&7)<5);
   check(p[435]<=1 ? p[434]<=1 : p[435]>=30 && p[435]<=250 && p[434]<192);
   let live=0;
   for(let i=0;i<16;++i) {
     const off=32+24*i,id=get(p,off),count=p[off+20],n=p[off+21],tag=p[off+22],binding=p[off+23];
-    const packed=[80,78,87,83,81,88,89].includes(tag) && (binding===52 || (binding&192)===128);
-    const extra=tag===88 || tag===89 ? 16 : tag===87 || tag===81 ? 8 : 0;
+    const packed=([80,78,87,83,81,88,89].includes(tag) || wide && tag===90) && (binding===52 || (binding&192)===128);
+    check(wide || tag!==90);
+    const extra=tag===90 || tag===89 ? stride : tag===88 ? 16 : tag===87 || tag===81 ? 8 : 0;
     check(!extra || id && packed && (tag!==89 || count));
-    check(!p.subarray(444+i*16+extra,460+i*16).some(Boolean));
+    check(!p.subarray(444+i*stride+extra,444+(i+1)*stride).some(Boolean));
     check(!n || n>=32 && n<=126);
-    check(count<=(extra===16 ? 255 : extra===8 ? 192 : packed ? 128 : 8) && !(parallel && !mode && !mix && i>=2 && id));
+    check(count<=(extra>=16 ? 255 : extra===8 ? 192 : packed ? 128 : 8) && !(parallel && !mode && !mix && i>=2 && id));
     if(id) live|=1<<i;
   }
   for(let i=0;i<4;++i) check(!(half(p,416+2*i)&~live));
   for(let i=0;i<32;i+=4) {
-    if(!p[i]) {check(!(p[732]>>(i/4)&1));continue;}
-    check(p[i]<=2 && p[i+1]<=127 && p[i+2]<16);
+    if(!p[i]) {check(!(p[tail+32]>>(i/4)&1));continue;}
+    check(p[i]<=(wide?3:2) && p[i+1]<=127 && p[i+2]<16);
     const tag=p[54+24*p[i+2]];
-    check(tag===88 || tag===89 || p[i+3]<(p[i]===2 ? 192 : tag===87 || tag===81 ? 193 : 129));
+    check(p[i]!==3 || tag===89);
+    check(tag===88 || tag===89 || tag===90 || p[i+3]<(p[i]===2 ? 192 : tag===87 || tag===81 ? 193 : 129));
   }
   return p;
 }
@@ -149,64 +152,107 @@ function write5(raw,bank,work) {
     row.set(work.preset,16);row[448]&=~48;set(row,752,sum(row));
   }
 }
-function write6(raw,dir,allocate,banks,active,work) {
+// Normalize only the individual slot extensions. The prefix contains
+// opaque coordinates, name characters, binding masks and USB preferences.
+export function expandPreset(p) {
+  checkPreset(p);
+  if(p.length===1248) return p;
+  const out=new Uint8Array(1248);
+  out.set(p.subarray(0,444));
+  for(let i=0;i<16;i++) out.set(p.subarray(444+i*16,460+i*16),444+i*48);
+  out.set(p.subarray(700),1212);
+  return checkPreset(out);
+}
+export function presetFile(p) {
+  checkPreset(p);
+  const a=new Uint8Array(p.length+12);
+  set(a,0,p.length===1248 ? 0x36504c4c : 0x35504c4c);
+  set(a,4,a.length);a.set(p,8);
+  if(p.length===736) a[440]&=~48;
+  set(a,a.length-4,sum(a));
+  return a;
+}
+export function upgradeLLP(file) {
+  const version=[448,456,584,712,748,1260].indexOf(file.length)+1;
+  check(version && get(file,0)===0x30504c4c+version*0x1000000 && get(file,4)===file.length &&
+        get(file,file.length-4)===sum(file),"Invalid LLP size, version or checksum.");
+  if(version===6) { checkPreset(file.subarray(8,-4)); return file; }
+  const p=new Uint8Array(736);
+  p.set(file.subarray(8,-4));
+  if(version===1) p.set([255,71,32,251,224,143,31,195],436);
+  if(version===3) for(let i=15;i>=0;i--) {
+    p.copyWithin(444+i*16,444+i*8,452+i*8);p.fill(0,452+i*16,460+i*16);
+  }
+  check(!(p[432]&48));
+  return presetFile(expandPreset(p));
+}
+function write6(raw,dir,allocate,banks,active,work,wide) {
+  const rows=wide?3:5, size=wide?1248:736, head=wide?96:160;
+
   set(dir,3044,0x01900601);set(dir,3048,1+Math.max(...banks.map(b=>b.uid)));
   const journal=sec(raw,161).subarray(0,180); journal.fill(0);
   set(journal,0,0x364c4e4a);set(journal,4,1);set(journal,12,active);
   let tick=1;
   for(const b of banks) {
     const start=3060+b.index*40, list=b.positions.map((p,i)=>p && [i,p]).filter(Boolean);
-    set(dir,start,b.uid);dir[start+4]=mask(Math.ceil(list.length/5));dir[start+5]=b.name.length;
-    dir[start+7]=1;dir.set(ascii(b.name),start+8);
+    set(dir,start,b.uid);const bits=mask(Math.ceil(list.length/rows));dir[start+4]=bits;dir[start+6]=bits>>8;dir[start+5]=b.name.length;
+    dir[start+7]=wide?2:1;dir.set(ascii(b.name),start+8);
     set(journal,16+b.index*20,b.uid); journal[20+b.index*20]=b.selected;
-    for(let i=0;i<list.length;i+=5) {
-      const page=allocate(254).data.subarray(0,3840), group=list.slice(i,i+5);
-      page.fill(0,0,160);
+    for(let i=0;i<list.length;i+=rows) {
+      const page=allocate(254).data.subarray(0,3840), group=list.slice(i,i+rows);
+      page.fill(0,0,head);
+      if(wide) {
+        set(page,0,0x374b4e42);set(page,4,b.uid);set(page,8,++tick);
+        page.set([i/rows,group.length,b.selected,40],12);
+      } else {
       set(page,0,0x364b4e42);set(page,4,b.uid);page[8]=i/5;page[9]=group.length;
       set(page,10,++tick);page.set([b.selected,40,1],18);
+      }
       group.forEach(([slot,p],k)=>{
-        const h=24+k*8;
-        page[h]=slot;view(page).setUint16(h+1,736,true); set(page,h+3,crc32(p));
+        const h=(wide?16:24)+k*8;
+        page[h]=slot;view(page).setUint16(h+1,size,true); set(page,h+3,crc32(p));
         page[h+7]=(p[424]&3)|(p[434]>>3&7)<<2;
-        for(let j=0;j<16;++j) page[64+16*k+j]=p[53+24*j];
-        page.set(p,160+736*k);
+        for(let j=0;j<16;++j) page[(wide?40:64)+16*k+j]=p[53+24*j];
+        page.set(p,head+size*k);
       });
-      set(page,152,crc32(page.subarray(160,256)));seal(page.subarray(0,160));
+      set(page,head-8,crc32(page.subarray(head,256)));seal(page.subarray(0,head));
     }
   }
   allocate(254);
   set(journal,8,tick);seal(journal);
   if(work) {
-    const row=sec(raw,161).subarray(1536,2296); row.fill(0);
-    set(row,0,0x36574c4c);set(row,4,1);set(row,8,tick);set(row,12,active);
+    const row=sec(raw,161).subarray(wide?1280:1536,wide?2552:2296); row.fill(0);
+    set(row,0,wide?0x37574c4c:0x36574c4c);set(row,4,1);set(row,8,tick);set(row,12,active);
     row[16]=work.origin;row[17]=work.dirty;row.set(work.preset,20);seal(row);
   }
 }
 function read6(raw,store) {
   const {dir,owners}=store;
+  const wide=dir[3067]===2,head=wide?96:160,size=wide?1248:736;
+  const groups=wide?14:8, genOffset=wide?8:10, index=wide?12:8, selected=wide?14:18;
   const banks=[], winners=new Map();
   let required=1,tick=get(dir,3052);
   check(!half(dir,3042) && get(dir,3056)<=tick && tick<0xffffffff);
   for(let i=0;i<8;++i) {
-    const a=3060+i*40, uid=get(dir,a), m=dir[a+4], len=dir[a+5];
+    const a=3060+i*40, uid=get(dir,a), m=dir[a+4]+256*dir[a+6], len=dir[a+5];
     if(!uid) {check(!m && !len);continue;}
     const name=String.fromCharCode(...dir.subarray(a+8,a+8+len));
-    check(uid<get(dir,3048) && !dir[a+6] && dir[a+7]===1 && /^[ -~]{1,31}$/.test(name) &&
+    check(uid<get(dir,3048) && m<2**groups && dir[a+7]===(wide?2:1) && /^[ -~]{1,31}$/.test(name) &&
       !dir[a+8+len] && name.trim()===name && !banks.some(b=>b.uid===uid || b.name===name));
     banks.push({uid,name,index:i,mask:m,positions:slots(),selected:40,times:Array(40).fill(0)});
-    required+=range(0,8).filter(j=>m>>j&1).length;
+    required+=range(0,groups).filter(j=>m>>j&1).length;
   }
   check(banks[0]?.uid===1 && banks[0].name==="DEFAULT" && banks[0].index===0 && owners.filter(x=>x===254).length===required);
   owners.forEach((v,s)=>{
     if(v!==254) return;
-    const p=sec(raw,pages6[s]),h=p.subarray(0,160);
-    if(get(h,0)!==0x364b4e42 || !sealed(h) || get(h,152)!==crc32(p.subarray(160,256))) return;
-    const group=h[8],b=banks.find(x=>x.uid===get(h,4));
-    if(!b || group>=8 || !(b.mask>>group&1)) return;
-    const key=b.uid*8+group, prev=winners.get(key);
-    check(get(h,10) && !get(h,14) && h[20]===1 && h[9]>0 && h[9]<=5 && h[18]<=40);
-    check(!prev || get(h,10)!==get(prev.p,10),"Ambiguous preset page.");
-    if(!prev || get(h,10)>get(prev.p,10)) winners.set(key,{b,p});
+    const p=sec(raw,pages6[s]),h=p.subarray(0,head);
+    if(get(h,0)!==(wide?0x374b4e42:0x364b4e42) || !sealed(h) || get(h,head-8)!==crc32(p.subarray(head,256))) return;
+    const group=h[index],b=banks.find(x=>x.uid===get(h,4));
+    if(!b || group>=groups || !(b.mask>>group&1)) return;
+    const key=b.uid*groups+group, prev=winners.get(key);
+    check(get(h,genOffset) && (wide || (!get(h,14) && h[20]===1)) && h[index+1]>0 && h[index+1]<=(wide?3:5) && h[selected]<=40);
+    check(!prev || get(h,genOffset)!==get(prev.p,genOffset),"Ambiguous preset page.");
+    if(!prev || get(h,genOffset)>get(prev.p,genOffset)) winners.set(key,{b,p});
   });
   check(winners.size===required-1,"Missing bank page.");
   let snapshot,side,active=1,selectedTick=0,work;
@@ -227,25 +273,25 @@ function read6(raw,store) {
   }
   const cursor=Array(8).fill(selectedTick);
   for(const {b,p} of winners.values()) {
-    const gen=get(p,10);
+    const gen=get(p,genOffset);
     tick=Math.max(tick,gen);
-    for(let i=0;i<p[9];++i) {
-      const a=24+8*i,slot=p[a],data=p.slice(160+i*736,896+i*736);
-      check(slot<40 && !b.positions[slot] && half(p,a+1)===736 && get(p,a+3)===crc32(data),"Preset checksum or position conflict.");
+    for(let i=0;i<p[index+1];++i) {
+      const a=(wide?16:24)+8*i,slot=p[a],data=p.slice(head+i*size,head+(i+1)*size);
+      check(slot<40 && !b.positions[slot] && half(p,a+1)===size && get(p,a+3)===crc32(data),"Preset checksum or position conflict.");
       const j=16+20*b.index;
       if(snapshot && get(snapshot,j)===b.uid && gen<=get(snapshot,8) && (snapshot[j+15+(slot>>3)]>>(slot%8)&1))
         data[424]=data[424]&252|snapshot[j+5+(slot>>2)]>>(slot%4*2)&3;
       b.positions[slot]=checkPreset(data); b.times[slot]=gen;
     }
-    if(p[19]<40 && gen>cursor[b.index]) {
+    if(p[selected+1]<40 && gen>cursor[b.index]) {
       cursor[b.index]=gen;
-      b.selected=p[18];
+      b.selected=p[selected];
       if(gen>selectedTick) {selectedTick=gen;active=b.uid;}
     }
   }
   if(side) {
     let last=get(snapshot,8);
-    for(let a=256;a<1536;a+=16) {
+    for(let a=256;a<(wide?1280:1536);a+=16) {
       const d=side.subarray(a,a+16),t=get(d,0),pos=get(d,8),slot=pos>>>2;
       if(!sealed(d) || t<=last || pos>160) continue;
       last=t;
@@ -256,9 +302,9 @@ function read6(raw,store) {
       if(t>selectedTick) {active=b.uid;selectedTick=t;}
     }
     tick=Math.max(tick,last);
-    for(let i=0;i<3;++i) {
-      const a=1536+i*768,row=side.subarray(a,a+760);
-      if(get(row,0)!==0x36574c4c || !sealed(row) || get(row,8)!==selectedTick || get(row,12)!==active) continue;
+    for(let i=0;i<(wide?2:3);++i) {
+      const a=wide?1280+i*1280:1536+i*768,row=side.subarray(a,a+size+24);
+      if(get(row,0)!==(wide?0x37574c4c:0x36574c4c) || !sealed(row) || get(row,8)!==selectedTick || get(row,12)!==active) continue;
       check(row[16]<=40 && row[17]<=1);
       work={tick:get(row,4),origin:row[16],dirty:row[17],preset:checkPreset(row.slice(20,-4))};
     }
@@ -282,7 +328,11 @@ export function readLibrary(raw,layout) {
   return six ? read6(raw,store) : read5(raw,store);
 }
 // Rebuild ownership, never reorder the actual directory slots or preset positions.
-export function encodeLibrary(raw,logical,layout,chosen=logical.active) {
+export function encodeLibrary(raw,logical,layout,chosen=logical.active,wide=false) {
+  if(wide) logical={...logical,banks:logical.banks.map(b=>({...b,positions:b.positions.map(p=>p&&expandPreset(p))})),
+    work:logical.work && {...logical.work,preset:expandPreset(logical.work.preset)}};
+  if(layout==="LIB5" && logical.banks.some(b=>b.positions.some(p=>p?.length===1248)))
+    throw Error("Use the original pre-upgrade backup for LIB5.");
   const six=layout==="LIB6",pages=six ? pages6 : pages5;
   check(six || layout==="LIB5");
   const target=new Uint8Array(raw),dir=new Uint8Array(six?3384:3044);
@@ -324,7 +374,7 @@ export function encodeLibrary(raw,logical,layout,chosen=logical.active) {
       e[18]=page.id;e[19]=page.used/16;page.data.set(tail,page.used);page.used+=n;
     }
   }
-  if(six) write6(target,dir,allocate,banks,chosen,work);
+  if(six) write6(target,dir,allocate,banks,chosen,work,wide);
   else {write5(target,bank,work);++required;}
   check(required<=pages.length && used.size===required-(six?2:3),
     "Cannot place all objects. Release "+(required-pages.length)*3840+" bytes ("+(required-pages.length)+" pages).");
@@ -344,7 +394,7 @@ export function encodeLibrary(raw,logical,layout,chosen=logical.active) {
   return {target,required,free:pages.length-required};
 }
 // The stock panel sector contains application bytes, not COMPUTE preferences.
-export function factoryLibrary(raw) {
+export function factoryLibrary(raw,wide=false) {
   const clean=raw.slice();
   const panel=sec(clean,154);
   panel.fill(255);
@@ -355,8 +405,8 @@ export function factoryLibrary(raw) {
   prefs.set(midiDefaults,4);
   seal(prefs);
   const bank=emptyBank();
-  return encodeLibrary(clean,{banks:[bank],active:bank.uid,files:new Map()},"LIB6").target;
+  return encodeLibrary(clean,{banks:[bank],active:bank.uid,files:new Map()},"LIB6",bank.uid,wide).target;
 }
-export function convertLibrary(raw,source,chosen) {
-  return encodeLibrary(raw,readLibrary(raw,source),source==="LIB5" ? "LIB6" : "LIB5",chosen);
+export function convertLibrary(raw,source,chosen,wide=false) {
+  return encodeLibrary(raw,readLibrary(raw,source),source==="LIB5" ? "LIB6" : "LIB5",chosen,wide);
 }

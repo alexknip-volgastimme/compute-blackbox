@@ -54,12 +54,12 @@ function restoreValues(module,old,values) {
     const v=values[k];
     return v>=p.min && v<=p.max && !((v-p.min)%p.step) ? v : p.value;
   });
-  const packed=new Uint8Array(32);
+  const packed=new Uint8Array(64);
   old.params.forEach(({offset,bits},k)=>{
     for(let bit=0;bit<bits;bit++) packed[(offset+bit)>>3]|=((values[k]>>bit)&1)<<((offset+bit)&7);
   });
   return module.params.map((p,k)=>{
-    const offset=row.fields[2*k], bits=row.fields[2*k+1];
+    const offset=row.fields[2*k]+256*(row.fields[2*k+1]>>5), bits=row.fields[2*k+1]&31;
     if(!bits) return p.value;
     let value=0;
     for(let bit=0;bit<bits;bit++) value|=((packed[(offset+bit)>>3]>>((offset+bit)&7))&1)<<bit;
@@ -77,13 +77,13 @@ export class DemoPedal {
     this.banks=Array(8).fill(null);
     this.banks[0]={name:"DEFAULT",uid:1,presets:this.presets,last:0};
     this.currentBank=0;this.nextUid=2;
-    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[...midiDefaults];this.panel=[0,0,0];
+    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[...midiDefaults,128,128];this.panel=[0,0,0];
   }
   objects() {
     return [...this.modules.values(),...this.impulses.values(),...(this.microStorage ? [this.microStorage] : [])];
   }
   get capacity() {
-    return freeUnits-this.banks.reduce((n,b)=>n+(b?Math.ceil(b.presets.filter(Boolean).length/5):0),0);
+    return freeUnits-this.banks.reduce((n,b)=>n+(b?Math.ceil(b.presets.filter(Boolean).length/3):0),0);
   }
   get free() {
     return freePages(this.objects(),this.capacity)-1;
@@ -98,6 +98,7 @@ export class DemoPedal {
   }
   install(bytes) {
     const m=describeModule(bytes), old=this.modules.get(m.id);
+    if(bytes[6]>=4) m.definition=bytes.slice(0,68+24*bytes[32]+get32(bytes,64));
     if(!this.allocate(m,old)) throw Error("Virtual library is full.");
     m.generation=++this.generation;this.modules.set(m.id,m);
     if(old) {
@@ -233,8 +234,8 @@ export class DemoPedal {
       case edit.longTapMute: this.longTapMute=i;break;
       case edit.panel: this.panel[i]=data[1];this.change(false);return;
       case edit.globalCc:
-        if(data.length===8) {
-          this.globalCc=Array.from(data);this.change(false);return;
+        if(data.length===8 || data.length===10) {
+          this.globalCc=[...data,...(data.length===8?[128,128]:[])];this.change(false);return;
         }
         if(i && data[1]<128 && this.globalCc.some((cc,k)=>k && k!==i && cc===data[1])) throw Error("CC already assigned.");
         this.globalCc[i]=data[1];this.change(false);return;
@@ -272,7 +273,7 @@ export class DemoPedal {
       ["FOOT SOURCE","FOOT CC"].includes(m.params[k]?.name) ? s.values[k] : value);
     else if(op===3) {
       const next=Array.from({length:68},(_,i)=>128+i).find(i=>!users.some(x=>x.id===i));
-      const bytes=["X","Y"].includes(m.snapshotTag)?64:56, size=(this.microStorage?.size??12)+bytes;
+      const bytes=m.snapshotTag==="Z"?96:["X","Y"].includes(m.snapshotTag)?64:56, size=(this.microStorage?.size??12)+bytes;
       if(next===undefined||size>3840)throw Error("Virtual micro preset bank is full.");
       const record={id:1,kind:2,version:1,name:"Micro Presets",size};
       if (!this.allocate(record,this.microStorage)) throw Error("Virtual library is full.");
@@ -297,7 +298,7 @@ export class DemoPedal {
   bankMessage(data) {
     const [action,index]=data,b=this.banks[index];
     const rows=b?.presets.filter(Boolean).length??0;
-    if(!action) return [...u32(this.rev),...u32(b?.uid??0),this.currentBank,rows,Math.ceil(rows/5),this.free,+this.dirty,2,...enc.encode(b?.name??"")];
+    if(!action) return [...u32(this.rev),...u32(b?.uid??0),this.currentBank,rows,Math.ceil(rows/3),this.free,+this.dirty,130,b?.presets[b.last]?b.last:40,...enc.encode(b?.name??"")];
     if(get32(data,2)!==this.rev || get32(data,6)!==(b?.uid??0)) throw Error("Bank changed.");
     const name=text(data.slice(action===7 ? 14 : 10));
     if(action===1 || action===7) {
@@ -305,28 +306,32 @@ export class DemoPedal {
       const presets=Array(40).fill(null);
       if(action===7) {
         const bytes=this.transfer.bytes;
-        if(bytes.length%737 || this.transfer.pos!==bytes.length || this.free<Math.ceil(bytes.length/3685)) throw Error("Bank does not fit.");
-        for(let i=0;i<bytes.length;i+=737) {
-          const raw=bytes.slice(i+1,i+737),preset=fresh(text(Uint8Array.from({length:16},(_,k)=>raw[53+24*k])));
+        if(bytes.length%1249 || this.transfer.pos!==bytes.length || this.free<Math.ceil(bytes.length/3747)) throw Error("Bank does not fit.");
+        for(let i=0;i<bytes.length;i+=1249) {
+          const raw=bytes.slice(i+1,i+1249),preset=fresh(text(Uint8Array.from({length:16},(_,k)=>raw[53+24*k])));
           const mode=(raw[424]>>2)&3,parallel=raw[425]&1,code=raw[425]>>1;
           if (parallel && (mode || code || (get32(raw,32) && get32(raw,56)))) {
             const b=code ? code-1 : 50;
             Object.assign(preset,{parallel,mode:mode||3,pre:raw[426]>>3,mid:mode||code ? raw[430]>>3 : 1,end:mode||code ? raw[431]>>3 : 2,
-              manual:mode ? (raw[424]>>4)&1 : Number(b!==50),mix:mode ? [code|((raw[424]&32)<<2),...raw.slice(733)] : [100-b,100,b,100]});
+              manual:mode ? (raw[424]>>4)&1 : Number(b!==50),mix:mode ? [code|((raw[424]&32)<<2),...raw.slice(1245)] : [100-b,100,b,100]});
           }
           Object.assign(preset,{raw,scene:raw[424]&3,bpm:raw[435],color:raw[434]>>3&7,limit:raw[427]});
           for(let k=0;k<16;k++) {
             const m=this.modules.get(get32(raw,32+24*k));
             if(m) {
               const x=instance(m),a=32+24*k;
-              if(raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length) {
-                const bytes=new Uint8Array(32);
-                bytes.set(raw.subarray(a+4,a+20));bytes.set(raw.subarray(444+k*16,460+k*16),16);
-                x.values=m.params.map(({offset,bits,min,max})=>{
+              const wide=raw[a+22]===89 && m.stableSchema;
+              if(wide || (raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length)) {
+                const bytes=new Uint8Array(64);
+                bytes.set(raw.subarray(a+4,a+20));bytes.set(raw.subarray(444+k*48,492+k*48),16);
+                x.values=m.params.map(p=>{
+                  if(wide && (!p.stable || p.stable.since>raw[a+20])) return p.value;
+                  const {offset,bits}=wide ? p.stable : p;
                   let v=0;
                   for(let j=0;j<bits;j++) v|=((bytes[(offset+j)>>3]>>((offset+j)%8))&1)<<j;
-                  return Math.max(min,Math.min(v,max));
+                  return Math.max(p.min,Math.min(v,p.max));
                 });
+                x.saved={bytes,wide:!!wide,values:x.values.slice(),revision:raw[a+20]};
               }
               x.enabled=x.enabled.map((_,j)=>!!(get16(raw,416+2*j)&(1<<k)));
               preset.slots[k]=x;
@@ -347,32 +352,44 @@ export class DemoPedal {
     } else if(action===6 && b) {
       const row=b.presets.map((x,k)=>x&&[k,x]).filter(Boolean)[data[10]];
       if(!row)throw Error("Missing preset.");
-      const [slot,preset]=row,off=get16(data,11),raw=preset.raw?.slice()??new Uint8Array(736);
+      const [slot,preset]=row,off=get16(data,11),raw=preset.raw?.slice()??new Uint8Array(1248);
       const name=fixed(preset.name,16);
       raw[424]=preset.scene;raw[427]=preset.limit;raw[435]=preset.bpm;raw[434]=(raw[434]&7)|(preset.color<<3)|(preset.overclock<<6);
       if (preset.raw && !preset.routeEdited) raw[424]|=preset.raw[424]&252;
       else {
-        raw[425]=0;raw.fill(0,733);
+        raw[425]=0;raw.fill(0,1245);
         for (const [k,v] of [[426,preset.pre],[430,preset.mid],[431,preset.end]]) raw[k]=(raw[k]&7)|(preset.parallel ? v<<3 : 0);
         if (preset.parallel) {
           const [a,...rest]=preset.mix;
           raw[424]|=preset.mode<<2|preset.manual<<4|(a&128)>>2;
           raw[425]=1|(a<<1);
-          raw.set(rest,733);
+          raw.set(rest,1245);
         }
       }
       for(let k=0;k<16;k++) {
         const a=32+k*24,x=preset.slots[k],m=this.modules.get(x?.id);
         raw[a+21]=name[k];
-        if(!m || preset.raw) continue;
+        if(!m || (preset.raw && !x.saved && get32(raw,a)===m.id)) continue;
         raw.set(u32(x.id),a);
-        const bytes=new Uint8Array(32);
-        m.params.forEach(({bits,offset},j)=>{
-          for(let z=0;z<bits;z++) if(x.values[j]>>z&1) bytes[(offset+z)>>3]|=1<<((offset+z)%8);
+        const wide=x.saved?.wide ?? !!m.stableSchema, bytes=x.saved?.bytes.slice() ?? new Uint8Array(64);
+        m.params.forEach((p,j)=>{
+          if(x.saved?.values[j]===x.values[j] && (!wide || x.saved.revision>=p.stable?.since)) return;
+          const coord=wide ? p.stable : p;
+          if(!coord) return;
+          for(let z=0;z<coord.bits;z++) {
+            const bit=coord.offset+z, mask=1<<(bit%8);
+            if(x.values[j]>>z&1) bytes[bit>>3]|=mask;
+            else bytes[bit>>3]&=~mask;
+          }
         });
-        raw.set(bytes.slice(0,16),a+4);raw.set(bytes.slice(16),444+k*16);
-        raw[a+20]=m.params.length;raw[a+22]=m.snapshotTag?.charCodeAt?.(0)??80;raw[a+23]=52;
-        x.enabled.forEach((v,j)=>{if(v)raw[416+2*j+(k>>3)]|=1<<(k%8);});
+        raw.set(bytes.slice(0,16),a+4);raw.set(bytes.slice(16),444+k*48);
+        raw[a+20]=wide ? Math.max(m.stableSchema,x.saved?.revision??0) : m.params.length;
+        raw[a+22]=wide ? 89 : m.snapshotTag.charCodeAt(0);
+        if(!x.saved) raw[a+23]=52;
+        x.enabled.forEach((v,j)=>{
+          const at=416+2*j+(k>>3), mask=1<<(k%8);
+          raw[at]=v ? raw[at]|mask : raw[at]&~mask;
+        });
       }
       return Uint8Array.of(slot,...raw).slice(off,off+128);
     } else throw Error("Invalid bank command.");
@@ -384,7 +401,7 @@ export class DemoPedal {
     switch(op) {
       case 9: result=index===3?[1,1]:index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
-        if(index>=9 && index<=11)result=[...this.globalCc,0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8))];
+        if(index>=9 && index<=11 || index===13)result=[...this.globalCc.slice(0,8),0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8)),...(index===13 ? this.globalCc.slice(8):[])];
         else if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
         else result=data.length&&get32(data)===this.rev?empty:this.state(index);
         break;
@@ -395,7 +412,11 @@ export class DemoPedal {
         break;
       case 36: {
         const [s,m]=this.slot(index),first=data[4],mode=data[5],values=controlValues(m,s);
-        if(mode===3) {
+        if(mode===6) {
+          if(!m.definition) break;
+          const off=first+256*data[6];
+          result=[...u16(m.definition.length),m.ir+1,m.longIR+1,...m.definition.slice(off,off+128)];
+        } else if(mode===3) {
           if(data.length===10&&get32(data,6)===this.rev)break;
           result=[...u32(m.crc),...u32(this.rev),m.params.length,...values.slice(first,first+24).flatMap(p=>[...u16(p.value),...u16(p.max),Number(p.hidden)|(Number(p.readOnly)<<1)])];
         } else if(mode===5)result=[m.ir+1,m.longIR+1,...u16(m.ui.length),...m.ui.slice(first*96,first*96+96)];

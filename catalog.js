@@ -6,7 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.8.9", "6030baca9fc38a4f245b73e260e4883b0bbabe4aa29ab5b4876383ade6c7a8ba"),
+  release("0.9.1", "0376f0cbfe9d38737bb01846d01ef4a69adaa864e8270f412d3fe973082190ef"),
 ];
 export const defaultVersion = builds[0].version;
 const previous089 = [
@@ -26,7 +26,7 @@ async function getBytes(url) {
 export async function loadBuild(version, modern=false, previous=0) {
   let build = previous && archivedBuildCount(version) ? previous089[previous-1] : builds.find(entry => entry.version === version);
   if (!build) {
-    const {archive} = await import("./firmware-archive.js?v=archive2-"+defaultVersion);
+    const {archive} = await import("./firmware-archive.js?v=archive3-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
   }
   if (!build) throw new Error("Unknown COMPUTE build");

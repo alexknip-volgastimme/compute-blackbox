@@ -67,3 +67,42 @@ export function decodeModuleUI(bytes,count) {
   // A single widget per canonical field even when multiple panel menus are open.
   return {sequence,fields,sections,...(placements.length || alternate.size ? {placements,version:3} : {version:tree ? 2 : 1})};
 }
+
+// The JSON footer immediately precedes the compact panel layout. The pedal
+// validates its length only. All references are zero-based descriptor indices.
+export function editorLayout(b,end,meta,count) {
+  if(b[6]!==6 || end<meta+16 || b[end-4]!==85 || b[end-3]!==73 || b[end-2]!==52 || b[end-1]) return null;
+  const length=b[end-6]+256*b[end-5];
+  const check=ok=>{if(!ok) throw Error("Invalid LLFX editor layout");};
+  const keys=(o,list)=>check(o && typeof o==="object" && !Array.isArray(o) && Object.keys(o).every(k=>list.includes(k)));
+  const integer=(n,max,min=1)=>check(Number.isInteger(n) && n>=min && n<=max);
+  integer(length,8192);
+  check(end-length-6>=meta+10+14*count);
+  const json=new TextDecoder("utf-8",{fatal:true}).decode(b.subarray(end-length-6,end-6));
+  const editor=JSON.parse(json), seen=new Set();
+  keys(editor,["columns","blocks"]);
+  integer(editor.columns,8);
+  check(Array.isArray(editor.blocks));
+  integer(editor.blocks.length,64);
+  for(const block of editor.blocks) {
+    keys(block,["title","span","fold","rows","table","accent"]);
+    check(typeof block.title==="string" && /^[^<>\x00-\x1f]{1,48}$/u.test(block.title));
+    integer(block.span,editor.columns);
+    if("fold" in block) check(typeof block.fold==="boolean");
+    if("accent" in block) integer(block.accent,7,0);
+    check(("table" in block)!==("rows" in block));
+    const rows=block.table??block.rows;
+    check(Array.isArray(rows) && rows.length);
+    for(const row of rows) {
+      check(Array.isArray(row) && (!block.table || row.length===rows[0].length));
+      integer(row.length,16);
+      for(const field of row) {
+        integer(field,count-1,0);
+        check(!seen.has(field) && b[meta+18+14*field]!==1);
+        seen.add(field);
+      }
+    }
+  }
+  for(let i=0;i<count;i++) check(b[meta+18+14*i]!==2 || seen.has(i));
+  return {editor,size:length+6};
+}

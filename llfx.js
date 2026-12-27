@@ -230,19 +230,20 @@ export async function executionCapabilities(link,strict=false) {
     realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64),namModels:!!(flags&128)};
 }
 
-async function require15(link,widgets=false) {
+async function require15(link,widgets=false,abi16=false) {
   if (link.demo) return;
   const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
   const info=await readFirmwareInfo(link);
   const [major,minor,patch]=firmwareVersion(info?.version) ?? [0,0,0];
   if (widgets && !major && (minor<8 || (minor===8 && patch<9)))
     throw Error("Update COMPUTE to 0.8.9 or later for LLFX widget hints.");
-  if (info?.abi!=="1.5") throw Error("This file requires COMPUTE 0.8.8 with LLFX ABI 1.5.");
+  if (abi16 && info?.abi!=="1.6") throw Error("Update COMPUTE to 0.9.0 for LLFX ABI 1.6.");
+  if (!["1.5","1.6"].includes(info?.abi)) throw Error("This file requires COMPUTE 0.8.8 with LLFX ABI 1.5.");
 }
 
 async function requireExecution(link,files) {
   const widgets=files.some(requiresWidgetHints);
-  if (widgets || files.some(file=>file[6]===5)) await require15(link,widgets);
+  if (widgets || files.some(file=>file[6]>=5)) await require15(link,widgets,files.some(file=>file[6]===6));
   const spl2=files.some(file=>file[35]===3);
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);
@@ -608,7 +609,7 @@ export async function readPreset(link, slot, generation, op=33) {
     const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
-      if (![448,456,584,712,748].includes(size)) throw new Error("Invalid LLP size");
+      if (![448,456,584,712,748,1260].includes(size)) throw new Error("Invalid LLP size");
       file=new Uint8Array(size);
     }
     if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
@@ -619,9 +620,9 @@ export async function readPreset(link, slot, generation, op=33) {
 
 async function requireRoute(link,file) {
   if (file[432]&12) {
-    if (!(file[433]&1) || file.length!==748) throw Error("Invalid Split/Merge preset.");
+    if (!(file[433]&1) || ![748,1260].includes(file.length)) throw Error("Invalid Split/Merge preset.");
     validateRoute(file[434]>>3,file[438]>>3,file[439]>>3,50);
-    checkMix(file[432]>>2&3,[(file[433]>>1)|(file[432]&32)<<2,...file.subarray(741,744)],file[432]>>4&1);
+    checkMix(file[432]>>2&3,[(file[433]>>1)|(file[432]&32)<<2,...file.subarray(-7,-4)],file[432]>>4&1);
     return require15(link);
   }
   if (!(file[433]>1)) return;
@@ -637,10 +638,20 @@ async function requireSplitMerge(link) {
     throw Error("Split/Merge presets require firmware with parallel routing.");
 }
 
+async function nativePreset(link,file) {
+  const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
+  if(link.demo || (await readFirmwareInfo(link))?.abi==="1.6") {
+    const {upgradeLLP}=await import("./lib6.js");
+    return upgradeLLP(file);
+  }
+  if(file.length===1260) throw Error("LLP6 requires COMPUTE 0.9.0.");
+  return file;
+}
 export async function writePreset(link, slot, generation, file) {
   await requireRoute(link,file);
+  file=await nativePreset(link,file);
   const base = presetBase(slot, generation);
-  if (file.length===712 || file.length===748) {
+  if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
     await transfer(link,file,1,false,52,[],[slot-1,...base]);
     return;
@@ -655,7 +666,8 @@ export async function requireSnapshot32(link) {
 
 export async function validatePreset(link,file) {
   await requireRoute(link,file);
-  if (file.length===712 || file.length===748) {
+  file=await nativePreset(link,file);
+  if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
     return transfer(link,file,1,false,53);
   }
@@ -689,7 +701,8 @@ export function midiPage(version) {
   const parts=firmwareVersion(version);
   if (!parts) return 0;
   const [major,minor,patch]=parts;
-  if (major>0 || minor>7) return 11;
+  if (major>0 || minor>=9) return 13;
+  if (minor>7) return 11;
   if (minor<7) return 0;
   if (patch>=4) return 11; // Recall Scene and extended Live FSW
   if (patch===3) return 10; // Panel defaults
@@ -697,13 +710,13 @@ export function midiPage(version) {
 }
 export async function midiState(link,rev,page=9) {
   const b=await exchange(link,transaction()(35,page),le32(rev));
-  if (b.length!==(page===11 ? 86 : page===10 ? 85 : 83) || b[83]>1 || b[84]>(page===11 ? 3 : 1) || b[85]>1) throw Error("Incomplete MIDI settings");
+  if (b.length!==(page===13 ? 88 : page===11 ? 86 : page===10 ? 85 : 83) || b[83]>1 || b[84]>(page>=11 ? 3 : 1) || b[85]>1) throw Error("Incomplete MIDI settings");
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const maps=Array.from({length:8},(_,row)=>{
     const i=11+9*row;
     return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
   });
-  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
+  return {global:[...b.slice(0,8),...b.slice(86)],learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
 }
 
 // Sound Editor always requests the current route and panel state. Backup
@@ -772,11 +785,33 @@ export async function editorNamModels(link,revision) {
   }
 }
 
-export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
+// Read shared binary tables once on a cache miss. Values still use ED_SLOT 3.
+export async function editorDefinition(link,slot,rev) {
+  let bytes,ir,longIR;
+  for(let off=0;!bytes || off<bytes.length;off+=128) {
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),off&255,6,off>>8]);
+    if(!off && b.length>=24 && !b[0] && !b[1]) return editorSlot(link,slot,rev,true,true,true,b.slice(2));
+    const len=b[0]+256*b[1];
+    if(len<68 || b.length!==4+Math.min(128,len-off) || (bytes && len!==bytes.length))
+      throw Error("Invalid definition page");
+    if(!bytes) {bytes=new Uint8Array(len);ir=b[2]-1;longIR=b[3]-1;}
+    bytes.set(b.subarray(4),off);
+  }
+  const {describeModule}=await import("./llfx-description.js?v=tempo-1");
+  const {name,category,features,layout,params}=describeModule(bytes,{ir,longIR});
+  return {name:name.toUpperCase(),category,features,layout,ir,longIR,
+    params:params.map(({name,min,max,step,initial,order,promoted,unit,choices,editorOnly},i)=>({
+      name,min,max,step,initial,order:order===255?undefined:order,promoted,editorOnly,
+      choices:choices.length?choices:undefined,nativeSync:unit===6,ms:unit===1,physical:[9,10].includes(unit),
+      percent:unit===11,pitch:unit===5,level:unit===2 || unit===3,semitones:layout?.fields[i].widget===3
+    }))};
+}
+
+export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false,firstPage=null) {
   const params = [];
   let name, category, count, features;
   for (let first=0; first===0 || first<count; first+=4) {
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
+    const b=(!first && firstPage) || await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
     if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
     const stride=metadata ? 24 : 22;
@@ -913,8 +948,11 @@ export async function workingPreset(link,meta) {
   let file=new Uint8Array(712);
   for (let offset=0;offset<file.length;offset+=128) {
     const data=await storageRequest(link,55,offset,meta.subarray(2));
-    if (!offset && data.length===128 && new DataView(data.buffer,data.byteOffset).getUint32(4,true)===748)
-      file=new Uint8Array(748);
+    if (!offset && data.length===128) {
+      const n=new DataView(data.buffer,data.byteOffset).getUint32(4,true);
+      if(![712,748,1260].includes(n)) throw Error("Invalid working preset size.");
+      file=new Uint8Array(n);
+    }
     if (data.length!==Math.min(128,file.length-offset)) throw Error("Incomplete working preset");
     file.set(data,offset);
   }
@@ -923,6 +961,7 @@ export async function workingPreset(link,meta) {
 
 export async function writeWorkingPreset(link,file,origin,dirty) {
   await requireRoute(link,file);
+  file=await nativePreset(link,file);
   return transfer(link,file,1,false,56,[],[origin,dirty]);
 }
 

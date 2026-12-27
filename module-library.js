@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js?v=ui-081";
+import {editorLayout,decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -148,19 +148,20 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (b[33]===6 && !classicPitch) throw new Error("Update firmware to m8-classic-01 or later for PITSCHMASCHINE.");
   if (sequencePort && !sequence)
     throw new Error("PITSCHMASCHINE requires firmware m8-pitsch-02 or later.");
-  const hasMetadata=!!(b[4]&128), wideSnapshot=!!(b[4]&64), container=b[4]&63;
+  const hasMetadata=!!(b[4]&128), wideSnapshot=!!(b[4]&64), large=!!(b[4]&32), container=b[4]&31;
+  if (large && (b[6]!==6 || !wideSnapshot)) throw Error("Invalid 64-byte snapshot flags.");
   if (wideSnapshot && (!snapshot32 || b[6]<4 || nam))
     throw new Error("Module requires firmware with 32-byte LLFX snapshots.");
   if (hasMetadata && (!metadata || b[6]<4)) throw new Error("Module requires firmware with LLFX metadata support.");
-  if ((container!==1 && !(microPresets && container===2)) || b[5]!==1 || (![1,2,3,4,5].includes(b[6]) || (b[6]>=4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
-      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && nam && b[6]>=4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]>=4 && !b[35] && !v.getUint32(60,true))) || ((b[34]&97)!==1 || ((b[34]>>1)&15)>(b[6]===5?12:0)) || ((exchange || b[6]===3 || (b[6]>=4 && b[35]===2)) ? ((!exchange && (!split || b[35]!==2)) || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4,5].includes(b[6]) ||
+  if ((container!==1 && !(microPresets && container===2)) || b[5]!==1 || (![1,2,3,4,5,6].includes(b[6]) || (b[6]>=4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
+      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && nam && b[6]>=4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]>=4 && !b[35] && !v.getUint32(60,true))) || ((b[34]&97)!==1 || ((b[34]>>1)&15)>(b[6]>=5?12:0)) || ((exchange || b[6]===3 || (b[6]>=4 && b[35]===2)) ? ((!exchange && (!split || b[35]!==2)) || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4,5,6].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
   if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
   const code=v.getUint16(28,true), entry=v.getUint16(30,true);
   const state=v.getUint16(26,true)+65536*v.getUint16(38,true);
   const packed=b[6]>=4, stride=packed ? 24 : 16, start=packed ? 68 : 64;
   const labels=start+stride*b[32];
-  const paired=b[6]===5 && b[32] && b[labels-5]===12;
+  const paired=b[6]>=5 && b[32] && b[labels-5]===12;
   if (b[32]>(packed ? (wideSnapshot ? 255 : sequencePort ? 192 : 128) : 8) || labels>b.length-4) throw new Error("Invalid LLFX descriptors");
   const labelBytes=packed ? v.getUint32(64,true) : 0;
   const end=labels+labelBytes;
@@ -187,7 +188,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       throw new Error("Invalid SPL1 controls");
     extra=16+constants;
   }
-  const bank=payload+extra+code, width=wideSnapshot ? 32 : sequencePort ? 24 : b[6]===1 ? 8 : 16;
+  const bank=payload+extra+code, width=large ? 64 : wideSnapshot ? 32 : sequencePort ? 24 : b[6]===1 ? 8 : 16;
   const bankBytes=container===2 ? v.getUint16(b.length-6,true) : 0;
   if (container===2 && (bank+10>b.length-4 || v.getUint32(bank)!==0x4d505231 ||
       b[bank+4]!==1 || !b[bank+5] || b[bank+5]>32 || b[bank+6]!==width ||
@@ -213,8 +214,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
     for (let j=0;bankBytes && j<b[bank+5];++j) {
       const row=bank+8+j*(16+width), data=row+16;
-      const shift=packed ? b[offset+20] : i*(wide ? 16 : 8);
-      const bits=packed ? b[offset+21] : wide ? 16 : 8;
+      const shift=packed ? (b[offset+20]|((b[offset+21]&224)<<3)) : i*(wide ? 16 : 8);
+      const bits=packed ? (b[offset+21]&31) : wide ? 16 : 8;
       let value=0;
       for(let k=0;k<bits;++k) value+=((b[data+((shift+k)>>3)]>>((shift+k)%8))&1)*2**k;
       if (!label(row,16) || value<min || value>max || (value-min)%step) throw Error("Invalid micro preset");
@@ -251,14 +252,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       levels|=flag;
     }
     if (packed) {
-      const bits=b[offset+21], names=v.getUint16(offset+22,true);
-      if (b[offset+20]!==bit || !bits || bits>16 || bit+bits>8*width || max>=2**bits)
+      const bits=b[offset+21]&31, names=v.getUint16(offset+22,true);
+      if ((b[offset+20]|((b[offset+21]&224)<<3))!==bit || !bits || bits>16 || bit+bits>8*width || max>=2**bits)
         throw new Error("Invalid LLFX bit field");
       bit+=bits;
       if (names) {
         const count=1+(max-min)/step;
         const shape=(numericTable ? -count : count);
-        const compact=b[6]===5 && (names&32768);
+        const compact=b[6]>=5 && (names&32768);
         if (compact && numericTable) throw Error("Invalid compact physical table");
         if ((compact ? names&32767 : names)!==1+usedLabels) {
           if (tables.get(names)!==shape) throw new Error("Invalid LLFX choice table reference");
@@ -285,11 +286,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
   if (hasMetadata) {
     const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
-    const extra=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    const panel=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    const editor=panel && editorLayout(b,end-2-panel,start,b[32]);
+    const extra=panel+(editor?.size??0);
+    for(let i=0;i<b[32];i++) if(b[start+18+14*i]>(editor?2:1)) throw Error("Invalid control visibility");
     if (b[start+9]&16) {
       if (!moduleUI) throw Error("Module requires M12 declarative controls");
       if (extra<13 || extra>size-2) throw Error("Invalid LLFX UI length");
-      const ui=b.subarray(end-2-extra,end-4);
+      const ui=b.subarray(end-2-panel,end-4);
       if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
       const {sequence:seq,fields,version,placements=[]}=decodeModuleUI(ui,b[32]);
       let sync=0;
@@ -346,6 +350,16 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
         size!==base+extra+dmaBytes+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    const stride=6+2*b[32];
+    for(let i=0;i<b[start+8];i++) {
+      const row=end-2-extra-(i+1)*stride;
+      const limit=({80:128,78:128,87:192,88:256,90:b[6]===6?512:0})[b[row]];
+      if(!limit || !b[row+1] || b[row+1]>limit || !v.getUint32(row+2,true)) throw Error("Invalid migration layout");
+      for(let d=row+6;d<row+stride;d+=2) {
+        const bit=b[d]+(b[d+1]>>5)*256,width=b[d+1]&31;
+        if(width>16 || (!width && bit) || bit+width>limit) throw Error("Invalid migration field");
+      }
+    }
     if (b[start+9]&128) {
       if (b[35]===2 ? b[60]!==128 : b[35]!==1 || state<4*2050)
         throw new Error("Invalid hardware FFT profile");
@@ -367,21 +381,21 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if (!midiIO) throw new Error("Module requires firmware with LLFX MIDI I/O.");
       const midi=start+base+(wideSnapshot ? 1+b[32] : 0), flags=b[midi];
       if ((flags&8) && !(archive && b[6]===4 && flags<16 && (flags&2))) throw Error("Incompatible mono MIDI voice request.");
-      if (flags>=16 && (b[6]!==5 || !(flags&2) || flags>>4>12 || !managedVoice))
+      if (flags>=16 && (b[6]<5 || !(flags&2) || flags>>4>12 || !managedVoice))
         throw Error("Incompatible MIDI voice allocation.");
       if (!(flags&3) || b[midi+1]>15 || b[midi+2]>15 ||
           v.getUint16(midi+5,true)>511 || nam || ((flags&4) && b[35]!==2))
         throw new Error("Invalid LLFX MIDI configuration");
     }
     if (wideSnapshot) {
-      const schema=b[start+base], occupied=new Uint8Array(256), ranks=new Uint8Array(255);
+      const schema=b[start+base], occupied=new Uint8Array(width*8), ranks=new Uint8Array(255);
       for (let i=0;i<b[32];++i) {
-        const d=start+10+14*i, offset=b[d], bits=b[d+1], rank=b[d+2];
+        const d=start+10+14*i, offset=b[d]|((b[d+1]&224)<<3), bits=b[d+1]&31, rank=b[d+2];
         const max=v.getUint16(68+24*i+14,true), introduced=b[start+base+1+i];
         if (rank>=b[32] || ranks[rank]++ || Boolean(bits)!==Boolean(schema) ||
             Boolean(introduced)!==Boolean(schema) || introduced>schema ||
-            bits>16 || offset+bits>256 || (bits && max>=2**bits))
-          throw new Error("Invalid 32-byte LLFX stable layout");
+            bits>16 || offset+bits>width*8 || (!bits && b[d+1]) || (bits && max>=2**bits))
+          throw new Error("Invalid wide LLFX stable layout");
         for (let bit=offset;bit<offset+bits;++bit)
           if (occupied[bit]++) throw new Error("Overlapping LLFX stable coordinates");
       }

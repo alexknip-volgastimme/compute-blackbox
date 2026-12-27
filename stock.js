@@ -2,7 +2,7 @@
 import {readLibrary} from "./lib6.js";
 import {saveTransition,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify3";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion,archivedBuildCount} from "./catalog.js?v=dist-5ad4d8fd36ce";
+import {loadBuild,defaultVersion,archivedBuildCount} from "./catalog.js?v=dist-8c64a55be62e";
 import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-089-pono";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
@@ -12,7 +12,7 @@ import {storageRequest} from "./llfx.js?v=editor-081";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-5ad4d8fd36ce";
+import {validPrefs} from "./storage.js?v=dist-8c64a55be62e";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -316,7 +316,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     if (switching && !continuing)
       state.remember({archive,version,serviceID,action:snapshot ? "backup" : "stock"});
     if (!await approveStock()) return false;
-    if (!continuing && serviceID===readerID)
+    if (!continuing && serviceRole(serviceID)===readerID)
       await revalidateStaged(service,archive,progress);
   }
   const next=handoff(updater,service);
@@ -943,17 +943,20 @@ export async function installUnified(updater,selected,build,folder,progress,rese
           }
           continue;
         }
-        // A refresh of 0.8.9 keeps the original package available for an
-        // already pinned transaction. migrationPlan verifies that pin.
-        for (let previous=0;previous<=archivedBuildCount(build.version);++previous) {
-          const candidate=previous ? await buildFor(build.version,modern,previous) : build;
-          for (const resetOnResume of factory ? [true] : [false,true]) {
-            try {
-              plan=await migrationPlan(bytes,live,ufw,candidate,factory,resetOnResume);
-              build=candidate;
-              clean=factory || resetOnResume;
-              break;
-            } catch { /* Different device, operation or folder. */ }
+        // A transaction started before an update can still be pinned to
+        // an archived package. migrationPlan verifies that pin.
+        for (const version of new Set([build.version,"0.9.0","0.8.9"])) {
+          for (let previous=0;previous<=archivedBuildCount(version);++previous) {
+            const candidate=previous || version!==build.version ? await buildFor(version,modern,previous) : build;
+            for (const resetOnResume of factory ? [true] : [false,true]) {
+              try {
+                plan=await migrationPlan(bytes,live,ufw,candidate,factory,resetOnResume);
+                build=candidate;
+                clean=factory || resetOnResume;
+                break;
+              } catch { /* Different device, operation or folder. */ }
+            }
+            if (plan) break;
           }
           if (plan) break;
         }

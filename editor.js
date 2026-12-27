@@ -2,10 +2,11 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {auto,mixBytes,sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
+import {editorGrid,editorControl} from "./editor-layout.js";
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
+import {editorDefinition,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -108,7 +109,8 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
-  const supports15=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.5";
+  const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
+  const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
   const readState=(link,prev)=>readLive(link,prev,supports15());
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
@@ -134,7 +136,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       send(edit.panel,[i,value]);
     };
   });
-  $("midi-defaults").onclick=()=>send(edit.globalCc,midiDefaults);
+  $("midi-defaults").onclick=()=>send(edit.globalCc,supports16()?[...midiDefaults,128,128]:midiDefaults);
   function pick(name,items,value,change) {
     const select=h("select",{ariaLabel:name});
     options(select,items,value);
@@ -155,6 +157,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     globalMidiKey=key;
     const globals=["RX Channel","Scene Select","Scene Prev","Scene Next","Preset Prev","Preset Next","Tap Tempo","Tuner"];
+    $("midi-bank-help").hidden=midi.global.length!==10;
+    if(midi.global.length===10) globals.push("Bank Prev","Bank Next");
     const channels=Array.from({length:16},(_,n)=>[String(n+1),n]).concat([["OMNI",16]]);
     const globalRows=globals.map((name,i)=>{
       const input=pick(name,i ? [["Off",128],...ccs] : channels,midi.global[i],n=>send(edit.globalCc,[i,n]));
@@ -380,7 +384,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       report("Installing in virtual library…");
       return Promise.resolve(link.installModule(bytes));
     }
-    if (persistent && bytes[6]===5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
+    if (persistent && bytes[6]>=5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm("This update changes SYNC. Back up first. Older Micro Presets for this effect may be incompatible. Continue?"))
@@ -1071,6 +1075,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
+      const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
+      const choiceText=label=>paired ? syncChoice(label,synced) : label;
+      const scaleText=n=>p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute")
+        : p.choices ? choiceText(p.choices[(n-p.min)/p.step]) : String(n)+(p.ms?" ms":p.percent?" %":"");
+      if(layout?.editor && style>=4) {
+        const widget=editorControl(h,p,style,k,bindSlider,scaleText);
+        if(paired) relabel.push(widget.refreshScale);
+        return widget;
+      }
       // Explicit two-state action descriptors queue one complete pulse per click.
       if (p.min===0 && p.max===1 && p.choices?.[0]==="RELEASE" && p.choices[1]==="PRESS") {
         const push=h("button",{type:"button",textContent:p.name,disabled:!!p.readOnly});
@@ -1151,8 +1164,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         bindSlider(slider,k,()=>positions[slider.value],render);
         return h("div",{className:"prm",confirmValue},h("span",{},p.name),slider,display);
       }
-      const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
-      const choiceText=label=>paired ? syncChoice(label,synced) : label;
       const numericChoices=!(nam && !k) && p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)?(?: ?(?:ms|s|Hz|kHz|ct|ST|dBFS|dB|%))?)$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
@@ -1172,7 +1183,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const display=h("output",{});
         const displayValue=()=>{
           const n=readValue();
-          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : choiceText(p.choices[(n-p.min)/p.step]);
+          const label=scaleText(n);
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
@@ -1307,6 +1318,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       setup.classList.add("instance-setup");
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
+    const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
+    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette);
+    if(grid) ordered.push(grid);
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
       const widget=widgets[k];
       if (!widget) continue;
@@ -1315,6 +1329,25 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         widget.append(learnButton(3,i,k));
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
+      if(placed.has(k)) {
+        if(!p.readOnly) {
+          const reset=()=>{
+            if(state!==s || working || locked || p.initial===undefined) return;
+            const n=Math.max(p.min,Math.min(p.max,p.initial));
+            widget.confirmValue?.(n);
+            send(edit.param,[i,k,n&255,n>>8],s.rev);
+          };
+          widget.ondblclick=e=>{if(!e.target.closest("button")) reset();};
+          widget.onkeydown=e=>{if(e.key==="Delete") {e.preventDefault();reset();}};
+          const label=widget.querySelector("span");
+          if(label) {
+            label.title="Reset to default";
+            label.onclick=e=>{e.preventDefault();reset();};
+          }
+          if(midi) widget.append(learnButton(1,i,k));
+        }
+        continue;
+      }
       if (step>=0) {
         widget.firstChild.textContent=String(step+1).padStart(2,"0");
         widget.className="pitch-step"; steps[step]=widget;
@@ -1372,6 +1405,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const group of [primary,...sections,stepGroup]) {
         if (group) group.hidden=!group.querySelector("[data-control-index]:not([hidden])");
       }
+      if(grid) for(const box of grid.children)
+        box.hidden=!box.querySelector("[data-control-index]:not([hidden])");
       for (const el of ordered) if (el.classList.contains("voice-columns"))
         el.hidden=![...el.children].some(child=>!child.hidden);
     }
@@ -1401,7 +1436,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const file=importFile.files[0]; if (!file) return;
           if (file.size>4096) throw Error("Invalid Micro Preset file");
           const obj=JSON.parse(await file.text());
-          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64].includes(obj.record.length) ||
+          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64,96].includes(obj.record.length) ||
               obj.record.some(x=>!Number.isInteger(x)||x<0||x>255)) throw Error("Invalid Micro Preset file");
           transact(link=>request(link,7,obj.record));
         } catch(e) {status(e.message,true);}
@@ -1589,7 +1624,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const context=device.demo ? [] : [...le32(id),s.active,s.scene];
       const live=await editorValues(link,i,s.rev,previous,context);
       if (!current()) return;
-      const schema=await definitions.resolve(device,id,live,()=>editorSlot(link,i,s.rev,true,true,true));
+      const schema=await definitions.resolve(device,id,live,()=>supports16() ? editorDefinition(link,i,s.rev) : editorSlot(link,i,s.rev,true,true,true));
       if (!current()) return;
       sample={id,library:s.library,active:s.active,scene:s.scene,revision:s.rev,
         crc:live.crc,signature:live.signature,values:live.values,schema};
@@ -1713,7 +1748,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return;
     }
     {
-      const next=await midiState(link,s.rev,11);
+      const next=await midiState(link,s.rev,supports16()?13:11);
       if (device!==selectedDevice) return;
       const changed=JSON.stringify(next)!==JSON.stringify(midi);
       midi=next;
@@ -1916,7 +1951,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const file=e.target.files[0];
     e.target.value="";
     if (!file || !state || locked || working) return;
-    if (![448,456,584,712,748].includes(file.size)) {status("Select an LLP preset file.");return;}
+    if (![448,456,584,712,748,1260].includes(file.size)) {status("Select an LLP preset file.");return;}
     const device=selectedDevice, gen=state.bank;
     const dialog=$("import-dialog"), target=$("import-target"), write=$("import-write");
     $("import-filename").textContent=file.name;

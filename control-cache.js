@@ -37,7 +37,7 @@ const limit=64;
 function persist(key,record) {
   try {
     const data=JSON.stringify(record);
-    if (data.length>24576) return;
+    if (data.length>262144) return;
     const keys=Object.keys(localStorage).filter(k=>k.startsWith(prefix) && k!==prefix+key);
     while (keys.length>=limit) localStorage.removeItem(keys.pop());
     localStorage.setItem(prefix+key,data);

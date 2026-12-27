@@ -514,7 +514,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
     require(known,"Unknown source firmware. No changes were made.");
     return known[0];
   }
-  for(const version of ["0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"]) {
+  for(const version of ["0.9.1","0.9.0","0.8.9","0.8.8","0.8.6-lib6","0.8.7-switching"]) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
@@ -602,7 +602,7 @@ async function serviceForChip(ufw,chip) {
 }
 function applicationLibrary(code,slot,modern) {
   if (slot===(modern ? 0x4d740 : 0x4f740) && code.includes(modern ? "UFS8":"UFS7") &&
-      ["1.4","1.5"].some(abi=>code.includes((modern ? "|Modern|" : "|Legacy|")+"LIB6|"+abi+"|"))) return "LIB6";
+      ["1.4","1.5","1.6"].some(abi=>code.includes((modern ? "|Modern|" : "|Legacy|")+"LIB6|"+abi+"|"))) return "LIB6";
   if (slot!==(modern ? 0x41740 : 0x43740)) return null;
   if (code.includes(modern ? "UFS6" : "UFS5")) return "LIB5";
   if (code.includes(modern ? "UFS4" : "UFS3")) return "LIB4";
@@ -758,7 +758,7 @@ export async function transitionPlan(archive,current,ufw,build,chosen,staged=fal
   require(app?.crcOk && app.len===(six?0x54000:0x48000) &&
     build.product==="BlackBox_"+((six?976:974)+Number(modern)),"Wrong target profile.");
   const logical=readLibrary(clean,layout);
-  const {target,free}=convertLibrary(clean,layout,chosen);
+  const {target,free}=convertLibrary(clean,layout,chosen,build.llfxAbi==="1.6");
   target.set(build.image.subarray(app.off+start,app.off+app.len),start);
   require(libraryLayout(target)===build.layout,"Target layout mismatch.");
   const plan=await unifiedPlan({raw:target,vm,expanded:true,layout:build.layout},current,ufw,staged,archive,false,true);
@@ -771,7 +771,7 @@ export async function migrationPlan(archive,current,ufw,build,factory,reset=fals
     const app=ufwEntries(build.image)?.find(e=>e.type===0 && e.name==="flash.bin");
     require(app?.crcOk && app.len===0x54000 && build.product===(modern?"BlackBox_977":"BlackBox_976"),
       "Wrong target profile.");
-    const target=factoryLibrary(clean);
+    const target=factoryLibrary(clean,build.llfxAbi==="1.6");
     target.set(build.image.subarray(app.off+start,app.off+app.len),start);
     require(libraryLayout(target)==="LIB6","Invalid destination layout.");
     // The restart record stays live through the last readback. The writer

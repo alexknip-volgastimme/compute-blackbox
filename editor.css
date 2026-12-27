@@ -496,3 +496,29 @@ footer {padding:10px 0}
 #banks .preset-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin-block: .4rem; }
 #banks button { min-width: 0; white-space: normal; }
 #bank-space { display: block; margin-top: .25rem; }
+
+/* Explicit UI 4 layouts only */
+.ui4 {display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:8px;grid-column:1/-1;min-width:0;container-type:inline-size}
+.ui4 .ui4-block {margin:0;min-width:0;padding:8px;overflow-x:auto;border:1px solid var(--line);border-top:2px solid var(--accent,var(--line));background:color-mix(in srgb,var(--accent,transparent) 6%,transparent)}
+.ui4-block>summary,.ui4-block>h4 {margin:0 0 6px;font:inherit;color:var(--accent,var(--ink))}
+.ui4 .ui4-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ui4-row>* {flex:1 1 98px;min-width:0}
+.ui4 table {width:100%;border-collapse:collapse}
+.ui4 td {padding:3px;border:1px solid var(--line);min-width:74px}
+.ui4 .ui4-control {display:grid;justify-items:center;gap:5px;margin:5px 0;min-width:0}
+.ui4 output {font-variant-numeric:tabular-nums}
+.ui4 .ui4-dial {position:relative;width:52px;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:ns-resize;background:conic-gradient(from 225deg,var(--line) var(--start),var(--accent,var(--ink)) var(--start) var(--end),var(--line) var(--end) 270deg,transparent 270deg)}
+.ui4-dial:focus-within {outline:1px solid var(--ink);outline-offset:3px}
+.ui4-dial::after {content:"";position:absolute;inset:5px;border-radius:50%;background:linear-gradient(var(--ink),var(--ink)) center 3px/2px 13px no-repeat,#252831;transform:rotate(var(--angle));pointer-events:none}
+.ui4-dial.bipolar::before {content:"";position:absolute;left:calc(50% - 1px);width:2px;height:7px;top:-3px;background:var(--ink)}
+.ui4-dial input {position:absolute;opacity:0;pointer-events:none;width:100%;inset:0}
+.ui4-strip {display:flex;flex-wrap:wrap;gap:2px;max-width:100%}
+.ui4-strip button {flex:1;min-height:36px}
+.ui4-strip [aria-pressed=true],.ui4-strip [aria-checked=true] {border-color:var(--accent,var(--ink));color:var(--accent,var(--ink))}
+.ui4-strip [role=switch]::before {content:"○ ";display:inline}
+.ui4-strip [aria-checked=true]::before {content:"● "}
+.ui4 [hidden] {display:none!important}
+.ui4 .prm,.ui4 .choice {grid-template-columns:minmax(0,1fr);justify-items:stretch}
+.ui4 input[type=range],.ui4 select {min-width:0;max-width:100%}
+@container (max-width: 560px) { .ui4>.ui4-block {grid-column:1/-1!important} }
+#live-presets option:nth-child(4n+5) {border-top:1px solid var(--line);padding-top:6px}

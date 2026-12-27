@@ -42,6 +42,11 @@ export function layout(bytes) {
   }
   throw Error("Unexpected configuration size.");
 }
+// Advanced Custom uses the same five-byte message rows on both models.
+export function bankMessages(channel,bank,program) {
+  if([channel,bank,program].some((v,i)=>!Number.isInteger(v)||v<0||v>=[16,8,40][i])) throw Error("Invalid bank selection");
+  return [[1,channel,1,0,0],[1,channel,1,32,bank],[1,channel,0,program,0]];
+}
 export const sequence=(bytes,s,b)=>Array.from({length:16},(_,i)=>slot(s,b,i)).filter(p=>bytes[p]);
 export const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join(" ").toUpperCase();
 export function validSysEx(bytes) {

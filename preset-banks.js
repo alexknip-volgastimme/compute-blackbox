@@ -2,7 +2,7 @@
 import {storageRequest,le32,importBankRows,installedEffects} from "./llfx.js?v=lib6-1";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {sha256hex} from "./pxpkg.js";
-import {checkPreset} from "./lib6.js";
+import {checkPreset,expandPreset} from "./lib6.js";
 import {sectorBytes} from "./lib5-space.js";
 const enc=new TextEncoder(),dec=new TextDecoder();
 const validName=s=>typeof s==="string" && /^[ -~]{1,31}$/.test(s) && s===s.trim();
@@ -29,19 +29,22 @@ function irSlots(positions) {
 }
 export async function makeLLB(name,positions) {
   if(!validName(name) || positions.length!==40) throw Error("Invalid bank.");
-  const bank={format:"LLB",version:1,record:"LLP5-736",name,
-    positions:positions.map(p=>p ? btoa(String.fromCharCode(...checkPreset(p))) : null),
+  const wide=positions.some(p=>p?.length===1248);
+  const bank={format:"LLB",version:wide?2:1,record:wide?"LLP6-1248":"LLP5-736",name,
+    positions:positions.map(p=>p ? btoa(String.fromCharCode(...(wide?expandPreset(p):checkPreset(p)))) : null),
     dependencies:dependencies(positions),irSlots:irSlots(positions)};
   return {bank,sha256:await hash(bank)};
 }
 export async function parseLLB({bank,sha256}) {
-  if(bank?.format!=="LLB" || bank.version!==1 || bank.record!=="LLP5-736" ||
+  if(bank?.format!=="LLB" || !((bank.version===1 && bank.record==="LLP5-736") || (bank.version===2 && bank.record==="LLP6-1248")) ||
     !validName(bank.name) || !Array.isArray(bank.positions) || bank.positions.length!==40 ||
     await hash(bank)!==sha256) throw Error("Unsupported or damaged .llb file.");
   const positions=bank.positions.map(s=>{
     if(s===null) return null;
-    if(typeof s!=="string" || s.length!==984) throw Error("Invalid bank record length.");
-    return checkPreset(Uint8Array.from(atob(s),x=>x.charCodeAt(0)));
+    if(typeof s!=="string" || s.length!==(bank.version===2?1664:984)) throw Error("Invalid bank record length.");
+    const row=Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+    if(row.length!==(bank.version===2?1248:736)) throw Error("Truncated bank record.");
+    return checkPreset(row);
   });
   const ids=dependencies(positions);
   if(JSON.stringify(ids)!==JSON.stringify(bank.dependencies)) throw Error("Invalid dependency list.");
@@ -54,26 +57,28 @@ export async function readBanks(link) {
   const list=[];
   for(let b=0;b<8;++b) {
     const p=await storageRequest(link,67,0,[0,b],1);
-    if(p.length<14 || p.length>45 || p[8]>7 || p[9]>40 || p[10]>8 || p[11]>147)
+    const wide=!!(p[13]&128),start=wide?15:14;
+    if(p.length<start || p.length>start+31 || p[8]>7 || p[9]>40 || p[10]>(wide?14:8) || p[11]>147)
       throw Error("Invalid PRESET BANK response.");
     const rev=get(p,0),uid=get(p,4);
     if(b && rev!==list[0].rev) throw Error("Bank list changed. Refresh and retry.");
-    list.push({index:b,rev,uid,name:dec.decode(p.slice(14)),active:p[8],count:p[9],
-      pages:p[10],free:p[11],dirty:p[12],policy:p[13]});
+    list.push({index:b,rev,uid,wide,selected:wide?p[14]:undefined,name:dec.decode(p.slice(start)),active:p[8],count:p[9],
+      pages:p[10],free:p[11],dirty:p[12],policy:p[13]&127});
   }
   if(list[0].uid!==1 || !list[list[0].active].uid) throw Error("Missing DEFAULT or active bank.");
   return list;
 }
 const command=(action,row)=>[action,row.index,...le32(row.rev),...le32(row.uid)];
 const change=(link,action,row,extra=[])=>storageRequest(link,67,0,[...command(action,row),...extra],1);
+export const restoreCursor=(link,row,slot)=>change(link,8,row,[slot]);
 export const selectBank=(link,row)=>change(link,4,row,[1]);
 export async function exportPositions(link,row) {
   const positions=Array(40).fill(null);
   for(let i=0;i<row.count;++i) {
-    const bytes=new Uint8Array(737);
-    for(let off=0;off<737;off+=128) {
+    const bytes=new Uint8Array(row.wide?1249:737);
+    for(let off=0;off<bytes.length;off+=128) {
       const part=await change(link,6,row,[i,off&255,off>>8]);
-      if(part.length!==Math.min(128,737-off)) throw Error("Incomplete bank read.");
+      if(part.length!==Math.min(128,bytes.length-off)) throw Error("Incomplete bank read.");
       bytes.set(part,off);
     }
     if(bytes[0]>=40 || positions[bytes[0]]) throw Error("Duplicate preset.");
@@ -82,15 +87,17 @@ export async function exportPositions(link,row) {
   return positions;
 }
 export async function importPositions(link,row,name,positions) {
-  const bytes=new Uint8Array(positions.filter(Boolean).length*737);
+  if(!row.wide && positions.some(p=>p?.length===1248)) throw Error("LLP6 requires COMPUTE 0.9.0.");
+  const stride=row.wide?1248:736;
+  const bytes=new Uint8Array(positions.filter(Boolean).length*(stride+1));
   let at=0;
-  positions.forEach((p,i)=>{if(p) {bytes[at++]=i;bytes.set(checkPreset(p),at);at+=736;}});
-  if (!link.demo && positions.some(p=>p && (p[424]&12))) {
+  positions.forEach((p,i)=>{if(p) {bytes[at++]=i;bytes.set(row.wide?expandPreset(p):checkPreset(p),at);at+=stride;}});
+  if (!row.wide && !link.demo && positions.some(p=>p && (p[424]&12))) {
     const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
     if ((await readFirmwareInfo(link))?.abi!=="1.5") throw Error("This bank contains Split/Merge controls requiring COMPUTE 0.8.8.");
   }
   if(!validName(name) || positions.length!==40 || row.uid) throw Error("Invalid new bank.");
-  if(Math.ceil(at/3685)>row.free) throw Error("Not enough free memory for this bank.");
+  if(Math.ceil(at/((stride+1)*(row.wide?3:5)))>row.free) throw Error("Not enough free memory for this bank.");
   if(!bytes.length) return change(link,1,row,enc.encode(name));
   return importBankRows(link,bytes,[...command(7,row),...le32(crc32(bytes)),...enc.encode(name)]);
 }
@@ -147,7 +154,7 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     const file=$("bank-file").files[0];$("bank-file").value="";
     if(!file) return;
     transact(async link=>{
-      if(file.size>65536) throw Error("The .llb file exceeds 64 KiB.");
+      if(file.size>73728) throw Error("The .llb file exceeds 72 KiB.");
       const bank=await parseLLB(JSON.parse(await file.text()));
       const available=(rows,id)=>rows.some(e=>e.id===id && !e.damaged && !e.incompatible);
       const missing=bank.ids.filter(id=>!available(modules(),id)).map(id=>{
