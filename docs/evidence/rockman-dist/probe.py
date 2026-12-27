@@ -9,11 +9,13 @@ import numpy as np
 sys.path.insert(0, "tests")
 from gain_staging import stimulus, FS
 
-modes = ("CLN2", "CLN1", "EDGE", "DIST")
 work = Path("build/rockman")
 work.mkdir(parents=True, exist_ok=True)
 src = Path("modules/pedal-effects/rockman-dist.c")
-size = json.loads(src.with_suffix(".json").read_text())["state_bytes"]
+manifest = json.loads(src.with_suffix(".json").read_text())
+size = manifest["state_bytes"]
+modes = manifest["parameters"][0]["choices"]
+cln1, cln2 = modes.index("CLN1"), modes.index("CLN2")
 
 
 def compile_host(label, source):
@@ -83,7 +85,7 @@ def check_cabinet(freqs):
         b = (2+1.5e-4*s)/(1+8.2e-6*s*(2+1.5e-4*s))
         c = 1/(1+2.08e-5*s+47e-9*1e-9*13000*3900*s*s)
         x = sine(f, -50)
-        measured = db(rms(render(x, 1)[-4800:])/rms(render(x, 1, cab=0)[-4800:]))
+        measured = db(rms(render(x, cln1)[-4800:])/rms(render(x, cln1, cab=0)[-4800:]))
         assert abs(measured-db(.5*passive*a*b*c)) < .01, (f, measured)
 
 
@@ -103,7 +105,7 @@ def measure():
         for gain in (0, 50, 100):
             y = render(chord, mode, gain)
             bypass = render(chord, mode, gain, cab=0)
-            assert np.array_equal(y, bypass) == (mode == 0)
+            assert np.array_equal(y, bypass) == (mode == cln2)
             assert not render(chord, mode, gain, vol=0).any()
             assert 0 < max(abs(y)) < 1 and 0 < max(abs(bypass)) < 1
             for cab, out in enumerate([bypass, y]):
@@ -120,9 +122,9 @@ def measure():
             print(name, gain, *np.round([db(rms(y)), db(max(abs(y))), db(rms(bypass)),
                                          db(h[100]), thd, *dyn, *(resp-resp[2])], 2), sep=",")
     state = ct.create_string_buffer(size)
-    switched = np.concatenate([render(chord[i:i+8], 0, cab=(i//8)%2, state=state)
+    switched = np.concatenate([render(chord[i:i+8], cln2, cab=(i//8)%2, state=state)
                                for i in range(0, len(chord), 8)])
-    assert np.array_equal(switched, render(chord, 0))
+    assert np.array_equal(switched, render(chord, cln2))
     # Keep the front end identical and change only the LED integration.
     led = "limit(x,&z->led,1.65f)"
     assert source.count(led) == 1

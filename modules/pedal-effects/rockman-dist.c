@@ -3,7 +3,7 @@
 // See docs/evidence/rockman-dist for the reduced model and calibration assumptions.
 #include "drive-common.h"
 
-enum { CLN2, CLN1, EDGE, DIST };
+enum { CLN1, CLN2, EDGE, DIST };
 typedef struct { float u, v; } Section;
 typedef struct {
     float coupling, emphasis, treble, gate, rail;
