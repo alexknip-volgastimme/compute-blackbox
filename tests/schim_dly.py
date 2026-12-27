@@ -250,6 +250,11 @@ def verify_host(proc):
         first = level(y, 12000, 16800)
         last = level(y, 40800, 45600)
         assert last < .01*first if hz == 5 else last > .95*first
+    # A connected RAW port also exists throughout digital silence.
+    impulse = [3*FS//4]*2 + [0]*800000
+    for st in (0, 12, -12):
+        tail = render(proc, impulse, params(10, st, 0, 100, 61, 0, 0))
+        assert not any(tail[-4800:]), (st, max(map(abs, tail[-4800:])))
     print("PASS RAW attack/re-arm, SYNC, reset, HPF and anti-aliasing")
 
 

@@ -47,6 +47,8 @@ jobs:
           PY
           node tools/llfx-distribution.mjs --refresh
           git diff --stat
+          sha256sum web/modules/{controls.json,catalog.json,pedal-effects-v1/SHA256SUMS}
+          git hash-object web/modules/{controls.json,catalog.json,pedal-effects-v1/SHA256SUMS}
           git diff -U0 -- web ':!*.llfx' ':!web/modules/catalog.json' | cut -c1-220
           node tests/agent_llfx.mjs
           python3 tools/agent_checks.py --base origin/main --plan

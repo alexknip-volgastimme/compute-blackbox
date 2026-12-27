@@ -327,7 +327,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             float source = input + fb;
             float voice = shimmer(s, source);
             float send = source * (1.f - .40f * e->amount) + .36f * voice;
-            record(s, send, raw != 0);
+            // Leave no rounding gain in a decaying, unexcited PCM16 loop.
+            record(s, send, __builtin_fabsf(input) >= 1.f / 16384.f);
             stereo(s, wet + .72f * voice, &l, &r);
             if (e->recorded == e->period) launch(e, p[3]);
             else if (playing && !e->remaining) fade(e);
