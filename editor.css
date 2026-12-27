@@ -376,6 +376,10 @@ footer {padding:10px 0}
   #block .params :is(select,button,input) {min-height:44px}
 }
 
+/* Keep a table cell's label, selector and Learn button on separate lines. */
+#block .params .ui4 td .choice {grid-template-columns:minmax(0,1fr);gap:4px;min-width:7.5em}
+#editor-view #block .ui4 td .choice select {font-size:.875em;padding-inline:4px}
+
 #block .params {container-type:inline-size}
 .pitch-steps {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:8px}
 @container (min-width:400px) {
