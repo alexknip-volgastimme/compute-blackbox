@@ -32,7 +32,10 @@ const demoToneSources=new Map();
 function rememberTone(kind,entry,tone,demo=false) {
   const key=toneSource(kind,entry), source={
     title:tone.title,creator:tone.user.username,license:tone.license,url:tone.url,image:tone.images?.[0]};
-  if(demo) {demoToneSources.set(key,source);return;}
+  if(demo) {
+    if(demoToneSources.size>=144)demoToneSources.delete(demoToneSources.keys().next().value);
+    demoToneSources.set(key,source);return;
+  }
   try {localStorage.setItem(key,JSON.stringify(source));}
   catch { /* Storage restrictions should not interrupt activation. */ }
 }
@@ -288,7 +291,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       try {stream.stats=await editorEventStats(link);}
       catch(error) {if (error===interrupted) throw error;}
     }
-    if (eventStream===stream) showSync(stream);
+    if (eventStream===stream && !$("settings").hidden) showSync(stream);
   }
   let bankColors=null, saveTarget=null;
   const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
@@ -312,7 +315,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("library-status").textContent=message;
     if (inSound) soundFeedback(message,error);
   }
-  let packageControls=[], refreshing=false, libraryRevision=null;
+  let packageControls=[], refreshing=false, libraryRevision=null, libraryView;
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
   const memory=startMemory({
     refresh:()=>poll(),
@@ -320,14 +323,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
     canAdd:entry=>!!state && !locked && !working && room(state) &&
       installed.some(item=>item.id===entry.id && item.generation===entry.generation),
-    remove:entry=>{
-      if (entry.kind==="ir") return deleteIr(entry);
-      if (confirm("Uninstall "+entry.name+" from the pedal?"))
-        return transact(async link=>{
-          await removeEffect(link,entry);
-          return entry.name+" uninstalled.";
-        });
-    },
+    transact,save:saveFile,send:(...args)=>sendModule(...args),
+    update:entry=>["llfx","nam"].includes(entry.kind) && online.find(row=>row.id===entry.id && needsUpdate(row,entry)),
+    bank:(...args)=>syncBanks.action(...args),
     add:entry=>{
       $("tab-sound").click();
       return openAdd(state,undefined,false,entry.id);
@@ -385,13 +383,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       report("Installing in virtual library…");
       return Promise.resolve(link.installModule(bytes));
     }
-    if (persistent && bytes[6]>=5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
+    if (persistent && !options.batch && bytes[6]>=5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm("This update changes SYNC. Back up first. Older Micro Presets for this effect may be incompatible. Continue?"))
         throw Error("Installation cancelled.");
     }
-    if (persistent && [5,7].includes(bytes[33])) {
+    if (persistent && !options.batch && [5,7].includes(bytes[33])) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm(
@@ -414,8 +412,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!ready;
 
-    $("live-export").disabled=!used || wireless || !!selectedDevice?.demo;
-    $("live-import").disabled=$("live-file").disabled=wireless || !!selectedDevice?.demo;
+    $("live-export").disabled=!used || wireless;
+    $("live-import").disabled=$("live-file").disabled=wireless;
     $("dev-preset").disabled=!ready || wireless;
     $("dev-preset").title=wireless ? "USB required for alpha" : "Replace the unsaved working preset";
     $("preset-save").disabled=$("live-save").disabled=!state || state.active===255;
@@ -428,6 +426,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     const canAdd=ready && room(state);
     const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
+    const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
+    if(libraryView && view.every((v,i)=>libraryView[i]===v))return;
+    libraryView=view;
     let count=0;
     for (const {row,action,uninstall,indicator,element,add,details,saved,search} of packageControls) {
       const upgrade=needsUpdate(row,saved);
@@ -476,6 +477,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   function reset() {
     soundFeedback("");
+    busyNodes.clear();
     probeAfter.clear();
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
@@ -494,11 +496,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("ir-installed").replaceChildren(); $("library-space").textContent="";
     $("live-status").textContent="Connect a COMPUTE pedal.";
   }
-  let eventsDevice=null;
+  let eventsDevice=null,pollTimer;
   function update(device,blocked,initializing=false) {
     locked=blocked;
     const current=device ?? null;
     if (current!==selectedDevice) {
+      libraryView=null;
       // Browser BLE ids are per device. A MIDI port can be reused by a different pedal.
       const owner=current?.transport==="Bluetooth" && current.inputId ?
         current.inputId+"/"+current.firmwareInfo.build : current;
@@ -519,6 +522,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     if (!initializing && current!==eventsDevice) {
       eventsDevice=current;
+      clearInterval(pollTimer);
+      if(current && !current.demo && !document.hidden)pollTimer=window.setInterval(poll,1000);
       startEvents(current);
       if (current) window.setTimeout(poll,0);
     }
@@ -550,19 +555,22 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     return transact(link=>editorEdit(link,rev,op,bytes));
   }
+  let busyNodes=new Set();
   function markPending() {
     const chain=$("live-chain"), block=$("block");
     for (const balance of $("block").querySelectorAll(".balance input")) balance.disabled=intents.has("scene") || activeIntent?.key==="scene" || !state;
-    for (const el of [...chain.querySelectorAll("[aria-busy]"),...block.querySelectorAll("[aria-busy]"),$("live-scenes")])
-      el.removeAttribute("aria-busy");
+    const pendingNodes=new Set();
     for (const intent of [activeIntent,...intents.values()]) {
       if (!intent || intent.device!==selectedDevice) continue;
       const [slot,field]=intent.bytes;
       const el=intent.op===edit.route ? $("route-balance") : intent.op===edit.scene ? $("live-scenes") : intent.op===edit.enable ?
         chain.querySelector('[data-slot="'+slot+'"] .pw') :
         slot===focusSlot && block.querySelector('[data-control-index="'+field+'"]');
-      if (el) el.setAttribute("aria-busy","true");
+      if(el)pendingNodes.add(el);
     }
+    for(const node of busyNodes)if(!pendingNodes.has(node))node.removeAttribute("aria-busy");
+    for(const node of pendingNodes)if(!busyNodes.has(node))node.setAttribute("aria-busy","true");
+    busyNodes=pendingNodes;
   }
   function showScene(button,s,i) {
     if (!button) return;
@@ -638,7 +646,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       // One command is in flight at a time. Pace additional parameter traffic
       // using measured round-trip time; replace queued values while waiting.
       if ([edit.route,edit.param].includes(intents.values().next().value.op)) {
-        const interval=selectedDevice?.transport==="Bluetooth" ? Math.max(70,editRtt*2) : Math.max(33,editRtt);
+        const interval=selectedDevice?.demo ? 0 : selectedDevice?.transport==="Bluetooth" ? Math.max(70,editRtt*2) : Math.max(33,editRtt);
         const delay=lastParameterSend+interval-performance.now();
         if (delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
         if (!intents.size) break;
@@ -673,6 +681,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           if (fader || intent.op===edit.param) editRtt=editRtt ? editRtt*.8+(confirmed-started)*.2 : confirmed-started;
           if (selectedDevice!==intent.device || state!==intent.snapshot) return;
           if (fader) Object.assign(state,confirmedMix(state,intent.bytes));
+          const maskChanged=ack.scene!==state.scene || ack.mask!==state.masks[ack.scene];
+          const dirtyChanged=state.dirty!==ack.dirty;
           state.rev=ack.rev; state.scene=ack.scene; state.masks[ack.scene]=ack.mask; state.dirty=ack.dirty;
           if (intent.op===edit.param) {
             const [slot,field]=intent.bytes;
@@ -682,9 +692,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
               $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
             detailDue=true;
           }
-          soundFeedback("");
-          updateMasks(state);
-          requestAnimationFrame(()=>{
+          if(!$("sound-feedback").hidden)soundFeedback("");
+          if(maskChanged)updateMasks(state);
+          else if(dirtyChanged)paintStatus(state);
+          if(!$("settings").hidden)requestAnimationFrame(()=>{
             if (selectedDevice===intent.device)
               $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
                 Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms"+
@@ -1451,7 +1462,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       };
       for (const label of ["Load","Save as","Replace","Rename","Delete","Import","Export"]) {
         const button=h("button",{type:"button",textContent:label}); buttons[label]=button; actions.append(button);
-        if(selectedDevice.demo && ["Import","Export"].includes(label))button.hidden=true;
+
         button.onclick=()=>{
           if(label==="Import") {importFile.click();return;}
           if(label==="Delete" && !window.confirm("Delete this user Micro Preset?")) return;
@@ -1543,8 +1554,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const activeChanged=!state || state.active!==s.active;
     if (activeChanged) junction=null;
     const prior=$("live-presets").value || "0";
-    options($("live-presets"),bankOptions(),activeChanged && s.active<40 ? s.active : prior);
-    $("preset-search").oninput();
+    if(!state || s.bank!==state.bank || activeChanged) {
+      options($("live-presets"),bankOptions(),activeChanged && s.active<40 ? s.active : prior);
+      $("preset-search").oninput();
+    }
     if (bankColors) {
       const swatches=$("preset-swatches");
       if (!swatches.childElementCount) swatches.replaceChildren(...colorNames.map((name,i)=>{
@@ -1572,11 +1585,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-bpm").value=s.bpm;
     $("live-name").value=s.name;
     $("preset-save").disabled=$("live-save").disabled=s.active===255;
-    $("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
-      const button=h("button",{textContent:letter,disabled:s.active===255,onclick:()=>send(edit.scene,[i],s.rev)});
+    if(!$("live-scenes").childElementCount)$("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
+      const button=h("button",{textContent:letter,disabled:s.active===255,onclick:()=>send(edit.scene,[i],state.rev)});
       button.setAttribute("aria-pressed",String(i===s.scene));
       return button;
     }));
+    for(const [i,button] of [...$("live-scenes").children].entries()) {
+      button.disabled=s.active===255;button.setAttribute("aria-pressed",String(i===s.scene));
+    }
     $("live-gate").checked=!!s.gate[0];
     ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
     showGateThreshold();
@@ -1612,7 +1628,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (!(enabled&(1<<slot))) values=null;
     if (selectedDevice!==device || focusSlot!==slot || dragSlot || document.hidden || $("block").closest("[hidden]")) return;
     const block=$("block");
-    for (const old of block.querySelectorAll(".delay-readout")) old.remove();
+    const oldNodes=block.querySelectorAll(".delay-readout");
+    if(oldNodes.length && oldNodes.length===values?.size &&
+        [...values].every(([k,text])=>block.querySelector(k==="status"?".tracker-readout":'[data-control-index="'+k+'"] .delay-readout')?.textContent===text))return;
+    for (const old of oldNodes) old.remove();
     for (const [k,text] of values || []) {
       if (k==="status") {
         block.prepend(h("output",{className:"delay-readout tracker-readout",textContent:text}));
@@ -1652,7 +1671,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
 
   async function loadMidiTargets(link,device,s) {
-    if (!midi || midiRevision===s.rev || ($("settings").hidden && midi.maps.some(Boolean))) return;
+    if (!midi || midiRevision===s.rev || $("settings").hidden) return;
     const current=()=>device===selectedDevice && state===s && !$("settings").hidden;
     const targets=new Map();
     for (const map of midi.maps) {
@@ -1691,7 +1710,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     Object.assign(row,schema,{schema,loading:false,params,crc:sample.crc,revision:s.rev});
     detailDue=false;
     if (updateInPlace) {
-      row.refreshLayout?.(params);
+      if(schema.layout?.sequence || previous.some((p,k)=>p.hidden!==params[k].hidden))row.refreshLayout?.(params);
       for (const [k,p] of params.entries()) {
         if (p.value===previous[k].value) continue;
         const widget=$("block").querySelector('[data-control-index="'+k+'"]');
@@ -1734,6 +1753,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   async function applySnapshot(link,device,s,fast) {
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library) {
+      probeAfter.clear();lastReadout.clear();
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
       installed=entries;
@@ -1744,7 +1764,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const banks=await syncBanks(link,device,s);
     await memory.sync(link,device,s,interrupted,banks);
     if (selectedDevice!==device) return;
-    if (!fast && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
+    if (!fast && soundSelected() && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
@@ -1774,10 +1794,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     // Physical switches and parameter changes normally leave the bank and chain intact.
     if (state && Object.keys(s).every(key=>{
-      if (["rev","masks","scene","dirty"].includes(key)) return true;
+      if (["rev","masks","scene","dirty","name"].includes(key)) return true;
       const a=state[key], b=s[key];
       return a===b || (Array.isArray(b) && a?.length===b.length && b.every((v,i)=>v===a[i]));
     })) {
+      if(state.name!==s.name)$("live-name").value=s.name;
       Object.assign(state,s);
       updateMasks(state);
       detailDue=true;
@@ -1816,7 +1837,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   function transact(action,report) {
     if (working || locked || !selectedDevice) return;
     const inSound=soundSelected();
-    report ??= (message,error=false)=>status(message,error,inSound || soundSelected());
+    report ??= (message,error=false)=>{
+      if(!$("memory-view").hidden) {
+        $("memory-progress").textContent=message;
+        $("memory-progress").hidden=!message;
+      } else status(message,error,inSound || soundSelected());
+    };
     working=true;
     controls();
     const device=selectedDevice;
@@ -2086,7 +2112,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   async function uninstallInPicker(entry) {
     if (!state || !canWriteLibrary(selectedDevice) || locked || working || libraryRevision===null) return;
-    if (!confirm("Uninstall "+entry.name+" from the pedal? Presets using it may no longer work.")) return;
+    if (!supports16() && !confirm("Uninstall "+entry.name+" from the pedal? Presets using it may no longer work.")) return;
     const device=selectedDevice, snapshot=addState;
     const report=(message,error=false)=>{
       status(message,error);
@@ -2094,7 +2120,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     };
     report("Uninstalling "+entry.name+"…");
     let removed=false;
-    await transact(async link=>{
+    if(supports16()) {
+      await memory.run("delete",[{...entry,kind:"llfx"}],report);
+      removed=!installed.some(item=>item.id===entry.id);
+    } else await transact(async link=>{
       const current=(await installedEffects(link)).find(item=>item.id===entry.id);
       if (current && current.generation!==entry.generation)
         throw Error("The installed module changed. Select it again.");
@@ -2316,10 +2345,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       });
     }
     action.onclick=()=>changePackage(true,true);
-    uninstall.onclick=()=>{if (confirm("Uninstall "+row.name+" from the pedal?")) changePackage(false);};
+    uninstall.onclick=()=>{
+      if(supports16() && saved)return memory.run("delete",[{...saved,kind:"llfx"}],report);
+      if(confirm("Uninstall "+row.name+" from the pedal?"))changePackage(false);
+    };
     const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
     download.setAttribute("aria-label","Download "+row.name);
     download.onclick=async()=>{
+      if(saved && supports16())return memory.run("download",[{...saved,kind:"llfx"}],report);
       try {saveFile(await downloadModule(row),row.file.split("/").pop());}
       catch(error) {status(error.message,true);}
     };
@@ -2348,7 +2381,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh() {
-    definitions.refresh();
+    if(!catalogUrl)definitions.refresh();
     refreshing=true;
     controls();
     try {
@@ -2374,6 +2407,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
+    if((supports16() || files.length>1) && files.some(f=>/\.llfx$/i.test(f.name)))
+      return memory.run("import",files,status);
     transact(async link=>{
       const bytes=await localModule(files);
       checkModule(bytes);
@@ -2387,6 +2422,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   $("ir-remove").onclick=()=>{
     const entry=impulses.find(item=>item.id===Number($("ir-installed").value));
+    if(entry && supports16())return memory.run("delete",[{...entry,kind:"ir"}],status);
     if (entry) return deleteIr(entry);
   };
   function paintIrSlots() {
@@ -2438,14 +2474,21 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   });
   const initialCatalog=refreshCatalog();
   function refreshSettings() {
+    if(eventStream)showSync(eventStream);
     paintGlobalMidi();
     if (midi && midiRevision!==state?.rev) {
       $("midi-preset").disabled=true;
       requestDetails();
     }
   }
-  document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
-  window.setInterval(poll,1000);
+  document.addEventListener("visibilitychange",()=>{
+    clearInterval(pollTimer);
+    if (!document.hidden && selectedDevice) {
+      if(!selectedDevice.demo)pollTimer=window.setInterval(poll,1000);
+      poll();
+    }
+  });
+
   controls();
   async function initialize(device,link) {
     update(device,true,true);
@@ -2455,5 +2498,5 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (!state || device!==selectedDevice) return;
     return {...state,modules:state.ids.map(id=>installed.find(entry=>entry.id===id))};
   }
-  return {update,initialize,initialCatalog,diagnosticContext,refreshLibrary:controls,refreshSettings,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
+  return {update,initialize,initialCatalog,diagnosticContext,refreshLibrary:controls,refreshSettings,idle:()=>pending,refreshMemory:memory.open,closeMemory:memory.close};
 }

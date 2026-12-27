@@ -62,6 +62,7 @@ button,summary {cursor:pointer}
 #live-editor {padding:0}
 #live-controls {display:grid;grid-template-columns:clamp(228px,17vw,270px) minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 .presets,.sound {padding:14px;min-width:0}
+.sound {background:#0C111B}
 .presets {background:#070b13;border-right:1px solid var(--line)}
 .presets>label {display:block;margin:7px 0}
 .presets :is(input,select) {width:100%}
@@ -553,6 +554,7 @@ footer {padding:10px 0}
   /* Keep the chain on the editor axis, with the full scrollport for long routes. */
   .sound>:not(.chain-wrap) {max-width:1024px;margin-inline:auto}
   .chain-wrap,#live-chain.routed {justify-content:safe center}
+  .chain-wrap {border-block:1px solid rgb(115 148 179 / 16%);padding-block:7px;margin-bottom:8px}
   .ui4 .ui4-row {justify-content:center}
   .ui4-row>.ui4-control {max-width:140px}
 }
@@ -564,7 +566,7 @@ footer {padding:10px 0}
   #block:has(.ui4) :is(.pos,.grid-learn,summary) {font-size:.75rem}
   #block:has(.ui4) .params {row-gap:6px}
   #editor-view #block:has(.ui4) :is(button,select) {min-height:25px;padding:3px 6px;font-size:.75rem}
-  #block .ui4 {gap:4px;font:500 .75rem/1.2 var(--control-font)}
+  #block .ui4 {gap:4px;font:400 .75rem/1.2 var(--control-font)}
   .ui4 .ui4-block {padding:4px 5px}
   #block .ui4-block>:is(h4,summary) {margin:0 0 2px;font:600 .6875rem/1.2 var(--control-font)}
   .ui4 .ui4-row {gap:2px}
@@ -576,7 +578,7 @@ footer {padding:10px 0}
   }
   .ui4-dial.bipolar::before {height:5px;top:-2px}
   .ui4 .ui4-control {gap:2px;margin:2px 0;text-align:center}
-  .ui4 .ui4-control>span {font-size:.625rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
+  .ui4 .ui4-control>span {font-size:.625rem;font-weight:400;letter-spacing:normal;overflow-wrap:anywhere}
   .ui4 .ui4-control output {font-size:.6875rem}
   #editor-view #block .ui4 .ui4-strip button {font-size:.625rem;min-height:24px;padding:2px 1px}
   .ui4-strip:has(>:nth-child(4):last-child) button {flex-basis:40%}
@@ -630,3 +632,20 @@ footer {padding:10px 0}
   #block .ui4-matrix .ui4-fader {grid-template-columns:auto minmax(0,1fr) 4em}
   #block .ui4-matrix td .ui4-fader>span {display:block;font-size:.875em;color:var(--dim)}
 }
+
+#memory-heading {margin-right:auto}
+#memory-body {max-height:56vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-line}
+#memory-body label {display:flex;align-items:center;gap:8px;margin:6px 0}
+#memory-body input[type=checkbox] {width:auto;flex:none}
+#memory-menu {max-width:min(32rem,94vw)}
+#memory-actions,#memory-batch {margin-block:10px}
+#memory-options {margin-bottom:6px}
+#memory-view .row {flex-wrap:wrap}
+#memory-view [data-kind=system] {--memory-color:var(--dim)}
+#editor-view #memory-view [data-kind][aria-pressed=true] {outline:3px solid var(--paper);outline-offset:-5px}
+#memory-view.dragging {outline:2px dashed var(--paper)}
+#memory-progress {white-space:pre-line;overflow-wrap:anywhere}
+
+#block .ui4 :is(h4,summary,th) {font-weight:600}
+#block .ui4 :is(.ui4-control,.choice,.prm,.ui4-fader)>span {font-weight:400}
+#block .ui4 output {font-weight:500}

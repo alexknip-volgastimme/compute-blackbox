@@ -5,10 +5,10 @@ import {sha256hex} from "./pxpkg.js";
 import {checkPreset,expandPreset} from "./lib6.js";
 import {sectorBytes} from "./lib5-space.js";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const validName=s=>typeof s==="string" && /^[ -~]{1,31}$/.test(s) && s===s.trim();
+export const validName=s=>typeof s==="string" && /^[ -~]{1,31}$/.test(s) && s===s.trim();
 const get=(p,i)=>new DataView(p.buffer,p.byteOffset,p.byteLength).getUint32(i,true);
 const hash=x=>sha256hex(enc.encode(JSON.stringify(x)));
-const dependencies=positions=>{
+export const dependencies=positions=>{
   const ids=new Set();
   for(const p of positions) if(p) for(let j=0;j<16;++j) {
     const id=get(p,32+24*j);
@@ -18,7 +18,7 @@ const dependencies=positions=>{
 };
 // The CAB IR module's first control stores the slot in byte zero of its
 // LLP packed snapshot. Keep unknown third-party layouts opaque.
-function irSlots(positions) {
+export function irSlots(positions) {
   const slots=new Set();
   for(const p of positions) if(p) for(let j=0;j<16;++j) {
     const off=32+24*j;
@@ -70,13 +70,16 @@ export async function readBanks(link) {
 }
 const command=(action,row)=>[action,row.index,...le32(row.rev),...le32(row.uid)];
 const change=(link,action,row,extra=[])=>storageRequest(link,67,0,[...command(action,row),...extra],1);
+export const renameBank=(link,row,name)=>change(link,2,row,enc.encode(name));
+export const deleteBank=(link,row)=>change(link,3,row);
 export const restoreCursor=(link,row,slot)=>change(link,8,row,[slot]);
 export const selectBank=(link,row)=>change(link,4,row,[1]);
-export async function exportPositions(link,row) {
+export async function exportPositions(link,row,checkpoint=()=>{}) {
   const positions=Array(40).fill(null);
   for(let i=0;i<row.count;++i) {
     const bytes=new Uint8Array(row.wide?1249:737);
     for(let off=0;off<bytes.length;off+=128) {
+      checkpoint();
       const part=await change(link,6,row,[i,off&255,off>>8]);
       if(part.length!==Math.min(128,bytes.length-off)) throw Error("Incomplete bank read.");
       bytes.set(part,off);
@@ -120,7 +123,7 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     const row=banks[Number(select.value)];
     select.value=current.index;
     if(row===current || !dirty(current)) return;
-    transact(link=>change(link,4,row,[1]));
+    transact(link=>selectBank(link,row));
   };
   $("bank-new").onclick=()=>{
     const name=nameFor("New bank");
@@ -128,17 +131,17 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
   };
   $("bank-rename").onclick=()=>{
     const name=nameFor(current.name,current);
-    if(name && name!==current.name) transact(link=>change(link,2,current,enc.encode(name)));
+    if(name && name!==current.name) transact(link=>renameBank(link,current,name));
   };
   $("bank-delete").onclick=()=>{
     const old=current;
     if(!confirm("Delete "+old.name+" and "+old.count+" saved presets? This cannot be undone.") || !dirty(old)) return;
     transact(async link=>{
-      await change(link,4,banks[0],[1]);
+      await selectBank(link,banks[0]);
       const next=await readBanks(link);
       if(next[0].active!==0 || next[old.index].uid!==old.uid || next[old.index].count!==old.count ||
           next[old.index].name!==old.name) throw Error("Bank changed. Deletion cancelled.");
-      await change(link,3,next[old.index]);
+      await deleteBank(link,next[old.index]);
     });
   };
   $("bank-export").onclick=()=>transact(async link=>{
@@ -172,7 +175,7 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
       }
     });
   };
-  return async (link,device,s)=>{
+  const sync=async (link,device,s)=>{
     const enabled=!!device?.demo || device?.firmwareInfo?.layout==="LIB6";
     panel.hidden=!enabled;
     if(!enabled) {key=null;return;}
@@ -191,4 +194,13 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     $("bank-import").disabled=$("bank-new").disabled=rows.every(b=>b.uid);
     return banks;
   };
+  sync.action=(action,uid,report)=>{
+    const row=banks.find(b=>b.uid===uid);
+    if(!row)return;
+    if(action==="rename") {
+      const name=nameFor(row.name,row);
+      if(name && name!==row.name)transact(link=>renameBank(link,row,name),report);
+    } else if(action==="activate" && dirty(current))transact(link=>selectBank(link,row),report);
+  };
+  return sync;
 }

@@ -4,7 +4,8 @@ import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
 import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
 
 const headerBytes=7, entryBytes=37;
-const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",bank:"Preset bank",free:"Free space"};
+const portable=e=>["llfx","nam","ir","bank","micro"].includes(e.kind);
+const kindNames={system:"System",llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",bank:"Preset bank",free:"Free space"};
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
@@ -42,9 +43,9 @@ export async function readUsage(link,current=()=>true) {
       const tail=page[i+14];
       const allocated=size-size%sectorBytes+tailBytes(size);
       const label=decoder.decode(page.subarray(i+17,i+entryBytes)).split("\0",1)[0].trim();
-      const kind=type===0 ? (isNam(id,label) ? "nam" : "llfx") : type===1 ? "ir" : "micro";
+      const kind=type===0 ? (isNam(id,label) ? "nam" : "llfx") : type===1 ? "ir" : type===2 ? "micro" : "system";
       const identity=type+"/"+id;
-      if (type>2 || status>2 || !allocated || !size || size>allocated || seen.has(identity) ||
+      if (status>2 || !allocated || !size || size>allocated || seen.has(identity) ||
           (tail ? tail<2 || tail>=2+total/sectorBytes || !tailBytes(size) : !!tailBytes(size)))
         throw Error("Invalid USERSPACE entry.");
       seen.add(identity);
@@ -61,7 +62,7 @@ export async function readUsage(link,current=()=>true) {
   snapshot.reserve=lib6 ? 0 : Math.min(reserveSectors*sectorBytes,snapshot.free);
   if(lib6) {
     const pages=snapshot.total-entries.reduce((n,e)=>n+e.allocated,snapshot.free+snapshot.slack);
-    if(pages<sectorBytes || pages>65*sectorBytes || pages%sectorBytes) throw Error("Invalid bank allocation.");
+    if(pages<sectorBytes || pages>113*sectorBytes || pages%sectorBytes) throw Error("Invalid bank allocation.");
     snapshot.banks=pages-sectorBytes;
     snapshot.transaction=sectorBytes;
     entries.push({name:"Preset banks",kind:"banks",allocated:pages,size:pages-sectorBytes});
@@ -119,11 +120,157 @@ function place(entries,x,y,width,height,minWidth,minHeight) {
   }
 }
 
-export function startMemory({refresh,remove,canAdd,add,library,category}) {
+export function startMemory({refresh,canAdd,add,library,category,transact,save,send,update:upgrade,bank}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
   let device, attempt, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
+  const cache={},picked=new Set();
+  let selecting=false,anchor,unused,group=[];
+  const selectedItems=()=>entries.filter(e=>picked.has(key(e)));
+  const module=e=>e.kind==="llfx" || e.kind==="nam";
+  const deletable=e=>module(e) || e.kind==="ir" || e.kind==="bank" && e.id!==1;
+  const menu=$("menu"),body=$("body"),actions=$("actions");
+  function button(parent,label,fn) {
+    const b=document.createElement("button");
+    b.type="button";b.textContent=label;b.onclick=fn;parent.append(b);
+    return b;
+  }
+  function message(text) {
+    $("progress").textContent=text||"";
+    $("progress").hidden=!text;
+  }
+  function choose(title,render) {
+    return new Promise(resolve=>{
+      $("title").textContent=title;
+      body.replaceChildren();actions.replaceChildren();
+      let result;
+      menu.onclose=()=>{
+        menu.onclose=null;actions.replaceChildren();body.replaceChildren();
+        resolve(result);
+      };
+      render((label,value)=>button(actions,label,()=>{result=value();menu.close();}));
+      button(actions,"Cancel",()=>menu.close());
+      menu.showModal();
+    });
+  }
+  function checkbox(text,checked) {
+    const label=document.createElement("label"),box=document.createElement("input");
+    box.type="checkbox";box.checked=checked;label.append(box,text);body.append(label);
+    return box;
+  }
+  function impact(list) {
+    if(!list?.length)return;
+    const d=document.createElement("details"),s=document.createElement("summary");
+    s.textContent=list.length+" affected presets";d.append(s,list.join("\n"));body.append(d);
+  }
+  const ask=(title,text,ok,list)=>choose(title,action=>{
+    body.append(text);impact(list);action(ok,()=>true);
+  });
+  const conflicts=(items,list,wireless)=>choose("Version conflicts",action=>{
+    body.append((wireless?"USB is required for byte comparison. ":"")+
+      "Check to replace. Unchecked items keep their installed versions. Sound or Micro Preset compatibility may change.");
+    const boxes=items.map(e=>checkbox(e.name+" · v"+e.version+" → v"+e.incoming.version+
+      (e.kind==="micro"?" · Replace all user Micro Presets":""),false));
+    impact(list);
+    action("Review installation",()=>items.filter((_,i)=>!boxes[i].checked));
+  });
+  const bankName=(name,proposed,replace)=>choose(name+" already exists",action=>{
+    const field=document.createElement("input");
+    field.value=proposed;field.maxLength=31;field.setAttribute("aria-label","New bank name");body.append(field);
+    action("Add as new",()=>({name:field.value}));
+    if(replace)action("Replace "+name,()=>({replace:true}));
+  });
+  function filter(index) {
+    unused=index;
+    $("unused").setAttribute("aria-pressed",String(!!index));
+    for(const e of entries) e.tile.hidden=!!index && (!module(e) || index.has("llfx/"+e.id));
+    if(entries.length)layout();
+  }
+  function selection(on=false) {
+    selecting=on;
+    if(!on) {picked.clear();anchor=null;}
+    $("select").setAttribute("aria-pressed",String(on));
+    $("select").textContent=on?"Done":"Select";
+    for(const e of entries) {
+      if(on && portable(e))e.tile.setAttribute("aria-pressed",String(picked.has(key(e))));
+      else e.tile.removeAttribute("aria-pressed");
+    }
+    $("batch").hidden=!on;
+    group=selectedItems();
+    $("count").textContent=picked.size+" selected";
+    controls();
+  }
+  function run(action,items,report=message) {
+    if(!items.length)return;
+    const owner=device;
+    details.close();
+    return transact(async link=>{
+      const {execute}=await import("./memory-transfer.js");
+      const valid=()=>owner===device;
+      if(!valid())throw Error("Device disconnected.");
+      const cancel=$("cancel");
+      let stopped=false;
+      cancel.onclick=()=>{stopped=true;};
+      cancel.hidden=!["used","unused","with","download","pack"].includes(action);
+      let result;
+      try {
+        result=await execute(link,action,items,{device,report,ask,save,update:upgrade,send,cache,valid,
+          checkpoint:()=>{if(stopped || !valid())throw Error("Read cancelled.");},
+          conflicts,bankName,filter,usage:visible()?usage:null});
+      } finally {cancel.hidden=true;cancel.onclick=null;}
+      if(action==="delete")selection();
+      return result;
+    },report);
+  }
+  async function addMenu() {
+    const choice=await choose("Add to Memory",action=>{
+      action("From Library",()=>"library");
+      action("From Computer",()=>"files");
+      if(usage.transaction)action("New Preset Bank",()=>"bank").disabled=document.getElementById("bank-new").disabled;
+    });
+    if(choice==="library")library({});
+    if(choice==="files")$("files").click();
+    if(choice==="bank")document.getElementById("bank-new").click();
+  }
+  $("new").onclick=addMenu;
+  $("import").onclick=()=>$("files").click();
+  $("files").onchange=()=>{
+    const files=[...$("files").files];$("files").value="";
+    run("import",files);
+  };
+  panel.ondragover=event=>{event.preventDefault();panel.classList.add("dragging");};
+  panel.ondragleave=()=>panel.classList.remove("dragging");
+  panel.ondrop=event=>{
+    event.preventDefault();panel.classList.remove("dragging");
+    if(canWrite && usage)run("import",[...event.dataTransfer.files]);
+  };
+  $("select").onclick=()=>selection(!selecting);
+  $("unused").onclick=()=>{
+    selection();
+    if(unused){filter();message("");}else run("unused",entries.filter(portable));
+  };
+  $("download").onclick=()=>run("pack",selectedItems());
+  $("delete").onclick=()=>run("delete",selectedItems());
+  $("update").onclick=()=>run("update",selectedItems().filter(upgrade));
+  $("export").onclick=async()=>{
+    const rows=entries.filter(portable),selected=selectedItems();
+    const mode=await choose("Export",action=>{
+      action("Entire Memory",()=>"all");
+      if(rows.some(e=>e.kind==="bank"))action("Preset Banks",()=>"banks");
+      if(selected.length)action("Selected Items",()=>"selected");
+    });
+    if(!mode)return;
+    if(mode==="all")return run("with",rows);
+    const group=mode==="banks"?rows.filter(e=>e.kind==="bank"):selected;
+    if(!group.some(e=>e.kind==="bank"))return run("pack",group);
+    const result=await choose("Export items",action=>{
+      const effects=checkbox("Include required effects",true);
+      const boxes=group.map(e=>checkbox(e.name,true));
+      action("Export",()=>({items:group.filter((_,i)=>boxes[i].checked),with:effects.checked}));
+    });
+    if(result)run(result.with?"with":"pack",result.items);
+  };
   function report(message="",retryable=false) {
     status.textContent=message;
     status.hidden=!message;
@@ -137,6 +284,14 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
   }
   function controls(writable=canWrite) {
     canWrite=writable;
+    const blocked=!writable || !usage || map.ariaBusy==="true";
+    for(const parent of [map,$("empty")])
+      if(parent.ariaDisabled!==String(blocked))parent.ariaDisabled=String(blocked);
+    for(const id of ["new","import","select","export","unused"])$(id).disabled=blocked;
+    $("unused").hidden=!usage?.transaction;
+    $("download").disabled=blocked || !picked.size;
+    $("delete").disabled=blocked || !picked.size || !group.every(deletable);
+    $("update").disabled=blocked || !group.some(upgrade);
     $("remove").disabled=!canWrite || map.ariaBusy==="true";
     $("add").disabled=!selected || !canAdd(selected) || map.ariaBusy==="true";
   }
@@ -145,24 +300,40 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     if (!entry) {details.close();return;}
     $("name").textContent=entry.name;
     $("description").textContent=[
-      kindNames[entry.kind],
+      kindNames[entry.kind],module(entry)?categoryName(category(entry)):"",
+      upgrade(entry)?"Update available":"",
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
       entry.kind==="bank" ? entry.count+"/40 presets · "+kb(entry.allocated)+(entry.active ? " · Active" : "") :
         entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
-      usage && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
-        `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
+
       ["","Damaged","Incompatible"][entry.status],
     ].filter(Boolean).join(" · ");
-    const module=entry.kind==="llfx" || entry.kind==="nam";
-    $("add").hidden=!module || !!entry.status;
-    $("remove").hidden=!module && entry.kind!=="ir";
+    const isModule=module(entry);
+    $("add").hidden=!isModule || !!entry.status;
+    $("remove").hidden=!deletable(entry) || entry.kind==="bank";
+    const opts=$("options");
+    opts.replaceChildren();
+    if(portable(entry))button(opts,"Download",()=>run("download",[entry]));
+    if(module(entry) && cache.index && cache.revision===usage.revision)
+      $("description").textContent+=" · "+(cache.index.get("llfx/"+entry.id)?.length||0)+" presets";
+    if(entry.kind==="bank") {
+      const manage=action=>{details.close();bank(action,entry.id,message);};
+      if(!entry.active)button(opts,"Activate",()=>manage("activate"));
+      if(entry.id!==1)button(opts,"Rename",()=>manage("rename"));
+      button(opts,"Export with effects",()=>run("with",[entry]));
+      if(entry.id!==1)button(opts,"Delete",()=>run("delete",[entry]));
+    }
+    if(isModule && usage.transaction)button(opts,"Used by",()=>run("used",[entry]));
+    if(upgrade(entry))button(opts,"Update",()=>run("update",[entry]));
+    $("library").hidden=!portable(entry);
     $("remove").textContent=entry.kind==="ir" ? "Delete IR" : "Uninstall";
     $("library").textContent=entry.kind==="bank" ? "Open Presets" : entry.kind==="ir" ? "Replace in Library" : "Open Library";
     controls();
   }
   function layout() {
     width=Math.floor(map.getBoundingClientRect().width);
-    const tiles=entries.filter(e=>e.allocated);
+    const tiles=entries.filter(e=>e.allocated && !e.tile.hidden);
+    if(!tiles.length)map.style.height="0";
     if (width<=4 || !tiles.length) return;
     const minWidth=Math.min(112,width), minHeight=72;
     const height=Math.max(320,Math.ceil(tiles.length/Math.floor(width/minWidth))*minHeight);
@@ -172,7 +343,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     for (const label of labels) label.classList.remove("compact");
     const clipped=labels.filter(label=>label.scrollHeight>label.clientHeight);
     for (const label of clipped) label.classList.add("compact");
-    let names=entries.filter(e=>e.kind==="llfx").map(({tile})=>tile.firstElementChild);
+    let names=tiles.filter(e=>e.kind==="llfx").map(({tile})=>tile.firstElementChild);
     for (const name of names) name.style.fontSize="";
     for (const size of [1.05,.9,.75,.625,.5]) {
       names=names.filter(name=>name.scrollWidth>name.clientWidth || name.scrollHeight>name.clientHeight);
@@ -182,6 +353,8 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
   }
   function paint(snapshot) {
     usage=snapshot;
+    unused=null;$("unused").setAttribute("aria-pressed","false");
+    selection();
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
     entries=snapshot?.entries.slice() ?? [];
@@ -202,7 +375,18 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       button.title=e.name+" · "+info;
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
-      button.onclick=()=>{select(e);details.showModal();};
+      button.onclick=event=>{
+        if(!canWrite || map.ariaBusy==="true")return;
+        if(e.kind==="free")return addMenu();
+        if(portable(e) && (selecting || event.ctrlKey || event.metaKey || event.shiftKey)) {
+          if(event.shiftKey && anchor) {
+            const a=entries.indexOf(anchor),b=entries.indexOf(e);
+            for(const x of entries.slice(Math.min(a,b),Math.max(a,b)+1))if(portable(x) && !x.tile.hidden)picked.add(key(x));
+          } else if(picked.has(key(e)))picked.delete(key(e));else picked.add(key(e));
+          anchor=e;selection(true);return;
+        }
+        select(e);details.showModal();
+      };
       e.tile=button;
       if (!e.allocated) {
         button.textContent=button.title;
@@ -249,12 +433,14 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       (selected?.tile || entries[0]?.tile || document.getElementById("tab-memory")).focus();
     selected=null;
   };
-  $("remove").onclick=()=>{if (selected && remove(selected)) details.close();};
+  $("remove").onclick=()=>{if(selected)run("delete",[selected]);};
   $("add").onclick=()=>{const entry=selected;details.close();if (entry) add(entry);};
   $("library").onclick=()=>{const entry=selected;details.close();if (entry) library(entry);};
   function update(current) {
     if (device===current) return;
     device=current;
+    cache.index=null;cache.bank=null;
+    menu.close();message("");
     attempt=null;
     map.ariaBusy=null;
     totals();
@@ -262,7 +448,11 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     report(device ? "Reading USERSPACE…" : "Connect a pedal to view USERSPACE.");
   }
   async function sync(link,current,s,interrupted,banks) {
-    if (device!==current || !visible()) return;
+    if(device!==current)return;
+    if(!visible()) {
+      if(attempt && (attempt.revision!==s.library || attempt.banks!==banks || attempt.free!==s.free))attempt=null;
+      return;
+    }
     if (attempt?.revision===s.library && attempt.free===s.free && attempt.banks===banks) return;
     const request=attempt={revision:s.library,free:s.free,banks};
     const valid=()=>device===current && attempt===request && visible();
@@ -271,17 +461,19 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     report("Reading USERSPACE…");
     try {
       const snapshot=await readUsage(link,valid);
-      if (!valid()) return;
+      if (!valid()) {if(attempt===request)attempt=null;return;}
       if (banks && (snapshot.revision!==s.library || snapshot.free!==s.free))
         throw Error("USERSPACE changed during refresh.");
       splitBanks(snapshot,banks);
+      snapshot.rows=banks;
+      if(cache.bank!==s.bank || cache.revision!==s.library)cache.index=null;
       request.revision=snapshot.revision;
       request.free=snapshot.free;
       totals(snapshot);
       paint(snapshot);
       report();
     } catch (error) {
-      if (!valid()) return;
+      if (!valid()) {if(attempt===request)attempt=null;return;}
       if (error===interrupted) {attempt=null;return;}
       paint();
       totals({free:s.free,reserve:current.firmwareInfo?.layout==="LIB6" ? 0 : Math.min(reserveSectors*sectorBytes,s.free)});
@@ -291,5 +483,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       controls();
     }
   }
-  return {update,invalidate,sync,controls,close:()=>details.close()};
+  return {update,open:()=>{if(!attempt || !usage)invalidate();else if(width!==map.clientWidth)layout();},sync,controls,run,
+    close:()=>{details.close();menu.close();}};
+
 }
