@@ -82,5 +82,5 @@ if importlib.util.find_spec("numpy"):
 else:
     subprocess.run([sys.executable, "-m", "venv", "build/schimverb/py"], check=True)
     python = "build/schimverb/py/bin/python"
-    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:", "numpy==2.2.6"], check=True)
+    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:", "numpy==2.5.1"], check=True)
 subprocess.run([python, evidence / "pitch.py"], check=True)

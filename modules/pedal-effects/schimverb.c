@@ -56,7 +56,7 @@ typedef struct {
 
 typedef struct {
     Taps taps[2];
-    uint16_t base[4], mask[4];
+    unsigned base[4];
     unsigned bank, geometry, cursor, age;
     float fade, gain, damping, depth, rate, inject;
     float phase_l, phase_r, peak, travel_l, travel_r, step_l, step_r;
@@ -315,8 +315,6 @@ INLINE void update(Control *s, const uint8_t *p)
     unsigned first = !s->geometry;
     if (first) {
         s->base[0] = F0; s->base[1] = F1; s->base[2] = F2; s->base[3] = F3;
-        s->mask[0] = bank_mask(F0); s->mask[1] = bank_mask(F1);
-        s->mask[2] = bank_mask(F2); s->mask[3] = bank_mask(F3);
     }
     unsigned key = 1u + p[SIZE] + ((unsigned)p[PRE] << 8);
     // Spend more of the SIZE travel near the longest available lines.
@@ -368,7 +366,7 @@ INLINE void update(Control *s, const uint8_t *p)
 }
 
 // As in SCHWARZLOCH, share the tap loop across all four arms. The
-// geometry and bank indices fit in 16 bits, with no extra state.
+// 16-bit delay lengths leave space for the four fixed base addresses.
 INLINE float tank_read(const Reverb *r, unsigned base, unsigned mask, unsigned delay)
 {
     return delay <= r->s.age ? r->ring[address(r, base, mask, delay)] : 0.f;
@@ -401,7 +399,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float in_l = diffuser(r, IN_L2, 127, diffuser(r, IN_L1, 53, in[0], g), g);
         float in_r = diffuser(r, IN_R2, 163, diffuser(r, IN_R1, 79, in[1], g), g);
         for (unsigned j = 0; j < 4; ++j) {
-            unsigned base = s->base[j], mask = s->mask[j];
+            unsigned base = s->base[j], mask = base < B1 ? 8191 : 4095;
             float x = tank_read(r, base, mask, a->len[j]);
             if (s->fade != 0.f)
                 x = approach(x, tank_read(r, base, mask, b->len[j]), s->fade);
