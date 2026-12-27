@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-18764c4ec430";
+import {chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-0e8c5cc9f634";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-c70085699779";
+import {loadBuild,defaultVersion,installerVersion} from "./catalog.js?v=dist-87d8be95d1aa";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-c70085699779";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-87d8be95d1aa";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -96,7 +96,7 @@ function render() {
   if (device) $("d-fw").textContent=installedLabel(device);
 }
 async function loadManifest() {
-  const version=legacyLink ? linkedVersion : defaultVersion;
+  const version=targetVersion;
   const modern=legacyLink ? false : factorySource(device.id) ? null : modernHint(device.id);
   if (build?.version===version && (modern===null ? build.packageFor :
       build.image && modern===["BlackBox_975","BlackBox_977"].includes(build.product))) return;
@@ -150,7 +150,7 @@ async function install(resume,withBackup=false) {
   const migrate=relocate || migration(selected,build);
   const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
   const withBasic=!relocate && !legacyLink && $("basic-modules").checked;
-  let flashed=false, cancelled=false, recovered=false, warning;
+  let flashed=false, cancelled=false, recovered=false, warning, completed;
   const firmwareProgress=(kind,n)=>progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
   writing = true;
   render();
@@ -187,7 +187,7 @@ async function install(resume,withBackup=false) {
           progress(pct<14?"verify":pct<40?"loader":pct<96?"write":"reboot",undefined,withBasic,pct);
         },reset,log);
         warning=returned.warning;
-        if (returned.build.version!==defaultVersion) {
+        if (returned.build.version!==targetVersion) {
           recovered=true;
           return;
         }
@@ -213,7 +213,6 @@ async function install(resume,withBackup=false) {
         } finally { link.close(); }
         if(!modules) progress("done");
       }
-      firmwareInstalled(build.version);
       if (modules) {
         progress("done",undefined,true);
         const warning="Please wait. Do not disconnect USB.";
@@ -258,8 +257,8 @@ async function install(resume,withBackup=false) {
       setPercent(100);
       drawSteps();
     }
-    $("msg").textContent = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
-    if (warning) $("msg").textContent+=" · "+warning;
+    completed = "Completed · Package sent · " + build.displayLabel + " · "+((performance.now()-started)/1000).toFixed(1)+" s";
+    if (warning) completed+=" · "+warning;
   } catch (error) {
     log(error.message);
     const details=!relocate && !lib6Writers.includes(selected.id.text) && /\b(?:LIB\d|NOR|SPL|JLFS|VM|Legacy|Modern)\b/i.test(error.message) ?
@@ -268,10 +267,30 @@ async function install(resume,withBackup=false) {
       (flashed ? "Firmware installed. Basic Pack installation cancelled." : resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
       (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
   } finally {
-    log($("msg").textContent);
+    const outcome=$("msg").textContent;
+    const sent=flashed && build;
+    const expected=sent && !legacyLink && sent.layout==="LIB6" ? sent : null;
+    if (expected) $("msg").textContent="Verifying "+expected.label+" after restart…";
     $("install-progress").hidden=true;
     writing = false;
     await connect();
+    if (expected) {
+      const info=device?.firmwareInfo;
+      if (device?.id.text!==expected.product || info?.build!==expected.build ||
+          info.version!==expected.version || info.profile!==expected.profile ||
+          info.layout!==expected.layout || info.abi!==expected.llfxAbi) {
+        const detail=completed ? warning : outcome.replace(/^Firmware installed\. /,"");
+        $("msg").textContent="Package sent. Could not confirm "+expected.label+" after restart. Reconnect to check the installed version."+
+          (detail ? " "+detail : "");
+      } else {
+        $("msg").textContent=completed || outcome;
+        firmwareInstalled(expected.version);
+      }
+    } else if (sent) {
+      if (completed) $("msg").textContent=completed;
+      firmwareInstalled(sent.version);
+    }
+    log($("msg").textContent);
   }
 }
 async function saveBackup(link) {
@@ -466,7 +485,9 @@ const linkedVersion=query.get("version");
 // Only a matching interrupted loader may resume a pinned archive image.
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
+const targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
 $("recommended").hidden=legacyLink;
+$("recommended").textContent=targetVersion===defaultVersion ? "Recommended" : "Testing";
 $("advanced").hidden=query.get("recovery")!=="advanced";
 if (!$("advanced").hidden) $("advanced-options").open=true;
 $("clean-install").onchange=()=>{
@@ -476,7 +497,7 @@ $("clean-install").onchange=()=>{
 bindTelemetryPreference($("installation-statistics"));
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+defaultVersion;
+$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
 export const ready=Promise.resolve();
 
 {

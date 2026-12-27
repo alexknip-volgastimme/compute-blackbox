@@ -9,6 +9,12 @@ const builds = [
   release("0.9.4", "92d508ea1f2d1acf1a888371ea773901cb6d153fda55eaa85c54e69af6cb1e2f"),
 ];
 export const defaultVersion = builds[0].version;
+// Only an exact, explicit version link can opt into a testing pair.
+const testing = [
+  release("0.9.5-fix", "68db7181e8194f2753b715f465b6c4d10608fbf38dbceeda3cf8fc5ce507edf3"),
+];
+export const installerVersion = requested =>
+  testing.find(entry => entry.version === requested)?.version ?? defaultVersion;
 const archivedPairs = {
   "0.9.3": [
     {...release("0.9.3", "9032b76678d27ee254f9756e6237e591851c9619ddf0aa2eaa1d417d6de21148"),
@@ -30,9 +36,11 @@ async function getBytes(url) {
 }
 
 export async function loadBuild(version, modern=false, previous=0) {
-  let build = previous && archivedBuildCount(version) ? archivedPairs[version][previous-1] : builds.find(entry => entry.version === version);
+  if (version==="0.9.5") throw Error("Withdrawn COMPUTE build");
+  let build = previous && archivedBuildCount(version) ? archivedPairs[version][previous-1] :
+    builds.find(entry => entry.version === version) ?? testing.find(entry => entry.version === version);
   if (!build) {
-    const {archive} = await import("./firmware-archive.js?v=archive3-"+defaultVersion);
+    const {archive} = await import("./firmware-archive.js?v=archive4-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
   }
   if (!build) throw new Error("Unknown COMPUTE build");
@@ -45,9 +53,9 @@ export async function loadBuild(version, modern=false, previous=0) {
   // Stock MIDI has no trustworthy physical profile. Defer the only FWSC
   // request until the staged backup reveals the native JLFS boundary.
   if (modern===null) {
-    if (version!==defaultVersion || !build.paired || packages.length!==2 ||
+    if (version!==installerVersion(version) || meta.version!==version || !build.paired || packages.length!==2 ||
         !packages.every(entry=>entry.layout==="LIB6")) throw Error("Invalid factory release");
-    return {version,label,layout:"LIB6",llfxAbi:meta.llfxAbi,packageFor:modern=>load(modern)};
+    return {version,selection:version,build:meta.build,label,layout:"LIB6",llfxAbi:meta.llfxAbi,packageFor:modern=>load(modern)};
   }
   return load(modern);
 

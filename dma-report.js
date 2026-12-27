@@ -7,7 +7,27 @@ const hex=n=>"0x"+n.toString(16).padStart(8,"0");
 const reasons=["not tested","no scratch RAM","resources / busy","start failed","DMA fault","timeout",
   "measured over budget","passed","no valid window","NAM miss","no NAM job","history veto",
   "temporary floor","LLFX minimum","pinned size","worker maximum","USB admission","estimate over limit",
-  "direct start","cold start fault","worker / FFT failure"];
+  "direct start","cold start fault","worker / FFT failure","retry cooldown","resource conflict"];
+function estimateSources(bits) {
+  return [bits&32 && "LLFX cost cache",bits&64 && "live slot peak",bits&128 && "worker allowance"]
+    .filter(Boolean);
+}
+function admissionMasks(p) {
+  const allowed=[],direct=[],probes=[],measured=[];
+  for (const [i,n] of frames.entries()) {
+    const o=28+12*i, flags=p[o+9];
+    if (flags&4) measured.push(n);
+    if (!(p[25] & (1<<modes[i])) && !(flags&2)) continue;
+    allowed.push(n);
+    if (!(flags&2)) direct.push(n);
+    if (p[25] & (1<<modes[i])) probes.push(n);
+  }
+  const range=allowed.length ? allowed[0]+"–"+allowed.at(-1) : "none";
+  return "  Allowed DMA "+range+" · compatible before history "+(allowed.join("/") || "none")+
+    " · without veto "+(direct.join("/") || "none")+" · probe candidates before guards "+(probes.join("/") || "none")+
+    (p[10]&28 ? " · probe blocked by USB / REAMP" : p[26]===21 ? " · probe blocked by cooldown" : "")+
+    " · measured sizes "+measured.length;
+}
 const triggers=["edit","hold","toggle","topology","pressure","services","recheck","recovery"];
 const overrides=["preset","safe ≥16","fixed 32","fixed 64","fixed 128"];
 const recovery=["none","downshift","USB / service change","busy","no measured peak","high load (>85%)",
@@ -55,7 +75,7 @@ function historyLines(history) {
       " · EQ "+eq+" · override "+overrides[override],
       "  LLFX minimum / floor / effective "+[declared,floor,effective].join(" / ")+" · eligible "+sizes(eligible)+
       " · trial "+(reasons[trial] ?? trial)+" · qualified "+sizes(qualified)+" · failed "+sizes(failed)+
-      " · budget veto "+sizes(budget)+" · fault veto "+sizes(faults));
+      " · budget veto "+sizes(budget)+" · fault veto "+sizes(faults),admissionMasks(p));
     const workers=["busy","wet","SPL2","NAM","sync tail"].filter((_,i)=>worker&(2<<i));
     lines.push("  CPU1 "+(worker&1 ? "online" : "offline")+(workers.length ? " · "+workers.join(", ") : "")+
       " · recovery "+(state&1)+" · topology "+((state>>1)&1)+" · backoff "+(state>>2),
@@ -64,7 +84,8 @@ function historyLines(history) {
     for (const [i,n] of frames.entries()) {
       const o=28+12*i,[reason,bits,limit,count]=p.subarray(o+8,o+12);
       if (!reason && !bits && !word(o)) continue;
-      const tags=[reasons[reason] ?? reason,bits&1 && "measured",bits&2 && "veto",bits&16 && "bank failure",
+      const tags=[reasons[reason] ?? reason,...estimateSources(bits),word(o) && !(bits&225) && "profile / reservation",
+        bits&1 && "measured",bits&2 && "veto",bits&16 && "bank failure",
         bits&4 && !(bits&8) && "no pair"].filter(Boolean);
       lines.push("  DMA"+n+" · "+tags.join(" · ")+" · estimate "+(word(o) || "–")+" · "+
         (bits&4 ? "trial" : kind===4 && n===previous ? "prior pair" : "forecast")+
@@ -121,7 +142,7 @@ export function dmaLines(page,chain,table=[],history) {
   const rows=frames.map((size,i)=>{
     const p=28+12*i, [reason,bits,limit,faults]=page.subarray(p+8,p+12);
     const tested=!!(bits&4), valid=!!(bits&8);
-    const tags=[bits&1 && "measured input",bits&2 && "veto",bits&16 && "bank failure"].filter(Boolean);
+    const tags=[...estimateSources(bits),bits&1 && "measured input",bits&2 && "veto",bits&16 && "bank failure"].filter(Boolean);
     return {size,tested,fields:[size,u32(p) || "–",tested ? capped(u16(p+4),65535) : "–",u16(p+6) || "–",
       limit ? limit+"%" : "–",tested ? (page[24] ? 24*(2+2*size) : 0) : "–",tested ? (valid ? "yes" : "no") : "–",
       tested ? capped(faults,255) : "–", [reasons[reason] ?? reason,...tags].join(" · ")]};
