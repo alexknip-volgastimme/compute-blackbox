@@ -2430,6 +2430,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const refreshCatalog=(reload=true)=>refresh(reload).catch(e=>status(e.message,true,false));
   $("library-search").oninput=$("library-filter").onchange=controls;
   $("library-refresh").onclick=()=>refreshCatalog();
+  window.addEventListener("compute-library-updated",async()=>{
+    await pending.catch(()=>{});
+    await refreshCatalog();
+  });
   $("library-update-all").onclick=()=>{
     return transact(async link=>{
       status("Checking GitHub and installed modules…");

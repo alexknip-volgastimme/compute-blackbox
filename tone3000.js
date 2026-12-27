@@ -88,6 +88,7 @@ function sourceURL(raw) {
 }
 
 export async function selectTone(format,destination,signal,{cacheFiles=true}={}) {
+  if (navigator.onLine===false) throw Error("TONE3000 requires an internet connection.");
   if(busy) return;
   busy=true;
   try {

@@ -115,6 +115,7 @@ export function compileDevPreset(spec,images) {
   return bytes;
 }
 export async function fetchDevPreset(installed) {
+  if (globalThis.navigator?.onLine===false) throw Error("Dev Preset requires an internet connection.");
   const url=new URL(devPresetURL);
   url.searchParams.set("refresh",crypto.randomUUID());
   const response=await fetch(url,{cache:"no-store"});

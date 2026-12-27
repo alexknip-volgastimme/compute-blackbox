@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04070d">
-<link rel="icon" href="./icons/editor.ico?v=classic-c">
-<link rel="icon" type="image/svg+xml" sizes="any" href="./icons/editor.svg?v=classic-c">
-<link rel="apple-touch-icon" sizes="180x180" href="./icons/editor-180.png?v=classic-c">
+<link rel="manifest" href="./chocolate.webmanifest">
+<script defer src="install-web-app.js?v=1"></script>
+<link rel="icon" type="image/svg+xml" sizes="any" href="./icons/chocolate.svg">
+<link rel="apple-touch-icon" sizes="192x192" href="./icons/chocolate-192.png">
 <title>COMPUTE — Chocolate Editor</title>
-<link rel="stylesheet" href="compute.css?v=pono">
-<link rel="stylesheet" href="editor.css?v=midi-list-072">
+<link rel="stylesheet" href="editor.css?v=editor-perf-1">
 <link rel="stylesheet" href="chocolate/style.css?v=073">
+<script defer src="editor-offline.js"></script>
 </head>
 <body>
 <main class="wrap" id="editor-view">
@@ -58,6 +59,8 @@
     <a href="NOTICE.txt">Credits &amp; licenses</a>
     <button id="backup" hidden>Download first backup</button>
     <button id="latest" hidden>Download latest session backup</button>
+    <span id="offline-state"></span>
+    <button type="button" id="install-web-app" hidden>Install web app</button>
   </footer>
 </main>
 <script type="module" src="chocolate/editor.js?v=090"></script>

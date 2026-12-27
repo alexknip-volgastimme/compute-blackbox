@@ -108,7 +108,7 @@ export function memoryDetails(row) {
 }
 
 // The public editor and its library come from the same Pages deployment.
-export const catalogURL=globalThis.location?.hostname==="alexknip-volgastimme.github.io"
+export const catalogURL=import.meta.url.startsWith("http")
   ? new URL("./modules/catalog.json",import.meta.url).href
   : "https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/main/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL,legacy=false) {

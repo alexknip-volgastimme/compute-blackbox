@@ -1,0 +1,28 @@
+{
+  "name": "COMPUTE Demo Editor",
+  "short_name": "Demo Editor",
+  "id": "./editor.html?demo=1",
+  "start_url": "./editor.html?demo=1",
+  "scope": "./editor.html",
+  "display": "standalone",
+  "background_color": "#04070d",
+  "theme_color": "#0d0d0b",
+  "icons": [
+    {
+      "src": "./icons/editor-192.png?v=classic-c",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/editor-512.png?v=classic-c",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/editor-maskable-512.png?v=classic-c",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

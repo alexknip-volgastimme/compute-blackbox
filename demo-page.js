@@ -14,6 +14,7 @@ document.querySelector(".appbar h1+span").textContent="Demo Editor";
 const installerLink=document.querySelector('.appbar a[href="index.html"]');
 installerLink.textContent="Real editor";
 installerLink.href="editor.html";
+hide($("open-demo"));
 hide($("transport"));hide($("connect"));hide($("pedal-version"));
 hide(document.querySelector('.tabs a[href="#copilot"]'));
 hide($("nomidi"));

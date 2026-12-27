@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 16 16" role="img" aria-label="Chocolate Editor">
+  <rect width="16" height="16" rx="3" fill="#ffa600"/>
+  <rect x="1" y="5" width="14" height="6" rx="1" fill="#0d0d0b"/>
+  <path fill="#ffa600" d="M7 6h2v1H7zM2.5 8h2v2h-2zM5.5 8h2v2h-2zM8.5 8h2v2h-2zM11.5 8h2v2h-2z"/>
+</svg>
