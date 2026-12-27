@@ -115,8 +115,9 @@ def layout(page):
     if fixture.exists():
         page.evaluate("image=>window.ui=peer.install(Uint8Array.from(image)).id",list(fixture.read_bytes()))
     page.evaluate("document.fonts.ready")
-    for count,parallel in [(3,0),(5,0),(8,0),(16,0),(3,1),(5,1),(8,1),(14,1)]:
+    for count,parallel in [(3,0),(5,0),(8,0),(16,0),(3,1),(5,1),(8,1),(14,1),(0,0)]:
         page.evaluate("""([count,parallel])=>{
+          if (!count) return document.getElementById("live-new").click();
           const mods=[...peer.modules.values()], comp=mods.find(m=>m.name==="FET COMP");
           peer.working.slots.fill(null);
           peer.seed(Array.from({length:count},(_,i)=>i===1 && window.ui?peer.modules.get(ui):comp));
@@ -131,6 +132,8 @@ def layout(page):
               const el=s=>document.querySelector(s), rect=s=>el(s).getBoundingClientRect();
               const sound=rect('.sound'),chain=el('#live-chain'), box=rect('#block'), area=rect('#live-controls');
               const css=s=>getComputedStyle(el(s));
+              const edge=rect('.presets').right+parseFloat(css('.sound').paddingLeft);
+              const aligned=s=>Math.abs(rect(s).left-edge)<=1;
               const right=rect('#live-chain').right,left=rect('#live-chain').left;
               chain.scrollLeft=0;
               const start=chain.querySelector('.io')?.getBoundingClientRect().left;
@@ -139,13 +142,14 @@ def layout(page):
               chain.scrollLeft=0;
               return [document.documentElement.scrollWidth<=innerWidth,box.width<=1024,
                 Math.abs(area.left-rect('#live-editor').left)<=2 && rect('.presets').left===area.left, left>=sound.left+1,right<=sound.right-1,
-                innerWidth<=700 || (start===undefined ? rect(".cap-io").left>=sound.left && rect(".cap-io:last-child").right<=sound.right : start>=left-1 && end<=right+1),
+                innerWidth<=700 || ['.preset-head','.performance-row','.chain-wrap','.sound-tools'].every(aligned) && (!box.width || aligned('#block')),
+                innerWidth<=700 || (start===undefined ? aligned(".cap-io") && rect(".cap-io:last-child").right<=sound.right : start>=left-1 && end<=right+1),
                 css('.sound').backgroundColor==='rgb(12, 17, 27)',css('#block').backgroundColor==='rgb(16, 23, 34)',
                 css('.presets').backgroundColor==='rgb(7, 11, 19)',css('.sound').borderLeftWidth==='0px',
                 ['borderTopWidth','borderBottomWidth'].every(k=>css('.chain-wrap')[k]===(innerWidth>700?'1px':'0px'))]
             }""")
             assert all(result),(count,parallel,width,result)
-            if width>700 and fixture.exists():
+            if count and width>700 and fixture.exists():
                 axis=page.locator("#block").bounding_box()["x"]
                 page.locator('[data-slot="1"] .tsel').click()
                 expect(page.locator(".ui4")).to_be_visible()

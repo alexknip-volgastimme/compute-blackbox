@@ -52,10 +52,13 @@ jobs:
           git diff -U0 -- web ':!*.llfx' ':!web/modules/catalog.json' | cut -c1-220
           node tests/agent_llfx.mjs
           # The temporary workflow is not part of the release tree.
-          mapfile -t paths < <(git diff --name-only origin/main -- modules tests web)
+          mapfile -t paths < <(git diff --name-only ba590de459edea997cc38083d532cdee12b7dca0 -- modules tests web)
           printf '%s\n' "${paths[@]}"
-          python3 tools/agent_checks.py --base origin/main --plan --paths "${paths[@]}"
-          python3 tools/agent_checks.py --base origin/main --paths "${paths[@]}"
+          python3 tools/agent_checks.py --base ba590de459edea997cc38083d532cdee12b7dca0 --plan --paths "${paths[@]}"
+          # New live pitch voice: 1,344 floats, reverse edge and controls,
+          # plus up to 4 KiB of native SOLA/filter code. No global limit changes.
+          echo '{"stateBytes":5828,"packageBytes":4096}' > "$RUNNER_TEMP/schim-budget.json"
+          python3 tools/agent_checks.py --base ba590de459edea997cc38083d532cdee12b7dca0 --limits "$RUNNER_TEMP/schim-budget.json" --paths "${paths[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: schim-dly-v2
