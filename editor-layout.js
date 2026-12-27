@@ -2,7 +2,21 @@
 import {isHexAccent} from "./module-ui.js?v=ui-081";
 
 // Only called for an explicit, validated UI 4 definition.
-export function editorGrid(h,editor,widgets,palette) {
+// Repeated selector pairs with a bipolar amount form a routing matrix.
+// Require matching captions so sharing column headings never drops a label.
+export function matrixFields(layout,params) {
+  const fields=new Map();
+  for(const {table} of layout?.editor?.blocks||[]) {
+    if(!table || table.length<2 || table[0].length!==3) continue;
+    if(table.every(row=>row.every((k,c)=>layout.fields[k].widget===(c===2?5:2) &&
+        params[k].name===params[table[0][c]].name))) {
+      table.forEach((row,i)=>row.forEach(k=>fields.set(k,{row:i+1,caption:params[k].name})));
+    }
+  }
+  return fields;
+}
+
+export function editorGrid(h,editor,widgets,palette,matrix) {
   const grid=h("div",{className:"ui4"});
   grid.style.setProperty("--columns",editor.columns);
   for(const block of editor.blocks) {
@@ -15,14 +29,25 @@ export function editorGrid(h,editor,widgets,palette) {
     if(isHexAccent(accent)) box.style.setProperty("--ink",accent);
     box.style.gridColumn="span "+block.span;
     const table=block.table && h("table",{});
+    const compact=table && matrix.has(block.table[0][0]);
+    if(compact) {
+      table.className="ui4-matrix";
+      const head=h("tr",{},h("th",{scope:"col",textContent:"#"}));
+      for(const field of block.table[0]) head.append(h("th",{scope:"col",
+        textContent:matrix.get(field).caption}));
+      table.append(h("thead",{},head));
+    }
+    const body=compact ? h("tbody",{}) : table||box;
     for(const row of block.table||block.rows) {
       const line=h(table?"tr":"div",{className:table?"":"ui4-row"});
+      if(compact) line.append(h("th",{scope:"row",textContent:matrix.get(row[0]).row}));
       for(const field of row) {
         const widget=widgets[field];
         if(widget) line.append(table?h("td",{},widget):widget);
       }
-      (table||box).append(line);
+      body.append(line);
     }
+    if(compact) table.append(body);
     if(table) box.append(table);
     grid.append(box);
   }
@@ -78,7 +103,7 @@ export function gridLearn(h,grid,targets,slot,demo,read,send) {
   return bar;
 }
 
-export function editorControl(h,p,style,k,bindSlider,format) {
+export function editorControl(h,p,style,k,bindSlider,format,linear=false) {
   const bipolar=style===5, knob=style===4||bipolar;
   const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value,
     ariaLabel:p.name,disabled:!!p.readOnly});
@@ -96,7 +121,9 @@ export function editorControl(h,p,style,k,bindSlider,format) {
     const n=Number(slider.value), progress=(n-p.min)/(p.max-p.min||1);
     output.value=format(n);
     slider.setAttribute("aria-valuetext",output.value);
-    if(knob) {
+    if(linear) {
+      slider.style.setProperty("--position",progress*100+"%");
+    } else if(knob) {
       dial.style.setProperty("--angle",(progress*270-135)+"deg");
       dial.style.setProperty("--start",(bipolar?Math.min(progress,.5)*270:0)+"deg");
       dial.style.setProperty("--end",(bipolar?Math.max(progress,.5):progress)*270+"deg");
@@ -108,7 +135,10 @@ export function editorControl(h,p,style,k,bindSlider,format) {
       } else button.setAttribute("aria-pressed",String(n===p.min+j*p.step));
     }
   }
-  if(knob) {
+  if(linear) {
+    control.classList.add("ui4-fader");
+    control.append(slider,output);
+  } else if(knob) {
     dial=h("div",{className:"ui4-dial"+(bipolar?" bipolar":""),title:"Drag vertically, Shift for fine adjustment"},slider);
     control.append(dial,output);
     // Keep the native range for keyboard navigation and assistive technology.

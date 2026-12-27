@@ -549,3 +549,53 @@ footer {padding:10px 0}
 @container (max-width:409px) {
   .ui4-row:has(>:nth-child(4):last-child)>* {flex-basis:40%}
 }
+@media (min-width: 701px) {
+  #block:has(.ui4) {max-width:1120px}
+  .ui4 .ui4-row {justify-content:center}
+  .ui4-row>.ui4-control {max-width:140px}
+}
+@media (min-width: 701px) and (pointer:fine) {
+  .ui4 .ui4-dial {width:44px}
+  .ui4-dial::after {inset:4px;background-size:2px 11px,auto}
+  .ui4 .ui4-control {gap:3px;margin:4px 0}
+}
+
+/* Shared column labels and a signed slider keep repeated routes on one line. */
+.ui4-matrix th {font:inherit;text-align:left;color:var(--dim);padding:3px 6px}
+.ui4-matrix th:first-child {text-align:center;width:2em;color:var(--accent,var(--dim))}
+.ui4-matrix th:last-child {width:40%}
+.ui4-matrix td {padding:3px 6px;border-width:1px 0}
+#block .ui4-matrix td :is(.choice,.ui4-fader)>span {display:none}
+#block .ui4-matrix .ui4-fader {
+  grid-template-columns:minmax(0,1fr) 4.5em;align-items:center;margin:0;gap:6px
+}
+.ui4-fader output {justify-self:end;cursor:pointer}
+.ui4-fader[data-cc]::after {grid-column:1/-1}
+#editor-view #block .ui4-fader input[type=range] {
+  --color:var(--accent,var(--paper));
+  appearance:none;width:100%;margin:0;padding:0;border:0;cursor:ew-resize;
+  background:
+    linear-gradient(var(--dim),var(--dim)) center/1px 16px no-repeat,
+    linear-gradient(to right,var(--line) min(50%,var(--position)),var(--color) min(50%,var(--position)) max(50%,var(--position)),var(--line) max(50%,var(--position))) center/calc(100% - 14px) 4px no-repeat
+}
+.ui4-fader input::-webkit-slider-thumb {appearance:none;width:14px;height:14px;border-radius:50%;background:var(--color)}
+.ui4-fader input::-moz-range-thumb {width:14px;height:14px;border:0;border-radius:50%;background:var(--color)}
+@container (max-width:540px) {
+  .ui4-matrix,.ui4-matrix :is(thead,tbody) {display:block}
+  .ui4-matrix tr {display:grid;grid-template-columns:1.6em repeat(2,minmax(0,1fr));align-items:center}
+  .ui4-matrix th:first-child {width:auto;grid-row:1/-1}
+  .ui4-matrix thead th:last-child {display:none}
+  .ui4-matrix td:last-child {grid-column:2/-1;border:0}
+  #block .params .ui4-matrix td .choice {min-width:0}
+  #block .ui4-matrix .ui4-fader {grid-template-columns:auto minmax(0,1fr) 4em}
+  #block .ui4-matrix td .ui4-fader>span {display:block;font-size:.875em;color:var(--dim)}
+}
+@media (min-width:2400px) {
+  .sound:has(#block .ui4) {
+    display:grid;grid-template-columns:minmax(0,1120px) 1120px;
+    column-gap:16px;align-content:start;align-items:start;
+    grid-template-rows:repeat(5,max-content);
+  }
+  .sound:has(#block .ui4)>:not(#block) {grid-column:1;min-width:0}
+  .sound:has(#block .ui4)>#block {grid-column:2;grid-row:1/6}
+}

@@ -3,7 +3,7 @@
 // live controls generated from its descriptors, and a separate saved bank.
 import {auto,mixBytes,sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
 import {isHexAccent} from "./module-ui.js?v=ui-081";
-import {editorGrid,editorControl,gridLearn} from "./editor-layout.js";
+import {editorGrid,editorControl,gridLearn,matrixFields} from "./editor-layout.js";
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
@@ -1057,6 +1057,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const update of relabel) update();
     }
     const tree=layout?.version>=2;
+    const matrix=matrixFields(layout,params);
     const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
     const widgets=params.map((p,k)=>{
       if (!tree && p.hidden) return null;
@@ -1083,7 +1084,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const scaleText=n=>p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute")
         : p.choices ? choiceText(p.choices[(n-p.min)/p.step]) : String(n)+(p.ms?" ms":p.percent?" %":"");
       if(layout?.editor && style>=4) {
-        const widget=editorControl(h,p,style,k,bindSlider,scaleText);
+        const widget=editorControl(h,p,style,k,bindSlider,scaleText,matrix.has(k));
         if(paired) relabel.push(widget.refreshScale);
         return widget;
       }
@@ -1321,7 +1322,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       setup.classList.add("instance-setup");
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
-    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette);
+    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette,matrix);
     const learnTargets=[];
     if(grid) ordered.push(grid);
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
@@ -1334,6 +1335,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
       if(placed.has(k)) {
+        const name=matrix.has(k) ? p.name+" "+matrix.get(k).row : p.name;
+        if(matrix.has(k)) widget.querySelector("select,input,button")?.setAttribute("aria-label",name);
         if(!p.readOnly) {
           const reset=()=>{
             if(state!==s || working || locked || p.initial===undefined) return;
@@ -1343,12 +1346,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           };
           widget.ondblclick=e=>{if(!e.target.closest("button")) reset();};
           widget.onkeydown=e=>{if(e.key==="Delete" && !e.target.classList.contains("learn-target")) {e.preventDefault();reset();}};
-          const label=widget.querySelector("span");
+          const label=widget.querySelector(".ui4-fader > output") || widget.querySelector("span");
           if(label) {
             label.title="Reset to default";
             label.onclick=e=>{e.preventDefault();reset();};
           }
-          if(midi && p.name!=="FOOT SOURCE") learnTargets.push({widget,field:k,kind:foot?3:1,name:p.name});
+          if(midi && p.name!=="FOOT SOURCE") learnTargets.push({widget,field:k,kind:foot?3:1,name});
         }
         continue;
       }
