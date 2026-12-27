@@ -569,7 +569,7 @@ footer {padding:10px 0}
   #block .ui4-block>:is(h4,summary) {margin:0 0 2px;font:600 .6875rem/1.2 var(--control-font)}
   .ui4 .ui4-row {gap:2px}
   .ui4 .ui4-row>.ui4-control {flex-basis:49px;max-width:104px}
-  .ui4 .ui4-dial {width:34px;--line:#586c82}
+  .ui4 .ui4-dial {width:34px;--line:rgb(73 93 115 / 40%)}
   .ui4-dial::after {
     inset:5px;box-shadow:0 0 0 2px var(--surface);
     background:linear-gradient(var(--paper),var(--paper)) center 2px/2px 10px no-repeat,#354558
