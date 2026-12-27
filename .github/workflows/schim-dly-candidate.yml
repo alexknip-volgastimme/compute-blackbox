@@ -51,8 +51,11 @@ jobs:
           git hash-object web/modules/{controls.json,catalog.json,pedal-effects-v1/SHA256SUMS}
           git diff -U0 -- web ':!*.llfx' ':!web/modules/catalog.json' | cut -c1-220
           node tests/agent_llfx.mjs
-          python3 tools/agent_checks.py --base origin/main --plan
-          python3 tools/agent_checks.py --base origin/main
+          # The temporary workflow is not part of the release tree.
+          mapfile -t paths < <(git diff --name-only origin/main -- modules tests web)
+          printf '%s\n' "${paths[@]}"
+          python3 tools/agent_checks.py --base origin/main --plan --paths "${paths[@]}"
+          python3 tools/agent_checks.py --base origin/main --paths "${paths[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: schim-dly-v2
