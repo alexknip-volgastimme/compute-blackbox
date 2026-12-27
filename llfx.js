@@ -746,7 +746,8 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
   let route={};
   if (splitMerge) {
     if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
-    route={pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]};
+    if (splitMerge===12 && (b[18]&16)) route.dmaCache=true;
+    Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
     if (splitMerge===12) {
       if (!(b[18]&64)) throw Error("Missing Split/Merge controls.");
       Object.assign(route,{mode:(b[18]>>1)&3,manual:(b[18]>>3)&1,mix:[b[13],b[14],b[15],b[52]],balance:50});
