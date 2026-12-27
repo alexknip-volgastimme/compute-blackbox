@@ -1,6 +1,6 @@
 # <img src="docs/screenshots/compute-wordmark.svg" width="264" alt="COMPUTE" />
 
-Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. Run a hand-built fuzz model into a clean amp, shift a chord through a 16-step sequence or freeze a note into a stereo cloud.
+Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. Shift a chord through a 16-step sequence, freeze a note into a stereo cloud or run a model of a hand-built fuzz pedal into a clean amp.
 
 [**0.792 ms from analog input to analog output**](#audio-engine--latency) with three effects active at 48 kHz in a hardware test.
 
@@ -9,14 +9,6 @@ Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. R
 <p align="center">
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
 </p>
-
-## Circuit Profiling
-
-[**AMPERE DISTORTION**](modules/pedal-effects/README.md#ampere-distortion) started as a one-off, hand-built pedal. The model reproduces the original circuit’s asymmetric clipping and response to picking dynamics. GAIN and BASS feed the same clipping stage, so the bass control changes how hard the low strings distort.
-
-[**CHORUS BBD**](modules/pedal-effects/chorus-bbd.c) reproduces the uneven sweep of a hand-built bucket-brigade chorus. As the delay gets longer, the top end softens. The original pedal runs in mono. The model adds optional stereo expansion.
-
-Circuit Profiling combines schematics with measurements of real pedals. The models run directly on the Black Box, with controls that respond in real time. [Circuit models](#more-circuit-models) · [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
 ## Experimental sound
 
@@ -30,6 +22,14 @@ Circuit Profiling combines schematics with measurements of real pedals. The mode
   <img src="docs/evidence/0.4.5/screens/nebelmaschine.png" width="180" alt="NEBELMASCHINE grain controls on the pedal" />
   <img src="docs/evidence/0.4.6/setup1.png" width="180" alt="STRECKWERK SETUP page" />
 </p>
+
+## Circuit Profiling
+
+[**AMPERE DISTORTION**](modules/pedal-effects/README.md#ampere-distortion) started as a one-off, hand-built pedal. The model reproduces the original circuit’s asymmetric clipping and response to picking dynamics. GAIN and BASS feed the same clipping stage, so the bass control changes how hard the low strings distort.
+
+[**CHORUS BBD**](modules/pedal-effects/chorus-bbd.c) reproduces the uneven sweep of a hand-built bucket-brigade chorus. As the delay gets longer, the top end softens. The original pedal runs in mono. The model adds optional stereo expansion.
+
+Circuit Profiling combines schematics with measurements of real pedals. The models run directly on the Black Box, with controls that respond in real time. [Circuit models](#more-circuit-models) · [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
 ## Audio engine & latency
 
