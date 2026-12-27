@@ -1,0 +1,29 @@
+{
+  "id": "0x53435642",
+  "name": "SCHIMVERB",
+  "version": 1,
+  "category": "REV",
+  "origin": "COMPUTE",
+  "abi_minor": 5,
+  "audio_headroom": true,
+  "host_controls": true,
+  "sample_rate": 48000,
+  "state_bytes": 56936,
+  "latency_frames": 0,
+  "sync_tail_ms": 600,
+  "parameters": [
+    {"name":"DECAY","min":0,"max":100,"default":60,"step":1,"bits":8},
+    {"name":"SIZE","min":0,"max":100,"default":65,"step":1,"bits":8},
+    {"name":"TONE","min":0,"max":100,"default":50,"step":1,"bits":8},
+    {"name":"PITCH","min":0,"max":24,"default":24,"step":1,"bits":8,
+     "choices":["-12 st","-11 st","-10 st","-9 st","-8 st","-7 st","-6 st","-5 st","-4 st","-3 st","-2 st","-1 st","0 st","+1 st","+2 st","+3 st","+4 st","+5 st","+6 st","+7 st","+8 st","+9 st","+10 st","+11 st","+12 st"]},
+    {"name":"SHIMMER","min":0,"max":100,"default":50,"step":1,"bits":8},
+    {"name":"WET","min":0,"max":67,"default":53,"step":1,"unit":"wet_db","bits":8},
+    {"name":"DRY","min":0,"max":67,"default":61,"step":1,"unit":"dry_db","bits":8},
+    {"name":"PRE-DELAY","min":0,"max":125,"default":20,"step":1,"unit":"ms","bits":8},
+    {"name":"MOD DEPTH","min":0,"max":100,"default":40,"step":1,"bits":8},
+    {"name":"MOD RATE","min":0,"max":100,"default":30,"step":1,"bits":8,
+     "display":{"unit":"Hz","curve":"polynomial","points":[0.12,0.54,0.78]}}
+  ],
+  "host_tails": {"index":10,"default":true,"bits":1}
+}

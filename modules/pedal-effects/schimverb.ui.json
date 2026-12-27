@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "primary": [
+    "DECAY", "SIZE", "TONE", "PITCH", "SHIMMER", "WET", "DRY",
+    {"title":"MORE","editor":"MORE","fields":["PRE-DELAY","MOD DEPTH","MOD RATE"]}
+  ],
+  "controls": {
+    "DECAY": {"widget":"knob"},
+    "SIZE": {"widget":"knob"},
+    "TONE": {"widget":"knob"},
+    "PITCH": {"widget":"bipolar"},
+    "SHIMMER": {"widget":"knob"},
+    "WET": {"widget":"knob"},
+    "DRY": {"widget":"knob"}
+  }
+}
