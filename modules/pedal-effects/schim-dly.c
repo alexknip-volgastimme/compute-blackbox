@@ -116,11 +116,8 @@ INLINE Poles lowpass(float sn, float cs, float damping)
     return (Poles){.5f * (1.f - cs) * norm, -2.f * cs * norm, (1.f - a) * norm};
 }
 
-static void set_pitch(Engine *e, unsigned pitch)
+static void tune_filter(Engine *e, float rate)
 {
-    e->pitch = pitch;
-    float rate = exp2_control(((int)pitch - 24) * (1.f / 12.f));
-    e->ratio_target = rate;
     float phase = (7600.f / WET_RATE) / __builtin_fmaxf(1.f, rate);
     float sn = sine(phase), cs = sine(phase + .25f);
     e->poles[0] = lowpass(sn, cs, .96592583f);
@@ -146,9 +143,17 @@ INLINE float shimmer(Schim *s, float x)
     Engine *e = &s->e;
     e->amount = follow(e->amount, e->pitch == 24 ? 0.f : 1.f, .006f);
     if (!e->amount) {
-        e->valid = e->heads.step = e->heads.pending = 0;
+        if (e->valid) {
+            e->valid = e->heads.step = e->heads.pending = 0;
+            e->bass = 0.f;
+            for (unsigned i = 0; i < 3; ++i) e->lp[i] = (Filter){0};
+        }
         return 0.f;
     }
+    // Track the glide, not the knob. Switching IIR poles directly on
+    // alternate blocks can amplify even a single impulse indefinitely.
+    if (!(e->cursor & 15) && e->ratio != e->ratio_target)
+        tune_filter(e, e->ratio);
     e->bass += .012f * (x - e->bass);
     x = filter(e->lp, e->poles[0], x - e->bass, 2.f);
     x = filter(e->lp + 1, e->poles[1], x, 2.f);
@@ -158,7 +163,13 @@ INLINE float shimmer(Schim *s, float x)
     if (w < WINDOW) s->history[w + HISTORY] = x;
     e->cursor = w + 1 == HISTORY ? 0 : w + 1;
     if (e->valid < HISTORY) ++e->valid;
-    e->ratio = follow(e->ratio, e->ratio_target, .004f);
+    if (e->ratio != e->ratio_target) {
+        float delta = e->ratio_target - e->ratio;
+        if (__builtin_fabsf(delta) < .0001f) {
+            e->ratio = e->ratio_target;
+            tune_filter(e, e->ratio);
+        } else e->ratio += .004f * delta;
+    }
     PitchHeads h = pitch_heads_ring(&e->heads, e->valid == HISTORY ? s->history : 0,
                                     HISTORY, w, WIDTH, (1.f - e->ratio) / WIDTH);
     float a = tap(s, w, h.first), b = tap(s, w, h.second);
@@ -247,7 +258,10 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
     llfx_levels_set(&e->levels, p[6], p[5]);
     e->feedback_target = clamp(p[4], 0.f, 100.f) * .01f;
     unsigned pitch = p[2] > 48 ? 48 : p[2];
-    if (!e->ready || e->pitch != pitch) set_pitch(e, pitch);
+    if (!e->ready || e->pitch != pitch) {
+        e->pitch = pitch;
+        e->ratio_target = exp2_control(((int)pitch - 24) * (1.f / 12.f));
+    }
     if (!e->ready) {
         e->period = e->target;
         e->quiet = QUIET_SAMPLES;
@@ -255,6 +269,7 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
         e->continuous = 1;
         e->feedback = e->feedback_target;
         e->ratio = e->ratio_target;
+        tune_filter(e, e->ratio);
         e->amount = pitch == 24 ? 0.f : 1.f;
         e->ready = 1;
     }
