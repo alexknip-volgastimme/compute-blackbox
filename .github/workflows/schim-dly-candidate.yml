@@ -1,0 +1,58 @@
+name: Check SCHIM DLY candidate
+on:
+  push:
+    branches: [codex/schim-dly-continuous-v2]
+    paths:
+      - 'modules/pedal-effects/schim-dly.*'
+      - 'tests/schim_dly.py'
+      - '.github/workflows/schim-dly-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Native toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build candidate
+        run: |
+          make build/modules/pedal-effects/schim-dly.llfx
+          sha256sum build/modules/pedal-effects/schim-dly.llfx
+          echo "CANDIDATE=$(base64 -w0 build/modules/pedal-effects/schim-dly.llfx)"
+      - name: Measure sound
+        run: python3 tests/schim_dly.py build/modules/pedal-effects/schim-dly.llfx
+      - name: Stage and verify distribution
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          p = pathlib.Path('web/modules/catalog.json')
+          d = json.loads(p.read_text())
+          b = pathlib.Path('build/modules/pedal-effects/schim-dly.llfx').read_bytes()
+          m = next(x for x in d['modules'] if x['id']==0x53434431)
+          m.update(version=2, stateBytes=int.from_bytes(b[26:28],'little'), packageBytes=len(b), sha256=hashlib.sha256(b).hexdigest())
+          (p.parent / m['file']).write_bytes(b)
+          p.write_text(json.dumps(d, indent=2, ensure_ascii=False)+'\n')
+          PY
+          node tools/llfx-distribution.mjs --refresh
+          git diff --stat
+          git diff -U0 -- web ':!*.llfx' ':!web/modules/catalog.json' | cut -c1-220
+          node tests/agent_llfx.mjs
+          python3 tools/agent_checks.py --base origin/main --plan
+          python3 tools/agent_checks.py --base origin/main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schim-dly-v2
+          path: build/modules/pedal-effects/schim-dly.llfx
+          retention-days: 5
