@@ -380,6 +380,21 @@
       "minFirmware": "0.4.5"
     },
     {
+      "id": 1413763633,
+      "version": 1,
+      "name": "TUBE DRIVER",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/tube-driver.llfx",
+      "sha256": "56e4275b99b58f8f208704b13588a5243793d79d7196df3e26a25a22440925f4",
+      "origin": "COMPUTE",
+      "packageBytes": 5376,
+      "stateBytes": 336,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.4.5"
+    },
+    {
       "id": 1347568689,
       "version": 2,
       "name": "PRECISE OD",
