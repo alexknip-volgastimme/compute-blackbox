@@ -2,7 +2,7 @@
 import {readLibrary} from "./lib6.js";
 import {saveTransition,saveManifest,recoverTransition,verifyTransition} from "./transition.js?v=lib6-verify3";
 import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion,archivedBuildCount} from "./catalog.js?v=dist-87d8be95d1aa";
+import {loadBuild,defaultVersion,archivedBuildCount,rollbackVersion} from "./catalog.js?v=dist-cf364b526fa1";
 import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=backup-089-pono";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
@@ -12,7 +12,7 @@ import {storageRequest,editorState} from "./llfx.js?v=editor-081";
 import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-87d8be95d1aa";
+import {validPrefs} from "./storage.js?v=dist-cf364b526fa1";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -1114,7 +1114,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         }
         // A transaction started before an update can still be pinned to
         // an archived package. migrationPlan verifies that pin.
-        for (const version of new Set([build.version,defaultVersion,"0.9.3","0.9.1","0.9.0","0.8.9"])) {
+        for (const version of new Set([build.version,defaultVersion,rollbackVersion,"0.9.3","0.9.1","0.9.0","0.8.9"])) {
           for (let previous=0;previous<=archivedBuildCount(version);++previous) {
             const candidate=previous || version!==build.version ? await buildFor(version,modern,previous) : build;
             for (const resetOnResume of factory ? [true] : [false,true]) {
