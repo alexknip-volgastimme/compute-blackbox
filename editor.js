@@ -2,7 +2,8 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {auto,mixBytes,sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
-import {editorGrid,editorControl} from "./editor-layout.js";
+import {isHexAccent} from "./module-ui.js?v=ui-081";
+import {editorGrid,editorControl,gridLearn} from "./editor-layout.js";
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
@@ -1016,8 +1017,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const category=selected.category || catalogModule?.category;
     const origin=moduleOrigin(installed.find(row=>row.id===s.ids[i]),online);
     const groupInfo=[category && categoryName(category),origin].filter(Boolean).map(label=>" · "+label).join("");
-    block.style.setProperty("--c",categoryColor(category));
     const layout=selected.layout, sequence=layout?.sequence;
+    const accent=layout?.editor?.blocks[0].accent;
+    block.style.setProperty("--c",isHexAccent(accent) ? accent : categoryColor(category));
     const cab=!!(selected.features&2), nam=!!(selected.features&4);
     function bindSlider(slider,k,read,display) {
       const key=[edit.param,i,k].join("/");
@@ -1055,6 +1057,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const update of relabel) update();
     }
     const tree=layout?.version>=2;
+    const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
     const widgets=params.map((p,k)=>{
       if (!tree && p.hidden) return null;
       if (nam && !k && namModelsDevice===selectedDevice && namModels?.length) {
@@ -1091,7 +1094,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           if (state===s && !p.readOnly) send(edit.param,[i,k,1,0],s.rev,true);
         };
         const row=h("div",{className:"choice"},push);
-        if (midi && layout?.fields[k].group===62 && !p.readOnly) row.append(learnButton(1,i,k));
+        if (midi && !placed.has(k) && layout?.fields[k].group===62 && !p.readOnly) row.append(learnButton(1,i,k));
         return row;
       }
       // TALK descriptors encode AUTO as one choice alongside OFF and durations.
@@ -1318,14 +1321,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       setup.classList.add("instance-setup");
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
-    const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
     const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette);
+    const learnTargets=[];
     if(grid) ordered.push(grid);
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
       const widget=widgets[k];
       if (!widget) continue;
       widget.dataset.controlIndex=k;
-      if (midi && p.name==="FOOT CC" && params[k-1]?.name==="FOOT SOURCE")
+      const foot=p.name==="FOOT CC" && params[k-1]?.name==="FOOT SOURCE";
+      if (midi && foot && !placed.has(k))
         widget.append(learnButton(3,i,k));
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
@@ -1338,13 +1342,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
             send(edit.param,[i,k,n&255,n>>8],s.rev);
           };
           widget.ondblclick=e=>{if(!e.target.closest("button")) reset();};
-          widget.onkeydown=e=>{if(e.key==="Delete") {e.preventDefault();reset();}};
+          widget.onkeydown=e=>{if(e.key==="Delete" && !e.target.classList.contains("learn-target")) {e.preventDefault();reset();}};
           const label=widget.querySelector("span");
           if(label) {
             label.title="Reset to default";
             label.onclick=e=>{e.preventDefault();reset();};
           }
-          if(midi) widget.append(learnButton(1,i,k));
+          if(midi && p.name!=="FOOT SOURCE") learnTargets.push({widget,field:k,kind:foot?3:1,name:p.name});
         }
         continue;
       }
@@ -1506,6 +1510,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         toggle.setAttribute("aria-expanded",String(open));
       }}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
+      ...(learnTargets.length ? [gridLearn(h,grid,learnTargets,i,selectedDevice.demo,()=>midi,bytes=>send(edit.learn,bytes))] : []),
       h("div",{className:"block-actions"},
         move,
         ...(routed && room(s) ? [h("button",{textContent:"Insert before",onclick:()=>openAdd(s,before+i)})] : []),

@@ -376,7 +376,7 @@ footer {padding:10px 0}
   #block .params :is(select,button,input) {min-height:44px}
 }
 
-/* Keep a table cell's label, selector and Learn button on separate lines. */
+/* Keep a table cell's label and selector on separate lines. */
 #block .params .ui4 td .choice {grid-template-columns:minmax(0,1fr);gap:4px;min-width:7.5em}
 #editor-view #block .ui4 td .choice select {font-size:.875em;padding-inline:4px}
 
@@ -499,8 +499,8 @@ footer {padding:10px 0}
 
 /* Explicit UI 4 layouts only */
 .ui4 {display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:8px;grid-column:1/-1;min-width:0;container-type:inline-size}
-.ui4 .ui4-block {margin:0;min-width:0;padding:8px;overflow-x:auto;border:1px solid var(--line);border-top:2px solid var(--accent,var(--line));background:color-mix(in srgb,var(--accent,transparent) 6%,transparent)}
-.ui4-block>summary,.ui4-block>h4 {margin:0 0 6px;font:inherit;color:var(--accent,var(--ink))}
+.ui4 .ui4-block {container-type:inline-size;margin:0;min-width:0;padding:8px;overflow-x:auto;border:1px solid var(--line);border-top:2px solid var(--accent,var(--line));background:color-mix(in srgb,var(--accent,transparent) 6%,transparent)}
+#block .ui4-block>summary,.ui4-block>h4 {margin:0 0 6px;font:inherit;color:var(--accent,var(--ink))}
 .ui4 .ui4-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ui4-row>* {flex:1 1 98px;min-width:0}
 .ui4 table {width:100%;border-collapse:collapse}
@@ -514,7 +514,7 @@ footer {padding:10px 0}
 .ui4-dial input {position:absolute;opacity:0;pointer-events:none;width:100%;inset:0}
 .ui4-strip {display:flex;flex-wrap:wrap;gap:2px;max-width:100%}
 .ui4-strip button {flex:1;min-height:36px}
-.ui4-strip [aria-pressed=true],.ui4-strip [aria-checked=true] {border-color:var(--accent,var(--ink));color:var(--accent,var(--ink))}
+#editor-view #block .ui4-strip :is([aria-pressed=true],[aria-checked=true]) {border-color:var(--accent,var(--ink));color:var(--accent,var(--ink))}
 .ui4-strip [role=switch]::before {content:"○ ";display:inline}
 .ui4-strip [aria-checked=true]::before {content:"● "}
 .ui4 [hidden] {display:none!important}
@@ -522,3 +522,30 @@ footer {padding:10px 0}
 .ui4 input[type=range],.ui4 select {min-width:0;max-width:100%}
 @container (max-width: 560px) { .ui4>.ui4-block {grid-column:1/-1!important} }
 #live-presets option:nth-child(4n+5) {border-top:1px solid var(--line);padding-top:6px}
+
+/* UI 4 uses one MIDI Learn action for the whole module. */
+.grid-learn {display:flex;align-items:center;justify-content:flex-end;gap:8px;color:var(--dim);font-size:.875rem}
+.grid-learn button {flex:none}
+.grid-learn span:empty {display:none}
+#editor-view #block .grid-learn [aria-pressed=true] {border-color:var(--paper)}
+.block-head:has(.grid-learn [aria-pressed=true]) {position:sticky;top:0;z-index:2;background:var(--surface);padding-block:4px}
+.ui4 [data-control-index] {position:relative}
+.ui4 [data-cc]::after {content:attr(data-cc);font-size:.78rem;color:var(--accent,var(--dim));justify-self:center}
+#editor-view #block .ui4 .learn-target {
+  position:absolute;inset:0;width:100%;height:100%;padding:0;min-height:0;
+  background:transparent;border:1px dashed var(--accent,var(--dim));cursor:crosshair
+}
+#editor-view #block .ui4 .learn-target:is(:hover,:focus-visible),.ui4 .learn-armed {
+  outline:2px solid var(--accent,var(--paper));background:color-mix(in srgb,var(--accent,var(--paper)) 12%,transparent)
+}
+@container (max-width:640px) {
+  .block-head .grid-learn {grid-column:1/-1;justify-self:end}
+}
+@media (max-width:700px) {
+  .block-head:has(.grid-learn) .pos {grid-column:2}
+  .block-head .grid-learn:has(span:empty) {grid-column:3;grid-row:1}
+  #block .grid-learn button {min-height:44px}
+}
+@container (max-width:409px) {
+  .ui4-row:has(>:nth-child(4):last-child)>* {flex-basis:40%}
+}
