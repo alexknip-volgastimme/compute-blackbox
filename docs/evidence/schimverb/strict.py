@@ -42,6 +42,11 @@ def run(case):
     elif action in ("cut", "tails"):
         params.update(TAILS=int(action == "tails"), DRY=0, WET=61, **{"PRE-DELAY": 0})
         spec["scenes"] = [1, 0, 1, 1]
+        # After the 12,000-frame pluck the bypass input is silent. Verify
+        # actual spillover independently of the scene's enabled mask.
+        spec["tail_frames"] = 8000
+        level = {"min_rms": 500} if action == "tails" else {"max_peak": 32}
+        spec["pcm"] = [dict(start=14500, end=19500, **level)]
         spec["events"] += [dict(frame=5000, scene=1), dict(frame=8500, expect={"fx_live.enabled": 0})]
     elif action == "off":
         params["SHIMMER"] = 0

@@ -75,3 +75,12 @@ with tempfile.TemporaryDirectory() as tmp:
 subprocess.run(["sh", "tools/build.sh", "m12-modern"], check=True)
 fw, = Path("build/m12-modern").glob("*.fwsc")
 subprocess.run([sys.executable, evidence / "strict.py", fw, "web/modules/pedal-effects-v1/schimverb.llfx", package], check=True)
+
+import importlib.util
+if importlib.util.find_spec("numpy"):
+    python = sys.executable
+else:
+    subprocess.run([sys.executable, "-m", "venv", "build/schimverb/py"], check=True)
+    python = "build/schimverb/py/bin/python"
+    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:", "numpy==2.2.6"], check=True)
+subprocess.run([python, evidence / "pitch.py"], check=True)

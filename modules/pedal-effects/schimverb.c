@@ -31,7 +31,8 @@ _Static_assert(WIDTH + OFFSET + WINDOW + 4 + OFFSET / 8 + 20 <= HISTORY, "SOLA a
 #endif
 
 typedef struct {
-    unsigned pred, len[4];
+    unsigned pred;
+    uint16_t len[4];
 } Taps;
 
 typedef struct {
@@ -55,6 +56,7 @@ typedef struct {
 
 typedef struct {
     Taps taps[2];
+    uint16_t base[4], mask[4];
     unsigned bank, geometry, cursor, age;
     float fade, gain, damping, depth, rate, inject;
     float phase_l, phase_r, peak, travel_l, travel_r, step_l, step_r;
@@ -304,17 +306,18 @@ INLINE float transpose(Shift *v, float *h, float x, float ratio, float amount)
     v->amount = approach(v->amount, amount, .004f);
     PitchHeads p = pitch_heads_ring(&v->heads, h, HISTORY, w, WIDTH, (1.f - v->ratio) / WIDTH);
     float a = head(h, w, p.first), b = head(h, w, p.second);
-    // Preserve the unshifted field while the octave builds. For decorrelated
-    // returns the two squared weights sum to 1 - .16 m^2 (1 - m^2).
-    // A linear crossfade here lost half the power at mid travel, every pass.
-    float m = v->amount;
-    return (1.f - .4f * m * m) * x + .8f * m * approach(b, a, p.gain);
+    return approach(b, a, p.gain);
 }
 
 #endif
-static __attribute__((noinline)) void update(Control *s, const uint8_t *p)
+INLINE void update(Control *s, const uint8_t *p)
 {
     unsigned first = !s->geometry;
+    if (first) {
+        s->base[0] = F0; s->base[1] = F1; s->base[2] = F2; s->base[3] = F3;
+        s->mask[0] = bank_mask(F0); s->mask[1] = bank_mask(F1);
+        s->mask[2] = bank_mask(F2); s->mask[3] = bank_mask(F3);
+    }
     unsigned key = 1u + p[SIZE] + ((unsigned)p[PRE] << 8);
     // Spend more of the SIZE travel near the longest available lines.
     float room = .01f * p[SIZE];
@@ -333,8 +336,10 @@ static __attribute__((noinline)) void update(Control *s, const uint8_t *p)
     float d = .01f * p[DECAY];
     // BLACKHOLE's quadratic decay law, scaled for the shorter SOLA tank.
     // 220 is the mean allpass length. Include its low-frequency delay.
-    float rt = .65f + 69.f * d * d;
     float mean = 1323.5f * size + 220.f * (.35f / 1.65f);
+    // Short rooms need a shorter maximum to keep the last DECAY steps
+    // below the safety ceiling instead of flattening the upper range.
+    float rt = .65f + __builtin_fminf(69.f, .062f * mean) * d * d;
     float gain = exp2_control((-9.9657843f / 24000.f) * mean / rt);
     s->gain = approach(s->gain, gain < .9955f ? gain : .9955f, smooth);
     s->inject = .18f + .40f * (1.f - s->gain);
@@ -344,7 +349,7 @@ static __attribute__((noinline)) void update(Control *s, const uint8_t *p)
     float rate = .01f * p[RATE];
     s->rate = approach(s->rate, .12f + .54f * rate + .78f * rate * rate, smooth);
     s->phase_l = wrap1(s->phase_l + s->rate * (TICKS / 24000.f));
-    s->phase_r = wrap1(s->phase_r + s->rate * (.737f * TICKS / 24000.f));
+    s->phase_r = wrap1(s->phase_r + s->rate * (.619f * TICKS / 24000.f));
     float l = lfo_sin(s->phase_l), r = lfo_sin(wrap1(s->phase_r + .39f));
     // At 0.12 Hz the travel is at most 33.88 samples. Both moving
     // diffusers still have room for the second interpolation tap.
@@ -362,11 +367,11 @@ static __attribute__((noinline)) void update(Control *s, const uint8_t *p)
     }
 }
 
-static __attribute__((noinline)) float arm(Reverb *r, unsigned base, unsigned i, Taps *a, Taps *b)
+// As in SCHWARZLOCH, share the tap loop across all four arms. The
+// geometry and bank indices fit in 16 bits, with no extra state.
+INLINE float tank_read(const Reverb *r, unsigned base, unsigned mask, unsigned delay)
 {
-    float x = blended(r, base, a->len[i], b->len[i]);
-    float *pole = &r->s.pole[i];
-    return *pole = approach(*pole, x, r->s.damping);
+    return delay <= r->s.age ? r->ring[address(r, base, mask, delay)] : 0.f;
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -395,8 +400,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
         float in_l = diffuser(r, IN_L2, 127, diffuser(r, IN_L1, 53, in[0], g), g);
         float in_r = diffuser(r, IN_R2, 163, diffuser(r, IN_R1, 79, in[1], g), g);
-        float y0 = arm(r, F0, 0, a, b), y1 = arm(r, F1, 1, a, b);
-        float y2 = arm(r, F2, 2, a, b), y3 = arm(r, F3, 3, a, b);
+        for (unsigned j = 0; j < 4; ++j) {
+            unsigned base = s->base[j], mask = s->mask[j];
+            float x = tank_read(r, base, mask, a->len[j]);
+            if (s->fade != 0.f)
+                x = approach(x, tank_read(r, base, mask, b->len[j]), s->fade);
+            s->pole[j] = approach(s->pole[j], x, s->damping);
+        }
+        float y0 = s->pole[0], y1 = s->pole[1], y2 = s->pole[2], y3 = s->pole[3];
         float plus0 = y0 + y2, plus1 = y1 + y3, diff0 = y0 - y2, diff1 = y1 - y3;
         // Stagger the stereo reflections between the input diffusers and
         // the late field. Output taps only, outside the feedback matrix.
@@ -425,7 +436,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         Shift *v = &s->shift;
         if (s->amount || v->amount > .0001f) {
             float x = .5f * (plus0 + plus1);
-            float delta = transpose(v, r->history, x, s->ratio, s->amount) - x;
+            float shifted = transpose(v, r->history, x, s->ratio, s->amount);
+            // Preserve the unshifted field as the octave builds. For
+            // decorrelated returns the squared weights sum to
+            // 1 - .16 m^2 (1 - m^2). The old linear fade lost half the
+            // power in this projection at mid travel on every pass.
+            float m = v->amount;
+            float delta = .8f * m * (shifted - .5f * m * x);
             plus0 += delta;
             plus1 += delta;
         } else if (v->valid) {
