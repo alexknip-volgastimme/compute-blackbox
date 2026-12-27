@@ -1,4 +1,4 @@
-"""Measure both v1 candidates against the same Modern 0.9.4 firmware."""
+"""Run SCHIMVERB in strict mode with a matching firmware and ELF."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -8,8 +8,12 @@ import tempfile
 
 bank = Path("web/modules/pedal-effects-v1").resolve()
 build = Path("build/schimverb").resolve()
+build.mkdir(parents=True, exist_ok=True)
 out = Path(tempfile.mkdtemp(dir=build))
-fw = Path(sys.argv[1])
+fw = Path(sys.argv[1]).resolve()
+packages = {name: build / name / "schimverb.llfx" for name in ("sola", "f3")}
+if len(sys.argv) == 4:
+    packages = {"v1": Path(sys.argv[2]).resolve(), "v2": Path(sys.argv[3]).resolve()}
 print(out, flush=True)
 
 
@@ -18,7 +22,7 @@ def run(case):
     name = f"{variant}-{mode}-{'chain' if chain else 'solo'}-{action}"
     modules = [bank / "NAM-DUAL.llfx", bank / "CAB-IR.llfx"] if chain else []
     slot = len(modules)
-    modules.append(build / variant / "schimverb.llfx")
+    modules.append(packages[variant])
     mask = (1 << len(modules)) - 1
     expect = {"fx_live.enabled": mask, "llp_missing": 0}
     params = {}
@@ -64,9 +68,9 @@ def run(case):
                                               "irq_peak_us", "minimum_slack_us"))]
 
 
-cases = [(v, m, c, a) for v in ("sola", "f3") for m in (8, "minimal")
-         for c in (False, True) for a in ("default", "edits")]
-cases += [(v, 8, False, a) for v in ("sola", "f3") for a in ("off", "zero", "tails", "cut")]
+cases = [(v, m, c, a) for v in packages for m in (8, "minimal")
+         for c in (False, True) for a in ("default", "edits") if v != "v1" or a == "default"]
+cases += [(v, 8, False, a) for v in packages for a in ("off", "zero", "tails", "cut") if v != "v1"]
 with ThreadPoolExecutor(3) as pool:
     for row in pool.map(run, cases):
         print(*row, sep=",", flush=True)
