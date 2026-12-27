@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "primary": [
+    "DRIVE",
+    "LOW",
+    "HIGH",
+    "VOLUME",
+    "BIAS",
+    "DRY MIX"
+  ]
+}

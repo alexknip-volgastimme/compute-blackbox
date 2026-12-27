@@ -1,0 +1,61 @@
+{
+  "id": "0x54445231",
+  "version": 1,
+  "name": "TUBE DRIVER",
+  "category": "DRV",
+  "abi_minor": 4,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 336,
+  "latency_frames": 7,
+  "parameters": [
+    {
+      "name": "DRIVE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "LOW",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "HIGH",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BIAS",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "DRY MIX",
+      "bits": 8,
+      "min": 0,
+      "max": 200,
+      "default": 0,
+      "step": 1
+    }
+  ]
+}
