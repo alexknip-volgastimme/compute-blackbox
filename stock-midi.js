@@ -4,7 +4,7 @@
 import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=identity-1";
 import {storageRequest,presetBank} from "./llfx.js?v=editor-081";
 import {stockVersion} from "./firmware-info.js?v=editor-081";
-import {serviceRole,stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=editor-081";
+import {serviceRole,stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=backup-089-pono";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
