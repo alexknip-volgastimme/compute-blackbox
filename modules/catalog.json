@@ -1386,6 +1386,21 @@
       "minFirmware": "0.8.8"
     },
     {
+      "id": 1396921922,
+      "version": 1,
+      "name": "SCHIMVERB",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "pedal-effects-v1/schimverb.llfx",
+      "sha256": "74748aac50b16e3c15af3b2e4461fe12172e07be8dd940a805629bfdc0dc3cb3",
+      "packageBytes": 8690,
+      "stateBytes": 56936,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.8.9"
+    },
+    {
       "id": 1396918362,
       "version": 11,
       "name": "SCHWARZLOCH",
