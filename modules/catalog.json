@@ -98,6 +98,22 @@
       "addedAt": "2026-12-14T20:33:44Z"
     },
     {
+      "id": 1128684122,
+      "version": 1,
+      "name": "CLASSIC FUZZ",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/classic-fuzz.llfx",
+      "sha256": "74e073d3fe73515b92824956a4125291b3bded32572ba4c7604ec211a0b8f6b7",
+      "origin": "COMPUTE",
+      "packageBytes": 7582,
+      "stateBytes": 312,
+      "splitStateBytes": 0,
+      "uiVersion": 4,
+      "minFirmware": "0.9.0",
+      "addedAt": "2026-12-27T22:49:12Z"
+    },
+    {
       "id": 1296314929,
       "version": 4,
       "name": "MEGA DISTORTION",
