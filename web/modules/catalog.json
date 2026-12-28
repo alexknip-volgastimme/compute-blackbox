@@ -339,12 +339,12 @@
     },
     {
       "id": 1213018673,
-      "version": 4,
-      "name": "HM2",
+      "version": 5,
+      "name": "HEAVY METAL",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/hm2.llfx",
-      "sha256": "5dcb3e09bf621e4cb8c8b71134466f1179dcee30bbfe4047abc69601227f6112",
+      "sha256": "b00fb32ecda6da34f38296c58c06bf2769bd0b5be9f0396a4cf450fe10234107",
       "origin": "COMPUTE",
       "packageBytes": 5604,
       "stateBytes": 300,
@@ -1349,6 +1349,22 @@
       "uiVersion": 2,
       "minFirmware": "0.7.0-midi",
       "addedAt": "2026-12-13T18:36:04Z"
+    },
+    {
+      "id": 1431193939,
+      "version": 1,
+      "name": "UNISON",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/UNISON.llfx",
+      "sha256": "ad63c72263e52195570a8e4295f7bc633279fd3dfb99edb5da0a165cbdc1f3a6",
+      "packageBytes": 2308,
+      "stateBytes": 8720,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.9",
+      "addedAt": "2026-12-28T10:07:53Z"
     }
   ]
 }

@@ -1,0 +1,53 @@
+name: Verify UNISON and HEAVY METAL release
+on:
+  push:
+    branches: [release/unison-heavy-metal-v1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Active catalog and derived distribution
+        run: |
+          node tests/agent_llfx.mjs
+          node tools/llfx-distribution.mjs --refresh
+          git diff --exit-code -- web
+          node tools/llfx-distribution.mjs
+          node tests/installer.mjs
+      - name: Install pinned native toolchain
+        run: sh tools/setup-toolchain.sh
+      - name: Select and run the module checks
+        run: |
+          paths=$(git diff --name-only e84ce1b7e190a7638d64bd98bc168afac8aa6102 HEAD -- modules)
+          python3 tools/agent_checks.py --base e84ce1b7e190a7638d64bd98bc168afac8aa6102 --plan --paths $paths
+          python3 tools/agent_checks.py --base e84ce1b7e190a7638d64bd98bc168afac8aa6102 --paths $paths
+      - name: Compare release packages with native rebuild
+        run: |
+          make build/modules/pedal-effects/unison.llfx build/modules/pedal-effects/hm2.llfx
+          sha256sum build/modules/pedal-effects/{unison,hm2}.llfx
+          cmp build/modules/pedal-effects/unison.llfx web/modules/pedal-effects-v1/UNISON.llfx
+          cmp build/modules/pedal-effects/hm2.llfx web/modules/pedal-effects-v1/hm2.llfx
+          git show e84ce1b7e190a7638d64bd98bc168afac8aa6102:web/modules/pedal-effects-v1/hm2.llfx > build/hm2-v4.llfx
+          python3 -c 'from pathlib import Path; a=Path("build/hm2-v4.llfx").read_bytes(); b=Path("build/modules/pedal-effects/hm2.llfx").read_bytes(); assert a[:16]==b[:16] and a[20:40]==b[20:40] and a[60:-4]==b[60:-4]; print("HEAVY METAL: v4/v5 code and control bytes are identical")'
+      - name: UNISON host and UI checks
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx -fsanitize=address,undefined tests/unison.c -lm -o build/unison-host
+          build/unison-host
+          node tests/unison_ui.mjs
+      - name: Verify published firmware and DMA8 matrix
+        run: |
+          sh tools/build.sh m12-unified
+          fw="$(python3 tools/build_artifacts.py build/m12-unified)"
+          echo "05bbaffba0cd4d48a137561a4adbdabf8e28f63127827dea98513f1a8e6fbeb5  $fw" | sha256sum -c
+          python3 tests/unison_strict.py "$fw"

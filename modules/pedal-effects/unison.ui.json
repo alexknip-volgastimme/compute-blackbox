@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": ["DETUNE", "VOICES", "DENSITY", "WIDTH", "CHOIR", "MIX"],
+  "controls": {
+    "DETUNE":  {"widget": "knob"},
+    "VOICES":  {"widget": "knob"},
+    "DENSITY": {"widget": "knob"},
+    "WIDTH":   {"widget": "knob"},
+    "CHOIR":   {"widget": "knob"},
+    "MIX":     {"widget": "knob"}
+  }
+}
