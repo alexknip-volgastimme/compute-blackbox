@@ -63,9 +63,10 @@ function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[t
 
 function restoreValues(module,old,values) {
   const row=module.migrations.find(m=>m.tag===old.snapshotTag && m.count===old.params.length && m.schema===old.schema);
+  const nativeSync=old.params.at(-1)?.unit!==12 ? old.params.findIndex(c=>c.unit===6) : -1;
   if(!row) return module.params.map((p,k)=>{
-    if (p.unit===12 && old.params.at(-1)?.unit!==12)
-      return Number(!!values[old.params.findIndex(c=>c.unit===6)]);
+    if (p.unit===12 && nativeSync>=0)
+      return Number(!!values[nativeSync]);
     const v=values[k];
     return v>=p.min && v<=p.max && !((v-p.min)%p.step) ? v : p.value;
   });
