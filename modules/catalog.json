@@ -1365,6 +1365,22 @@
       "uiVersion": 2,
       "minFirmware": "0.8.9",
       "addedAt": "2026-12-28T10:07:53Z"
+    },
+    {
+      "id": 1398162246,
+      "version": 1,
+      "origin": "COMPUTE",
+      "addedAt": "2026-12-28T13:04:51.125Z",
+      "name": "STEREO VCF",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/stereo-vcf.llfx",
+      "sha256": "ab3e143bfd6b34e755f6f4324b585cac56716408b531874d80e584f4b512a54b",
+      "packageBytes": 5340,
+      "stateBytes": 212,
+      "splitStateBytes": 0,
+      "uiVersion": 4,
+      "minFirmware": "0.9.0"
     }
   ]
 }
