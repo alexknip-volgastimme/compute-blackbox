@@ -1,0 +1,44 @@
+name: STEREO VCF verification
+on:
+  push:
+    branches: [codex/stereo-vcf-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: clang
+      FX: build/modules/pedal-effects/stereo-vcf.llfx
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make "$FX"
+      - name: Package
+        run: |
+          sha256sum "$FX"
+          base64 -w 128 "$FX" | sed 's/^/VCF64 /'
+      - name: PI32
+        run: |
+          python3 tests/pedal_effects.py modules/pedal-effects/stereo-vcf.json
+          if test -f tests/stereo_vcf.py; then python3 tests/stereo_vcf.py "$FX"; fi
+      - name: Strict
+        if: always() && hashFiles('build/modules/pedal-effects/stereo-vcf.llfx') != ''
+        run: python3 tests/stereo_vcf_strict.py web/firmware/0.9.6/COMPUTE-0.9.6-Legacy-BlackBox.fwsc "$FX"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stereo-vcf
+          retention-days: 3
+          path: |
+            build/modules/pedal-effects/stereo-vcf.llfx
+            build/stereo-vcf/*/report.json
