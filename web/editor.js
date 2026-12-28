@@ -14,7 +14,7 @@ import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
-import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=1";
+import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=2";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance","mode","manual"].every(key=>a[key]===b[key]) && String(a.mix)===String(b.mix);
 const confirmedMix=(s,bytes)=>bytes.length===9 ? {...s,mix:bytes.slice(4,8),manual:bytes[8]} : {...s,balance:bytes[4]};
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
@@ -232,10 +232,17 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   let draining=false, activeIntent=null;
   let gesture=null, pointerGesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   let step=null, dragId=0;
+  const historyButton=$("sound-undo");
   function showHistory() {
-    const ready=step && matches(step.expected,state) && !locked && !working && !draining;
-    $("sound-undo").disabled=!ready || step.direction!=="undo";
-    $("sound-redo").disabled=!ready || step.direction!=="redo";
+    const redo=step?.direction==="redo";
+    const label=redo ? "Redo" : "Undo";
+    historyButton.disabled=!step || !matches(step.expected,state) || locked || working || draining;
+    if (historyButton.getAttribute("aria-label")===label) return;
+    historyButton.setAttribute("aria-label",label);
+    historyButton.setAttribute("aria-keyshortcuts",redo ?
+      "Control+z Meta+z Control+Shift+z Meta+Shift+z Control+y" : "Control+z Meta+z");
+    historyButton.title=label+" (Ctrl+Z)";
+    historyButton.querySelector("svg").style.transform=redo ? "scaleX(-1)" : "";
   }
   function remember(item,s) {
     if (!item) step=null;
@@ -252,16 +259,18 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     showHistory();
   }
-  function runHistory(direction) {
+  function runHistory(action) {
     if (locked || dragSlot || gesture || !selectedDevice) return;
     if (working || draining) {
       // Ctrl+Z may arrive before the Remove acknowledgement, especially over BLE.
       const device=selectedDevice;
       const wait=pending;
-      wait.then(()=>{if (device===selectedDevice && pending===wait && !working && !draining) runHistory(direction);});
+      wait.then(()=>{if (device===selectedDevice && pending===wait && !working && !draining) runHistory(action);});
       return;
     }
     const item=step,device=selectedDevice;
+    // Resolve the direction after pending edits have been acknowledged.
+    const direction=action==="toggle" ? item?.direction : action;
     if (!item || item.direction!==direction || !matches(item.expected,state)) return;
     if (direction==="undo" && item.restore?.scenes.length &&
         !confirm("Restoring this block will briefly switch scenes on the pedal. Continue?")) return;
@@ -275,14 +284,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (item.slot!==undefined && direction==="undo") {focusSlot=item.slot;junction=null;}
     });
   }
-  $("sound-undo").onclick=()=>runHistory("undo");
-  $("sound-redo").onclick=()=>runHistory("redo");
+  historyButton.onclick=()=>runHistory("toggle");
   document.addEventListener("keydown",event=>{
     if (!soundSelected() || $("editor-view").hidden || document.querySelector("dialog[open]")) return;
-    const direction=historyShortcut(event);
-    if (!direction) return;
+    const action=historyShortcut(event);
+    if (!action) return;
     event.preventDefault();
-    if (!event.repeat) runHistory(direction);
+    if (!event.repeat) runHistory(action);
   });
   async function trackedEdit(link,rev,op,bytes) {
     const s=state,device=selectedDevice;

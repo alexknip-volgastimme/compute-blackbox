@@ -249,7 +249,9 @@ console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and
 const {editorSlot,editorState,editorColors,editorEdit,edit,presetNumber,copilotState,copilotAction}=await import("../web/llfx.js");
 {
   const {historyShortcut,historyStep,removedStep,replay,stamp}=await import("../web/sound-history.js");
-  assert.equal(historyShortcut({ctrlKey:true,key:"я",code:"KeyZ"}),"undo");
+  assert.equal(historyShortcut({ctrlKey:true,key:"я",code:"KeyZ"}),"toggle");
+  assert.equal(historyShortcut({metaKey:true,code:"KeyZ"}),"toggle");
+  assert.equal(historyShortcut({ctrlKey:true,code:"KeyY"}),"redo");
   assert.equal(historyShortcut({metaKey:true,shiftKey:true,code:"KeyZ"}),"redo");
   assert.equal(historyShortcut({ctrlKey:true,code:"KeyZ",target:{isContentEditable:true}}),undefined);
   const s={rev:100,active:3,scene:0,bank:1,library:9,dirty:true,ids:[27],masks:[1,1,0,0]};

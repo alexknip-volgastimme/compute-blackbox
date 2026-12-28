@@ -16,7 +16,7 @@ export function historyShortcut(e) {
       e.target?.isContentEditable || e.target?.closest?.('textarea,input:not([type=range]):not([type=checkbox]):not([type=radio]),[role=textbox]')) return;
   // Physical Z/Y also work with the Russian keyboard layout.
   const key=e.code || "Key"+e.key.toUpperCase();
-  if (key==="KeyZ") return e.shiftKey ? "redo" : "undo";
+  if (key==="KeyZ") return e.shiftKey ? "redo" : "toggle";
   if (key==="KeyY" && !e.shiftKey) return "redo";
 }
 
