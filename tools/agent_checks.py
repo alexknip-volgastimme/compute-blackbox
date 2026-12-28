@@ -55,6 +55,7 @@ NATIVE_PROBES = {
     "tnmschn-comb",
 }
 HOST_PROBES = {
+    "stereo-vcf",
     "computressor", "harmonik-fuzz", "tommy-od", "orange-squeezer", "nietzsche-dly",
     "palindrom-dly", "schim-dly", "schimverb", "blues-driver", "hard-gate", "multigate",
 }
@@ -118,6 +119,7 @@ def select(paths, mode):
     probes["tests/nietzsche_dly_strict.py"] = "nietzsche-dly"
     probes["tests/hard_gate_strict.py"] = "hard-gate"
     probes["tests/multigate_strict.py"] = "multigate"
+    probes["tests/stereo_vcf_strict.py"] = "stereo-vcf"
     probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
     probes["tests/raw_input_compumulator.py"] = "raw-input"
     probes["tests/doubletrack.c"] = "doubletrack"

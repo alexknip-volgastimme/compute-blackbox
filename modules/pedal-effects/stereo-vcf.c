@@ -33,6 +33,15 @@ INLINE float draw(Vcf *s)
     return (int)(s->seed>>8)*(1.f/8388608.f)-1.f;
 }
 
+INLINE void advance(Vcf *s)
+{
+    unsigned old=s->phase;
+    s->phase+=(unsigned)(int)(s->rate*(4294967296.f*TICK/48000.f));
+    if(s->phase<old) {
+        s->previous=s->current; s->current=s->next; s->next=draw(s);
+    }
+}
+
 // Right reads the same timeline up to half a cycle behind left. Keep the
 // preceding knot so crossing the seam needs neither a second RNG nor a delay.
 INLINE float wave(const Vcf *s,unsigned shape,float p)
@@ -84,6 +93,16 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
         s->target_rate=p[10] ? llfx_tempo_hz(bpm,p[11]) :
             .02f*exp2_control(cap(p[5],100)*.099657843f);
     }
+    float dry=.01f*cap(p[8],200), wet=.01f*cap(p[9],200);
+    // Once the last ramp has landed, a static patch only needs its clock.
+    // Keep advancing even at zero depth so enabling it preserves phase.
+    if(s->ready==2 && !amount && !depth && s->base==base && s->res==res &&
+       s->mode==mode && s->dry==dry && s->wet==wet && s->width==width &&
+       s->rate==s->target_rate) {
+        advance(s);
+        s->tick=TICK;
+        return;
+    }
     if(first) {
         s->base=base; s->res=res; s->amount=amount;
         s->depth=depth; s->width=width; s->rate=s->target_rate;
@@ -108,7 +127,7 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
         s->mode=mode;
         s->ch[0].second=s->ch[1].second=(Filter){0};
     }
-    float dry=.01f*cap(p[8],200), wet=mode==s->mode ? .01f*cap(p[9],200) : 0.f;
+    if(mode!=s->mode) wet=0.f;
     if(first) { s->dry=dry; s->wet=wet; }
     float dd=dry-s->dry, dw=wet-s->wet;
     s->dry_end=dd>.125f?s->dry+.125f:dd<-.125f?s->dry-.125f:dry;
@@ -128,11 +147,7 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
         left+=s->depth*wave(s,p[6],phase);
         right=s->width==0.f ? left : center+s->depth*wave(s,p[6],phase-s->width);
     }
-    unsigned old=s->phase;
-    s->phase+=(unsigned)(int)(s->rate*(4294967296.f*TICK/48000.f));
-    if(s->phase<old) {
-        s->previous=s->current; s->current=s->next; s->next=draw(s);
-    }
+    advance(s);
     // Q=.707..10, or .707..sqrt(10) per LP24 stage.
     float r=1.f-s->res;
     float floor_k=s->mode==LP24?.31622777f:.1f;
@@ -148,7 +163,13 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
     }
     ramp(&s->ch[1],right,k,changed,first);
     s->tick=TICK;
-    s->ready=1;
+    if(!s->amount && !s->depth && !s->dry_step && !s->wet_step &&
+       !s->ch[0].step.b && !s->ch[1].step.b &&
+       !s->ch[0].step.a && !s->ch[1].step.a &&
+       !s->ch[0].step.c && !s->ch[1].step.c) {
+        s->envelope=0.f;
+        s->ready=2;
+    } else s->ready=1;
 }
 
 INLINE float svf(Filter *f,Coeff c,float x,float k,unsigned mode)
