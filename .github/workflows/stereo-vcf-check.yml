@@ -1,44 +1,78 @@
-name: STEREO VCF verification
+name: STEREO VCF clean checkout
 on:
   push:
-    branches: [codex/stereo-vcf-check]
+    branches: [handoff/stereo-vcf-20261228]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CC: clang
+      RUSTUP_TOOLCHAIN: '1.92.0'
       FX: build/modules/pedal-effects/stereo-vcf.llfx
+      FIRMWARE: web/firmware/0.9.6/COMPUTE-0.9.6-Legacy-BlackBox.fwsc
+      VCF_BASE: f1202415ac153c9197f6cff5b8a55127d5aea696
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - run: |
+          node-version: '22.24.0'
+      - name: Install pinned toolchains and record versions
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
-      - run: make "$FX"
-      - name: Package
+          mkdir -p build/stereo-vcf
+          {
+            git rev-parse HEAD
+            python3 --version
+            clang --version
+            make --version
+            rustc --version
+            cargo --version
+            node --version
+            "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" --version
+          } > build/stereo-vcf/toolchains.txt
+          cat build/stereo-vcf/toolchains.txt
+      - name: Build and verify LLFX
+        shell: bash
         run: |
-          sha256sum "$FX"
-          base64 -w 128 "$FX" | sed 's/^/VCF64 /'
-      - name: PI32
+          paths=(modules/pedal-effects/stereo-vcf.{c,json,ui.json} tests/stereo_vcf{,_strict}.py
+                 web/modules/pedal-effects-v1/stereo-vcf.llfx)
+          python3 tools/agent_checks.py --base "$VCF_BASE" --paths "${paths[@]}" --plan
+          python3 tools/agent_checks.py --base "$VCF_BASE" --paths "${paths[@]}"
+          sha256sum "$FX" "$FIRMWARE"
+          if git diff --quiet "$VCF_BASE" HEAD -- modules/pedal-effects/stereo-vcf.{c,json,ui.json}; then
+            cmp "$FX" web/modules/pedal-effects-v1/stereo-vcf.llfx
+          fi
+          node tools/llfx-distribution.mjs
+      - name: Measure response and strict DMA
         run: |
-          python3 tests/pedal_effects.py modules/pedal-effects/stereo-vcf.json
-          if test -f tests/stereo_vcf.py; then python3 tests/stereo_vcf.py "$FX"; fi
-      - name: Strict
-        if: always() && hashFiles('build/modules/pedal-effects/stereo-vcf.llfx') != ''
-        run: python3 tests/stereo_vcf_strict.py web/firmware/0.9.6/COMPUTE-0.9.6-Legacy-BlackBox.fwsc "$FX"
+          python3 tests/stereo_vcf.py "$FX" --response-csv build/stereo-vcf/response.csv
+          python3 docs/evidence/stereo-vcf/plot_response.py build/stereo-vcf/response.csv build/stereo-vcf/response.svg
+          python3 tests/stereo_vcf_strict.py "$FIRMWARE" "$FX"
+      - name: Check Sound Editor in Chromium
+        run: |
+          python3 -m venv build/stereo-vcf-venv
+          build/stereo-vcf-venv/bin/python -m pip install playwright==1.62.0
+          build/stereo-vcf-venv/bin/python -m playwright install --with-deps chromium
+          build/stereo-vcf-venv/bin/python tests/stereo_vcf_editor.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: stereo-vcf
-          retention-days: 3
+          name: stereo-vcf-handoff
+          retention-days: 30
           path: |
             build/modules/pedal-effects/stereo-vcf.llfx
+            build/agent-checks/resources.json
+            build/stereo-vcf/toolchains.txt
+            build/stereo-vcf/response.*
+            build/stereo-vcf/*.json
             build/stereo-vcf/*/report.json
+            build/stereo-vcf/*/output.wav

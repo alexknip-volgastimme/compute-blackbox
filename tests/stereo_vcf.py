@@ -1,4 +1,6 @@
 """STEREO VCF audio, control timeline and packaged PI32 regression."""
+import argparse
+import csv
 import ctypes as C
 import json
 import math
@@ -7,7 +9,6 @@ from pathlib import Path
 import random
 import struct
 import subprocess
-import sys
 import tempfile
 
 SRC = Path("modules/pedal-effects/stereo-vcf.c")
@@ -38,6 +39,7 @@ def render(fn, p, x, raw=None, block=16, state=None):
 
 
 def response(fn):
+    rows = []
     labels = SPEC["parameters"][0]["choices"]
     assert len(set(labels)) == 201
     for i, label in enumerate(labels):
@@ -60,7 +62,9 @@ def response(fn):
                 gain = 10*math.log10(sum(v*v for v in y[4800::2])/sum(v*v for v in x[2400:]))
                 assert abs(gain-20*math.log10(h)) < .1, (name, res, hz, gain, h)
                 gains.append(round(gain, 2))
+                rows.append((name, res, hz, gain))
             print(name, res, "dB at 150/600/1260/2400/4800 Hz", gains)
+    return rows
 
 
 def modulation(fn):
@@ -176,14 +180,24 @@ def parity(host, path, tmp):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("package", nargs="?", type=Path)
+    parser.add_argument("--response-csv", type=Path)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         lib = Path(work)/"vcf.so"
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-Wall", "-Wextra",
                         "-Werror", "-ffp-contract=off", "-shared", "-fPIC", "-DLLFX_HEADROOM=1",
                         "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx", SRC, "-o", lib], check=True)
         host = C.CDLL(str(lib)).llfx_process
-        response(host)
+        rows = response(host)
+        if args.response_csv:
+            args.response_csv.parent.mkdir(parents=True, exist_ok=True)
+            with args.response_csv.open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("type", "res", "frequency_hz", "gain_db"))
+                writer.writerows(rows)
         modulation(host)
         audio_checks(host)
-        if len(sys.argv) > 1:
-            parity(host, sys.argv[1], Path(work))
+        if args.package:
+            parity(host, args.package, Path(work))

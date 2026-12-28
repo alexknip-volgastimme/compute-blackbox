@@ -1,11 +1,14 @@
 """Run the released firmware at 360 MHz on the same impulse/pluck in both DMA modes."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
-import sys
-
-firmware, package = map(Path, sys.argv[1:])
-root = Path("build/stereo-vcf")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("firmware", type=Path)
+parser.add_argument("package", type=Path)
+parser.add_argument("--out", type=Path, default=Path("build/stereo-vcf"))
+args = parser.parse_args()
+root = args.out
 root.mkdir(parents=True, exist_ok=True)
 metrics = ("capture_clock_mhz", "clock_mhz", "last_dma_frames", "peak_dma_frames",
            "cpu0_irq_percent", "irq_peak_us", "minimum_slack_us", "late_blocks",
@@ -20,12 +23,14 @@ for dma in ("minimal", 8):
     ]:
         dest = root / f"{dma}-{case}"
         script = dict(dma=dma)
+        module = []
         if params is not None:
-            script.update(modules=[str(package.resolve())], require_execution=[package.name],
+            module = ["--module", args.package]
+            script.update(require_execution=[args.package.name],
                           parameters={"0": params})
         scenario = dest.with_suffix(".json")
         scenario.write_text(json.dumps(script))
-        subprocess.run(["tools/compumulator.sh", "run", "--firmware", firmware,
+        subprocess.run(["tools/compumulator.sh", "run", "--firmware", args.firmware, *module,
                         "--mode", "strict", "--mhz", "360", "--scenario", scenario,
                         "--out", dest], check=True)
         r = json.loads((dest / "report.json").read_text())
