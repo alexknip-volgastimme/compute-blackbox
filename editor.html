@@ -20,13 +20,13 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./bluetooth-editor.js?v=lib6-1": "./bluetooth-editor.js?v=abi16-090",
     "./control-cache.js?v=editor-081": "./control-cache.js?v=abi16-090",
     "./demo-page.js?v=lib6-1": "./demo-page.js?v=offline-1",
-    "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=memory-packs-1",
+    "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=undo-1",
     "./dev-preset.js?v=editor-081": "./dev-preset.js?v=offline-1",
     "./editor-firmware.js?v=1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=graph-096b",
+    "./editor.js?v=lib6-1": "./editor.js?v=undo-2",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
     "./lib6.js": "./lib6.js?v=nor-upgrade-1",
@@ -215,7 +215,11 @@ if (new URLSearchParams(location.search).get("demo")==="1")
         </div>
       </details>
       </aside>
-      <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a COMPUTE pedal.</h2><button id="live-save">Save</button></div>
+      <section class="sound"><div class="preset-head"><h2 id="live-status" role="status">Connect a COMPUTE pedal.</h2>
+        <button type="button" id="sound-undo" title="Undo (Ctrl+Z)" aria-label="Undo" aria-keyshortcuts="Control+z Meta+z" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 10l6 6M4 10h10a6 6 0 0 1 0 12h-2"/></svg>
+        </button>
+        <button id="live-save">Save</button></div>
       <div class="performance-row"><span>Scene</span><div class="row" id="live-scenes" aria-label="Scenes"></div><label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       </div>
       <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>

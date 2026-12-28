@@ -160,7 +160,13 @@ export class DemoPedal {
     this.bank++;this.change(false);
   }
   link() {
-    return {demo:true,installModule:bytes=>this.install(bytes),uploadChunk:1024,close(){},exchange:async (header,data)=>this.exchange(header,Uint8Array.from(data))};
+    return {demo:true,installModule:bytes=>this.install(bytes),uploadChunk:1024,close(){},exchange:async (header,data)=>this.exchange(header,Uint8Array.from(data)),
+      snapshot:()=>copy({working:this.working,dirty:this.dirty,midiBpm:this.midiBpm,longTapMute:this.longTapMute}),
+      restore:(rev,snapshot)=>{
+        if (this.rev!==rev) throw Error("Virtual pedal changed.");
+        Object.assign(this,copy(snapshot));
+        this.change(false);
+      }};
   }
   mask(scene) {return this.working.slots.reduce((a,m,i)=>a|(m?.enabled[scene]?(1<<i):0),0);}
   change(dirty=true) {this.rev++;if(dirty)this.dirty=true;this.onChange?.();}
