@@ -611,6 +611,23 @@
       "addedAt": "2026-12-16T11:57:25Z"
     },
     {
+      "id": 1195725111,
+      "version": 1,
+      "name": "GEQ-7",
+      "category": "EQ",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/geq-7.llfx",
+      "sha256": "9a4f22b9f2ff9383b7c7161c50c96b6e19f91169608c00d9cdb864e75d02e877",
+      "packageBytes": 2526,
+      "stateBytes": 260,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE",
+      "uiVersion": 2,
+      "minFirmware": "0.9.6",
+      "addedAt": "2026-12-28T07:51:50Z",
+      "description": "Stereo graphic EQ with seven bands, a volume fader and switchable guitar and bass curves."
+    },
+    {
       "id": 1145652047,
       "version": 1,
       "name": "DI CONSOLE",
