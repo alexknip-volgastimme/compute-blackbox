@@ -78,6 +78,10 @@ export function requiresWidgetHints(b) {
   return menuLayout(b)?.fields.some(f=>f.widget>=4) ?? false;
 }
 
+export function requiresGraph(b) {
+  return !!menuLayout(b)?.sequence?.title;
+}
+
 export function requiresReferences(b) {
   return menuLayout(b)?.version===3;
 }
@@ -300,8 +304,10 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
       const {sequence:seq,fields,version,placements=[]}=decodeModuleUI(ui,b[32]);
       let sync=0;
-      for (const [k,{group,widget,alternate}] of fields.entries()) {
+      for (const [k,{group,widget,alternate,zero}] of fields.entries()) {
         const d=68+24*k, unit=b[d+19];
+        if (zero!==undefined && (zero<v.getUint16(d+12,true) || zero>v.getUint16(d+14,true)))
+          throw Error("Invalid graph zero");
         if (alternate!==undefined) {
           const src=68+24*alternate;
           if (unit || v.getUint16(start+10+14*k+6,true) || !v.getUint16(d+22,true) || v.getUint16(src+12,true) ||
@@ -325,7 +331,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
           if (v.getUint16(at+12,true)<2 || v.getUint16(at+14,true)!==seq.steps.length || b[at+18]!==1)
             throw Error("Invalid sequence length control");
         }
-        if (ui[8] && (b[35] || nam || !(v.getUint16(26,true) || v.getUint16(38,true))))
+        if ((ui[8]&1) && (b[35] || nam || !(v.getUint16(26,true) || v.getUint16(38,true))))
           throw Error("Invalid sequence playhead port");
       }
     }

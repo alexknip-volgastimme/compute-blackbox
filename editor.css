@@ -416,7 +416,10 @@ footer {padding:10px 0}
 .pitch-step:nth-child(4n) {padding-right:8px}
 .pitch-step:nth-child(4n+1) {padding-left:8px}
 .pitch-step.inactive {opacity:.4}
-.bipolar .pitch-step::before {content:"";position:absolute;inset:61px 0 auto;height:1px;background:var(--steel)}
+.pitch-steps.graph {grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.graph .pitch-step:nth-child(n) {padding:0;font-size:clamp(10px,2.4cqw,14px)}
+.graph .pitch-step :is(span,output) {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.bipolar,.graph) .pitch-step::before {content:"";position:absolute;inset:var(--zero,61px) 0 auto;height:1px;background:var(--steel)}
 #block .params .pitch-step input[type=range] {position:relative;writing-mode:vertical-lr;direction:rtl;
   width:min(44px,100%);height:84px;touch-action:pan-x;margin:0}
 #block .params .pitch-step input[type=number] {width:100%;min-width:0;text-align:center;padding:0;appearance:textfield}

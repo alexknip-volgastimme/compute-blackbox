@@ -1101,10 +1101,29 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
+      const column=sequence?.title && sequence.steps.includes(k);
       const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
       const choiceText=label=>paired ? syncChoice(label,synced) : label;
-      const scaleText=n=>p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute")
+      const scaleText=n=>p.semitones ? (n>24 ? "+" : "")+(n-24)+" ST" : p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute")
         : p.choices ? choiceText(p.choices[(n-p.min)/p.step]) : String(n)+(p.ms?" ms":p.percent?" %":"");
+      if (column) {
+        const input=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value,ariaLabel:p.name});
+        const output=h("output",{});
+        const display=()=>{
+          output.value=scaleText(+input.value);
+          input.setAttribute("aria-valuetext",output.value);
+        };
+        if (paired) relabel.push(display);
+        bindSlider(input,k,()=>+input.value,display);
+        const title=p.name+" · "+scaleText(p.min)+" … "+scaleText(p.max);
+        const widget=h("label",{title,confirmValue:n=>{input.value=n;display();}},h("span",{},p.name),input,output);
+        const top=selected.schema.params[k].max;
+        const zero=layout.fields[k].zero ?? (style===5 ? (p.min+top)/2 :
+          p.semitones ? 24 : p.pitch ? 50 : p.level ? 61 : p.min);
+        const ratio=p.max>p.min ? (Math.min(p.max,zero)-p.min)/(p.max-p.min) : 0;
+        widget.style.setProperty("--zero",(95-68*ratio)+"px");
+        return widget;
+      }
       if(layout?.editor && style>=4) {
         const widget=editorControl(h,p,style,k,bindSlider,scaleText,matrix.has(k));
         if(paired) relabel.push(widget.refreshScale);
@@ -1378,7 +1397,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         continue;
       }
       if (step>=0) {
-        widget.firstChild.textContent=String(step+1).padStart(2,"0");
+        if (!sequence.title) widget.firstChild.textContent=String(step+1).padStart(2,"0");
         widget.className="pitch-step"; steps[step]=widget;
       } else if (group>=62) setup.append(widget);
       else if (group) sections[group-1].append(widget);
@@ -1387,11 +1406,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     const fields=widgets.slice();
     if (primary) ordered.push(primary);
-    const stepGroup=tree && sequence ? section("SEQUENCER") : null;
+    const stepGroup=sequence && (tree || sequence.title) ? section(sequence.title || "SEQUENCER") : null;
     let copy;
     if (steps.some(Boolean)) {
       const row=h("div",{className:"pitch-steps"},...steps.filter(Boolean));
-      if (sequence.steps.every(k=>params[k].semitones)) row.classList.add("bipolar");
+      if (sequence.title) {
+        row.classList.add("graph");
+        row.style.setProperty("--columns",sequence.steps.length<=10 ? sequence.steps.length : 8);
+      } else if (sequence.steps.every(k=>params[k].semitones)) row.classList.add("bipolar");
       if (sequence.pattern>=0) {
         copy=h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)});
         row.append(copy);

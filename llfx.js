@@ -2,7 +2,7 @@ import {firmwareVersion} from "./firmware-version.js?v=1";
 import {checkMix,validateRoute,supported} from "./split-merge.js?v=editor-081";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
 import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
-import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,requiresWidgetHints,requiresReferences,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-081";
+import {minimumDmaDeclared,requiresMenuUI,requiresPanelUI,requiresWidgetHints,requiresGraph,requiresReferences,realFft2048Declared,splitFft256Declared,asyncDuckDeclared} from "./module-library.js?v=ui-081";
 import {decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=identity-1";
@@ -239,11 +239,13 @@ export async function executionCapabilities(link,strict=false) {
     realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64),namModels:!!(flags&128)};
 }
 
-async function require15(link,widgets=false,abi16=false) {
+async function require15(link,widgets=false,abi16=false,graph=false) {
   if (link.demo) return;
   const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
   const info=await readFirmwareInfo(link);
   const [major,minor,patch]=firmwareVersion(info?.version) ?? [0,0,0];
+  if (graph && !major && (minor<9 || (minor===9 && patch<6)))
+    throw Error("Update COMPUTE to 0.9.6 or later for GRAPH.");
   if (widgets && !major && (minor<8 || (minor===8 && patch<9)))
     throw Error("Update COMPUTE to 0.8.9 or later for LLFX widget hints.");
   if (abi16 && info?.abi!=="1.6") throw Error("Update COMPUTE to 0.9.0 for LLFX ABI 1.6.");
@@ -252,7 +254,8 @@ async function require15(link,widgets=false,abi16=false) {
 
 async function requireExecution(link,files) {
   const widgets=files.some(requiresWidgetHints);
-  if (widgets || files.some(file=>file[6]>=5)) await require15(link,widgets,files.some(file=>file[6]===6));
+  const graph=files.some(requiresGraph);
+  if (graph || widgets || files.some(file=>file[6]>=5)) await require15(link,widgets,files.some(file=>file[6]===6),graph);
   const spl2=files.some(file=>file[35]===3);
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);

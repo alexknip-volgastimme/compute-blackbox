@@ -11,7 +11,7 @@ export function decodeModuleUI(bytes,count) {
   const used=roles.filter(Boolean).concat(refs);
   if (used.some(r=>r>count) || (!roles[0] && roles.slice(1,4).some(Boolean)) ||
       (present ? refs.includes(0) || new Set(refs).size!==n : refs.some(Boolean)) ||
-      (extended && (new Set(used).size!==used.length || bytes[8]>1 || (roles[0] && n!==16))))
+      (extended && (new Set(used).size!==used.length || (bytes[8]>>1)>16 || (roles[0] && n!==16))))
     throw Error("Invalid LLFX sequence bindings");
   const sequence=present ? {pattern:roles[0]-1,length:(roles[4]||0)-1,
     steps:refs.map(r=>r-1)} : null;
@@ -41,6 +41,14 @@ export function decodeModuleUI(bytes,count) {
     sections.push({kind:tree ? (flags>>6)&1 : flags,title:editor,
       ...(tree ? {parent,inline:!!(flags&32),panel} : {})});
   }
+  if (extended && bytes[8]>>1) {
+    const length=bytes[8]>>1;
+    const label=bytes.subarray(alias,alias+length);
+    if (length<2 || label[length-1]!==0 || label.slice(0,-1).some(c=>c<32 || c>126))
+      throw Error("Invalid graph title");
+    sequence.title=new TextDecoder().decode(label.slice(0,-1));
+    alias+=length;
+  }
   if (bytes.length!==alias) throw Error("Invalid LLFX UI size");
   const placements=[], alternate=new Set();
   const menu=g=>sections[g-1]?.inline ? 0 : g;
@@ -54,6 +62,10 @@ export function decodeModuleUI(bytes,count) {
           placements.some(p=>p.field===field && menu(p.group)===menu(group)))
         throw Error("Invalid LLFX UI reference");
       placements.push({field,group,rank});
+    } else if (kind===5) {
+      if (!sequence?.title || !sequence.steps.includes(field) || fields[field].zero!==undefined ||
+          bytes.subarray(at+2,at+6).some(Boolean)) throw Error("Invalid graph zero");
+      fields[field].zero=bytes[at+6]+256*bytes[at+7];
     } else if (kind===4) {
       if (!tree || field>=count || alternate.has(field) || fields[field].widget===3 || used.includes(field+1) ||
           !group || group>count || field===group-1 || rank ||
