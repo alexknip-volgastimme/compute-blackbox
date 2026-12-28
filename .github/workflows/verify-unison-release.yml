@@ -37,9 +37,31 @@ jobs:
           make build/modules/pedal-effects/unison.llfx build/modules/pedal-effects/hm2.llfx
           sha256sum build/modules/pedal-effects/{unison,hm2}.llfx
           cmp build/modules/pedal-effects/unison.llfx web/modules/pedal-effects-v1/UNISON.llfx
-          cmp build/modules/pedal-effects/hm2.llfx web/modules/pedal-effects-v1/hm2.llfx
           git show e84ce1b7e190a7638d64bd98bc168afac8aa6102:web/modules/pedal-effects-v1/hm2.llfx > build/hm2-v4.llfx
-          python3 -c 'from pathlib import Path; a=Path("build/hm2-v4.llfx").read_bytes(); b=Path("build/modules/pedal-effects/hm2.llfx").read_bytes(); assert a[:16]==b[:16] and a[20:40]==b[20:40] and a[60:-4]==b[60:-4]; print("HEAVY METAL: v4/v5 code and control bytes are identical")'
+          mkdir -p build/hm2-v4-src
+          git show e84ce1b7e190a7638d64bd98bc168afac8aa6102:modules/pedal-effects/hm2.json > build/hm2-v4-src/hm2.json
+          cp modules/pedal-effects/hm2.ui.json build/hm2-v4-src/
+          python3 sdk/llfx/build.py build/hm2-v4-src/hm2.json modules/pedal-effects/hm2.c build/hm2-v4-rebuilt.llfx
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          def check(a,b,label):
+              assert a[:16]==b[:16] and a[20:40]==b[20:40] and a[60:-4]==b[60:-4], label
+              print(label)
+          a=Path("build/hm2-v4.llfx").read_bytes()
+          b=Path("web/modules/pedal-effects-v1/hm2.llfx").read_bytes()
+          check(a,b,"Published v4 to v5: DSP code and control bytes unchanged")
+          check(Path("build/hm2-v4-rebuilt.llfx").read_bytes(),Path("build/modules/pedal-effects/hm2.llfx").read_bytes(),"Current SDK v4 to v5 rebuild: DSP code and control bytes unchanged")
+          row=next(m for m in json.loads(Path("web/compat/abi14/catalog.json").read_text())["modules"] if m["id"]==0x484d3231)
+          assert row["name"]=="HEAVY METAL" and row["version"]==5 and row["sha256"]==hashlib.sha256(b).hexdigest()
+          PY
+          # Rebuild with the SDK snapshot that produced the shipping v4.
+          mkdir -p build/hm2-sdk-v4
+          git archive 3088d656a15e00c688202ee1a58fba9334386f49 sdk/llfx | tar -x -C build/hm2-sdk-v4
+          python3 build/hm2-sdk-v4/sdk/llfx/build.py modules/pedal-effects/hm2.json modules/pedal-effects/hm2.c build/hm2-historical-sdk.llfx
+          sha256sum build/hm2-historical-sdk.llfx
+          cmp build/hm2-historical-sdk.llfx web/modules/pedal-effects-v1/hm2.llfx
+
       - name: UNISON host and UI checks
         run: |
           clang -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx -fsanitize=address,undefined tests/unison.c -lm -o build/unison-host
