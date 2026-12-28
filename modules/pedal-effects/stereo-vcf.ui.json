@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "primary": [
+    "CUTOFF", "RES", "ENV", "TYPE",
+    {"title": "MORE", "fields": ["LFO DEPTH", "LFO RATE", "RATE DIV", "LFO TYPE", "WIDTH", "DRY MIX", "FILTER LEVEL"]}
+  ],
+  "setup": {"sync": "SYNC"},
+  "controls": {
+    "CUTOFF": {"widget": "slider"},
+    "RES": {"widget": "slider"},
+    "ENV": {"widget": "bipolar"},
+    "TYPE": {"widget": "segmented"},
+    "LFO DEPTH": {"widget": "slider"},
+    "LFO RATE": {"widget": "slider", "visible": ["SYNC", 0]},
+    "RATE DIV": {"widget": "select", "visible": ["SYNC", 1]},
+    "LFO TYPE": {"widget": "segmented"},
+    "WIDTH": {"widget": "slider"},
+    "DRY MIX": {"widget": "slider"},
+    "FILTER LEVEL": {"widget": "slider"}
+  },
+  "editor": {
+    "columns": 1,
+    "blocks": [
+      {"title": "STEREO VCF", "accent": 4, "rows": [["CUTOFF"], ["RES"], ["ENV"], ["TYPE"]]},
+      {"title": "MORE", "accent": 4, "rows": [["LFO DEPTH"], ["LFO RATE", "RATE DIV"], ["LFO TYPE"], ["WIDTH"], ["DRY MIX"], ["FILTER LEVEL"]]}
+    ]
+  }
+}
