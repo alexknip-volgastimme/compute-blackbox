@@ -219,12 +219,12 @@
     },
     {
       "id": 1396918362,
-      "version": 11,
+      "version": 12,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "1187d57100ed30775d5a12ceeb4fe7143c6da4ce09471a1aeaf6e017bdc4f843",
+      "sha256": "92d5d41ee32d7570a1b8fea78d303f43c964b8b98c8a688ad098a2fb7d47da45",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.8.8"
