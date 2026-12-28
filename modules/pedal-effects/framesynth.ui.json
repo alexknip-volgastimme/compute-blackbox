@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "primary": [
+    "FOLLOW", "FRAME", "QUANTIZE", "TRANSPOSE", "RATE", "DIVISION",
+    "DECAY", "TAIL PITCH", "MIX",
+    {"title":"MORE", "fields":["RANDOM", "STEREO OFFSET", "RETRIG", "TRIPLETS"]}
+  ],
+  "controls": {
+    "FRAME": {"visible":["FOLLOW",0], "widget":"slider"},
+    "QUANTIZE": {"visible":["FOLLOW",1], "widget":"slider"},
+    "TRANSPOSE": {"widget":"semitones"},
+    "RATE": {"widget":"slider"},
+    "DECAY": {"widget":"slider"},
+    "MIX": {"widget":"slider"},
+    "RANDOM": {"widget":"slider"},
+    "STEREO OFFSET": {"widget":"slider"}
+  },
+  "setup": {"fields":["MOMENTARY"]}
+}

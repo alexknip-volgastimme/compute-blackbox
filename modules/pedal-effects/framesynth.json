@@ -1,0 +1,30 @@
+{
+  "id": "0x4653594E",
+  "version": 1,
+  "name": "FRAMESYNTH",
+  "category": "SFX",
+  "abi_minor": 5,
+  "sync_target": "RATE",
+  "sample_rate": 48000,
+  "state_bytes": 36312,
+  "latency_frames": 0,
+  "audio_headroom": true,
+  "raw_input": true,
+  "foot_midi": true,
+  "parameters": [
+    {"name":"FOLLOW", "bits":8, "min":0, "max":1, "default":1, "step":1, "choices":["OFF","ON"]},
+    {"name":"FRAME", "min":1, "max":200, "default":60, "step":1, "unit":"ms"},
+    {"name":"TRANSPOSE", "bits":8, "min":0, "max":48, "default":24, "step":1},
+    {"name":"QUANTIZE", "bits":8, "min":0, "max":100, "default":0, "step":1},
+    {"name":"RATE", "bits":16, "min":20, "max":1000, "default":300, "step":1, "unit":"ms"},
+    {"name":"DECAY", "bits":8, "min":0, "max":100, "default":50, "step":1},
+    {"name":"TAIL PITCH", "bits":8, "min":0, "max":1, "default":0, "step":1, "choices":["FOLLOW","HOLD"]},
+    {"name":"RANDOM", "bits":8, "min":0, "max":100, "default":0, "step":1},
+    {"name":"STEREO OFFSET", "lcd_name":"STEREO OFFS", "bits":8, "min":0, "max":100, "default":0, "step":1},
+    {"name":"MIX", "bits":8, "min":0, "max":100, "default":100, "step":1},
+    {"name":"RETRIG", "min":0, "max":1, "default":1, "step":1, "unit":"retrig"},
+    {"name":"TRIPLETS", "min":0, "max":1, "default":0, "step":1, "choices":["OFF","ON"]},
+    {"name":"SYNC", "min":0, "max":18, "default":0, "step":1, "unit":"sync"},
+    {"name":"MOMENTARY", "min":0, "max":1, "default":0, "step":1, "unit":"pedal_hold"}
+  ]
+}

@@ -52,6 +52,7 @@ NATIVE_PROBES = {
     "rotormaschine",
     "repeat",
     "framerate",
+    "framesynth",
     "tnmschn-comb",
 }
 HOST_PROBES = {
