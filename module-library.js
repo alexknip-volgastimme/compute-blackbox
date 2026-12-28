@@ -82,6 +82,10 @@ export function requiresGraph(b) {
   return !!menuLayout(b)?.sequence?.title;
 }
 
+export function requiresGraphLabels(b) {
+  return menuLayout(b)?.sequence?.alternate!==undefined;
+}
+
 export function requiresReferences(b) {
   return menuLayout(b)?.version===3;
 }
@@ -326,6 +330,11 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if (!!(b[start+9]&1)!==!!(seq && seq.pattern>=0)) throw Error("Invalid sequence service");
       if (ui[0]&128) {
         if (seq.pattern>=0 && !sequencePort) throw Error("Missing factory pattern port");
+        if (seq.alternate!==undefined) {
+          const at=68+24*seq.alternate;
+          if (v.getUint16(at+12,true) || v.getUint16(at+14,true)!==1 || b[at+18]!==1)
+            throw Error("Invalid graph label selector");
+        }
         if (seq.length>=0) {
           const at=68+24*seq.length;
           if (v.getUint16(at+12,true)<2 || v.getUint16(at+14,true)!==seq.steps.length || b[at+18]!==1)

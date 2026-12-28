@@ -1575,6 +1575,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   function resolveChoices(schema,params) {
     // Resolve both label banks from the cached definition and this revision of the values.
     for (const [k,p] of params.entries()) {
+      const graph=schema.layout?.sequence;
+      if (graph?.alternate!==undefined && graph.steps.includes(k)) {
+        p.labelBank=+!!params[graph.alternate].value;
+        const name=schema.params[k].name, split=name.indexOf("|");
+        p.name=split<0 ? name : p.labelBank ? name.slice(split+1) : name.slice(0,split);
+      }
       const source=schema.layout?.fields[k].alternate;
       if (source===undefined || !p.choices) continue;
       p.alternateLabels=true;

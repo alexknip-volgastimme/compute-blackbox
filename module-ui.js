@@ -11,7 +11,7 @@ export function decodeModuleUI(bytes,count) {
   const used=roles.filter(Boolean).concat(refs);
   if (used.some(r=>r>count) || (!roles[0] && roles.slice(1,4).some(Boolean)) ||
       (present ? refs.includes(0) || new Set(refs).size!==n : refs.some(Boolean)) ||
-      (extended && (new Set(used).size!==used.length || (bytes[8]>>1)>16 || (roles[0] && n!==16))))
+      (extended && (new Set(used).size!==used.length || ((bytes[8]&127)>>1)>16 || (roles[0] && n!==16))))
     throw Error("Invalid LLFX sequence bindings");
   const sequence=present ? {pattern:roles[0]-1,length:(roles[4]||0)-1,
     steps:refs.map(r=>r-1)} : null;
@@ -42,7 +42,12 @@ export function decodeModuleUI(bytes,count) {
       ...(tree ? {parent,inline:!!(flags&32),panel} : {})});
   }
   if (extended && bytes[8]>>1) {
-    const length=bytes[8]>>1;
+    if (bytes[8]&128) {
+      const mode=bytes[alias++];
+      if (!mode || mode>count || refs.includes(mode)) throw Error("Invalid graph label selector");
+      sequence.alternate=mode-1;
+    }
+    const length=(bytes[8]&127)>>1;
     const label=bytes.subarray(alias,alias+length);
     if (length<2 || label[length-1]!==0 || label.slice(0,-1).some(c=>c<32 || c>126))
       throw Error("Invalid graph title");
