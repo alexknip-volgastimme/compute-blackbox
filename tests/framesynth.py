@@ -1,4 +1,4 @@
-"""FRAMESYNTH v2. Exercise RAW and slot input separately, including packaged PI32."""
+"""FRAMESYNTH v3. Exercise RAW and slot input separately, including packaged PI32."""
 import ctypes as C
 import json
 import math
@@ -19,7 +19,7 @@ FS = 48000
 ONE = 32768
 
 
-def params(frame=60, rate=300, follow=1, shift=0, quant=0, decay=50, hold=0,
+def params(frame=50, rate=300, follow=1, shift=0, quant=0, decay=50, hold=0,
            randomize=0, offset=0, mix=100, flags=1, sync=0):
     p = Port(follow, frame, 24+shift, quant, rate & 255, rate >> 8, decay,
              hold, randomize, offset, mix, flags | (4 << 2))
@@ -82,16 +82,18 @@ def pitch(lib):
     # A tagged ramp exposes the read position even when a longer period
     # produces no audible subharmonic. Check every non-seam sample.
     worst = 0
-    for hz, st, q in [(41.203, -24, 0), (223.37, 0, 0), (223.37, 7, 50),
-                      (443.1, 24, 100), (1301, 24, 0)]:
-        s, p = State(), params(rate=1000, shift=st, quant=q)
+    frames = 28800  # one 600 ms clock interval
+    for hz, st, q in [(30.87, -12, 0), (41.203, -12, 0), (223.37, 0, 0),
+                      (223.37, 7, 50), (443.1, 12, 100), (1301, 12, 0)]:
+        s, p = State(), params(rate=600, shift=st, quant=q)
         lib.lock(s, p, hz)
         note = 12*math.log2(hz/440)
         expected = 440*2**((note+(round(note)-note)*q/100+st)/12)
+        expected = max(20, expected)  # 50 ms hard limit after transpose
         loop = int(lib.readout(s, 0, 13))
         n = (loop+ONE-1)//ONE
         assert abs(n-FS/expected) <= 1
-        x = [2048*i for i in range(n+1)] + [0]*(FS-n-1)
+        x = [2048*i for i in range(n+1)] + [0]*(frames-n-1)
         y = render(lib.llfx_process, s, p, [v for a in x for v in (a, -a)])
         assert max(abs(l+r) for l, r in zip(y[::2], y[1::2])) < 8
         span = min(32, max(2, loop//(8*ONE)))
@@ -101,8 +103,8 @@ def pitch(lib):
                 assert abs(sample-pos/16) <= 2, (t, sample, pos/16)
         # Reconstruct the mean period from the actual read head after wraps.
         phase = lib.readout(s, 0, 12)
-        wraps = round((FS-n-phase)*expected/FS)
-        actual = FS*wraps/(FS-n-phase)
+        wraps = round((frames-n-phase)*expected/FS)
+        actual = FS*wraps/(frames-n-phase)
         worst = max(worst, abs(cents(actual, expected)))
     print("worst loop error (cents)", worst)
     assert worst < .01
@@ -160,12 +162,27 @@ def clock(lib):
     feed(8)
     assert lib.readout(s, 0, 2) == 955
     p[23] = 255
-    s, p = State(), params(rate=20, frame=200, follow=0)
+    # Only the free RATE control is capped. SYNC and RANDOM can run longer.
+    for rate, sync, expected in [(600, 0, 28800), (1000, 0, 28800), (600, 43200, 43200)]:
+        s, p = State(), params(rate=rate, follow=0, sync=sync, offset=100)
+        feed(1)
+        assert lib.readout(s, 0, 2) == expected-1
+        feed(expected//2)
+        assert lib.readout(s, 1, 3) == 2399
+    s, p = State(), params(rate=600, follow=0, randomize=100)
+    intervals = set()
+    for _ in range(24):
+        feed(1)
+        n = int(lib.readout(s, 0, 2))+1
+        intervals.add(n)
+        feed(n-1)
+    assert intervals == {7200, 14400, 57600, 115200}
+    s, p = State(), params(rate=20, frame=50, follow=0)
     lib.lock(s, p, 110)
-    feed(9599)
+    feed(2399)
     assert not lib.readout(s, 0, 4) and lib.readout(s, 0, 3) == 1
     feed(1)
-    assert lib.readout(s, 0, 4) == 9600
+    assert lib.readout(s, 0, 4) == 2400
     s, p = State(), params(rate=20, frame=1, follow=0, flags=129)
     lib.lock(s, p, 110)
     feed(256)
@@ -225,35 +242,29 @@ def original(lib, work):
 
 
 def manual(lib):
-    # Manual windows from 0.25 to 3 ms must preserve the tagged sequence
+    # Manual windows from 0.5 to 3 ms must preserve the tagged sequence
     # through repeated wraps, even with no RAW input.
-    for ms, st in ((1, 24), (1, 0), (1, -12), (3, 0)):
-        p, s = params(follow=0, frame=ms, shift=st, rate=1000), State()
+    for ms, st in ((1, 12), (1, 0), (1, -12), (3, 0)):
+        p, s = params(follow=0, frame=ms, shift=st, rate=600), State()
         n = round(ms*48*2**(-st/12))
         x = [2048*i for i in range(1200)]
         y = render(lib.llfx_process, s, p, [u for a in x for u in (a, a)])[::2]
         for i in range(n+48, len(y)):
             if i % n >= max(2, n//8):
                 assert y[i] == x[i % n]
-    # Check both storage formats and the longest supported capture.
-    for frame, shift in [(1,24), (1,0), (3,-12), (40,7), (200,0), (200,-24)]:
-        p, s = params(follow=0, frame=frame, shift=shift, rate=1000), State()
-        target = 48*frame*2**(-shift/12)
+    # Include the cap, its neighbors, and raw snapshots outside v3 ranges.
+    for frame, shift in [(1,12), (1,0), (3,-12), (40,7), (25,-12), (26,-12),
+                         (50,0), (50,12), (50,-12), (200,24), (10,-24)]:
+        p, s = params(follow=0, frame=frame, shift=shift, rate=600), State()
+        target = min(2400, 48*min(50,frame)*2**(-min(12,max(-12,shift))/12))
         n = math.ceil(target)
         x = tone(443, n+max(n,256))
         y = render(lib.llfx_process, s, p, [a for v in x for a in (v, v)])[::2]
         assert abs(lib.readout(s,0,13)/ONE-target) < .01
         assert y[:n] == x[:n]
-        if n == 38400:
-            error = sum((a-b)**2 for a,b in zip(y[n+48:],x[48:n]))
-            power = sum(v*v for v in x[48:n])
-            assert error < .0001*power
-    # ADPCM must not overshoot the original window on high harmonics.
-    p, s = params(follow=0, frame=200, shift=-24, rate=1000), State()
-    x = tone(8000, 80000)
-    y = render(lib.llfx_process, s, p, [a for v in x for a in (v, -v)])
-    assert max(map(abs, y)) <= max(map(abs, x)) + 1024
-    p, s = params(follow=0, frame=3, rate=1000, quant=100), State()
+        if n == 2400:
+            assert max(abs(a-b) for a,b in zip(y[n+48:],x[48:n])) <= 1024
+    p, s = params(follow=0, frame=3, rate=600, quant=100), State()
     render(lib.llfx_process, s, p, [0]*16000, tone(223, 8000))
     assert lib.readout(s,0,13) == 144*ONE
     assert abs(lib.readout(s,0,1)-FS/223) < 1
@@ -262,7 +273,7 @@ def manual(lib):
 def grow(lib):
     # Extend well beyond the first period, then shorten behind the cursor.
     # An unrecorded suffix must not leak into either voice.
-    s, p = State(), params(rate=1000)
+    s, p = State(), params(rate=600)
     lib.lock(s, p, 1000)
     x = [i*2048 for i in range(1400)]
     def stereo(a):
@@ -294,6 +305,14 @@ def levels(lib):
 
 def parity(lib, path, work):
     img = path.read_bytes()
+    assert img[32] == 17
+    for i, limits in [(1, (1, 50, 50)), (2, (12, 36, 24)), (4, (20, 600, 300))]:
+        assert struct.unpack_from("<HHH", img, 68+24*i+12) == limits
+    # All v2 coordinates, including native clock and foot controls, must survive.
+    legacy, = SPEC["metadata"]["legacy"]
+    assert legacy["tag"] == "N" and legacy["schema"] == "0xbc359c16"
+    coords = b"".join(img[88+24*i:90+24*i] for i in range(img[32]))
+    assert b"N"+struct.pack("<BI", 17, 0xbc359c16)+coords in img
     start = (68+24*img[32]+int.from_bytes(img[64:68], "little")+15) & ~15
     size, entry = struct.unpack_from("<HH", img, 28)
     native = translate(img[start:start+size], entry, work, C.sizeof(State), 128,
@@ -301,8 +320,8 @@ def parity(lib, path, work):
     raw = tone(223, 8000)+tone(330, 8000)+tone(110, 32000)
     x = [v for a in tone(331, len(raw)) for v in (a, -a//2)]
     for block in (8, 16):
-        for p in (params(rate=20, shift=24, quant=70, offset=100, hold=1, randomize=100,
-                         flags=3, decay=100), params(rate=20, follow=0, frame=200, shift=-24)):
+        for p in (params(rate=20, shift=12, quant=70, offset=100, hold=1, randomize=100,
+                         flags=3, decay=100), params(rate=20, follow=0, frame=50, shift=-12)):
             ref = render(lib.llfx_process, State(), p, x, raw, block)
             out = render(native, State(), p, x, raw, block)
             assert ref != x and max(map(abs, out)) <= 2400000

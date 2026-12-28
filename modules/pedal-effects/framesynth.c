@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// FRAMESYNTH v2. FRAMERATE v2 clock, MIDIMASCHINE raw monophonic detector.
+// FRAMESYNTH v3. FRAMERATE v2 clock, MIDIMASCHINE raw monophonic detector.
 #include "llfx.h"
 #include "midimaschine/pitch.h"
 #define INLINE static inline
@@ -7,7 +7,7 @@
 
 enum { FOLLOW, FRAME, TRANSPOSE, QUANTIZE, RATE, DECAY = 6, HOLD,
        RANDOM, OFFSET, MIX, FLAGS };
-enum { PCM = 9600, LIMIT = 4 * PCM, SEAM = 48, SCALE = 2048, FRACTION_BITS = 15, ONE = 1u << FRACTION_BITS };
+enum { LIMIT = 50 * 48, SEAM = 48, SCALE = 2048, FRACTION_BITS = 15, ONE = 1u << FRACTION_BITS };
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "native frame clock");
 
 typedef struct {
@@ -15,37 +15,22 @@ typedef struct {
     float period;
 } Controls;
 
-// Every stored code represents one 48 kHz sample. Only manual windows
-// longer than 200 ms need delta coding (up to 800 ms at -24 st).
-typedef union {
-    int16_t pcm[PCM];
-    uint8_t delta[LIMIT / 2];
-} Audio;
-
 typedef struct {
-    int value, step;
-} Predictor;
-
-typedef struct {
-    unsigned slot, valid, packed;
+    unsigned slot, valid;
     unsigned phase, held, origin;
     float last, from, inverse;
     unsigned seam;
-    Predictor decoder;
-    int next, first, peak;
 } Voice;
 
 typedef struct {
     // Two playback heads and a recording area. Rotate ownership at commit,
     // never copy a frame or overwrite the outgoing voice during DECAY.
-    Audio audio[3];
+    int16_t audio[3][LIMIT];
     Voice voice[2];
-    unsigned active, pending, duration, remaining, index, slot, packed;
+    unsigned active, pending, duration, remaining, index, slot;
     unsigned fade, delay;
     float weight, slope;
     unsigned previous, crossing, steepest;
-    Predictor encoder;
-    int first, peak;
 } Channel;
 
 typedef struct {
@@ -58,7 +43,7 @@ typedef struct {
     unsigned mix_left;
     uint8_t initialized, running, momentary, presses, cancel, blocked;
 } Framesynth;
-_Static_assert(sizeof(Framesynth) == 118220, "manifest state size");
+_Static_assert(sizeof(Framesynth) == 31684, "manifest state size");
 
 static uint32_t draw(uint32_t *rng)
 {
@@ -92,10 +77,12 @@ static unsigned cycle_duration(Framesynth *s, const Controls *c)
 static void configure(Framesynth *s, const uint8_t *p)
 {
     s->controls = llfx_clock_word(p, 0);
-    float shift = (int)p[TRANSPOSE] - 24;
+    // Retain the v2 zero at 24 and bound direct snapshots from older hosts.
+    float shift = smaller(12.f, larger(-12.f, (int)p[TRANSPOSE] - 24));
     float length;
     if (!p[FOLLOW]) {
-        length = (48.f * p[FRAME]) * eb_expf(-shift * (LN2_F / 12.f));
+        float ms = smaller(50.f, larger(1.f, p[FRAME]));
+        length = (48.f * ms) * eb_expf(-shift * (LN2_F / 12.f));
     } else if (s->period) {
         float note = s->note;
         note += ((int)(note + .5f) - note) * (.01f * p[QUANTIZE]);
@@ -137,20 +124,6 @@ static unsigned observe(Framesynth *s, Pitch pitch, unsigned follow)
     return 1;
 }
 
-// Symmetric four-bit adaptive differential PCM. The first value is stored
-// literally. A 1x read needs just one new prediction per sample. Reset the
-// predictor at the loop boundary, including when a shorter period is set.
-INLINE int predict(Predictor *d, unsigned code)
-{
-    int m = code & 7;
-    int delta = ((2*m+1) * d->step) >> 3;
-    int y = d->value + (code & 8 ? -delta : delta);
-    d->value = y < -32768 ? -32768 : y > 32767 ? 32767 : y;
-    int step = (d->step * (m < 4 ? 230 : 307 + (m-4)*64)) >> 8;
-    d->step = step < 4 ? 4 : step > 32768 ? 32768 : step;
-    return d->value;
-}
-
 INLINE int16_t encode(int32_t sample)
 {
     int word = (sample + SCALE/2) >> 11;
@@ -159,33 +132,16 @@ INLINE int16_t encode(int32_t sample)
 
 static void record(Channel *c, int16_t sample)
 {
-    Audio *audio = &c->audio[c->slot];
+    int16_t *audio = c->audio[c->slot];
     unsigned i = c->index++;
-    if (!c->packed) {
-        audio->pcm[i] = sample;
-        if (i && sample > 0 && audio->pcm[i-1] <= 0) {
-            unsigned rise = sample - audio->pcm[i-1];
-            if (rise > c->steepest) {
-                c->steepest = rise;
-                c->crossing = i;
-            }
+    audio[i] = sample;
+    if (i && sample > 0 && audio[i-1] <= 0) {
+        unsigned rise = sample - audio[i-1];
+        if (rise > c->steepest) {
+            c->steepest = rise;
+            c->crossing = i;
         }
-        return;
     }
-    int magnitude = sample < 0 ? -sample : sample;
-    if (!i || magnitude > c->peak) c->peak = magnitude;
-    Predictor *d = &c->encoder;
-    if (!i) {
-        c->first = d->value = sample;
-        d->step = 128;
-        return;
-    }
-    int diff = sample - d->value;
-    unsigned m = (unsigned)((diff < 0 ? -diff : diff) * 4) / (unsigned)d->step;
-    unsigned code = (m > 7 ? 7 : m) | (diff < 0 ? 8 : 0);
-    predict(d, code);
-    if (i & 1) audio->delta[i/2] = code;
-    else audio->delta[i/2-1] |= code << 4;
 }
 
 static void capture(Channel *c, unsigned loop)
@@ -193,7 +149,6 @@ static void capture(Channel *c, unsigned loop)
     unsigned n = (loop + ONE - 1) >> FRACTION_BITS;
     c->steepest = c->crossing = 0;
     c->duration = c->pending;
-    c->packed = n > PCM;
     c->remaining = n;
     c->index = c->pending = 0;
     // End the old transition continuously if the next frame arrives early.
@@ -203,7 +158,7 @@ static void capture(Channel *c, unsigned loop)
     }
 }
 
-static void replace(Channel *c, unsigned loop, unsigned decay, const Channel *left)
+static void replace(Channel *c, unsigned loop, unsigned decay, unsigned origin)
 {
     Voice *old = &c->voice[c->active];
     old->held = c->previous ? c->previous : loop;
@@ -214,17 +169,12 @@ static void replace(Channel *c, unsigned loop, unsigned decay, const Channel *le
     v->slot = c->slot;
     c->slot = free_slot;
     v->valid = c->index;
-    v->packed = c->packed;
     v->phase = 0;
     v->seam = 0;
-    v->first = c->first;
-    v->peak = c->peak;
-    v->origin = c->crossing;
     // For sustained tones align coincident crossings once at the swap.
     // The sample increment remains unity for the entire new traversal.
-    if (left && left->weight == 1.f && left->fade)
-        v->origin = left->voice[left->active].origin;
-    if (decay && old->valid && !v->packed && !old->packed) {
+    v->origin = origin;
+    if (decay && old->valid) {
         int start = (int)(old->phase + v->origin*ONE) - (int)(old->origin*ONE);
         if (start < 0) start += (int)loop;
         if (start >= (int)loop) start -= (int)loop;
@@ -237,20 +187,12 @@ static void replace(Channel *c, unsigned loop, unsigned decay, const Channel *le
     c->slope = 1.f / c->fade;
 }
 
-INLINE int decode(const Audio *audio, Predictor *decoder, unsigned i)
-{
-    unsigned byte = audio->delta[i/2];
-    return predict(decoder, (i & 1) ? byte >> 4 : byte & 15);
-}
-
 static float play(Channel *c, Voice *v, unsigned loop, int16_t live)
 {
-    Audio *audio = &c->audio[v->slot];
-    // Continue the captured timeline behind the read head. In FOLLOW the
-    // maximum transposed bass period fits entirely in the PCM region.
-    // A manual change across the storage limit takes effect on the next
-    // RATE capture. Never index a sample until it has actually been written.
-    if (!v->packed && v->valid < PCM) audio->pcm[v->valid++] = live;
+    int16_t *audio = c->audio[v->slot];
+    // Grow from contiguous slot input. A longer loop can only read samples
+    // already written, including when a FOLLOW tail grows during DECAY.
+    if (v->valid < LIMIT) audio[v->valid++] = live;
     if (loop > v->valid * ONE) loop = v->valid * ONE;
     unsigned pos = v->phase;
     if (pos >= loop) {
@@ -264,23 +206,11 @@ static float play(Channel *c, Voice *v, unsigned loop, int16_t live)
         v->inverse = 1.f / span;
     }
     unsigned i = pos >> FRACTION_BITS;
-    int a, b;
-    if (v->packed) {
-        if (!i) {
-            v->decoder.value = v->first;
-            v->decoder.step = 128;
-            a = v->first;
-        } else a = v->next;
-        b = v->next = i+1 < v->valid ? decode(audio, &v->decoder, i) : a;
-    } else {
-        a = audio->pcm[i];
-        b = i+1 < v->valid ? audio->pcm[i+1] : a;
-    }
+    int a = audio[i];
+    int b = i+1 < v->valid ? audio[i+1] : a;
     // Constant offset within each traversal. Only a wrap can change it.
     float fraction = (pos & (ONE-1)) * (1.f / ONE);
     float y = a + fraction * (b - a);
-    // Bound predictor overshoot without changing the decoding history.
-    if (v->packed) y = smaller(v->peak, larger(-v->peak, y));
     y *= SCALE;
     v->phase = pos + ONE;
     if (v->seam) {
@@ -314,8 +244,11 @@ static float process_channel(Channel *c, const Framesynth *s, const uint8_t *p, 
     if (c->remaining) {
         record(c, sample);
         if (!--c->remaining) {
-            const Channel *left = !p[OFFSET] && c != s->ch ? s->ch : 0;
-            replace(c, loop, p[DECAY], left);
+            const Channel *left = s->ch;
+            unsigned origin = c->crossing;
+            if (!p[OFFSET] && c != left && left->weight == 1.f && left->fade)
+                origin = left->voice[left->active].origin;
+            replace(c, loop, p[DECAY], origin);
         }
     }
     return wet;
@@ -363,8 +296,9 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
     }
     unsigned changed = fresh || reset || s->controls != llfx_clock_word(p, 0);
+    float rate = smaller(600.f, larger(20.f, llfx_bits(p, RATE * 8, 16)));
     const Controls ctl = {
-        .period = llfx_sync_frames(p, 48.f * llfx_bits(p, RATE * 8, 16)),
+        .period = llfx_sync_frames(p, 48.f * rate),
         .chance = p[RANDOM], .triplets = (p[FLAGS] >> 1) & 1
     };
     unsigned attack = (p[FLAGS] & 1) ? p[LLFX_INPUT_ATTACK] : 0;

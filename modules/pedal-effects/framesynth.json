@@ -1,22 +1,22 @@
 {
   "id": "0x4653594E",
-  "version": 2,
+  "version": 3,
   "name": "FRAMESYNTH",
   "category": "SFX",
   "abi_minor": 5,
   "sync_target": "RATE",
   "sample_rate": 48000,
-  "state_bytes": 118220,
+  "state_bytes": 31684,
   "latency_frames": 0,
   "audio_headroom": true,
   "raw_input": true,
   "foot_midi": true,
   "parameters": [
     {"name":"FOLLOW", "bits":8, "min":0, "max":1, "default":1, "step":1, "choices":["OFF","ON"]},
-    {"name":"FRAME", "min":1, "max":200, "default":60, "step":1, "unit":"ms"},
-    {"name":"TRANSPOSE", "bits":8, "min":0, "max":48, "default":24, "step":1},
+    {"name":"FRAME", "bits":8, "min":1, "max":50, "default":50, "step":1, "unit":"ms"},
+    {"name":"TRANSPOSE", "bits":8, "min":12, "max":36, "default":24, "step":1, "choices":["-12 st","-11 st","-10 st","-9 st","-8 st","-7 st","-6 st","-5 st","-4 st","-3 st","-2 st","-1 st","0 st","+1 st","+2 st","+3 st","+4 st","+5 st","+6 st","+7 st","+8 st","+9 st","+10 st","+11 st","+12 st"]},
     {"name":"QUANTIZE", "bits":8, "min":0, "max":100, "default":0, "step":1},
-    {"name":"RATE", "bits":16, "min":20, "max":1000, "default":300, "step":1, "unit":"ms"},
+    {"name":"RATE", "bits":16, "min":20, "max":600, "default":300, "step":1, "unit":"ms"},
     {"name":"DECAY", "bits":8, "min":0, "max":100, "default":50, "step":1},
     {"name":"TAIL PITCH", "bits":8, "min":0, "max":1, "default":0, "step":1, "choices":["FOLLOW","HOLD"]},
     {"name":"RANDOM", "bits":8, "min":0, "max":100, "default":0, "step":1},
@@ -26,5 +26,15 @@
     {"name":"TRIPLETS", "min":0, "max":1, "default":0, "step":1, "choices":["OFF","ON"]},
     {"name":"SYNC", "min":0, "max":18, "default":0, "step":1, "unit":"sync"},
     {"name":"MOMENTARY", "min":0, "max":1, "default":0, "step":1, "unit":"pedal_hold"}
-  ]
+  ],
+  "metadata": {
+    "legacy": [
+      {"tag":"N","count":17,"schema":"0xbc359c16",
+       "fields":{"FOLLOW":[0,8],"FRAME":[8,8],"TRANSPOSE":[16,8],"QUANTIZE":[24,8],
+                 "RATE":[32,16],"DECAY":[48,8],"TAIL PITCH":[56,8],"RANDOM":[64,8],
+                 "STEREO OFFSET":[72,8],"MIX":[80,8],"RETRIG":[88,1],"TRIPLETS":[89,1],
+                 "DIVISION":[90,5],"MOMENTARY":[95,1],"FOOT SOURCE":[96,2],"FOOT CC":[98,7],
+                 "SYNC":[105,1]}}
+    ]
+  }
 }

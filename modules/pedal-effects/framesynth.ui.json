@@ -8,7 +8,7 @@
   "controls": {
     "FRAME": {"visible":["FOLLOW",0], "widget":"slider"},
     "QUANTIZE": {"visible":["FOLLOW",1], "widget":"slider"},
-    "TRANSPOSE": {"widget":"semitones"},
+    "TRANSPOSE": {"widget":"slider"},
     "RATE": {"widget":"slider"},
     "DECAY": {"widget":"slider"},
     "MIX": {"widget":"slider"},
