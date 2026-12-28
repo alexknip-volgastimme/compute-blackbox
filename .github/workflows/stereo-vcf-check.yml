@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       CC: clang
-      RUSTUP_TOOLCHAIN: '1.92.0'
+      RUSTUP_TOOLCHAIN: '1.97.1'
       FX: build/modules/pedal-effects/stereo-vcf.llfx
       FIRMWARE: web/firmware/0.9.6/COMPUTE-0.9.6-Legacy-BlackBox.fwsc
       VCF_BASE: f1202415ac153c9197f6cff5b8a55127d5aea696

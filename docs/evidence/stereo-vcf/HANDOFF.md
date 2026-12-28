@@ -58,7 +58,7 @@ SHA-256 пакета v1 `ab3e143bfd6b34e755f6f4324b585cac56716408b531874d80e584f
 
 ## Чистый Linux checkout
 
-Работайте из корня репозитория в Linux x86_64. Используйте Git, Python 3.12 с venv, GNU Make, Clang, curl, xz, Node 22.24.0, Cargo/Rust 1.92.0 и rustup. Первый запуск требует доступа к GitHub, серверу JieLi, crates.io и при проверке редактора к PyPI и CDN Playwright. [Скрипт SDK](../../../tools/setup-toolchain.sh) скачивает JieLi `20260730.1` с проверкой SHA-256 `a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd`. COMPUMULATOR собирает [fm1-emu по закреплённому SHA](../../../tools/compumulator/build.py) и [Cargo.lock](../../../tools/compumulator/Cargo.lock). Исходный CI v1 использовал образ Ubuntu 26.04, а workflow передачи фиксирует Ubuntu 24.04 и записывает фактические версии.
+Работайте из корня репозитория в Linux x86_64. Используйте Git, Python 3.12 с venv, GNU Make, Clang, curl, xz, Node 22.24.0, Cargo/Rust 1.97.1 и rustup. Первый запуск требует доступа к GitHub, серверу JieLi, crates.io и при проверке редактора к PyPI и CDN Playwright. [Скрипт SDK](../../../tools/setup-toolchain.sh) скачивает JieLi `20260730.1` с проверкой SHA-256 `a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd`. COMPUMULATOR собирает [fm1-emu по закреплённому SHA](../../../tools/compumulator/build.py) и [Cargo.lock](../../../tools/compumulator/Cargo.lock). Исходный CI v1 использовал образ Ubuntu 26.04, а workflow передачи фиксирует Ubuntu 24.04 и записывает фактические версии.
 
 ```sh
 git clone --branch handoff/stereo-vcf-20261228 https://github.com/alexknip-volgastimme/compute-blackbox.git
@@ -66,7 +66,7 @@ cd compute-blackbox
 git rev-parse HEAD
 
 export CC=clang
-export RUSTUP_TOOLCHAIN=1.92.0
+export RUSTUP_TOOLCHAIN=1.97.1
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 JIELI_DEST="$PWD/build/jieli" sh tools/setup-toolchain.sh
 export JIELI_TOOLCHAIN="$PWD/build/jieli/toolchain"
