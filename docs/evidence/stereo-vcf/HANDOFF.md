@@ -2,6 +2,8 @@
 
 Продолжайте в `handoff/stereo-vcf-20261228`. Зафиксированная реализация v1 и исходная точка для сравнения — коммит [`f1202415ac153c9197f6cff5b8a55127d5aea696`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/f1202415ac153c9197f6cff5b8a55127d5aea696), выпущенный в [PR #48](https://github.com/alexknip-volgastimme/compute-blackbox/pull/48). Ветку передачи используйте для продолжения экспериментов. [Активная библиотека MOD](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Выпущенный LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/modules/pedal-effects-v1/stereo-vcf.llfx)
 
+Точный коммит рабочего снимка для продолжения — [`2792f121040747977206c986e2a5e3a3581e9a63`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/2792f121040747977206c986e2a5e3a3581e9a63). Он содержит исходники, стенды и архивы. Коммит поверх него фиксирует эту ссылку в HANDOFF.
+
 ## Актуальное ТЗ
 
 Универсальный музыкальный stereo-to-stereo VCF в MOD с выраженным управляемым резонансом, независимыми ENV и LFO, минимальным CPU и без алгоритмической задержки. Основные регуляторы и MORE идут в заданном порядке.
