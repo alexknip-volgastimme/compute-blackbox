@@ -138,7 +138,47 @@ def tone(hz, frames):
     return [v for i in range(frames) for v in [round(.18*FS*math.sin(2*math.pi*i*hz/48000))]*2]
 
 
+def verify_stereo(proc):
+    # Identical mono plucks at the four LFO quadrants and one full turn.
+    # A moving side reflection must leave the centre echo on the same beat.
+    quarter = 32768
+    x = [0]*(2*(4*quarter+2048))
+    for j in range(5):
+        pulse(x, j*quarter+256, 100, FS//5, 940)
+    y = render(proc, x, params(20, 0, 0, 0, 61, 0, 0), block=31)
+    centre = mono(y)
+    side = [(l-r)*.5 for l, r in zip(y[::2], y[1::2])]
+    delays = []
+    for j in range(5):
+        at = j*quarter
+        assert max(abs(centre[at+i]-centre[i]) for i in range(2048)) <= 2
+        k = max(range(at, at+2048), key=lambda i: abs(centre[i]))
+        assert abs(k-at-1216) < 20 and abs(centre[k]) > FS*.12
+        pan = side[k]/centre[k]
+        assert abs(pan-(.38, 0, -.38, 0, .38)[j]) < .03, (j, pan)
+        tap = max(range(k+240, k+550), key=lambda i: abs(side[i]))
+        assert abs(side[tap]) > .5*abs(centre[k]) and abs(centre[tap]) <= 2
+        delays.append(tap-k)
+    assert 284 <= min(delays) <= 292 and 500 <= max(delays) <= 508, delays
+    assert y[:4096] == y[8*quarter:]
+
+    # The live octave starts on the opposite side to the plain echo.
+    live = render(proc, x[:8192], params(250, 12, 1, 0, 61, 0))
+    onset = next(i for i, v in enumerate(mono(live)) if abs(v) > FS*.005)
+    attack = live[2*onset:2*(onset+240)]
+    assert max(map(abs, attack[1::2])) > 1.8*max(map(abs, attack[::2]))
+    # Include the default reverse repeats. The old static taps nearly
+    # cancelled at 440 Hz, although the two PCM streams were unequal.
+    wet = render(proc, tone(440, 72000), params(dry=0))
+    width = sum((l-r)**2 for l, r in zip(wet[::2], wet[1::2]))
+    mid = sum((l+r)**2 for l, r in zip(wet[::2], wet[1::2]))
+    assert .20*mid < width < .80*mid, (width, mid)
+    print(f"PASS stereo pan, spread {min(delays)/48:.2f}–{max(delays)/48:.2f} ms, "
+          f"wet side/mid {10*math.log10(width/mid):.2f} dB")
+
+
 def verify_host(proc):
+    verify_stereo(proc)
     rng = random.Random(490)
     x = [rng.randrange(-8*FS, 8*FS) for _ in range(4096)]
     assert render(proc, x, params(wet=0), block=7) == x
@@ -244,11 +284,13 @@ def verify_host(proc):
     good = level(render(proc, tone(750, 4800), p), 3200, 4600)
     alias = level(render(proc, tone(6000, 4800), p), 3200, 4600)
     assert good > FS*.1 and alias < good*.003, (good, alias)
-    # A continuously recirculating forward loop should shed DC and sub-bass.
+    # The centre carries the feedback signal. Channel peaks also follow
+    # the output pan, which is deliberately independent of regeneration.
     for hz in (5, 800):
         y = render(proc, tone(hz, 9600)+[0]*76800, params(200, 0, 0, 100, 61, 0, 0))
-        first = level(y, 12000, 16800)
-        last = level(y, 40800, 45600)
+        centre = mono(y)
+        first = max(map(abs, centre[12000:16800]))
+        last = max(map(abs, centre[40800:45600]))
         assert last < .01*first if hz == 5 else last > .95*first
     # A connected RAW port also exists throughout digital silence.
     impulse = [3*FS//4]*2 + [0]*800000
@@ -262,7 +304,7 @@ def verify_package(proc, path, work):
     from pi32_model import translate
     img = path.read_bytes()
     assert img[:8] == b"LLFX\x82\x01\x05\x01"
-    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 2, 48000)
+    assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), 3, 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert img[40:60].split(b"\0")[:2] == [b"SCHIM DLY", b"DLY"]
     assert img[32] == 10 and img[35:38] == bytes(3)

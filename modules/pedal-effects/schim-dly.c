@@ -3,7 +3,7 @@
 #include "pitch-grains.h"
 #include "levels.h"
 
-// PALINDROM DLY v3 halfband, RAW attack and stereo sum/difference path.
+// PALINDROM DLY v3 halfband and RAW attack.
 // TIME only clocks the PCM16 echo. A separate live SOLA voice runs at
 // 24 kHz even during the first echo interval and across reverse turns.
 enum {
@@ -19,16 +19,17 @@ typedef struct {
 
 typedef struct {
     uint32_t controls[2], sync;
-    unsigned ready, phase, quiet, peak, raw_first;
-    unsigned period, target, recorded, triggered, pitch;
+    unsigned phase, quiet, peak, raw_first;
+    float wet_peak;
+    unsigned period, target, recorded, triggered, pitch; // period is zero until configured
     unsigned cursor, valid;
     float ratio, ratio_target, amount, bass;
     Grain heads;
     int start, write, direction, read;
     unsigned remaining, continuous;
     unsigned spatial_pos, edge_pos, fade_pos, fade_left;
-    float feedback, feedback_target, input_first, odd_left, odd_right, dc_in, dc_out;
-    Halfband down, up_left, up_right;
+    float feedback, feedback_target, input_first, next[2], dc_in, dc_out;
+    Halfband down, up[2];
     Filter lp[3];
     Poles poles[3];
     LlfxLevels levels;
@@ -239,16 +240,25 @@ INLINE void record(Schim *s, float x, int active)
     ++e->recorded;
 }
 
-INLINE void stereo(Schim *s, float x, float *l, float *r)
+// Pan the echo and live pitch in opposite directions. A moving short tap
+// keeps single notes wide as the pan crosses centre. Both contributions
+// cancel in mono and stay out of the feedback loop.
+INLINE void stereo(Schim *s, float echo, float pitch, float pair[2])
 {
-    Engine *e = &s->e;
-    unsigned pos = e->spatial_pos;
-    s->spatial[pos] = x;
-    e->spatial_pos = (pos + 1) & (SPATIAL - 1);
-    float side = .20f * (s->spatial[(pos - 30) & (SPATIAL - 1)] -
-                         s->spatial[(pos - 138) & (SPATIAL - 1)]);
-    *l = x + side;
-    *r = x - side;
+    unsigned pos = s->e.spatial_pos++;
+    float mid = echo + pitch;
+    s->spatial[pos & (SPATIAL - 1)] = mid;
+    // At 24 kHz one cycle takes 2.73 s. The tap travels 6–10.5 ms.
+    float ramp = (pos & 65535u) * (1.f / 16384.f) - 2.f;
+    float pan = __builtin_fabsf(ramp) - 1.f;
+    float delay = 198.f + 54.f * ramp * (pan - 1.f);
+    unsigned n = (unsigned)delay;
+    float a = s->spatial[(pos - n) & (SPATIAL - 1)];
+    float b = s->spatial[(pos - n - 1) & (SPATIAL - 1)];
+    float spread = a + (delay - n) * (b - a);
+    float side = .38f * pan * (echo - pitch) + .62f * spread;
+    pair[0] = mid + side;
+    pair[1] = mid - side;
 }
 
 static void configure(Engine *e, const uint8_t *p, uint32_t sync)
@@ -258,11 +268,11 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
     llfx_levels_set(&e->levels, p[6], p[5]);
     e->feedback_target = clamp(p[4], 0.f, 100.f) * .01f;
     unsigned pitch = p[2] > 48 ? 48 : p[2];
-    if (!e->ready || e->pitch != pitch) {
+    if (!e->period || e->pitch != pitch) {
         e->pitch = pitch;
         e->ratio_target = exp2_control(((int)pitch - 24) * (1.f / 12.f));
     }
-    if (!e->ready) {
+    if (!e->period) {
         e->period = e->target;
         e->quiet = QUIET_SAMPLES;
         e->direction = 1;
@@ -271,7 +281,6 @@ static void configure(Engine *e, const uint8_t *p, uint32_t sync)
         e->ratio = e->ratio_target;
         tune_filter(e, e->ratio);
         e->amount = pitch == 24 ? 0.f : 1.f;
-        e->ready = 1;
     }
     e->controls[0] = llfx_clock_word(p, 0);
     e->controls[1] = llfx_clock_word(p, 4);
@@ -282,23 +291,25 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Schim *s = state;
     Engine *e = &s->e;
-    if (p[LLFX_RESET] && e->ready) {
+    if (p[LLFX_RESET] && e->period) {
         // Invalidate the recording and reader without clearing the long ring.
-        volatile unsigned char *bytes = (volatile unsigned char *)e;
-        for (unsigned i = 0; i < sizeof(*e); ++i) bytes[i] = 0;
-        for (unsigned i = 0; i < SPATIAL; ++i) s->spatial[i] = 0.f;
-        for (unsigned i = 0; i < 2 * EDGE; ++i) s->edge[i] = 0.f;
+        typedef unsigned __attribute__((may_alias)) Word;
+        volatile Word *words = (volatile Word *)s;
+        for (unsigned i = 0; i < __builtin_offsetof(Schim, history) / sizeof(Word); ++i)
+            words[i] = 0;
     }
     uint32_t sync = llfx_clock_word(p, LLFX_SYNC_FRAMES);
-    if (!e->ready || e->sync != sync ||
+    if (!e->period || e->sync != sync ||
         e->controls[0] != llfx_clock_word(p, 0) || e->controls[1] != llfx_clock_word(p, 4))
         configure(e, p, sync);
     const int32_t *raw = llfx_raw_input(p);
     float feedback = raw ? e->feedback_target : __builtin_fminf(e->feedback_target, .55f);
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float mid = (float)llfx_mono(pcm) * (1.f / LLFX_FS);
-        float l = e->odd_left, r = e->odd_right;
+        float pair[2];
         if (!e->phase) {
+            pair[0] = e->next[0];
+            pair[1] = e->next[1];
             e->input_first = mid;
             e->raw_first = raw ? raw_peak(raw, i) : 0;
         } else {
@@ -329,19 +340,24 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             float send = source * (1.f - .40f * e->amount) + .36f * voice;
             // Leave no rounding gain in a decaying, unexcited PCM16 loop.
             record(s, send, __builtin_fabsf(input) >= 1.f / 16384.f);
-            stereo(s, wet + .72f * voice, &l, &r);
+            stereo(s, wet, .72f * voice, pair);
             if (e->recorded == e->period) launch(e, p[3]);
             else if (playing && !e->remaining) fade(e);
-            e->odd_left = odd(&e->up_left, l);
-            e->odd_right = odd(&e->up_right, r);
-            l = even(&e->up_left, l);
-            r = even(&e->up_right, r);
+            for (unsigned ch = 0; ch < 2; ++ch) {
+                e->next[ch] = odd(&e->up[ch], pair[ch]);
+                pair[ch] = even(&e->up[ch], pair[ch]);
+            }
         }
         e->phase ^= 1;
         llfx_levels_tick(&e->levels);
-        float dry = e->levels.dry, wet = e->levels.wet * LLFX_FS;
+        // Linked return trim after reconstruction. Let loud overlapping
+        // voices recover together (100 ms) without changing regeneration.
+        float peak = __builtin_fmaxf(__builtin_fabsf(pair[0]), __builtin_fabsf(pair[1]));
+        e->wet_peak = __builtin_fmaxf(peak, .999792f * e->wet_peak);
+        float trim = e->wet_peak > 1.1f ? .968f / e->wet_peak : .88f;
+        float dry = e->levels.dry, wet = e->levels.wet * LLFX_FS * trim;
         if (dry == 1.f && wet == 0.f) continue;
-        pcm[0] = pcm24(dry * pcm[0] + wet * l);
-        pcm[1] = pcm24(dry * pcm[1] + wet * r);
+        pcm[0] = pcm24(dry * pcm[0] + wet * pair[0]);
+        pcm[1] = pcm24(dry * pcm[1] + wet * pair[1]);
     }
 }
