@@ -242,6 +242,22 @@
       "addedAt": "2026-12-19T10:10:31Z"
     },
     {
+      "id": 1145523249,
+      "version": 1,
+      "name": "DARK GLASS",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/dark-glass.llfx",
+      "sha256": "7c0701fa93d7445ebd6816891cc3d99e8e20b72a4771ff4ba0e623ddc34bf380",
+      "origin": "COMPUTE",
+      "packageBytes": 5434,
+      "stateBytes": 472,
+      "splitStateBytes": 0,
+      "uiVersion": 4,
+      "minFirmware": "0.9.0",
+      "addedAt": "2026-12-28T07:42:38Z"
+    },
+    {
       "id": 1095582769,
       "version": 3,
       "name": "AMPERE DISTORTION",
