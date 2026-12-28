@@ -79,6 +79,42 @@ def run():
         division=chorus.locator('[data-control-index="14"] select')
         expect(free).to_be_visible()
         original_rate=free.input_value()
+        undo, redo = page.locator("#sound-undo"), page.locator("#sound-redo")
+        expect(undo).to_be_disabled()
+        expect(redo).to_be_disabled()
+        free.evaluate("""el=>{
+            el.dispatchEvent(new Event('pointerdown'));
+            for(const v of [10,23,26]){
+                el.value=v;
+                el.dispatchEvent(new Event('input'));
+            }
+            el.dispatchEvent(new Event('change'));
+        }""")
+        expect(undo).to_be_enabled()
+        page.keyboard.press("Control+z")
+        expect(redo).to_be_enabled()
+        expect(free).to_have_value(original_rate)
+        page.keyboard.press("Control+Shift+z")
+        expect(undo).to_be_enabled()
+        expect(free).to_have_value("26")
+        # A new edit replaces the parameter gesture. No second Undo.
+        page.locator('article[data-slot="1"] .chain-remove').evaluate("el=>el.click()")
+        page.keyboard.press("Control+z")
+        expect(redo).to_be_enabled()
+        expect(undo).to_be_disabled()
+        expect(free).to_have_value("26")
+        page.keyboard.press("Control+y")
+        expect(undo).to_be_enabled()
+        expect(page.locator('article[data-slot="1"]')).to_have_count(0)
+        undo.click()
+        expect(redo).to_be_enabled()
+        expect(free).to_have_value("26")
+        free.evaluate("""(el,value)=>{
+            el.value=value;
+            el.dispatchEvent(new Event('change'));
+        }""", original_rate)
+        expect(redo).to_be_disabled()
+        expect(undo).to_be_enabled()
         sync.select_option("1")
         expect(division).to_be_visible()
         division.select_option("10")

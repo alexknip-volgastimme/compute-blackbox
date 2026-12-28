@@ -14,6 +14,7 @@ import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
+import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=1";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance","mode","manual"].every(key=>a[key]===b[key]) && String(a.mix)===String(b.mix);
 const confirmedMix=(s,bytes)=>bytes.length===9 ? {...s,mix:bytes.slice(4,8),manual:bytes[8]} : {...s,balance:bytes[4]};
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
@@ -230,6 +231,88 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
   let gesture=null, pointerGesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
+  let step=null, dragId=0;
+  function showHistory() {
+    const ready=step && matches(step.expected,state) && !locked && !working && !draining;
+    $("sound-undo").disabled=!ready || step.direction!=="undo";
+    $("sound-redo").disabled=!ready || step.direction!=="redo";
+  }
+  function remember(item,s) {
+    if (!item) step=null;
+    else {
+      if (item.drag && step?.drag===item.drag && step.direction==="undo" && item.key===step.key &&
+          matches(step.expected,item.before)) {
+        item.before=step.before;
+        item.undo=step.undo;
+        if (item.demo) item.demo.undo=step.demo.undo;
+      }
+      const after=stamp(s);
+      step=matches(item.before,after) || (item.drag && String(item.undo)===String(item.redo)) ?
+        null : {...item,after,expected:after,direction:"undo"};
+    }
+    showHistory();
+  }
+  function runHistory(direction) {
+    if (locked || dragSlot || gesture || !selectedDevice) return;
+    if (working || draining) {
+      // Ctrl+Z may arrive before the Remove acknowledgement, especially over BLE.
+      const device=selectedDevice;
+      const wait=pending;
+      wait.then(()=>{if (device===selectedDevice && pending===wait && !working && !draining) runHistory(direction);});
+      return;
+    }
+    const item=step,device=selectedDevice;
+    if (!item || item.direction!==direction || !matches(item.expected,state)) return;
+    if (direction==="undo" && item.restore?.scenes.length &&
+        !confirm("Restoring this block will briefly switch scenes on the pedal. Continue?")) return;
+    transact(async link=>{
+      const valid=()=>selectedDevice===device && step===item && !locked;
+      const expected=await replay(link,item,direction,readState,valid);
+      if (!valid()) return;
+      step={...item,expected,direction:direction==="undo" ? "redo" : "undo",drag:0};
+      samples.clear();
+      detailDue=true;
+      if (item.slot!==undefined && direction==="undo") {focusSlot=item.slot;junction=null;}
+    });
+  }
+  $("sound-undo").onclick=()=>runHistory("undo");
+  $("sound-redo").onclick=()=>runHistory("redo");
+  document.addEventListener("keydown",event=>{
+    if (!soundSelected() || $("editor-view").hidden || document.querySelector("dialog[open]")) return;
+    const direction=historyShortcut(event);
+    if (!direction) return;
+    event.preventDefault();
+    if (!event.repeat) runHistory(direction);
+  });
+  async function trackedEdit(link,rev,op,bytes) {
+    const s=state,device=selectedDevice;
+    if (!s || s.rev!==rev) throw Error("Pedal changed. Try again.");
+    let item=historyStep(s,op,bytes,{midi});
+    const snapshot=link.snapshot?.();
+    if (snapshot) item={before:stamp(s),slot:op===edit.remove ? bytes[0] : undefined};
+    else if (op===edit.remove || op===edit.replace) {
+      const i=op===edit.remove ? bytes[0] : bytes[8];
+      item=await removedStep(link,s,op,bytes,installed.find(x=>x.id===s.ids[i]),midi,supports16()?13:11);
+    }
+    if (selectedDevice!==device || locked) return;
+    await editorEdit(link,rev,op,bytes);
+    const after=await readState(link);
+    if (selectedDevice!==device) return;
+    if (s.active!==after.active || s.bank!==after.bank || s.library!==after.library || s.scene!==after.scene)
+      throw Error("Pedal changed. Undo and redo cleared.");
+    if (op===edit.remove && (after.ids[bytes[0]] || !sameRoute(s,after) ||
+        s.ids.some((id,k)=>k!==bytes[0] && id!==after.ids[k]) ||
+        s.masks.some((mask,n)=>(mask & ~(1<<bytes[0]))!==after.masks[n])))
+      throw Error("Chain changed. Undo and redo cleared.");
+    if (snapshot) item.demo={undo:snapshot,redo:link.snapshot()};
+    if (!item && op===edit.add && sameRoute(s,after)) {
+      const diff=s.ids.flatMap((id,k)=>id!==after.ids[k] ? [k] : []);
+      if (diff.length===1 && !s.ids[diff[0]]) {
+        item={before:stamp(s),undo:[edit.remove,diff],redo:[op,[...bytes.slice(0,8),...diff]]};
+      }
+    }
+    remember(item,after);
+  }
   const interrupted=Symbol("foreground command");
   let eventStream=null, eventTimer=0;
   const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
@@ -405,6 +488,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const libraryWritable=canWriteLibrary(selectedDevice);
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
+    showHistory();
     $("system-controls").disabled=!ready;
     $("preset-settings").disabled=!ready;
     $("panel-global").disabled=!ready;
@@ -477,6 +561,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     },skipBusy);
   }
   function reset() {
+    step=null;
     soundFeedback("");
     busyNodes.clear();
     probeAfter.clear();
@@ -544,18 +629,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
       const queued=intents.has(key);
       if (queued && (op===edit.param || op===edit.route)) ++coalescedEdits;
-      intents.set(key,{key,op,bytes,momentary,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
+      intents.set(key,{key,op,bytes,momentary,drag:gesture ? dragId : 0,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
       // Replacing a value in the same gesture doesn't change its busy indicator.
       if (!queued && activeIntent?.key!==key) markPending();
       if (!draining) {
         draining=true;
+        showHistory();
         pending=pending.then(drainEdits).finally(()=>{
           draining=false;
+          showHistory();
           if (selectedDevice && (!state || detailDue)) window.setTimeout(poll,0);
         });
       }
       return;
     }
+    if (op===edit.remove || historyStep(state,op,bytes,{midi}))
+      return transact(link=>trackedEdit(link,rev,op,bytes));
+    step=null;
     return transact(link=>editorEdit(link,rev,op,bytes));
   }
   let busyNodes=new Set();
@@ -664,6 +754,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
             throw Error("Pedal changed. Select the control again.");
           const started=performance.now();
           if (fader || intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
+          const item=intent.momentary ? null : historyStep(state,intent.op,intent.bytes,
+            {params:rows.find(row=>row.i===intent.bytes[0])?.params});
+          const snapshot=item && link.snapshot?.();
           let ack;
           if (intent.momentary) {
             ack=await pulseParameter(link,intent);
@@ -695,6 +788,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
               $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
             detailDue=true;
           }
+          if (item) {
+            item.drag=intent.drag;
+            item.key=intent.key;
+            if (snapshot) item.demo={undo:snapshot,redo:link.snapshot()};
+          }
+          remember(item,state);
           if(!$("sound-feedback").hidden)soundFeedback("");
           if(maskChanged)updateMasks(state);
           else if(dirtyChanged)paintStatus(state);
@@ -708,7 +807,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         });
       } catch(error) {
         if (intent.device===selectedDevice) {
-          gesture=pointerGesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
+          step=null; gesture=pointerGesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
           status(error.message,true,true); onStage(selectedDevice,"Synchronizing");
         }
       } finally {
@@ -765,7 +864,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     function moveSlot(from,to) {
       return transact(async link=>{
         const {slot,spare,pre}=destination(s,from,to);
-        await editorEdit(link,s.rev,edit.move,[from,to]);
+        await trackedEdit(link,s.rev,edit.move,[from,to]);
         focusSlot=spare===undefined ? slot : slot-Number(spare<slot && slot<=pre)+Number(pre<=slot && slot<spare);
         junction=null;
         samples.clear();
@@ -784,7 +883,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         Math.min(split ? s.mid-Number(!width) : 16-width,value));
       if (at===(split ? s.pre : s.mid)) return;
       return transact(async link=>{
-        await editorEdit(link,s.rev,edit.route,split ? (s.mix ? mixBytes(s,s.mode,s.mix,s.manual,at) : [1,at,s.mid,s.end,s.balance]) : [2,at]);
+        await trackedEdit(link,s.rev,edit.route,split ? (s.mix ? mixBytes(s,s.mode,s.mix,s.manual,at) : [1,at,s.mid,s.end,s.balance]) : [2,at]);
         if (!split) focusSlot=mergePosition(s,at,focusSlot);
         samples.clear();
       });
@@ -977,7 +1076,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }});
       const remove=h("button",{textContent:"Remove parallel",onclick:()=>{
         if (confirm("Return to Serial? All effects will be kept in A then B order."))
-          transact(link=>editorEdit(link,s.rev,edit.route,[0]));
+          transact(link=>trackedEdit(link,s.rev,edit.route,[0]));
       }});
       block.style.setProperty("--c","var(--acc)");
       block.replaceChildren(h("div",{className:"block-head"},back,h("h2",{textContent:junction})),
@@ -985,7 +1084,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (s.mix && split) {
         const mode=h("select",{ariaLabel:"Split mode"});
         options(mode,[["SUM",1],["L/R",2],["STEREO",3]],s.mode);
-        mode.onchange=()=>transact(link=>editorEdit(link,s.rev,edit.route,mixBytes(s,+mode.value)));
+        mode.onchange=()=>transact(link=>trackedEdit(link,s.rev,edit.route,mixBytes(s,+mode.value)));
         block.append(h("label",{},"Mode ",mode));
       } else if (s.mix) {
         const mix=[...s.mix];
@@ -994,7 +1093,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const slider=h("input",{id:i ? "route-mix-"+i : "route-balance",type:"range",min:0,max:200,value:mix[i],ariaLabel:name});
           const display=n=>{output.textContent=i%2 ? (n===100 ? "C" : (n<100 ? "L" : "R")+Math.abs(n-100)) : String(n);};
           display(mix[i]);
-          slider.onpointerdown=e=>{gesture="mix";slider.setPointerCapture(e.pointerId);};
+          slider.onpointerdown=e=>{++dragId;gesture="mix";slider.setPointerCapture(e.pointerId);};
           slider.onlostpointercapture=()=>{if (gesture==="mix") gesture=null;};
           slider.oninput=slider.onchange=()=>{
             const n=+slider.value;
@@ -1011,7 +1110,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const display=()=>{output.textContent="A "+(100-slider.value)+"% / B "+slider.value+"%";};
         display();
         let last=s.balance;
-        slider.onpointerdown=e=>{gesture="balance";slider.setPointerCapture(e.pointerId);};
+        slider.onpointerdown=e=>{++dragId;gesture="balance";slider.setPointerCapture(e.pointerId);};
         slider.onlostpointercapture=()=>{if (gesture==="balance") gesture=null;};
         slider.oninput=slider.onchange=()=>{
           display();
@@ -1046,7 +1145,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const key=[edit.param,i,k].join("/");
       let controlScene=null, lastSubmitted=null;
       const valid=()=>state===s && (controlScene===null || s.scene===controlScene) && selectedDevice && !locked && !working;
-      const begin=()=>{controlScene=s.scene; gesture=key;};
+      const begin=()=>{++dragId;controlScene=s.scene; gesture=key;};
       const submit=()=>{
         const n=read();
         if (n===lastSubmitted) return;
@@ -1796,6 +1895,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   async function applySnapshot(link,device,s,fast) {
     if (selectedDevice!==device) return;
+    if (step && !matches(step.expected,s)) {step=null;showHistory();}
     if (libraryRevision!==s.library) {
       probeAfter.clear();lastReadout.clear();
       const entries=await installedEffects(link);
@@ -1910,6 +2010,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         report(typeof message==="string" ? message : "");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
+        step=null;
         report(error.message,true);
         state=null;
         try { await sync(link,device); } catch { /* Poll again after reconnect. */ }
@@ -2335,7 +2436,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     transact(async link=>{
       if (selection==="split" && source==="installed" && !replacing) {
         const at=slot>=auto ? s.ids.indexOf(0) : slot>=before ? slot-before : slot;
-        await editorEdit(link,s.rev,edit.route,splitAt(s,at));
+        await trackedEdit(link,s.rev,edit.route,splitAt(s,at));
         return;
       }
       let rev=s.rev;
@@ -2356,7 +2457,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
       if (!effect) throw new Error("Module missing from the pedal library");
       if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
-      await editorEdit(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
+      const command=source==="installed" ? trackedEdit : editorEdit;
+      await command(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
       focusSlot=slot>=auto ? await inserted(link,s) : addedSlot(s,slot); junction=null; samples.clear();
       $("tab-sound").click();
     });

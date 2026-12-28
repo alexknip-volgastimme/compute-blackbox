@@ -247,6 +247,59 @@ console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and
 
 // Exercise paging over actual SysEx frames, including choice names on the last page.
 const {editorSlot,editorState,editorColors,editorEdit,edit,presetNumber,copilotState,copilotAction}=await import("../web/llfx.js");
+{
+  const {historyShortcut,historyStep,removedStep,replay,stamp}=await import("../web/sound-history.js");
+  assert.equal(historyShortcut({ctrlKey:true,key:"я",code:"KeyZ"}),"undo");
+  assert.equal(historyShortcut({metaKey:true,shiftKey:true,code:"KeyZ"}),"redo");
+  assert.equal(historyShortcut({ctrlKey:true,code:"KeyZ",target:{isContentEditable:true}}),undefined);
+  const s={rev:100,active:3,scene:0,bank:1,library:9,dirty:true,ids:[27],masks:[1,1,0,0]};
+  const before=stamp(s);
+  const ui={maps:[],learn:0,recallScene:0};
+  const entry={id:27,generation:4};
+  const clean=await removedStep(null,{...s,dirty:false},edit.remove,[0],entry,ui,13);
+  assert.deepEqual(clean.undo,[edit.load,[3]]);
+  assert.deepEqual(historyStep(s,edit.param,[0,0,2,0],{params:[{value:500}]}).undo,
+    [edit.param,[0,0,244,1]]);
+  let value=42;
+  const ops=[];
+  const link={exchange:async (header,bytes)=>{
+    assert.equal(new DataView(Uint8Array.from(bytes).buffer).getUint32(0,true),s.rev);
+    if(header[0]===36)
+      return Uint8Array.of(0,12,0,0,0,value,0,0,0,1,value,0,100,0,0);
+    assert.equal(header[0],38);
+    const op=header[5];
+    ops.push(op);
+    if(op===edit.remove) {
+      s.ids[0]=0;s.masks.fill(0);s.rev=101;return Uint8Array.of(0);
+    }
+    if(op===edit.add) {
+      assert.deepEqual(bytes.slice(4),[27,0,0,0,4,0,0,0,0]);
+      s.ids[0]=27;s.masks[0]=1;value=10;s.rev=102;return Uint8Array.of(0);
+    }
+    assert.equal(header[6],128);
+    if(op===edit.param) value=bytes[6];
+    if(op===edit.scene) s.scene=bytes[4];
+    if(op===edit.enable) s.masks[s.scene]=bytes[5];
+    s.rev=s.scene===0 && s.masks[1] && value===42 ? 100 : s.rev+1;
+    return Uint8Array.of(0,s.rev,0,0,0,s.masks[s.scene],0,s.scene,...(op===edit.param?[value,0]:[]));
+  }};
+  const step=await removedStep(link,s,edit.remove,[0],entry,ui,13);
+  await editorEdit(link,s.rev,edit.remove,[0]);
+  step.after=step.expected=stamp(s);
+  const read=async()=>structuredClone(s);
+  const run=direction=>replay(link,step,direction,read,()=>true);
+  ++s.rev;
+  await assert.rejects(run("undo"),/Pedal changed/);
+  assert.deepEqual(ops,[edit.remove]);
+  --s.rev;
+  step.expected=await run("undo");
+  assert.deepEqual(step.expected,before);
+  assert.deepEqual(s.masks,[1,1,0,0]);
+  assert.equal(value,42);
+  assert.deepEqual(await run("redo"),step.after);
+  assert.deepEqual(ops,[edit.remove,edit.add,edit.param,edit.scene,edit.enable,edit.scene,edit.remove]);
+  console.log("PASS one-step undo/redo, guarded revisions, removals, scene masks and control restoration");
+}
 const {pack7,unpack7}=await import("../web/pxota.js");
 // USB uses send/read rather than the Bluetooth exchange method.
 {
