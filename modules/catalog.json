@@ -1254,6 +1254,22 @@
       "addedAt": "2026-12-09T19:07:02Z"
     },
     {
+      "id": 1380013897,
+      "version": 1,
+      "name": "RAW INPUT",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/raw-input.llfx",
+      "sha256": "8b2c13091d74716afb40b81307d3c1b29dbd475d9dcbb7fa0c1ca923fb6226f5",
+      "packageBytes": 766,
+      "stateBytes": 16424,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.8",
+      "addedAt": "2026-12-27T23:59:01Z"
+    },
+    {
       "id": 1345467441,
       "version": 18,
       "name": "POLY24",
