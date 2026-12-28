@@ -14,7 +14,7 @@ metrics = ("capture_clock_mhz", "clock_mhz", "last_dma_frames", "peak_dma_frames
 for dma in ("minimal", 8):
     results = []
     for case, params in [
-        ("empty", None), ("default", {}),
+        ("empty", None), ("default", {}), ("wet", {"CUTOFF": 200}),
         ("mod", {"RES": 100, "ENV": 200, "LFO DEPTH": 100, "LFO TYPE": 4,
                  "WIDTH": 100, "SYNC": 1, "#11": 12, "DRY MIX": 25}),
     ]:
@@ -36,5 +36,7 @@ for dma in ("minimal", 8):
         assert r["minimum_slack_us"] > 0 and r["peak_pcm24"] > 0
         assert not any(r[k] for k in ("late_blocks", "overwritten_blocks", "dma_gap_frames"))
         results.append(r)
-    assert len({r["output_sha256"] for r in results}) == 3
-    assert results[0]["impulse_latency_frames"] == results[2]["impulse_latency_frames"]
+    assert len({r["output_sha256"] for r in results}) == len(results)
+    latency = results[0]["impulse_latency_frames"]
+    assert latency is not None
+    assert latency == results[2]["impulse_latency_frames"] == results[3]["impulse_latency_frames"]
