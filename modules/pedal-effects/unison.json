@@ -1,19 +1,104 @@
 {
   "id": "0x554e4953",
-  "version": 1,
+  "version": 2,
   "name": "UNISON",
   "category": "MOD",
   "origin": "COMPUTE",
   "abi_minor": 5,
   "audio_headroom": true,
-  "state_bytes": 8720,
+  "state_bytes": 8680,
   "latency_frames": 0,
   "parameters": [
-    {"name": "DETUNE",  "min": 0, "max": 50,  "default": 12,  "step": 1, "bits": 8},
-    {"name": "VOICES",  "min": 1, "max": 9,   "default": 4,   "step": 1, "bits": 8},
-    {"name": "DENSITY", "min": 0, "max": 100, "default": 50,  "step": 1, "bits": 8},
-    {"name": "WIDTH",   "min": 0, "max": 100, "default": 100, "step": 1, "bits": 8},
-    {"name": "CHOIR",   "min": 0, "max": 100, "default": 0,   "step": 1, "bits": 8},
-    {"name": "MIX",     "min": 0, "max": 100, "default": 50,  "step": 1, "bits": 8}
-  ]
+    {
+      "name": "DETUNE",
+      "min": 0,
+      "max": 100,
+      "default": 12,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "VOICES",
+      "min": 1,
+      "max": 9,
+      "default": 4,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "WIDTH",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
+      ]
+    }
+  ],
+  "metadata": {
+    "stable": {
+      "DETUNE": [
+        0,
+        8
+      ],
+      "VOICES": [
+        8,
+        8
+      ],
+      "WIDTH": [
+        24,
+        8
+      ],
+      "MIX": [
+        40,
+        8
+      ],
+      "LEVEL": [
+        48,
+        8
+      ]
+    }
+  }
 }

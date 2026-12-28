@@ -1,12 +1,27 @@
 {
   "version": 2,
-  "primary": ["DETUNE", "VOICES", "DENSITY", "WIDTH", "CHOIR", "MIX"],
+  "primary": [
+    "DETUNE",
+    "VOICES",
+    "WIDTH",
+    "MIX",
+    "LEVEL"
+  ],
   "controls": {
-    "DETUNE":  {"widget": "knob"},
-    "VOICES":  {"widget": "knob"},
-    "DENSITY": {"widget": "knob"},
-    "WIDTH":   {"widget": "knob"},
-    "CHOIR":   {"widget": "knob"},
-    "MIX":     {"widget": "knob"}
+    "DETUNE": {
+      "widget": "knob"
+    },
+    "VOICES": {
+      "widget": "knob"
+    },
+    "WIDTH": {
+      "widget": "knob"
+    },
+    "MIX": {
+      "widget": "knob"
+    },
+    "LEVEL": {
+      "widget": "knob"
+    }
   }
 }

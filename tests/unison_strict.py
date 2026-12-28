@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Isolated UNISON trial. Run from repository root with a matching Legacy ELF."""
+"""UNISON v2 DMA8 regression. Run from repository root with a matching Legacy ELF."""
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
@@ -16,18 +16,20 @@ C = BANK / "chorus-ensemble.llfx"
 F = Path(sys.argv[1]).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 STRESS = OUT / "coincident.llfx"
-MAX = dict(DETUNE=50, DENSITY=100, WIDTH=100, CHOIR=100, MIX=100)
+MAX = dict(DETUNE=100, WIDTH=100, MIX=100, LEVEL=24)
 EDIT = dict(
-    mappings=[[21, 0, 1], [22, 0, 2], [23, 0, 3], [24, 0, 4], [25, 0, 0], [26, 0, 5]],
+    mappings=[[21, 0, 8, "stable", 1, 9], [22, 0, 24, "stable", 0, 100],
+              [23, 0, 40, "stable", 0, 100], [24, 0, 48, "stable", 0, 24],
+              [25, 0, 0, "stable", 0, 100]],
     events=[dict(frame=1000, cc=21, value=0),
             dict(frame=2400, expect={"slot0.param_byte1": 1}),
             dict(frame=3000, cc=22, value=106), dict(frame=3600, cc=21, value=127),
             dict(frame=5000, expect={"slot0.param_byte1": 9}),
             dict(frame=5500, cc=23, value=0), dict(frame=6000, cc=24, value=0),
-            dict(frame=6500, cc=25, value=31), dict(frame=7000, cc=26, value=57),
+            dict(frame=6500, cc=25, value=31), dict(frame=7000, cc=24, value=64),
             dict(frame=7800, cc=23, value=127), dict(frame=8300, cc=24, value=127),
             dict(frame=8800, cc=25, value=127), dict(frame=9300, cc=22, value=127),
-            dict(frame=9800, cc=26, value=127)])
+            dict(frame=9800, cc=23, value=64)])
 
 
 def stress_build():
@@ -36,7 +38,7 @@ def stress_build():
     src = (M / "unison.c").read_text()
     marker = "    configure(s, p);"
     assert src.count(marker) == 1
-    injected = """    unsigned force = s->pitch_key != (unsigned)(p[1] | (p[0] << 8) | (p[2] << 16));
+    injected = """    unsigned force = s->pitch_key != (unsigned)(p[1] | (p[0] << 8));
     configure(s, p);
     if (force) {
         for (unsigned k = 0; k < s->live; ++k) {
@@ -53,6 +55,9 @@ def cases():
     yield "edits", [U], dict(MAX, VOICES=9), EDIT
     yield "forced-edits", [STRESS], dict(MAX, VOICES=9), EDIT
     yield "empty", [], {}, {}
+    yield "dry", [U], dict(MIX=0, LEVEL=12), {}
+    yield "dry-minus", [U], dict(MIX=0, LEVEL=0), {}
+    yield "dry-plus", [U], dict(MIX=0, LEVEL=24), {}
     for n in (1, 2, 4, 6, 9):
         yield f"unison-{n}", [U], dict(VOICES=n), {}
         yield f"max-{n}", [U], dict(MAX, VOICES=n), {}
@@ -116,3 +121,6 @@ if __name__ == "__main__":
                 rows[name] = None
     (OUT / "summary.json").write_text(json.dumps(rows, indent=2) + "\n")
     assert all(rows.values()), [n for n, row in rows.items() if not row]
+    for name, db in (("dry-minus", -12), ("dry-plus", 12)):
+        ratio = rows[name]["peak_pcm24"] / rows["dry"]["peak_pcm24"]
+        assert abs(ratio - 10**(db/20)) < .0001, (name, ratio)

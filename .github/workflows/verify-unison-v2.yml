@@ -1,0 +1,62 @@
+name: Verify UNISON v2
+on:
+  push:
+    branches: [release/unison-v2]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned native toolchain
+        run: sh tools/setup-toolchain.sh
+      - name: Build module and generate web distribution
+        run: |
+          make build/modules/pedal-effects/unison.llfx
+          cp build/modules/pedal-effects/unison.llfx web/modules/pedal-effects-v1/UNISON.llfx
+          printf 'UNISON_PACKAGE='; base64 -w0 build/modules/pedal-effects/unison.llfx; echo
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import {moduleMemory} from "./web/module-library.js";
+          import {createHash} from "node:crypto";
+          const p="web/modules/catalog.json", cat=JSON.parse(fs.readFileSync(p)), row=cat.modules.find(m=>m.id===1431193939);
+          const bytes=fs.readFileSync("web/modules/"+row.file);
+          Object.assign(row,{version:2,sha256:createHash('sha256').update(bytes).digest('hex')},moduleMemory(bytes));
+          console.log("UNISON_META="+JSON.stringify(row));
+          fs.writeFileSync(p,JSON.stringify(cat,null,2)+'\n');
+          JS
+          node tools/llfx-distribution.mjs --refresh
+          printf 'UNISON_ROW='; grep '^"1/1431193939/' web/modules/controls.json
+          git add web
+          git diff --cached --stat
+          for p in web/modules/catalog.json web/modules/controls.json web/modules/pedal-effects-v1/{UNISON.llfx,SHA256SUMS}; do echo "RELEASE_BLOB $(git hash-object "$p") $p"; done
+      - name: Check host DSP, controls and distribution
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx -fsanitize=address,undefined tests/unison.c -lm -o build/unison-host
+          build/unison-host
+          node tests/unison_ui.mjs
+          node tests/agent_llfx.mjs
+          node tools/llfx-distribution.mjs
+      - name: Run module checks
+        if: always()
+        run: |
+          paths=$(git diff --name-only ca8336c8c3d6949597b252ff107580e5d09f3e8e HEAD -- modules)
+          python3 tools/agent_checks.py --base ca8336c8c3d6949597b252ff107580e5d09f3e8e --plan --paths $paths
+          python3 tools/agent_checks.py --base ca8336c8c3d6949597b252ff107580e5d09f3e8e --paths $paths
+      - name: Verify published firmware and DMA8 matrix
+        if: always()
+        run: |
+          sh tools/build.sh m12-unified
+          fw="$(python3 tools/build_artifacts.py build/m12-unified)"
+          echo "05bbaffba0cd4d48a137561a4adbdabf8e28f63127827dea98513f1a8e6fbeb5  $fw" | sha256sum -c
+          python3 tests/unison_strict.py "$fw"
