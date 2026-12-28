@@ -1381,6 +1381,22 @@
       "splitStateBytes": 0,
       "uiVersion": 4,
       "minFirmware": "0.9.0"
+    },
+    {
+      "id": 1463896113,
+      "version": 1,
+      "origin": "COMPUTE",
+      "addedAt": "2026-12-28T13:15:11.612Z",
+      "name": "WAH",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/wah.llfx",
+      "sha256": "36bf44de78231027b74d4b44bc8df62cacfe97e52acdd904060652dbc2508977",
+      "packageBytes": 5044,
+      "stateBytes": 164,
+      "splitStateBytes": 0,
+      "uiVersion": 4,
+      "minFirmware": "0.9.0"
     }
   ]
 }
