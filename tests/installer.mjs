@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
-import { loadBuild, defaultVersion } from "../web/catalog.js";
+import { loadBuild, defaultVersion, installerVersion } from "../web/catalog.js";
 import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
@@ -56,16 +56,20 @@ const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
-const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-// The current release is the default, with an explicit rollback to 0.9.4.
+const development=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+// A local testing pair must not silently become the public Latest channel.
+const latest="0.9.7";
+const staged=(await readdir(new URL("firmware/",root))).includes(development);
 const rollback="0.9.4";
 assert.equal(defaultBuild,"0.9.6");
-assert.equal(candidate,"0.9.7");
+assert.equal(development,"0.9.8");
+assert.equal(installerVersion(development),staged ? development : defaultBuild);
+assert.equal(installerVersion(latest),latest);
 for (const modern of [false,true,null]) for (const previous of [0,1])
   await assert.rejects(loadBuild("0.9.5",modern,previous),/Withdrawn/);
 for(const modern of [false,true]) {
   const active=await loadBuild(defaultBuild,modern);
-  const testing=await loadBuild(candidate,modern);
+  const testing=await loadBuild(latest,modern);
   assert.equal(testing.product,active.product);
   assert.equal(testing.layout,"LIB6");
   assert.equal(testing.llfxAbi,active.llfxAbi);
@@ -220,7 +224,7 @@ assert(!elements.has("version-options"));
 assert.equal(el("version-control").hidden,false);
 assert.equal(el("version-recommended").checked,true);
 assert.equal(el("version-recommended").value,defaultBuild);
-assert.equal(el("version-latest").value,candidate);
+assert.equal(el("version-latest").value,latest);
 async function choose(channel) {
   const button=el("version-"+channel);
   assert(!button.disabled);
@@ -228,7 +232,7 @@ async function choose(channel) {
   await button.onchange();
 }
 await choose("latest");
-assert.equal(el("pkgver").textContent,"COMPUTE "+candidate);
+assert.equal(el("pkgver").textContent,"COMPUTE "+latest);
 assert.equal(el("recommended").textContent,"Latest");
 await choose("recommended");
 assert.deepEqual(packages,[]);
@@ -267,10 +271,16 @@ assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
 // Direct stock install with USB loss after the transaction is bound.
 // Leave the default installer loaded for the ordinary update checks below.
-for (const current of [await loadBuild(rollback),await loadBuild(candidate),await loadBuild(candidate,true),await loadBuild(defaultBuild)]) {
+const localPair=staged ? [await loadBuild(development),await loadBuild(development,true)] : [];
+for (const current of [await loadBuild(rollback),await loadBuild(latest),await loadBuild(latest,true),...localPair,await loadBuild(defaultBuild)]) {
   const isModern=current.profile==="Modern", stock=isModern?23:20;
   window.location.search="?version="+current.version;
   await (await import(new URL(entry+"&factory="+current.file,root))).ready;
+  if (current.version===development) {
+    assert.equal(el("version-control").hidden,true);
+    assert.equal(el("recommended").textContent,"Testing");
+    assert.equal(el("pkgver").textContent,"COMPUTE "+development);
+  }
   identified.id={text:"BlackBox_0"+stock,model:"BlackBox",version:stock};
   identity=null;
   packages.length=0;
@@ -623,7 +633,7 @@ globalThis.fetch=trackPackage;
 for (const modern of [false,true]) {
   const prior=await loadBuild(rollback,modern), recommended=await loadBuild(defaultBuild,modern);
   const original=await loadBuild(defaultBuild,modern,1);
-  const testing=await loadBuild(candidate,modern);
+  const testing=await loadBuild(latest,modern);
   for (const [from,to] of [[recommended,testing],[testing,recommended],[original,recommended],[prior,recommended],[recommended,prior]]) {
     window.location.search="?version="+to.version;
     await (await import(new URL(entry+"&test="+to.file+"&from="+from.build,root))).ready;
