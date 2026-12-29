@@ -5,7 +5,7 @@ import {join,resolve} from "node:path";
 import {ufwEntries} from "../../web/pxpkg.js";
 import {checkRefresh} from "../../web/storage.js";
 import {connect,live} from "./device.mjs";
-import {packageFor,root,read,save,stamp,safety} from "./safety.mjs";
+import {candidatePair,packageFor,root,read,save,stamp,safety} from "./safety.mjs";
 import {info,reboot} from "./diagnostic.mjs";
 import {snapshot} from "./telemetry.mjs";
 import {check,inspect,sweep} from "./bare-protocol.mjs";
@@ -66,15 +66,18 @@ export async function update(d,b,target,dry=false) {
   }
   const variant=identity.firmware.profile==="Legacy"?"m12-unified":"m12-modern";
   const dir=resolve(root,"build/hardlab",bare?"bare":candidate?"control":"hardlab",variant);
-  const next=back?b.rollback:await packageFor(join(dir,"manifest.json"),identity);
+  const from=candidate ? b.rollback.manifest.version : undefined;
+  const next=back?b.rollback:await packageFor(join(dir,"manifest.json"),identity,from);
   const {manifest,pkg,entry}=next;
   assert(back || candidate || bare || target==="diagnostic","Unknown local package");
-  assert.equal(manifest.version,b.rollback.manifest.version);
+  const paired=candidatePair(manifest,entry,from);
+  if(paired) checkBoot(identity,b.rollback.manifest,b.baseline,current.state);
+  else assert.equal(manifest.version,b.rollback.manifest.version);
   assert.equal(pkg.product,identity.protocol);
   assert.deepEqual(section(pkg,100),section(b.rollback.pkg,100),"Loader differs from rollback");
   if(!back) {
     assert.notEqual(manifest.build,b.rollback.manifest.build);
-    assert.equal(entry.file,bare?"BARE-BlackBox.fwsc":candidate?"CONTROL-BlackBox.fwsc":"HARDLAB-BlackBox.fwsc");
+    if(!paired) assert.equal(entry.file,bare?"BARE-BlackBox.fwsc":candidate?"CONTROL-BlackBox.fwsc":"HARDLAB-BlackBox.fwsc");
     const report=read(join(dir,"preflight.json"));
     assert(report.sha256===entry.sha256 && report.original===b.rollback.entry.sha256 &&
            report.backup===b.ready.sha256 && report.build===manifest.build && report.status==="PASS","Run preflight for this pair");

@@ -35,7 +35,12 @@ def main():
     base = Path("build/hardlab", "control" if candidate else "hardlab") / ("m12-unified" if profile == "Legacy" else "m12-modern")
     manifest, entry, data = package(base, profile)
     fw = base / entry["file"]
-    if b".probe.kernel" in (base / "core.o").read_bytes():
+    if candidate and manifest["version"] == "0.9.8":
+        # Linux handoff contains the linked application and its unstripped ELF.
+        elf = (base / "compute.elf").read_bytes()
+        assert manifest["build"].encode() in elf
+        assert not any(name in elf for name in (b".probe.kernel", b"hl_state", b"probe_phase", b"bare_main"))
+    elif b".probe.kernel" in (base / "core.o").read_bytes():
         assert profile == "Legacy"
         subprocess.run([sys.executable, "tests/hardlab_probe.py"], check=True)
     _, original, initial = package(private, profile)

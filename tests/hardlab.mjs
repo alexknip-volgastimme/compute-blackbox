@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {readdirSync} from "node:fs";
 import {locked} from "../tools/hardlab/device.mjs";
 import {validate} from "../tools/hardlab/argv.mjs";
+import {candidatePair} from "../tools/hardlab/safety.mjs";
 import {checkBoot} from "../tools/hardlab/ota.mjs";
 import {check,checkWindow,checkAction,scenario,requireResources} from "../tools/hardlab/run.mjs";
 import {decision,delta} from "../tools/hardlab/telemetry.mjs";
@@ -168,4 +169,17 @@ if(process.env.HARDLAB_REPLAY) test("recheck local hardware windows offline",()=
   }
   console.log({pass,rejected});
   assert(pass+rejected);
+});
+
+test("native .8 candidate requires a matching profile and .7 rollback",()=>{
+  const manifest={product:"COMPUTE",version:"0.9.8"};
+  for(const profile of ["Legacy","Modern"]) {
+    const entry={profile,file:"COMPUTE-0.9.8-"+profile+"-BlackBox.fwsc"};
+    assert(candidatePair(manifest,entry,"0.9.7"));
+    assert(!candidatePair(manifest,entry,"0.9.6"));
+    assert(!candidatePair(manifest,entry));
+    assert(!candidatePair({...manifest,version:"0.9.9"},entry,"0.9.7"));
+    assert(!candidatePair(manifest,{...entry,file:"HARDLAB-BlackBox.fwsc"},"0.9.7"));
+    assert(!candidatePair(manifest,{...entry,profile:"Other"},"0.9.7"));
+  }
 });

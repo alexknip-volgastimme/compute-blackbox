@@ -16,12 +16,18 @@ export const read=file=>JSON.parse(readFileSync(file,"utf8"));
 export const save=(file,data)=>writeFileSync(file,JSON.stringify(data,null,2)+"\n",{flag:"wx"});
 export const stamp=()=>new Date().toISOString().replaceAll(":","-");
 const log=msg=>console.error(msg);
-export async function packageFor(path,identity) {
+// Only the stock Linux candidate pair may advance from a verified 0.9.7
+// rollback. Diagnostic images and backup sources keep their existing gate.
+export function candidatePair(manifest,entry,rollbackVersion) {
+  return rollbackVersion==="0.9.7" && manifest.version==="0.9.8" &&
+    manifest.product==="COMPUTE" && entry.file==="COMPUTE-0.9.8-"+entry.profile+"-BlackBox.fwsc";
+}
+export async function packageFor(path,identity,candidateFrom) {
   const manifest=read(path);
   const {firmware,protocol}=identity;
   const entry=manifest.packages.find(e=>e.profile===firmware.profile && e.protocolId===protocol);
   if(!entry || entry.layout!=="LIB6" || entry.layout!==firmware.layout || firmware.abi!=="1.6" ||
-     manifest.llfxAbi!==firmware.abi || !/^0\.9\.[67]$/.test(manifest.version) ||
+     manifest.llfxAbi!==firmware.abi || (!/^0\.9\.[67]$/.test(manifest.version) && !candidatePair(manifest,entry,candidateFrom)) ||
      !/^[a-f0-9]{12}$/.test(manifest.build) || basename(entry.file)!==entry.file)
     throw Error("Incompatible firmware, ABI, layout or protocol");
   const file=join(dirname(path),entry.file);
