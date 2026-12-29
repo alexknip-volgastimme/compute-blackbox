@@ -1397,27 +1397,6 @@
       "splitStateBytes": 0,
       "uiVersion": 4,
       "minFirmware": "0.9.0"
-    },
-    {
-      "id": 1111643441,
-      "version": 3,
-      "name": "BASS BUDDY",
-      "category": "Synth",
-      "origin": "COMPUTE",
-      "panelButton": "FX",
-      "distribution": "prebuilt",
-      "license": "LicenseRef-VolgaStimme-Freeware",
-      "licenseText": "LicenseRef-VolgaStimme-Freeware\nBASS BUDDY for COMPUTE\nCopyright (c) 2026 Alex Knip\n\nYou may download, install, back up and use the BASS BUDDY LLFX binary free of charge for personal and commercial purposes, including creating, recording, releasing and performing music. No royalties are due for this use. This license places no restrictions on music or recordings you create with the module.\n\nThe copyright holder retains all rights to the source code. This license grants no right to obtain the source code. All rights in BASS BUDDY not expressly granted are reserved, subject to applicable law.\n\nThe COMPUTE LLFX SDK material included in this binary remains available under the following MIT License. This notice applies to that material only.\n\nCopyright (c) 2026 Alex Knip\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
-      "abi": "1.5",
-      "minFirmware": "0.8.9",
-      "uiVersion": 2,
-      "parameterCount": 13,
-      "file": "prebuilt/42425531.llfx",
-      "sha256": "4a3a31a506f5ccea86dbcc3fc33ba34b7243ad1c5682c61faf1ce2ea6ca13bf5",
-      "packageBytes": 27174,
-      "stateBytes": 6680,
-      "splitStateBytes": 0,
-      "addedAt": "2026-12-29T09:43:39.838Z"
     }
   ]
 }
