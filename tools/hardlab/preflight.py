@@ -29,7 +29,10 @@ def main():
     baseline = read(private / "baseline.json")
     state = baseline["state"]
     profile = baseline["identity"]["firmware"]["profile"]
-    base = Path("build/hardlab/hardlab") / ("m12-unified" if profile == "Legacy" else "m12-modern")
+    if sys.argv[1:] not in ([], ["--candidate"]):
+        raise SystemExit("usage: preflight.py [--candidate]")
+    candidate = bool(sys.argv[1:])
+    base = Path("build/hardlab", "control" if candidate else "hardlab") / ("m12-unified" if profile == "Legacy" else "m12-modern")
     manifest, entry, data = package(base, profile)
     fw = base / entry["file"]
     if b".probe.kernel" in (base / "core.o").read_bytes():
@@ -45,8 +48,9 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="preflight-", dir=base))
     copy = out / "COMPUTE-NOR-model.bin"
     copy.write_bytes(image)
-    subprocess.run([sys.executable, "tests/hardlab_compumulator.py", fw, out / "signal",
-                    "web/modules/pedal-effects-v1/PLATFORM-v1.llfx"], check=True)
+    if not candidate:
+        subprocess.run([sys.executable, "tests/hardlab_compumulator.py", fw, out / "signal",
+                        "web/modules/pedal-effects-v1/PLATFORM-v1.llfx"], check=True)
     subprocess.run([sys.executable, "tools/compumulator/cli.py", "run", "--firmware", fw,
                     "--mode", "strict", "--flash-in", copy, "--warmup-ms", "3200",
                     "--out", out / "boot"], check=True)

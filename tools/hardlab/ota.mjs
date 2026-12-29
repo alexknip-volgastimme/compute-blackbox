@@ -57,18 +57,18 @@ export async function update(d,b,target,dry=false) {
     d.close();
     return reconnect(identity.firmware,true,b.baseline);
   }
-  const back=target==="rollback";
+  const back=target==="rollback",candidate=target==="candidate";
   const variant=identity.firmware.profile==="Legacy"?"m12-unified":"m12-modern";
-  const dir=resolve(root,"build/hardlab/hardlab",variant);
+  const dir=resolve(root,"build/hardlab",candidate?"control":"hardlab",variant);
   const next=back?b.rollback:await packageFor(join(dir,"manifest.json"),identity);
   const {manifest,pkg,entry}=next;
-  assert(back || target==="diagnostic","Use diagnostic or rollback");
+  assert(back || candidate || target==="diagnostic","Unknown local package");
   assert.equal(manifest.version,b.rollback.manifest.version);
   assert.equal(pkg.product,identity.protocol);
   assert.deepEqual(section(pkg,100),section(b.rollback.pkg,100),"Loader differs from rollback");
   if(!back) {
     assert.notEqual(manifest.build,b.rollback.manifest.build);
-    assert.equal(entry.file,"HARDLAB-BlackBox.fwsc");
+    assert.equal(entry.file,candidate?"CONTROL-BlackBox.fwsc":"HARDLAB-BlackBox.fwsc");
     const report=read(join(dir,"preflight.json"));
     assert(report.sha256===entry.sha256 && report.original===b.rollback.entry.sha256 &&
            report.backup===b.ready.sha256 && report.build===manifest.build && report.status==="PASS","Run preflight for this pair");
@@ -93,5 +93,5 @@ export async function update(d,b,target,dry=false) {
     throw Error(e.message+" Current state "+JSON.stringify(state??"unknown")+". No automatic retry.");
   }
   d.close();
-  return reconnect(manifest,!back,b.baseline);
+  return reconnect(manifest,!back && !candidate,b.baseline);
 }

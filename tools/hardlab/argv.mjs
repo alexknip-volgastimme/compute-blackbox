@@ -9,7 +9,7 @@ export function validate(cmd,args) {
   const invalid="Invalid arguments. See hardlab help.";
   if(cmd===undefined) return;
   if(cmd==="flash") {
-    assert(["diagnostic","rollback"].includes(args[0]) &&
+    assert(["diagnostic","candidate","rollback"].includes(args[0]) &&
       (args.length===1 || args.length===2 && args[1]==="--dry-run"),invalid);
     return;
   }

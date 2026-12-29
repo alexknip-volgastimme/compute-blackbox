@@ -22,7 +22,7 @@ function help() {
   if(["help","--help",undefined].includes(cmd)) {
     return {
       read:["detect","status","telemetry","info","download","backup [manifest]"],
-      guarded:["verify [--idle]","restore","flash diagnostic|rollback [--dry-run]","reboot","nor"],
+      guarded:["verify [--idle]","restore","flash diagnostic|candidate|rollback [--dry-run]","reboot","nor"],
       runtime:["chain FILE [OPTIONS]","preset N","scene N","parameter SLOT INDEX VALUE","bypass SLOT 0|1",
         "ram SLOT FILE","install SLOT FILE","temp","remove SLOT","add|replace SLOT ID VERSION",
         "route JSON","clock 360|auto|396","dma minimal|8|16|32|64|128 [LIMIT]","usb SEND RETURN"],
