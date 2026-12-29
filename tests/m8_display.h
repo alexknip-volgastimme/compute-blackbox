@@ -551,7 +551,7 @@ static void test_direct_access(void)
     assert(!store_edit(fx_u32(mistress_file+12),mistress_file,mistress_size,0));
     unsigned library_revision=library.revision;
     // Each empty hardware shortcut supplies its own color, including FX/Drive.
-    static const uint16_t accents[]={0xf647,0xec47,0x53fd,0xe79f,0x0637,0xb44b};
+    static const uint16_t accents[]={0xf647,0xec47,0x077f,0xe79f,0x0637,0xb44b};
     for (unsigned i=0;i<BUTTON_NONE;++i) {
         direct_key=i; direct_page(DIRECT_EMPTY); frame(3900,50);
         assert(!strcmp(glass[1][0].text,button_names[i]) && framebuffer[row_y[3]][0]==accents[i]);
@@ -1088,6 +1088,20 @@ static void test_horizontal_chain(void)
     assert(frame(17400,51)<=12000);
     assert(!strcmp(glass[2][0].text,"FX") && !strcmp(glass[4][0].text,longest));
     assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==glass[2][0].bg && strstr(glass[1][1].text,"01/16"));
+    for (unsigned i=0;i<2;++i) {
+        instance.category=i ? LLFX_CAT_MOD : LLFX_CAT_CMP;
+        uint16_t color=i ? 0x077f : 0x53fd;
+        for (unsigned on=0;on<2;++on) {
+            fx_live.enabled=(fx_live.enabled&~1u)|on;
+            panel_dirty=1;
+            frame(17401+i*4+on*2,51);
+            const UiCell *tile=&glass[2][0];
+            assert(!strcmp(tile->text,i ? "MOD" : "CMP"));
+            assert(tile->bg==(on ? color : UI_BYPASS) && tile->fg==(on ? BLK : WHT));
+            assert(tile->bar_color==tile->bg && framebuffer[140][30]==tile->bg);
+            assert(glass[4][0].bg==tile->bg && glass[4][0].fg==tile->fg);
+        }
+    }
     memcpy(descriptor+40,"Example\0DRIVE",14);
     instance.category=llfx_category(descriptor+40);
     fx_live.enabled|=1; panel_dirty=1;

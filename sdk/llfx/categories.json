@@ -3,7 +3,7 @@
     "tag": "CMP",
     "name": "Comp",
     "button": "FX",
-    "rgb565": "077f",
+    "rgb565": "53fd",
     "aliases": [
       "COMP",
       "DYN",
@@ -68,7 +68,7 @@
     "tag": "MOD",
     "name": "Modulation",
     "button": "MOD",
-    "rgb565": "53fd",
+    "rgb565": "077f",
     "aliases": [
       "MODULATION FX"
     ]
