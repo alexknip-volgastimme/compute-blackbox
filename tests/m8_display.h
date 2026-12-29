@@ -942,10 +942,10 @@ static void test_working_preset(void)
     puts("PASS preset change modes, 00 save/overwrite, delayed Keep Last State, NOR interruption and OFF boot");
 }
 
-static void check_fx_title(uint16_t background)
+static void check_ink_centered(unsigned top,unsigned end,uint16_t background)
 {
-    unsigned first=row_y[1], last=0;
-    for (unsigned y=row_y[0];y<row_y[1];++y) {
+    unsigned first=end, last=0;
+    for (unsigned y=top;y<end;++y) {
         for (unsigned x=0;x<240;++x) if (framebuffer[y][x]!=background) {
             if (y<first) first=y;
             last=y;
@@ -953,7 +953,7 @@ static void check_fx_title(uint16_t background)
         }
     }
     assert(last>=first);
-    unsigned above=first-row_y[0], below=row_y[1]-1-last;
+    unsigned above=first-top, below=end-1-last;
     assert(below>=above && below-above<=1);
 }
 
@@ -1001,6 +1001,15 @@ static void test_serial_window(void)
                 for (unsigned y=141;y<143;++y) assert(framebuffer[y][x]==BLK);
             for (unsigned y=143;y<149;++y)
                 assert(framebuffer[y][5]==glass[3][0].bg);
+            // The serial detail background spans the full width, with
+            // five clear pixels above and below its centred 29-pixel fill.
+            for (unsigned y=174;y<213;++y) {
+                unsigned color=y<179 || y>=208 ? BLK : glass[4][0].bg;
+                assert(framebuffer[y][0]==color && framebuffer[y][239]==color);
+                if (y<179 || y>=208)
+                    for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
+            }
+            check_ink_centered(179,208,glass[4][0].bg);
             check_frame(ms+60,51);
         }
         if (n==8) {
@@ -1114,10 +1123,10 @@ static void test_horizontal_chain(void)
     for (unsigned view=0;view<2;++view) {
         fx_live.enabled&=~1u; panel_dirty=1; frame(17700+300*view,51);
         assert(glass[0][0].bg==UI_BYPASS && framebuffer[25][1]==UI_BYPASS);
-        check_fx_title(UI_BYPASS);
+        check_ink_centered(row_y[0],row_y[1],UI_BYPASS);
         fx_live.enabled|=1u; panel_dirty=1; frame(17800+300*view,51);
         assert(framebuffer[25][1]==llfx_categories[fx_live.slot[0]->category].color);
-        check_fx_title(glass[0][0].bg);
+        check_ink_centered(row_y[0],row_y[1],glass[0][0].bg);
         if (!view) {panel_push(); assert(page==FX_EDIT);}
     }
     UiCell old={0}, title={.width=240,.shape=FX_TITLE,.font=NAME,.bg=UI_BYPASS,.fg=WHT};
@@ -1125,7 +1134,11 @@ static void test_horizontal_chain(void)
     for (unsigned i=0;i<sizeof names/sizeof *names;++i) {
         strcpy(title.text,names[i]);
         paint_cell(0,row_y[0],row_y[1]-row_y[0],&title,&old);
-        check_fx_title(title.bg);
+        check_ink_centered(row_y[0],row_y[1],title.bg);
+        title.shape=PATH_NAME;
+        paint_cell(0,row_y[4],row_y[5]-row_y[4],&title,&old);
+        check_ink_centered(179,208,title.bg);
+        title.shape=FX_TITLE;
     }
     fx_live=original;
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");

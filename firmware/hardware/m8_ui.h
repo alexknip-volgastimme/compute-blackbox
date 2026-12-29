@@ -9,7 +9,7 @@
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_ROUTING=0xd69a, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR, PATH_NAME };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -31,7 +31,7 @@ static uint8_t ui_screen, next_row, serial_first;
 
 // Four register arguments on pi32v2. Constant cell geometry folds at the
 // call site, instead of spilling four more arguments for every widget.
-_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && PAN_BAR<8,"cell geometry");
+_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && PATH_NAME<=UINT8_MAX,"cell geometry");
 static __attribute__((noinline,minsize)) void put_cell(unsigned layout,const char *s,uint16_t fg,uint16_t bg)
 {
     UiCell *c=&target[layout&7][(layout>>3)&3];
@@ -100,8 +100,17 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         if (left) ft_box(x+22,cy-FT_SM.h/2,18,c->text,&FT_SM,c->fg,BLK,1);
         return;
     }
-    if (c->shape==FX_TITLE) {
+    if (c->shape==FX_TITLE || c->shape==PATH_NAME) {
         unsigned font=c->font, w=c->width;
+        if (c->shape==PATH_NAME) {
+            // Keep the focus underline separate from the detail strip.
+            if (old->shape!=PATH_NAME || old->width!=w) {
+                lcd_rect(x,y,w,5,BLK);
+                lcd_rect(x,y+h-5,w,5,BLK);
+            }
+            y+=5;
+            h-=10;
+        }
         while (font>SMALL && ft_width(faces[font],c->text)>w-12) --font;
         const op_font *f=faces[font];
         unsigned top=f->h, end=0;
@@ -651,6 +660,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
     if (slot==CH_TITLE && chain_level==CH_BLOCKS) {label=""; bg=BLK;}
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
+    if (!fx_live.parallel) target[4][0].shape=PATH_NAME;
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : slot==CH_TITLE ? "PARA presets   HOME live" :
