@@ -81,6 +81,7 @@ export async function verify(d,b,idle=false) {
     await verifyRestore(d.link,expected,log);
     for(const [kind,op] of [["fx",5],["ir",12]])
       assert.equal((await installedEffects(d.link,true,op)).length,expected.files.filter(f=>f.kind===kind).length);
+    if(idle) log("Persistent content verified ("+b.content.files.length+" files). Recalling live preset.");
   } finally {
     if(idle) await recall(d,b);
   }
