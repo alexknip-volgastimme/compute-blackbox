@@ -1,0 +1,14 @@
+{
+  "build": "f58d71c80fea",
+  "modules": [
+    "../../../web/modules/pedal-effects-v1/schwarzloch.llfx"
+  ],
+  "dma": 8,
+  "dsp_limit": 80,
+  "overclock": "off",
+  "signal": "physical",
+  "durationMs": 10000,
+  "hashes": [
+    "92d5d41ee32d7570a1b8fea78d303f43c964b8b98c8a688ad098a2fb7d47da45"
+  ]
+}

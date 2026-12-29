@@ -1,0 +1,18 @@
+{
+  "build": "f58d71c80fea",
+  "modules": [
+    "../../../web/modules/pedal-effects-v1/KENTAUR.llfx",
+    "../../../web/modules/pedal-effects-v1/PLATFORM-v1.llfx",
+    "../../../web/modules/pedal-effects-v1/CABINET.llfx"
+  ],
+  "dma": 8,
+  "dsp_limit": 80,
+  "overclock": "off",
+  "signal": "physical",
+  "durationMs": 5000,
+  "hashes": [
+    "049d640a7c2bfe82e22aa68ed7808e05ef8098f20f07dced4ae9a91947a5bb24",
+    "0c707cf53a21826657a98d39df59aac84aee44d0951066ded278749c2ff66a71",
+    "b185db38c6f9e3e153241743af194d138c6a008a38074377c3c2ae8faf0d481d"
+  ]
+}

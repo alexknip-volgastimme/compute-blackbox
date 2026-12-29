@@ -1,0 +1,9 @@
+{
+  "build": "f58d71c80fea",
+  "modules": [],
+  "dma": 8,
+  "dsp_limit": 80,
+  "overclock": "off",
+  "signal": "physical",
+  "durationMs": 5000
+}

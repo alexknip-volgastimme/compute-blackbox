@@ -1,0 +1,18 @@
+{
+  "build": "f58d71c80fea",
+  "modules": [
+    "../../../web/modules/pedal-effects-v1/poly24.llfx",
+    "../../../web/modules/pedal-effects-v1/organoid.llfx",
+    "../../../web/modules/pedal-effects-v1/nebelmaschine.llfx"
+  ],
+  "dma": 8,
+  "dsp_limit": 80,
+  "overclock": "off",
+  "signal": "physical",
+  "durationMs": 10000,
+  "hashes": [
+    "c170453b25e09c7347d5307967b000d6e5c04dcca078f606a02c362b43e93e6e",
+    "fa942b464a8c1252f8a81c5b70963a86f37be4b638bc2746e5091ea69bce7fc5",
+    "e0302a70bf19627e33eb85fd08aa3150cb29a7d76525a2fd46fb21e1cc792463"
+  ]
+}
