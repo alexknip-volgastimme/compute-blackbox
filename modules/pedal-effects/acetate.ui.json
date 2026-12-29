@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": ["CHANNEL","GAIN","VOLUME","BASS","TREBLE","CUT"],
+  "controls": {
+    "CHANNEL": {"widget":"select"},
+    "GAIN": {"widget":"knob"},
+    "VOLUME": {"widget":"knob"},
+    "BASS": {"widget":"knob","visible":["CHANNEL",1]},
+    "TREBLE": {"widget":"knob","visible":["CHANNEL",1]},
+    "CUT": {"widget":"knob"}
+  }
+}
