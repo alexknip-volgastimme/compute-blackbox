@@ -7,6 +7,7 @@ import {connect,locked,status,live} from "./device.mjs";
 import {backup,safety,verify,recover,save} from "./safety.mjs";
 import {action,recall} from "./controls.mjs";
 import {dumpNor} from "../../web/llfx.js";
+import {probe,resume} from "./probe.mjs";
 import {matrix} from "./matrix.mjs";
 import {graph,run,scenario} from "./run.mjs";
 import {snapshot} from "./telemetry.mjs";
@@ -25,7 +26,7 @@ function help() {
       runtime:["chain FILE [OPTIONS]","preset N","scene N","parameter SLOT INDEX VALUE","bypass SLOT 0|1",
         "ram SLOT FILE","install SLOT FILE","temp","remove SLOT","add|replace SLOT ID VERSION",
         "route JSON","clock 360|auto|396","dma minimal|8|16|32|64|128 [LIMIT]","usb SEND RETURN"],
-      measurement:["reset","arm SIGNAL","start LENGTH MS","stop","run FILE [OPTIONS]",
+      measurement:["probe","resume","reset","arm SIGNAL","start LENGTH MS","stop","run FILE [OPTIONS]",
         "quick NAME","dma-lab NAME ...","matrix [OPTIONS] NAME ..."],
       offline:["model DIRECTORY","compare HARDWARE REFERENCE"],
       manual:"docs/HARDLAB.md"
@@ -41,6 +42,8 @@ async function execute(d) {
   if(cmd==="download") return diag.download(d.link);
   if(cmd==="backup") return backup(d,args[0]);
   const b=await safety(d,dir);
+  if(cmd==="probe") return probe(d,b);
+  if(cmd==="resume") return resume(d,b);
   if(cmd==="verify") return verify(d,b,args[0]==="--idle");
   if(cmd==="nor") {
     const {bytes,sha256,jedec}=await dumpNor(d.link,()=>{});

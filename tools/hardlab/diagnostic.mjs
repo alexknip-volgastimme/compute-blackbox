@@ -92,7 +92,16 @@ export async function download(link) {
   assert.equal(state,3,"Measurement is not frozen");
   const parts=[];
   for(let i=0;i<10;i++) parts.push(Buffer.from(await request(link,16+i)));
-  return decode(Buffer.concat(parts));
+  const record=decode(Buffer.concat(parts));
+  if(process.env.HARDLAB_PROBE==="1") {
+    const b=Buffer.from(await request(link,34));
+    assert.equal(b.length,48);
+    record.slots=Array.from({length:4},(_,i)=>{
+      const calls=b.readUInt32LE(12*i);
+      return {calls,meanUs:calls?b.readUInt32LE(12*i+4)/calls/24:null,peakUs:b.readUInt32LE(12*i+8)/24};
+    });
+  }
+  return record;
 }
 export async function reboot(link) {
   await info(link);

@@ -32,6 +32,9 @@ def main():
     base = Path("build/hardlab/hardlab") / ("m12-unified" if profile == "Legacy" else "m12-modern")
     manifest, entry, data = package(base, profile)
     fw = base / entry["file"]
+    if b".probe.kernel" in (base / "core.o").read_bytes():
+        assert profile == "Legacy"
+        subprocess.run([sys.executable, "tests/hardlab_probe.py"], check=True)
     _, original, initial = package(private, profile)
     image = bytearray((private / "COMPUTE-NOR-original.bin").read_bytes())
     start, end = entry["appStart"], 0x54000

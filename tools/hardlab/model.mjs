@@ -9,7 +9,7 @@ import {binary} from "./controls.mjs";
 import {read,save,root,stamp} from "./safety.mjs";
 import {decode,waveform} from "./diagnostic.mjs";
 
-export function events(pcm,n) {
+export function commands() {
   const events=[];
   function send(frame,op,payload=[]) {
     const body=[58,events.length+1,0,0,0,op,72,...payload];
@@ -17,6 +17,10 @@ export function events(pcm,n) {
     const midi=Buffer.from([240,...pack7([0,89,72,body.length,0,0,...body,checksum]),247]);
     events.push({frame,midi:midi.toString("hex")});
   }
+  return {send,events};
+}
+export function events(pcm,n) {
+  const {send,events}=commands();
   send(240,2);
   for(let i=0;i<pcm.length;i+=48)
     send(720+i*10,3,[i,...pcm.slice(i,i+48).flatMap(v=>[v&255,(v>>8)&255])]);
@@ -25,8 +29,7 @@ export function events(pcm,n) {
   for(let i=0;i<10;i++) send(n+3800+i*288,16+i);
   return events;
 }
-export function pages(messages) {
-  const pages=new Map();
+export function* responses(messages) {
   for(const msg of messages) {
     if(msg[0]!==240 || msg.at(-1)!==247) continue;
     const b=Buffer.from(unpack7(msg.slice(1,-1)));
@@ -34,14 +37,18 @@ export function pages(messages) {
     assert.equal(b.length,b.readUInt16LE(3)+7);
     assert.equal(b.subarray(6).reduce((a,c)=>a+c,0)&255,255);
     assert.equal(b[13],0,"Rejected model request");
-    pages.set(b[11],b.subarray(14,-1));
+    yield {op:b[11],seq:b.readUInt32LE(7),data:b.subarray(14,-1)};
   }
+}
+export function pages(messages) {
+  const pages=new Map();
+  for(const {op,data} of responses(messages)) pages.set(op,data);
   return decode(Buffer.concat(Array.from({length:10},(_,i)=>{
     assert(pages.has(16+i),"Missing frozen page "+i);
     return pages.get(16+i);
   })));
 }
-function silence(frames) {
+export function silence(frames) {
   const wav=Buffer.alloc(44+frames*4);
   wav.write("RIFF"); wav.writeUInt32LE(wav.length-8,4);
   wav.write("WAVEfmt ",8); wav.writeUInt32LE(16,16);
