@@ -624,7 +624,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         if (transition==DMA_RECOVER && record && trial_size(i) &&
             record->clean[i]==SHORT_PROVEN_BLOCKS &&
             record->demand[i]>record->window[i]*MINIMAL_DSP_LIMIT/100 &&
-            record->demand[i]<=record->window[i]*SHORT_RUNNING_PERCENT/100)
+            record->demand[i]<record->window[i])
             use_peak=0;
         int measured_graph=use_peak && record && record->window[i] &&
             ((record->qualified&(1u<<i)) || record->paired[i]>=SHORT_PROVEN_BLOCKS);

@@ -604,22 +604,24 @@ int main(int argc, char **argv)
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
         // A single high, on-time pair used to veto recovery indefinitely.
-        run_periods(48);
-        dma_meter.previous_service=3800;
-        dma_meter.block_window=4000;
-        adaptive_observe(3800,1,0);
-        run_periods(12000);
-        assert(!strikes && observing->demand[DMA48_8]==3800);
-        assert(!set_latency(DMA48_16,80));
-        fixed_mode=-1;
-        run_periods(48);
-        dma_recovery.pending=1;
-        dma_recovery.backoff=dma_recovery.retry_from=0;
-        dma_recovery.peak=period/4;
-        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
-        next_event=clock_ticks+period;
-        adaptive_service();
-        mode_is(8);
+        for (unsigned spike=3800;spike<=3960;spike+=160) {
+            run_periods(48);
+            dma_meter.previous_service=spike;
+            dma_meter.block_window=4000;
+            adaptive_observe(spike,1,0);
+            run_periods(12000);
+            assert(!strikes && observing->demand[DMA48_8]==spike);
+            assert(!set_latency(DMA48_16,80));
+            fixed_mode=-1;
+            run_periods(48);
+            dma_recovery.pending=1;
+            dma_recovery.backoff=dma_recovery.retry_from=0;
+            dma_recovery.peak=period/4;
+            clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+            next_event=clock_ticks+period;
+            adaptive_service();
+            mode_is(8);
+        }
         // A temporary miss on a proven key must not compare a normal
         // two-times-longer block against the last short overrun forever.
         run_periods(48);
