@@ -301,7 +301,26 @@ restore:
             // allowance. FIXED keeps its existing separate warning limit.
             int short_trial=test_nam && (limit<100 || trial_size(mode));
             unsigned budget=short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
+#if COMPUTE_HARDLAB
+            unsigned begin=0;
+            if (hl_state==HL_ARM || hl_state==HL_RUN) {
+                hl_event(HL_TRY,modes[mode].frames,budget,0);
+                begin=fm1_ticks();
+            }
+#endif
             unsigned detail=measure_route(mode,budget,reserve,test_nam,cab!=NULL);
+#if COMPUTE_HARDLAB
+            if (begin) {
+                unsigned duration=fm1_ticks()-begin;
+                for (unsigned j=1;j<=5;++j)
+                    if (mode==latency_modes[j]) {
+                        fm1_irq_off();
+                        if (hl_state!=HL_DONE) hl.trial_ticks[j-1]=duration;
+                        fm1_irq_on();
+                    }
+                hl_event(HL_RESULT,detail,duration,detail!=PROBE_ACCEPTED);
+            }
+#endif
 #if DMA_EVIDENCE
             ev->reason=detail;
             ev->flags|=EV_TESTED|(dma_admission.interval ? EV_VALID : 0);

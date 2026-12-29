@@ -378,6 +378,9 @@ static void wet_boundary(void)
     }
     // Drop this send. Reuse only the CPU0 capture bank and invalidate old
     // history on the next accepted job, so missed time never replays later.
+#if COMPUTE_HARDLAB
+    hl_log(HL_MISS,1,wet.misses+1,1);
+#endif
     ++wet.misses;
 #if COMPUTE_M7
     if (wet.active && wet.owner->midi_flags) midi_job_lost(wet.owner);

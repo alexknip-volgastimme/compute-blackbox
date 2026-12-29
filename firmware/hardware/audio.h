@@ -13,6 +13,9 @@ static struct {
 static volatile unsigned audio_phase __attribute__((section(".ble.report"))); // 0 playback, 1 starting/resuming, 2 draining
 void audio_fault(AudioStats *s,unsigned cause)
 {
+#if COMPUTE_HARDLAB
+    if (hl_state) hl_log(HL_FAULT,cause,s->faults+1,1);
+#endif
     ++s->faults;
     ++audio_faults.causes[cause];
     audio_faults.transition_count+=audio_phase!=0;
@@ -179,6 +182,9 @@ void fm1_alnk0_irq(void)
     unsigned demand = paired ? dma_meter.last_service : elapsed;
     adaptive_observe(demand, paired, s->faults != faults);
 #endif
+#if COMPUTE_HARDLAB
+    if (hl_state==HL_RUN) hl_boundary(begin,dma.mode->period_ticks,s->transfers!=transfers,s->faults!=faults);
+#endif
     cpu_audio_ticks += fm1_ticks() - begin;
 #endif
 #if COMPUTE_TRACE
@@ -189,6 +195,13 @@ void fm1_alnk0_irq(void)
 static void mute_hardware(void)
 {
     gpio_direction_output(9, 0);
+#if COMPUTE_HARDLAB
+    fm1_irq_mask(FM1_IRQ_ALNK0);
+    if (hl_state && amp_state!=AMP_OFF) {
+        if (hl_state==HL_RUN) ++hl.mutes;
+        hl_log(HL_MUTED,0,hl.frames,hl_state==HL_RUN);
+    }
+#endif
     amp_state = AMP_OFF;
     fm1_irq_mask(FM1_IRQ_ALNK0);
 }
@@ -205,6 +218,9 @@ static int restore_output(uint32_t now, uint32_t started, unsigned position)
     if (amp_state == AMP_WARMING && now - amp_enabled_at < 20) return 0;
     amp_state = AMP_READY;
     fm1_irq_off();
+#if COMPUTE_HARDLAB
+    if (hl_state) hl_log(HL_READY,position,hl.frames,0);
+#endif
     master_ramp(&master, position);
     fm1_irq_on();
     return 1;
@@ -215,6 +231,9 @@ static void split_epoch(void);
 #endif
 static void stop_audio(void)
 {
+#if COMPUTE_HARDLAB
+    if (hl_state==HL_RUN) ++hl.stopped;
+#endif
     mute_hardware();
     int driver_open = active_mode >= 0;
 #if COMPUTE_M7
@@ -290,6 +309,10 @@ static int open_audio(unsigned id)
             reset_audio_epoch(id);
             active_mode = id;
             parked_mode = -1;
+#if COMPUTE_HARDLAB
+            if (hl_state==HL_RUN) ++hl.started;
+            hl_log(HL_RESTART,mode->frames,hl.frames,0);
+#endif
             alnk_clear_pending_pair();
             fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
             fm1_irq_on();
@@ -334,6 +357,12 @@ static int open_audio(unsigned id)
     // RX and TX are enabled sequentially inside the SDK. Drop pending edges
     // from that muted setup interval, as on a parked-preset resume.
     alnk_clear_pending_pair();
+#endif
+#if COMPUTE_HARDLAB
+    if (hl_state) {
+        if (hl_state==HL_RUN) ++hl.started;
+        hl_log(HL_RESTART,dma.mode->frames,hl.frames,0);
+    }
 #endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
@@ -531,6 +560,10 @@ static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void))
         fm1_irq_mask(FM1_IRQ_ALNK0);
         // The new route must not play stale samples from either direction.
         adaptive_reset_usb_epoch();
+#if COMPUTE_HARDLAB
+        if (hl_state==HL_RUN) ++hl.stopped;
+        hl_log(HL_MUTED,1,hl.frames,hl_state==HL_RUN);
+#endif
         parked_mode = mode;
         active_mode = -1;
         split_epoch();
@@ -553,6 +586,9 @@ static void fade_from_silence(void)
 {
     if (active_mode>=0 && amp_state==AMP_READY && !master.target) {
         fm1_irq_off();
+#if COMPUTE_HARDLAB
+        hl_log(HL_READY,master.position,hl.frames,0);
+#endif
         master_ramp(&master,master.position);
         fm1_irq_on();
         if (store_audio_restarted) store_audio_restarted=STORE_AUDIO_AUDIBLE;

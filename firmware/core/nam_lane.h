@@ -23,6 +23,9 @@ static void nam_fail(const char *reason)
 {
     if (nam_lane.failed) return;
     nam_lane.failed=reason;
+#if COMPUTE_HARDLAB
+    hl_log(HL_MISS,3,nam_lane.misses+1,1);
+#endif
     ++nam_lane.misses;
     nam_lane.valid=0;
 #if FM1_CPU1_RECORD

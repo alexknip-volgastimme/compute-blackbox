@@ -218,6 +218,9 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
                 spl.first_phase=clock_phase;
             }
             spl.playing=spl.ready_epoch[bank]==spl.epoch && spl.ready_block[bank]==source;
+#if COMPUTE_HARDLAB
+            if (seq>=spl.delay && !spl.playing) hl_log(HL_MISS,2,spl.misses+1,1);
+#endif
             if (seq>=spl.delay && !spl.playing) { ++spl.misses; ++spl.strikes; }
             else if (spl.playing) spl.strikes=0;
         }
