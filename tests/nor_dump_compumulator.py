@@ -1,6 +1,7 @@
 """Probe the USB dump session and audio resume in the packaged PI32 firmware."""
 from pathlib import Path
 import argparse
+import re
 import struct
 import subprocess
 import json
@@ -38,7 +39,27 @@ pkg=args.firmware.read_bytes()
 logical=b"".join(pkg[i:i+47] for i in range(0,960,48))+pkg[960:]
 assert replies[1][8:]==logical[0x400:0x480] and replies[4][8:]==logical[0x480:0x500]
 assert r["late_blocks"]==r["overwritten_blocks"]==r["masked_blocks"]==0
-last_block=json.loads((run/"blocks.jsonl").read_text().splitlines()[-1])
-assert last_block["amp"] and last_block["end"]>=r["frames"] and last_block["frames"]==16
-assert [d["reason"] for d in r["diagnostics"]]==["DMA stopped during audio","unexpected hardware MUTE"]
+blocks=[json.loads(line) for line in (run/"blocks.jsonl").read_text().splitlines()]
+last_block=blocks[-1]
+assert last_block["amp"] and r["frames"]<=last_block["end"]<r["frames"]+16
+# The dump owns one uninterrupted pause. Check the actual edges as well as
+# the diagnostics, which record only the first occurrence of each reason.
+assert blocks[0]["end"]==16 and blocks[0]["amp"] and all(b["frames"]==16 for b in blocks)
+pauses=[(a["end"],b["end"]-16) for a,b in zip(blocks,blocks[1:]) if b["end"]-16!=a["end"]]
+assert len(pauses)==1, pauses
+stop,resume=pauses[0]
+assert events[0]["frame"]<=stop<events[1]["frame"] and resume>=events[-1]["frame"]
+assert resume-stop==r["dma_gap_frames"]
+edges=[b["end"]-16 for a,b in zip(blocks,blocks[1:]) if a["amp"]!=b["amp"]]
+assert len(edges)==2 and resume<edges[1]<=resume+16*32, edges
+version=json.loads(args.firmware.with_name("manifest.json").read_bytes())["version"]
+release=re.match(r"^(\d+)\.(\d+)\.(\d+)",str(version))
+if release and tuple(map(int,release.groups())) >= (0,9,8):
+    # Paired ALNK shutdown mutes first, then waits for the next TX bank.
+    assert edges[0]==stop-16
+    expected=[(edges[0],"unexpected hardware MUTE"),(stop,"DMA stopped during audio")]
+else:
+    assert edges[0]==resume
+    expected=[(stop,"DMA stopped during audio"),(resume,"unexpected hardware MUTE")]
+assert [(d["frame"],d["reason"]) for d in r["diagnostics"]]==expected
 print("PASS physical header pages, retry, out-of-order rejection and DMA16 resume")
