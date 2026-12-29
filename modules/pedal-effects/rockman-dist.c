@@ -9,7 +9,7 @@ void llfx_process(void *state,const uint8_t *parameters,int32_t *pcm,unsigned fr
     rockman_controls(s,p,route);
     llfx_volume_set(&s->volume,p[4]);
     for (unsigned i=0; i<frames; ++i,pcm+=2) {
-        float x = rockman_sample(s,route,llfx_mono(pcm));
+        float x = rockman_sample(s,route,pcm);
         x *= s->fade*llfx_volume_tick(&s->volume);
         pcm[0] = pcm[1] = llfx_volts_to_pcm(x);
     }

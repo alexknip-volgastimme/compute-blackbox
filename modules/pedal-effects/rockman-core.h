@@ -101,7 +101,7 @@ INL void rockman_controls(Rockman *s, const uint8_t *p, unsigned route)
     }
 }
 
-INL float rockman_sample(Rockman *s, unsigned route, int32_t sample)
+INL float rockman_sample(Rockman *s, unsigned route, const int32_t *pcm)
 {
     Path *z = &s->z;
     if (s->route != route) {
@@ -128,7 +128,7 @@ INL float rockman_sample(Rockman *s, unsigned route, int32_t sample)
         }
     }
     unsigned mode = s->route&3;
-    float x = preamp(z,llfx_pcm_to_volts(sample),mode,s->gain);
+    float x = preamp(z,llfx_pcm_to_volts(llfx_mono(pcm)),mode,s->gain);
     if (mode >= EDGE) {
         // Loaded R112/C108 + R113/C109 feeding IC102A (R114).
         x = section(&z->mid,x,2.54306123f,0.f,-2.54306123f,-1.74938979f,.75998588f);

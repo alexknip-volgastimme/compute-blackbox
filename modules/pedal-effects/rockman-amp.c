@@ -77,7 +77,7 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
     rockman_controls(amp,p,route);
     llfx_volume_set(&amp->volume,p[5]);
     for (unsigned i=0; i<frames; ++i,pcm+=2) {
-        float dry = rockman_sample(amp,route,llfx_mono(pcm));
+        float dry = rockman_sample(amp,route,pcm);
         float volume = llfx_volume_tick(&amp->volume);
         float mono = dry*(amp->fade*volume);
         if (!chorus->running) {
