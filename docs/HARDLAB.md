@@ -2,6 +2,24 @@
 
 Headless USB bench for one LIB6 Black Box. See the [first measurements](evidence/hardlab.md) and [firmware guide](../.agents/skills/compute-firmware/SKILL.md). No Web MIDI session is needed.
 
+## PI32 hardware probe
+
+[Measured results and limits](evidence/hardware-probe.md). Use the existing verified Legacy backup, including the original local NOR image and matching rollback. The generated images, model NOR copies and complete reports remain private. The bare command temporarily replaces COMPUTE. Its default state has only USB MIDI/OTA, timer and board support. The amplifier stays muted, the panel and radio stay offline, and there is no USB Audio function. Leave the pedal connected. Use a matching native COMPUMULATOR built with this branch's patches. Make Python with pyelftools available as both python and python3.
+
+```powershell
+python tools/hardlab/build.py --bare
+node tests/hardlab_bare.mjs
+node tools/hardlab/cli.mjs bare run --dry-run
+node tools/hardlab/cli.mjs bare run
+node tools/hardlab/cli.mjs telemetry
+```
+
+Check each exit status before the next command. Preflight runs the FWSC in strict mode with the matching ELF load image, checks the kernel copy and measures all stages. It then stages the rollback and runs its RAM writer on a copy of the original NOR, verifies the restored application, protected ranges and boot handshake. It models the ROM handoff. The physical run holds one lock for installation, the fixed sweep, download, automatic rollback and baseline state checks. If interrupted, inspect the device before any write. Use `bare rollback` only for an identified running bare build with the same gate and backup. It cannot flash a loader or a normal COMPUTE device. Check graph identity, gain and increasing pair counts after rollback. A full export via `verify --idle` also requires live preset reload. On a near-capacity graph this may fail even when every file matches. Preserve the verification log and handle recall separately.
+
+The JSON path printed by the physical run is under `build/hardlab/bare/m12-unified`. Run the model test once with timing overrides unset and once with `COMPUMULATOR_PI32=probe` and `COMPUMULATOR_ALNK_TICKS=80` on a patched executable. Keep the two printed proof directories. Compare them with `python tools/hardlab/bare_report.py HARDWARE.json BASE/model.json PROBE/model.json`. The table retains all four observations including interrupted samples. The warm median uses samples 2–4 without a counted ALNK interrupt and requires worker overlap in the last stage.
+
+For an integrated probe build use `python tools/hardlab/build.py --probe`, then the regular diagnostic preflight and OTA below. `probe` traces DMA16 and DMA8 with the full engine, then runs the foreground kernels. `resume` checks a storage metadata request on the original preset. `verify` exercises real LLP cache misses. Use `HARDLAB_PROBE=1` for per-slot data only on this instrumented build. For a build without instrumentation use `--control`, `preflight.py --candidate` and `flash candidate --dry-run` before `flash candidate`. Never publish these local packages.
+
 ## Native tools
 
 Use PowerShell 7 and Node 24 in the worktree. Install the existing transport with `npm ci --prefix tools`. Run `node --test tests/hardlab.mjs`. The shell launcher `bash tools/hardlab/hardlab detect` delegates to Windows Node from WSL on a mounted Windows checkout. Use repository-relative arguments. For Windows builds put PI32 LLVM 23 for r3 on PATH. Python 3.12, numpy and a matching [COMPUMULATOR](COMPUMULATOR.md) executable are needed for preflight. Set `COMPUMULATOR_LEGACY` or `COMPUMULATOR_MODERN` to that executable on Windows. Set `COMPUMULATOR_READELF` to pyelftools' readelf.py if GNU readelf is absent. Install sounddevice for WASAPI only. The release toolchain and production installer are unchanged.
