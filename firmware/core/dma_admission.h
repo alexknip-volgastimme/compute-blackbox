@@ -355,8 +355,10 @@ restore:
             if (dma_admission.result==PROBE_ACCEPTED) {
                 passed|=bit;
                 if (ascending) probing=0;
-                history->demand[mode]=dma_admission.peak+reserve;
-                history->window[mode]=dma_admission.interval;
+                // A synthetic passage may be cheaper than the active graph.
+                // Keep the worst complete observation and its own interval.
+                worst_pair(&history->demand[mode],&history->window[mode],
+                           dma_admission.peak+reserve,dma_admission.interval);
             } else if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
             else if (dma_admission.result==PROBE_OVER_BUDGET) {
                 history->budget|=bit;
@@ -417,7 +419,7 @@ restore:
             (!test_nam || (worker_online() && !nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
             if (cab) spl.bound=1;
             unsigned demand=history->demand[mode];
-            unsigned headroom=100-100*demand/history->window[mode];
+            unsigned headroom=demand>=history->window[mode] ? 0 : 100-100*demand/history->window[mode];
             // A successful synthetic window alone cannot erase a veto.
             // Only the chosen size also passed real bank startup.
             unsigned bit=1u<<mode;
