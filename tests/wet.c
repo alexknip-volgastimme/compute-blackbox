@@ -704,6 +704,21 @@ int main(int argc, char **argv)
             run_periods(64);
             assert(cached->clean[DMA48_16]==SHORT_PROVEN_BLOCKS);
             assert(cached->probe_failed&cached->budget&bit);
+            // FIXED may qualify a soft warning just below a period, not
+            // a real overrun, fault, or a full negative probe.
+            cached->probe_failed &= ~bit;
+            for (unsigned kind=0;kind<3;++kind) {
+                cached->budget|=bit;
+                cached->faults=(kind==1) ? bit : 0;
+                cached->clean[DMA48_16]=0;
+                cached->demand[DMA48_16]=kind ? period-1 : period;
+                cached->window[DMA48_16]=period;
+                run_periods(64);
+                assert(cached->clean[DMA48_16]==SHORT_PROVEN_BLOCKS);
+                assert(!!(cached->budget&bit)==(kind!=2));
+                assert(!!(cached->faults&bit)==(kind==1));
+                assert(cached->demand[DMA48_16]==(kind ? period-1 : period));
+            }
             fixed_mode=-1;
             *cached=saved;
         }

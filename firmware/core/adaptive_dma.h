@@ -922,12 +922,15 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
         if (paired && !fault && service && service <= window * SHORT_RUNNING_PERCENT / 100) {
             if (++observing->clean[active_mode] == SHORT_PROVEN_BLOCKS) {
                 dma_recovery.stable=modes[active_mode].frames;
-                // A short quiet FIXED run can clear a transient warning,
-                // never a failed full trial or a known expensive live peak.
+                // A clean FIXED run can qualify an on-time short block
+                // after a soft warning. Keep the worst pair for planning.
                 if (fixed_mode==active_mode
 #if COMPUTE_M7
                     && !(observing->probe_failed&bit) &&
-                    observing->demand[active_mode]<=observing->window[active_mode]*SHORT_RUNNING_PERCENT/100
+                    (observing->demand[active_mode]<=observing->window[active_mode]*SHORT_RUNNING_PERCENT/100 ||
+                     (trial_size(active_mode) && !(observing->faults&bit) &&
+                      !(observing->key.services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+                      observing->demand[active_mode]<observing->window[active_mode]))
 #endif
                 ) {
                     observing->faults &= ~bit;
