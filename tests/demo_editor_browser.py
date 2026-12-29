@@ -296,7 +296,8 @@ def run():
         category.select_option("SFX")
         inventory.select_option("available")
         expect(library.locator("h3:visible")).to_have_text("SFX")
-        expect(library.locator(".package-row:visible button", has_text="Uninstall")).to_have_count(0)
+        states = library.locator(".package-row:visible .package-name small:last-child").all_text_contents()
+        assert states and set(states) == {"Available"}, states
         category.select_option("")
         inventory.select_option("new")
         catalog = json.loads((WEB / "modules/catalog.json").read_bytes())["modules"]

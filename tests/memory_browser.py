@@ -48,7 +48,7 @@ def check(page):
     page.wait_for_function("document.getElementById('memory-map').scrollWidth<=innerWidth")
     picker=page.locator("#memory-categories")
     groups=page.locator("#memory-groups")
-    picker.tap()
+    picker.click()
     names=[c["name"] for c in json.loads((WEB.parent/"sdk/llfx/categories.json").read_bytes())]
     assert groups.locator("input").evaluate_all("boxes=>boxes.map(b=>b.ariaLabel)")==names
     expect(groups.get_by_role("checkbox",name="Other",exact=True)).to_be_disabled()
