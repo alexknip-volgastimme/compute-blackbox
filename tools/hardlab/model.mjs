@@ -75,7 +75,9 @@ export function model(file) {
   const n=spec.durationMs*48;
   writeFileSync(input,silence(n+7680));
   const {dma,dsp_limit,overclock,parallel,parameters}=spec;
-  save(scenario,{modules,dma,dsp_limit,overclock,parallel,parameters,events:events(pcm,n)});
+  const ir=spec.ir?resolve(dirname(spec.file),spec.ir):undefined;
+  if(ir) assert.equal(createHash("sha256").update(readFileSync(ir)).digest("hex"),spec.irHash);
+  save(scenario,{modules,ir,dma,dsp_limit,overclock,parallel,parameters,events:events(pcm,n)});
   const args=["tools/compumulator/cli.py","run","--firmware",fw,"--scenario",scenario,"--input",input,
     "--mode","strict","--warmup-ms",String(spec.warmupMs??(dma==="minimal"?2600:1500)),"--out",capture];
   const proc=spawnSync(process.env.HARDLAB_PYTHON||"python",args,{cwd:root,encoding:"utf8",timeout:600000});
@@ -83,6 +85,8 @@ export function model(file) {
   if(proc.status) throw Error(proc.stderr.slice(-1500)||proc.stdout.slice(-1000));
   const r=read(join(capture,"report.json"));
   assert.equal(r.after.amp_state,2);
+  if(ir) assert(r.after["spl.bound"] && !r.after["spl.long_on"],"CAB binding");
+  if(spec.requireWorker) assert(r.after["nam_lane.jobs"]>r.before["nam_lane.jobs"] || !ir);
   assert.equal(r.after.llp_missing,0);
   assert.equal(r.after["fx_live.enabled"],(1<<modules.length)-1);
   assert.equal(!!r.after["fx_live.parallel"],!!parallel);
@@ -91,6 +95,7 @@ export function model(file) {
   const sample=pages(r.usb.midi_received);
   assert(sample.header.frames>=n && sample.header.goal===n && !sample.header.changes);
   assert(sample.header.period===r.last_dma_frames*500);
+  if(spec.requireWorker) assert(sample.counters.jobs,"No CPU1 work");
   if(modules.length) assert.equal(sample.header.dspFrames,sample.header.frames);
   if(pcm.some(Boolean)) assert(sample.header.output);
   save(join(out,"result.json"),{dir:out,model:true,spec,sha,late:r.late_blocks,overwritten:r.overwritten_blocks,
@@ -110,7 +115,7 @@ export function compare(hardware,other) {
     assert.equal(x.start.radio,y.start.radio,"Radio differs");
     assert.equal(x.start.current.services,y.start.current.services,"Services differ");
   }
-  for(const k of ["signal","durationMs","parallel","parameters","actions","audio","dma","dsp_limit","warmupMs"])
+  for(const k of ["signal","durationMs","parallel","parameters","actions","audio","dma","dsp_limit","warmupMs","irHash"])
     assert.deepEqual(a.spec[k],b.spec[k],k+" differs");
   const packages=r=>r.spec.packages.map(m=>[m.sha256,m.controls]);
   assert.deepEqual(packages(a),packages(b));

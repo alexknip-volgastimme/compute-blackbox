@@ -6,7 +6,7 @@ import {readdirSync} from "node:fs";
 import {locked} from "../tools/hardlab/device.mjs";
 import {validate} from "../tools/hardlab/argv.mjs";
 import {checkBoot} from "../tools/hardlab/ota.mjs";
-import {check,checkWindow,checkAction,scenario} from "../tools/hardlab/run.mjs";
+import {check,checkWindow,checkAction,scenario,requireResources} from "../tools/hardlab/run.mjs";
 import {decision,delta} from "../tools/hardlab/telemetry.mjs";
 import {waveform,decode} from "../tools/hardlab/diagnostic.mjs";
 import {events,pages} from "../tools/hardlab/model.mjs";
@@ -43,6 +43,13 @@ test("scenarios bind LLFX hashes, controls and bounded events",()=>{
   for(const f of readdirSync(dir)) {
     const s=scenario(join(dir,f));
     assert.deepEqual(s.packages.map(m=>m.sha256),s.hashes??[]);
+  }
+  for(const name of ["nam","vibe"]) {
+    const nam=scenario(join(dir,name+".json"));
+    assert.equal(nam.impulse.bytes,29500);
+    assert.throws(()=>requireResources(nam,[]));
+    assert.throws(()=>requireResources(nam,[{kind:"ir",id:0,sha256:"bad"}]));
+    requireResources(nam,[{kind:"ir",id:0,sha256:nam.irHash}]);
   }
   const f=join(dir,"platform.json");
   assert.equal(scenario(f,{cycles:{kind:"bypass"}}).actions.length,20);

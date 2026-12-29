@@ -27,7 +27,7 @@ Local 81f842bcca1b with the same loader. BLE mode 2, user-reported Chocolate con
 - A release PLATFORM sample taken after 1.5 s saw DMA16 with 362 ms remaining on the recovery timer. On diagnostic SCHWARZLOCH a cold fault on the empty graph caused an initial 16, a temporary floor held it there and the topology recheck at +2005 ms returned to 8. No stable false refusal of DMA8 was established.
 - Three hot PLATFORM reloads in MINIMAL gave estimates of 2689, 1100 and 1190 ticks, and paired peaks of 45.83, 44.92 and 43.38 µs. Add-operation round trips including Editor reads took 94, 124 and 138 ms. These are host times with retained history. All three settled at 8. Changing gain 40 → 45 → 40 in MINIMAL, ten bypass round trips and ten scene round trips on FIXED8 also passed. Scene B had mask 0 and A had mask 1. The scene test processed 131888 of 240000 frames with DSP enabled. True cold XIP cost and power-cycle reproducibility remain open.
 - On Drive FIXED8 the direct estimate was 3654 ticks (152.25 µs), paired maximum 72.75 µs and C IRQ maximum 69.67 µs. A forecast can include reservations. There was no measured qualification for this direct start. In a separate original-graph recall on release, actual qualification rejected 32 at 15536/15974 ticks and accepted 64 at 28295/31949 with a 90% budget.
-- SCHWARZLOCH did no CPU1 work. SPEKTRALMASCHINE used 3750 completed jobs in 10 s at FIXED8, 11.02% estimated CPU1 job duty, zero reported wet misses or rejects. NAM A2-Lite with CAB Short and the UNI-VIBE variant were **NOT RUN**. The required NAM package was unavailable.
+- SCHWARZLOCH did no CPU1 work. SPEKTRALMASCHINE used 3750 completed jobs in 10 s at FIXED8, 11.02% estimated CPU1 job duty, zero reported wet misses or rejects. Two hardware cases were **NOT RUN**. NAM DUAL v5 contains the A2-Lite reference model. CAB IR v8 needs the Atlanta impulse in its library. The original device had no impulse and only seven free 3840-byte pages. The 29500-byte IR needs eight pages at transaction start, even with shared tail slack. The firmware reads the original footer CRC for factory gain. Truncating the file would change the fixture. No user assets were removed.
 
 ## USB Audio on the physical device
 
@@ -49,6 +49,19 @@ Identical diagnostic application, module bytes, default controls, DSP clock, act
 | POLY chain 16, silence | 204.34 | 132.06 | +72.28 |
 
 The model missed all eight deadline violations in the paired POLY burst comparison. It matched all 3750 worker completions on SPEKTRALMASCHINE. Subtracting RAW leaves a Drive increment of 40.91 µs on device versus 29.02 µs in the model. This is an incremental chain cost estimate. It includes changes in cache behavior, scheduling and routing. A single constant IRQ correction would leave substantial error.
+
+### Model-only NAM cold boot checks
+
+Separate strict captures used the default 12000-frame model input, 2600 ms warmup and the same diagnostic firmware. Each run confirmed all slots enabled, 1500 NAM jobs, bound Atlanta IR, Long off and zero late or overwritten blocks. The vibe variant uses ROTOVIBE v4, the current optical UNI-VIBE ID 0x55564231, at 100% stereo.
+
+| Model graph | Mode | Actual DMA | CPU0 IRQ | Peak µs | Admission attempts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| NAM + CAB Short | FIXED8 | 8 | 51.07% | 101.44 | 1 passed |
+| NAM + CAB Short | FIXED16 | 16 | 64.81% | 248.43 | 0 |
+| NAM + CAB Short | MINIMAL | 8 | 54.26% | 108.88 | 0 |
+| Stereo vibe + NAM + CAB Short | FIXED8 | 8 | 56.77% | 109.97 | 1 passed |
+| Stereo vibe + NAM + CAB Short | FIXED16 | 16 | 70.13% | 275.48 | 1 passed |
+| Stereo vibe + NAM + CAB Short | MINIMAL | 8 | 56.80% | 121.72 | 0 |
 
 ## Instrumentation cost and recovery
 

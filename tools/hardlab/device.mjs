@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {createServer} from "node:net";
 import {nodeMidiAccess} from "../midi-node.mjs";
+import {readUsage} from "../../web/memory.js";
 import {Updater, IS_OTA} from "../../web/pxota.js";
 import {readFirmwareInfo} from "../../web/firmware-info.js";
 import * as fx from "../../web/llfx.js";
@@ -47,5 +48,10 @@ export async function status(d) {
   const diag=await fx.bluetoothDiagnostic(link,"dma");
   const {adaptive,history,timing,buildId,mode}=diag;
   const {dmaLines}=await import("../../web/dma-report.js");
-  return {identity,state,chain,minimum,buildId,mode,timing,dma:dmaLines(adaptive,null,[],history)};
+  let storage;
+  if(identity.firmware.layout==="LIB6") {
+    const {free,revision,total,slack}=await readUsage(link);
+    storage={free,revision,total,slack};
+  }
+  return {identity,state,chain,minimum,storage,buildId,mode,timing,dma:dmaLines(adaptive,null,[],history)};
 }

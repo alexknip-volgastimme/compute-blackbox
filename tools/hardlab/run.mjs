@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {mkdirSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {setTimeout as wait} from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ export function scenario(file,options={}) {
     "dma","actions","audio","parameters","dsp_limit","cycles"];
   for(const key of Object.keys(options)) assert(allowed.includes(key),"Unknown option "+key);
   const spec={...read(file),...options};
-  const fields=allowed.concat("modules","hashes","parallel","events","overclock","requireWorker");
+  const fields=allowed.concat("modules","hashes","parallel","events","overclock","requireWorker","ir","irHash");
   for(const key of Object.keys(spec)) assert(fields.includes(key),"Unknown scenario field "+key);
   if(spec.audio) {
     services(spec.audio);
@@ -44,6 +45,16 @@ export function scenario(file,options={}) {
     if(spec.hashes) assert.equal(m.sha256,spec.hashes[i],"LLFX SHA-256 changed");
     return {...m,path};
   });
+  const cab=modules.findIndex(m=>m.id===0x43414231);
+  if(cab>=0 || spec.ir) {
+    assert(cab>=0 && spec.ir && spec.irHash,"Pin the CAB Short impulse");
+    const bytes=new Uint8Array(readFileSync(resolve(dirname(file),spec.ir)));
+    const slot=fx.checkImpulse(bytes);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"),spec.irHash,"Impulse hash mismatch");
+    assert.equal(spec.parameters?.[cab]?.["#0"],slot,"Declare CAB slot");
+    assert.equal(spec.parameters?.[cab]?.["#3"],0,"Declare CAB Short");
+    spec.impulse={slot,bytes:bytes.length,sha256:spec.irHash};
+  }
   assert(modules.length<=16 && modes.includes(spec.dma));
   assert.equal(spec.events?.length||0,0,"Use actions for hardware events");
   num(spec.durationMs,3600000,250);
@@ -51,7 +62,12 @@ export function scenario(file,options={}) {
   num(spec.repeats??1,10,1);
   return {...spec,packages:modules};
 }
+export function requireResources(spec,files) {
+  if(spec.impulse) assert(files.some(f=>f.kind==="ir" && f.id===spec.impulse.slot &&
+    f.sha256===spec.impulse.sha256),"Missing exact CAB IR in backup. Refusing dry passthrough.");
+}
 export async function graph(d,b,spec,record) {
+  requireResources(spec,b.content.files);
   let s=await live(d);
   const edit=async (...args)=>{
     const start=performance.now();
@@ -97,6 +113,7 @@ export function check(snap,spec,s) {
   assert.equal(t.latency,modes.indexOf(spec.dma));
   assert.equal(c.frames,spec.expectedDma??spec.dma,"Unexpected DMA");
   assert(r.amp===2 && !r.tuner && r.gain>0 && r.target>0,"Mute or inactive amp");
+  if(spec.impulse) assert(snap.split.bound && !snap.split.long,"Missing or incorrect CAB binding");
   assert(snap.cpu.online && !snap.cpu.fatal,"Worker unavailable");
 }
 export function checkAction(before,after,event) {
@@ -138,6 +155,7 @@ export function checkWindow(row,spec) {
 }
 export async function run(d,b,file,options={},batch=false) {
   const spec=scenario(file,options);
+  requireResources(spec,b.content.files);
   if(spec.build==="diagnostic") {
     await diag.info(d.link);
     spec.build=d.identity.firmware.build;
@@ -209,6 +227,7 @@ export async function run(d,b,file,options={},batch=false) {
       const q=row.summary;
       rows.push(q);
       check(row.end,spec,s);
+      if(spec.requireWorker) assert(q.cpu1.complete>0,"Worker did not complete jobs");
       if(diagnostic) {
         const {header:h,irq,pairedGapProxyUs}=row.measurement;
         Object.assign(q,{irqMeanUs:irq.meanUs,irqMaxUs:irq.maxUs,irqDuty:irq.dutyPercent,
