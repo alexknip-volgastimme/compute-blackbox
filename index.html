@@ -13,7 +13,7 @@
 <meta name="author" content="VOLGASTIMME / ALEX KNIP">
 <meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
 <link rel="stylesheet" href="compute.css?v=pono">
-<link rel="stylesheet" href="installer.css?v=matrix-6">
+<link rel="stylesheet" href="installer.css?v=matrix-7">
 <script defer src="install-web-app.js?v=1"></script>
 <script type="importmap">
 {
@@ -90,11 +90,17 @@
 
   <section data-install class="card" id="installCard">
     <h2>Firmware</h2>
-    <div class="release-row">
-      <div class="release-current">
-        <strong id="pkgver" role="status">COMPUTE</strong>
-        <small id="recommended" class="note" hidden>Recommended</small>
-      </div>
+    <div id="version-control" role="radiogroup" aria-label="Firmware version" hidden>
+      <label><input type="radio" name="firmware" id="version-recommended">
+        <span><strong id="recommended-version"></strong> Recommended</span>
+      </label>
+      <label><input type="radio" name="firmware" id="version-actual">
+        <span><strong id="actual-version"></strong> Actual</span>
+      </label>
+    </div>
+    <div id="package-status" role="status">
+      <strong id="pkgver">COMPUTE</strong>
+      <small id="recommended" class="note" hidden>Recommended</small>
     </div>
     <label class="chk"><input type="checkbox" id="basic-modules" disabled><span>Install Basic Pack <small>(48 native effects, replaces installed effects)</small></span></label>
     <p class="note" id="keep-data" hidden>Leave Basic Pack and Clean install off to keep your data. Save any edited preset first. If prompted, choose a private backup folder and keep it for Resume or Restore Backup.</p>
@@ -227,4 +233,4 @@
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a>
     <button type="button" id="install-web-app" hidden>Install web app</button></nav></footer>
-</main><script type="module" src="installer.js?v=installer-4fa3bc5b83a8"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-3816e3fafd16"></script></body></html>

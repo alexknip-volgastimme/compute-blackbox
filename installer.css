@@ -71,9 +71,18 @@ button.go:hover:not(:disabled):not(.connected) { background: #ffdc44; }
 button:disabled, button.go:disabled, button.alt:disabled, #connect.connected:disabled { cursor: default; opacity: .53; background: transparent; border: 1px solid var(--line); color: var(--dim); }
 button.danger:not(:disabled) { color: var(--err); border-color: #6d4a47; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
-.release-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; }
-.release-current { min-width: 0; }
-.release-label { color: var(--dim); font-size: 12px; margin: 0 0 2px; }
+#version-control { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#version-control label { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--line); cursor: pointer; color: var(--dim); }
+#version-control input { margin: 0; flex: none; accent-color: var(--acc); }
+#version-control strong { display: block; color: var(--ink); font: normal 1.55rem/1 var(--compute-font); }
+#version-control label:has(:checked) { border-color: var(--acc); color: var(--acc); background: #ffcf000a; }
+#version-control label:has(:disabled) { cursor: default; opacity: .7; }
+@media (max-width: 410px) {
+  #version-control label { padding: 9px 6px; gap: 5px; font-size: 1.05rem; }
+}
+@media (max-width: 350px) {
+  #version-control { grid-template-columns: 1fr; }
+}
 #pkgver { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .port-select { display: grid; gap: 5px; font-size: 13px; color: var(--dim); min-width: 0; }
 .port-select select { width: 100%; max-width: 100%; padding: 10px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
@@ -131,7 +140,6 @@ footer a { color: var(--dim); }
   .card { padding: 15px; gap: 10px; }
   .operation-actions { grid-template-columns: 1fr; }
   .operation-actions button { text-align: left; }
-  .release-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .install-actions > .go { flex: 1 1 100%; }
   .connection-head > div { display: block; }
   .connection-head .pill { margin-top: 3px; }
@@ -154,7 +162,7 @@ body.installer-page {
 .installer-page .connection-head .pill { text-transform: uppercase; }
 .installer-page h3, .installer-page #pkgver { font: normal 1.45rem/1.1 var(--compute-font); }
 .installer-page button.go, .installer-page button.alt { font: normal 1.28rem/1 var(--compute-font); border-radius: 0; }
-.installer-page :is(.tag, .dev, .release-label, .port-select, details summary, .note, .steps, footer),
+.installer-page :is(.tag, .dev, .port-select, details summary, .note, .steps, footer),
 .installer-page .install-actions .note,
 .installer-page #stock-files label, .installer-page #image-files label { font: normal 1.16rem/1.2 var(--compute-font); }
 .installer-page :is(label.chk, .msg) { font: normal 1.28rem/1.2 var(--compute-font); }

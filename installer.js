@@ -60,6 +60,7 @@ function render() {
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
   const unconfirmed=!!device?.problem;
+  $("version-recommended").disabled=$("version-actual").disabled=writing || probing;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
@@ -101,9 +102,11 @@ async function loadManifest() {
   if (build?.version===version && (modern===null ? build.packageFor :
       build.image && modern===["BlackBox_975","BlackBox_977"].includes(build.product))) return;
   build=null;
+  $("package-status").hidden=false;
   $("pkgver").textContent="Checking package…";
   try {
     build=await loadBuild(version,modern);
+    $("package-status").hidden=selectable;
     $("pkgver").textContent=legacyLink ? "Resume interrupted update" : build.label;
     if (build.sha256) log(build.label+" · SHA-256 "+build.sha256);
   } catch (error) {
@@ -485,10 +488,42 @@ const linkedVersion=query.get("version");
 // Only a matching interrupted loader may resume a pinned archive image.
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
-const targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
+let targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
+// Promote this pair explicitly. Future testing builds stay link-only.
+const actualVersion=installerVersion("0.9.7");
+const selectable=actualVersion!==defaultVersion && [defaultVersion,actualVersion].includes(targetVersion);
+$("version-control").hidden=!selectable;
+$("package-status").hidden=selectable;
 $("recommended").hidden=legacyLink;
-$("recommended").textContent=targetVersion===defaultVersion ? "Recommended" :
-  targetVersion===rollbackVersion ? "Rollback" : "Testing";
+function showVersion() {
+  $("version-recommended").checked=targetVersion===defaultVersion;
+  $("version-actual").checked=targetVersion===actualVersion;
+  $("recommended").textContent=targetVersion===defaultVersion ? "Recommended" :
+    targetVersion===actualVersion ? "Actual" : targetVersion===rollbackVersion ? "Rollback" : "Testing";
+  $("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
+}
+for (const [channel,version] of [["recommended",defaultVersion],["actual",actualVersion]]) {
+  const radio=$("version-"+channel);
+  radio.value=version;
+  $(channel+"-version").textContent=version;
+  radio.onchange=async()=>{
+    if (!selectable || writing || probing || !radio.checked || version===targetVersion) return;
+    targetVersion=version;
+    build=null;
+    cleanRequested=false;
+    $("basic-modules").checked=false;
+    $("msg").textContent="";
+    showVersion();
+    query.set("version",version);
+    window.history?.replaceState(null,"","?"+query+window.location.hash);
+    probing=!!device && !device.problem;
+    render();
+    if (!probing) return;
+    try { await loadManifest(); }
+    finally { probing=false; render(); }
+  };
+}
+showVersion();
 $("advanced").hidden=query.get("recovery")!=="advanced";
 if (!$("advanced").hidden) $("advanced-options").open=true;
 $("clean-install").onchange=()=>{
@@ -498,7 +533,6 @@ $("clean-install").onchange=()=>{
 bindTelemetryPreference($("installation-statistics"));
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
 export const ready=Promise.resolve();
 
 {
