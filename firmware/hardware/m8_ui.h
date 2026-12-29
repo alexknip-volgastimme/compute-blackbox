@@ -14,7 +14,7 @@ static int ui_unsaved;
 typedef struct {
     char text[40];
     uint16_t fg,bg,bar_color;
-    uint8_t width,font,shape,bar; // bar: pixel length + 1, zero disables
+    uint8_t width,font,shape,bar; // bar: wrap on PATH_TILE, otherwise pixel length + 1 or zero
 } UiCell;
 enum { ROWS=6, COLS=4 };
 typedef UiCell UiRow[COLS];
@@ -27,7 +27,7 @@ static UiRow target[ROWS] __attribute__((section(".noinit")));
 static UiRow glass[ROWS] __attribute__((section(".noinit")));
 enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
 static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};
-static unsigned ui_screen, next_row;
+static uint8_t ui_screen, next_row, serial_first;
 
 // Four register arguments on pi32v2. Constant cell geometry folds at the
 // call site, instead of spilling four more arguments for every widget.
@@ -63,7 +63,7 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
 {
     unsigned w=c->width;
     const op_font *font=ft_width(&FT_MD,c->text)<=w-8 ? &FT_MD : &FT_SM;
-    unsigned top=y+2+(c->shape==PATH_TILE ? PATH_DROP : 0);
+    unsigned top=y+2+(c->shape==PATH_TILE && h>33 ? PATH_DROP : 0);
     unsigned bottom=y+h-MARK_GAP-MARK_HEIGHT;
     unsigned ty=top+(bottom-top-font->h)/2;
     lcd_rect(x,y,w,top-y,BLK);
@@ -76,6 +76,19 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
     if (c->shape==PATH_LANE) {
         lcd_rect(x,y+h/2-2,2,2,UI_DIM);
         lcd_rect(x+w-2,y+h/2-2,2,2,UI_DIM);
+    }
+    // The wrap belongs to the cells it crosses. A change to the fifth
+    // item invalidates the corner and the return line, even on empty tiles.
+    if (c->bar) {
+        if (y<PATH_SPLIT) lcd_rect(233,y+h-6,2,6,UI_DIM);
+        else {
+            unsigned left=x ? x : 5, right=x+w==240 ? 235 : x+w;
+            lcd_rect(left,y,right-left,2,UI_DIM);
+            if (!x) {
+                lcd_rect(5,y+2,2,3,UI_DIM);
+                for (unsigned i=0;i<3;++i) lcd_rect(2+i,y+5+i,8-2*i,1,UI_DIM);
+            }
+        }
     }
     if (c->bar_color) lcd_rect(x+(w-36)/2,y+h-MARK_HEIGHT,36,MARK_HEIGHT,c->bar_color);
 }
@@ -216,6 +229,7 @@ static unsigned path_source(unsigned position)
         chain_choice>=fx_live.pre && chain_choice<=FX_SLOTS-(route_end(&fx_live)-route_mid(&fx_live)))
         return merge_position(position,chain_choice,route_mid(&fx_live),route_end(&fx_live)-route_mid(&fx_live));
     if (page!=CHAIN_VIEW || chain_level!=CH_DEST) return position;
+    if (!fx_live.parallel) return moved_slot(position,chain_choice,chain_cursor);
     FxSetup preview=fx_live;
     unsigned to=chain_destination(&preview,chain_cursor,chain_choice);
     return to<FX_SLOTS ? moved_slot(position,to,chain_cursor) : position;
@@ -250,7 +264,8 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
         label=llfx_categories[effect->category].tag;
         path_colors(source,llfx_categories[effect->category].color,&fg,&bg);
     }
-    unsigned row=lane ? 1+lane : 2, width=lane ? 69 : 60;
+    unsigned row=lane ? 1+lane : 2+column/COLS, width=lane ? 69 : 60;
+    column%=COLS;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
     if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
@@ -267,8 +282,28 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
         if (i==focus) at=n;
         visible[n++]=i;
     }
-    unsigned cols=lane ? 2 : fx_live.parallel ? 3 : 4;
     if (focus==add) at=n;
+    if (!fx_live.parallel) {
+        // Scroll in compact visual ranks. All edits, including a move
+        // preview across physical holes, still address the original slots.
+        unsigned count=n+room;
+        if (at<serial_first) serial_first=at/COLS*COLS;
+        if (at>=serial_first+2*COLS) serial_first=(at/COLS-1)*COLS;
+        while (serial_first && serial_first+COLS>=count) serial_first-=COLS;
+        int wrap=count>serial_first+COLS;
+        for (unsigned j=0;j<2*COLS;++j) {
+            unsigned row=2+j/COLS,col=j%COLS,k=serial_first+j;
+            if (k<n) path_tile(j,visible[k],visible[k]==focus,0);
+            else {
+                int plus=k==n && room, active=plus && add==focus;
+                cell(row,col,60,plus ? "+" : "",MEDIUM,active ? BLK:UI_DIM,
+                     active ? chain_color() : plus ? UI_CARD : BLK,PATH_TILE);
+            }
+            target[row][col].bar=wrap && j>=COLS-1;
+        }
+        return;
+    }
+    unsigned cols=lane ? 2 : 3;
     unsigned first=at ? at-1 : 0;
     if (focus==CH_MERGE || (focus!=add && first+cols>n))
         first=n>cols ? n-cols : 0;
@@ -293,6 +328,7 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
         path_window(0,FX_SLOTS,focus,0,chain_gap(0,FX_SLOTS));
         return;
     }
+    serial_first=0;
     FxSetup view=fx_live;
     if (chain_level==CH_DEST) focus=chain_destination(&view,chain_cursor,chain_choice);
     unsigned pre=view.pre, mid=route_mid(&view), end=route_end(&view);
@@ -1406,9 +1442,11 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
             line(2,!chain_present(slot) ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
             line(5,"Release MOD to open",SMALL,UI_DIM,BLK);
         }
-        // The serial path borrows space from the blank strip beneath it.
+        // Only PRE/POST outside a parallel section borrow the blank strip.
         unsigned split=PATH_SPLIT;
-        if (target[2][0].shape==PATH_TILE || target[2][1].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
+        if (target[3][0].shape!=PATH_TILE &&
+            (target[2][0].shape==PATH_TILE || target[2][1].shape==PATH_TILE))
+            split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
         // A geometry change invalidates both sides of each moved boundary.
         // Leave the system strip and the path-specific split untouched.
         const uint8_t edges[]={24,74,108,split,174,213,240};

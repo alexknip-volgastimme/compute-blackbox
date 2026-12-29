@@ -957,6 +957,76 @@ static void check_fx_title(uint16_t background)
     assert(below>=above && below-above<=1);
 }
 
+static void test_serial_window(void)
+{
+    FxSetup saved=fx_live;
+    unsigned missing=llp_missing, selected=fx_selected;
+    unsigned ms=30000;
+    chain_panel_open();
+    for (unsigned n=0;n<=FX_SLOTS;++n) {
+        fx_live=(FxSetup){.enabled=0x5555};
+        llp_missing=0;
+        for (unsigned i=0;i<n;++i) fx_live.slot[i]=saved.slot[0];
+        chain_cursor=CH_TITLE;
+        panel_dirty=1;
+        frame(ms,51);
+        unsigned first=0, count=n+(n<FX_SLOTS);
+        for (unsigned step=0;step<2*count-1;++step) {
+            unsigned pos=step<count ? step : 2*count-2-step;
+            panel_turn(step<count ? 1 : -1);
+            assert(chain_cursor==pos);
+            if (pos>=first+8) first+=4;
+            if (pos<first) first-=4;
+            ms+=120;
+            assert(frame(ms,51)<=12000);
+            assert(serial_first==first && row_y[2]==108 && row_y[3]==141 && row_y[4]==174);
+            unsigned plus=0;
+            for (unsigned j=0;j<8;++j) {
+                UiCell *c=&glass[2+j/4][j%4];
+                unsigned k=first+j;
+                assert(c->width==60 && c->shape==PATH_TILE);
+                assert(ft_width(&FT_SM,c->text)<=56);
+                assert(!!c->bar==(count>first+4 && j>=3));
+                if (k<n) {
+                    assert(!!c->bar_color==(pos==k));
+                    if (k&1) assert(c->bg==UI_BYPASS);
+                } else if (k==n && n<FX_SLOTS) {
+                    assert(!strcmp(c->text,"+") && c->bg==(pos==k ? chain_color() : UI_CARD));
+                    ++plus;
+                } else assert(!*c->text && c->bg==BLK);
+            }
+            assert(plus==(n<FX_SLOTS && n<first+8));
+            check_frame(ms+60,51);
+        }
+        panel_turn(-1); assert(chain_cursor==CH_TITLE);
+        panel_turn(-1); assert(chain_cursor==CH_INPUT);
+    }
+    // Move the first effect into both rows, then beyond the viewport.
+    chain_level=CH_DEST; chain_cursor=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        chain_choice=i; panel_dirty=1; ms+=120; frame(ms,51);
+        unsigned j=i-serial_first;
+        assert(j<8 && path_source(i)==0 && glass[2+j/4][j%4].bar_color);
+        check_frame(ms+60,51);
+    }
+    // Sparse physical slots, including an unresolved ID and a trailing
+    // occupied slot. Add/remove the ninth item without leaving the window.
+    chain_level=CH_BLOCKS;
+    for (unsigned i=0;i<FX_SLOTS;i+=2) fx_live.slot[i]=NULL;
+    fx_live.slot[9]=NULL; llp_missing=1u<<9;
+    chain_cursor=9; panel_dirty=1; frame(ms+=120,51);
+    assert(!strcmp(glass[2][0].text,"-") && glass[2][0].bar_color);
+    chain_cursor=15; panel_turn(1); frame(ms+=120,51);
+    assert(chain_cursor==14 && !strcmp(glass[3][0].text,"+"));
+    fx_live.slot[14]=saved.slot[0]; panel_dirty=1; frame(ms+=120,51);
+    assert(glass[2][3].bar_color && !strcmp(glass[3][1].text,"+"));
+    fx_live.slot[14]=NULL; panel_dirty=1; frame(ms+=120,51);
+    assert(!strcmp(glass[3][0].text,"+") && !*glass[3][1].text);
+    check_frame(ms+60,51);
+    fx_live=saved; llp_missing=missing; fx_selected=selected;
+    puts("PASS serial 0..16, forward/back, move preview, missing & sparse slots, wrap and incremental LCD");
+}
+
 static void test_horizontal_chain(void)
 {
     chain_panel_open();
@@ -1001,16 +1071,16 @@ static void test_horizontal_chain(void)
     frame(17420,51);
     uint16_t drive_color=llfx_categories[LLFX_CAT_DRV].color;
     assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==drive_color);
-    assert(framebuffer[122][2]==drive_color && framebuffer[150][30]==drive_color);
-    assert(framebuffer[115][8]==BLK && framebuffer[116][8]==drive_color);
-    for (unsigned y=147;y<=150;++y) {
+    assert(framebuffer[122][2]==drive_color && framebuffer[140][30]==drive_color);
+    assert(framebuffer[109][8]==BLK && framebuffer[110][8]==drive_color);
+    for (unsigned y=137;y<=140;++y) {
         assert(framebuffer[y][11]==BLK && framebuffer[y][48]==BLK);
         for (unsigned x=12;x<48;++x) assert(framebuffer[y][x]==drive_color);
     }
-    assert(framebuffer[146][30]==BLK);
+    assert(framebuffer[136][30]==BLK);
     fx_live.enabled&=~1u; panel_dirty=1;
     frame(17440,51);
-    assert(framebuffer[122][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==UI_BYPASS);
+    assert(framebuffer[122][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[122][2]==UI_BYPASS && framebuffer[140][30]==UI_BYPASS);
     assert(glass[4][0].bg==UI_BYPASS && strstr(glass[1][1].text,"BYP"));
     chain_level=CH_DEST; chain_choice=2; panel_dirty=1;
     frame(17450,51);
@@ -1021,7 +1091,7 @@ static void test_horizontal_chain(void)
     assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==UI_BYPASS && glass[2][1].fg==WHT);
     fx_live.parallel=0; chain_cursor=1; panel_dirty=1;
     frame(17480,51);
-    assert(framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==BLK && framebuffer[150][90]==glass[2][1].bar_color);
+    assert(framebuffer[122][2]==UI_BYPASS && framebuffer[140][30]==BLK && framebuffer[140][90]==glass[2][1].bar_color);
     for (unsigned y=row_y[3];y<row_y[4];++y)
         for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
     check_frame(17500,51); ui_pixels=0; frame(17600,51); assert(!ui_pixels);
@@ -1771,6 +1841,7 @@ static void test_display(void)
     test_direct_access();
     test_preset_review();
     test_working_preset();
+    test_serial_window();
     test_horizontal_chain();
     // Render a full bank of tiles, including repeated module descriptors.
     FxSetup saved_setup=fx_live;
@@ -1778,7 +1849,7 @@ static void test_display(void)
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
     assert(glass[0][2].text[0] && glass[0][1].bg==BLK && strstr(glass[1][1].text,"16/16"));
-    assert(glass[2][3].bar_color==glass[2][3].bg);
+    assert(glass[3][3].bar_color==glass[3][3].bg);
     check_frame(1230,51);
     fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;
