@@ -44,7 +44,7 @@ h2, h3 { margin: 0; }
 .card h2 { font: 400 1rem/1.3 var(--compute-font); color: var(--ink); }
 h3 { font-size: 14px; font-weight: 650; }
 .connection-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.connection-head > div { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.connection-head .pill { min-width: 0; }
 .pill { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); overflow-wrap: anywhere; }
 .pill::before { content: ""; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pill.ok { color: var(--ok); }
@@ -141,8 +141,6 @@ footer a { color: var(--dim); }
   .operation-actions { grid-template-columns: 1fr; }
   .operation-actions button { text-align: left; }
   .install-actions > .go { flex: 1 1 100%; }
-  .connection-head > div { display: block; }
-  .connection-head .pill { margin-top: 3px; }
 }
 
 
