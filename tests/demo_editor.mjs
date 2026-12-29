@@ -99,8 +99,7 @@ for(const name of names) {
   const prior=await readFile(new URL("../../archive/llfx/rockman-dist/rockman-dist-v1.llfx",root));
   demo.seed([demo.install(prior)]);
   demo.working.slots[0].values=[2,18,72,0,45];
-  const row=catalog.find(m=>m.name==="ROCKMAN DIST");
-  const current=demo.install(await readFile(new URL(row.file,root)));
+  const current=demo.install(await readFile(new URL("../../archive/llfx/rockman-dist/rockman-dist-v6.llfx",root)));
   assert.deepEqual(demo.presets[0].slots[0].values,[0,50,50,1,50]);
   assert.deepEqual(demo.working.slots[0].values,[2,18,72,0,45]);
   const factory=await microList(demo.link(),0,demo.rev);

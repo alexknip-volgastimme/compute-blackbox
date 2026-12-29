@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": ["MODE", "GAIN", "TONE", "CAB", "CHORUS", "VOLUME"],
+  "controls": {
+    "MODE": {"widget":"select"},
+    "GAIN": {"widget":"knob"},
+    "TONE": {"widget":"bipolar"},
+    "CAB": {"widget":"toggle"},
+    "CHORUS": {"widget":"slider"},
+    "VOLUME": {"widget":"knob"}
+  }
+}

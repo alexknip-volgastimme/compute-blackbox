@@ -339,8 +339,8 @@ class Selection(unittest.TestCase):
         self.assertEqual(len(active) + len(binaries), len(catalog))
         self.assertIn("modules/ettorebox/m77-od.json", rows)
         self.assertNotIn("modules/ettorebox/m77-od.json", active)
-        self.assertIn("modules/pedal-effects/rockman-dist.json", active)
-        for path in ("pv51", "pv53", "fraktur", "opamp-muff", "triangle-muff"):
+        self.assertIn("modules/pedal-effects/rockman-amp.json", active)
+        for path in ("pv51", "pv53", "fraktur", "opamp-muff", "triangle-muff", "rockman-dist"):
             manifest = f"modules/pedal-effects/{path}.json"
             self.assertIn(manifest, rows)
             self.assertNotIn(manifest, active)
@@ -351,7 +351,7 @@ class Selection(unittest.TestCase):
         for invalid in [[module, module], [{"id": 123}], [dict(module, distribution="binary")]]:
             with self.assertRaises(ValueError):
                 split_inventory(rows={}, modules=invalid)
-        source = "modules/pedal-effects/rockman-dist.json"
+        source = "modules/pedal-effects/rockman-amp.json"
         ident = int(str(json.loads((root / source).read_bytes())["id"]), 0)
         with self.assertRaisesRegex(ValueError, "already has source"):
             split_inventory(rows={source: ()}, modules=[dict(module, id=ident)])

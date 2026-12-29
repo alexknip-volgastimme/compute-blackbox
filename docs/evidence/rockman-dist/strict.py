@@ -11,13 +11,14 @@ import pcm
 
 fw = Path(sys.argv[1])
 library = Path("web/modules/pedal-effects-v1").resolve()
+archived = Path("archive/llfx/rockman-dist/rockman-dist-v1.llfx").resolve()
 out = Path(tempfile.mkdtemp(dir=work))
 print("Captures", out, file=sys.stderr)
 
 
 def capture(case):
     name, mode, gain, cab = case
-    paths = [] if name == "empty" else [library/"rockman-dist.llfx"]
+    paths = [] if name == "empty" else [archived]
     if name == "chain":
         paths.append(library/"three-band-eq.llfx")
     params = {"MODE": mode, "GAIN": gain, "CAB": cab}

@@ -1,6 +1,6 @@
 # ROCKMAN DIST v1 — технический отчёт
 
-[LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/modules/pedal-effects-v1/rockman-dist.llfx) · [DSP](../../../modules/pedal-effects/rockman-dist.c) · [Дескриптор](../../../modules/pedal-effects/rockman-dist.json) · [Интерфейс](../../../modules/pedal-effects/rockman-dist.ui.json)
+[LLFX v1](../../../archive/llfx/rockman-dist/rockman-dist-v1.llfx) · [LLFX v6](../../../archive/llfx/rockman-dist/rockman-dist-v6.llfx) · [DSP](../../../modules/pedal-effects/rockman-core.h) · [Дескриптор](../../../modules/pedal-effects/rockman-dist.json) · [Интерфейс](../../../modules/pedal-effects/rockman-dist.ui.json)
 
 Нативный монофонический тракт для 48 кГц, вход (L+R)/2, выход в оба канала. Пакет ABI 1.5, ID 0x524B5831, COMPUTE от 0.8.9. Проверен на 0.9.4 (ABI 1.6). Формат 1.5 сохраняет совместимость с загрузчиком библиотеки, для пяти полей не нужны расширения 1.6. Категория Drive, позиция DRIVE. [Таблица панели](../../../sdk/llfx/categories.json) назначает Drive кнопке FX. В текущей прошивке отдельной кнопки DRIVE нет. Один экран, значения при загрузке CLN2 / 50 / 50 / ON / 50. Снимок 16 байт, координаты 0, 8, 16, 24 и 32. В Basic Pack эффект не включён.
 
@@ -68,8 +68,6 @@
 ## Повторение из корня проекта
 
 ```sh
-make build/modules/pedal-effects/rockman-dist.llfx
-cmp build/modules/pedal-effects/rockman-dist.llfx web/modules/pedal-effects-v1/rockman-dist.llfx
 python3 docs/evidence/rockman-dist/probe.py
 sh tools/build.sh m12-unified
 python3 docs/evidence/rockman-dist/strict.py build/m12-unified/COMPUTE-0.9.4-Legacy-BlackBox.fwsc

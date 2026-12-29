@@ -96,7 +96,7 @@ def check(page):
     expect(page.locator("#memory-progress")).to_contain_text("Installed 2")
     # Two conflicts, one confirmation. Keeping a version must leave its bytes untouched.
     rockman = WEB.parent / "archive/llfx/rockman-dist/rockman-dist-v1.llfx"
-    current = WEB / "modules/pedal-effects-v1/rockman-dist.llfx"
+    current = rockman.with_name("rockman-dist-v6.llfx")
     page.locator("#memory-files").set_input_files(rockman)
     menu.get_by_text("Install",exact=True).click()
     expect(page.locator("#memory-progress")).to_contain_text("Installed 1")

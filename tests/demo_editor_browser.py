@@ -295,7 +295,7 @@ def run():
         assert [by_name[name] for name in names] == sorted(dates, reverse=True)
         assert library.locator("h3").all_text_contents() == sorted({d[:10] for d in dates}, reverse=True)
         page.locator("#library-search").fill("rockman")
-        expect(library.locator(".package-row:visible strong")).to_have_text("ROCKMAN DIST")
+        expect(library.locator(".package-row:visible strong")).to_have_text("ROCKMAN AMP")
         page.locator("#library-search").fill("")
         inventory.select_option("compute")
         assert library.locator("h3").all_text_contents() == categories

@@ -91,7 +91,9 @@ def measure():
     chord = np.array(stimulus()[::2])/FS
     step = np.concatenate([sine(500, d) for d in (-48, -12, -48)])
     freqs = [80, 250, 500, 1000, 1600, 3200, 4000, 8000]
-    source = src.read_text()
+    # Expand the shared core so the cabinet and LED substitutions stay local.
+    core = src.with_name("rockman-core.h").read_text().replace("#pragma once\n", "")
+    source = src.read_text().replace('#include "rockman-core.h"', core)
     detector(source)
     shelf = "x += s->shelf*(x-low(x,&z->tone,s->pole));"
     assert source.count(shelf) == 1
