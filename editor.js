@@ -14,7 +14,7 @@ import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
-import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=2";
+import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=3";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance","mode","manual"].every(key=>a[key]===b[key]) && String(a.mix)===String(b.mix);
 const confirmedMix=(s,bytes)=>bytes.length===9 ? {...s,mix:bytes.slice(4,8),manual:bytes[8]} : {...s,balance:bytes[4]};
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
@@ -105,6 +105,7 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
       const result=await installOnline(link,row,send,installed);
       completed.push(`• ${row.name} v${row.version}${result?.pending ? " · Reload preset to apply" : ""}`);
     } catch (error) {
+      if ([24,25].includes(error.pedalStatus)) completed.push(`• ${row.name} v${row.version} · Stored`);
       throw new Error(summary(`Updated ${completed.length}/${updates.length}. Stopped at ${row.name}: ${error.message}`));
     }
   }
@@ -116,7 +117,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
   const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
-  const readState=(link,prev)=>readLive(link,prev,supports15());
+  const readState=(link,prev)=>readLive(link,prev,supports15(),selectedDevice?.firmwareInfo?.version);
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   let midi=null, midiKey="", midiRevision=null, globalMidiKey="";
@@ -1729,6 +1730,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-clock").value=s.midiClock;
     $("live-thru").checked=!!s.midiThru;
     $("live-midi-bpm").checked=!!s.midiBpm;
+    $("usb-send-row").hidden=$("usb-return-row").hidden=s.usbSend===undefined;
+    if (s.usbSend!==undefined) {
+      $("usb-send").value=s.usbSend;
+      $("usb-return").value=s.usbReturn;
+    }
     $("live-overclock").value=s.overclock;
     $("live-bpm").value=s.bpm;
     $("live-name").value=s.name;
@@ -2047,7 +2053,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     let retryDelay=eventInterval(device);
     pending=withLink(device,async link=>{
       const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice || startSelection!==selectionEpoch;
-      const background=link.exchange ? {exchange:async (...args)=>{
+      const background=link.exchange ? {demo:link.demo,exchange:async (...args)=>{
         if (foregroundWaiting()) throw interrupted;
         const result=await link.exchange(...args);
         if (foregroundWaiting()) throw interrupted;
@@ -2128,6 +2134,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
   $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("usb-send").onchange=()=>send(edit.usbRoutes,[+$("usb-send").value,state.usbReturn]);
+  $("usb-return").onchange=()=>send(edit.usbRoutes,[state.usbSend,+$("usb-return").value]);
   $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);
   $("preset-color").onchange=e=>send(edit.presetColor,[Number(e.target.value)]);
   $("save-as-cancel").onclick=()=>$("save-as-dialog").close();

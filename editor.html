@@ -20,26 +20,26 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./bluetooth-editor.js?v=lib6-1": "./bluetooth-editor.js?v=abi16-090",
     "./control-cache.js?v=editor-081": "./control-cache.js?v=abi16-090",
     "./demo-page.js?v=lib6-1": "./demo-page.js?v=offline-1",
-    "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=undo-1",
+    "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=usb-097",
     "./dev-preset.js?v=editor-081": "./dev-preset.js?v=offline-1",
     "./editor-firmware.js?v=1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=undo-2",
+    "./editor.js?v=lib6-1": "./editor.js?v=usb-097",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
     "./lib6.js": "./lib6.js?v=nor-upgrade-1",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=abi16-090",
-    "./llfx.js?v=dma-082": "./llfx.js?v=graph-096b",
-    "./llfx.js?v=dma-085": "./llfx.js?v=graph-096b",
-    "./llfx.js?v=editor-081": "./llfx.js?v=graph-096b",
-    "./llfx.js?v=lib6-1": "./llfx.js?v=graph-096b",
+    "./llfx.js?v=dma-082": "./llfx.js?v=usb-097",
+    "./llfx.js?v=dma-085": "./llfx.js?v=usb-097",
+    "./llfx.js?v=editor-081": "./llfx.js?v=usb-097",
+    "./llfx.js?v=lib6-1": "./llfx.js?v=usb-097",
     "./memory.js?v=editor-081": "./memory.js?v=memory-install-1",
     "./memory.js?v=lib6-1": "./memory.js?v=memory-install-1",
-    "./memory-transfer.js": "./memory-transfer.js?v=memory-install-1",
-    "./module-library.js?v=ui-081": "./module-library.js?v=graph-096b",
-    "./module-ui.js?v=ui-081": "./module-ui.js?v=graph-096b",
+    "./memory-transfer.js": "./memory-transfer.js?v=usb-097",
+    "./module-library.js?v=ui-081": "./module-library.js?v=usb-097",
+    "./module-ui.js?v=ui-081": "./module-ui.js?v=usb-097",
     "./packing.js": "./packing.js?v=lib6-public-1",
     "./preset-banks.js": "./preset-banks.js?v=editor-perf-1",
     "./preset-banks.js?v=lib6-1": "./preset-banks.js?v=editor-perf-1",
@@ -49,8 +49,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./tone3000.js?v=demo-tone-1": "./tone3000.js?v=offline-1",
     "./split-merge.js?v=editor-081": "./split-merge.js?v=abi15-088",
     "./stock-midi.js?v=editor-081": "./stock-midi.js?v=lib6-public-1",
-    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=graph-096",
-    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=graph-096",
+    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=usb-097",
+    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=usb-097",
     "./transition.js": "./transition.js?v=nor-upgrade-1",
     "./transition.js?v=lib6-verify2": "./transition.js?v=nor-upgrade-1",
     "./unified.js": "./unified.js?v=nor-upgrade-1",
@@ -150,6 +150,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
     <label><input id="long-tap-mute" type="checkbox" aria-describedby="auto-tap-help"> Mute input during Auto Tap</label>
     <small id="auto-tap-help">Hold LEFT for 1.2 seconds to detect tempo from your playing. With mute on, you hear only the effect tails.</small>
+    <label id="usb-send-row" hidden>USB Send <select id="usb-send"><option value="0">RAW DI</option><option value="1">POST GATE</option><option value="2">OUTPUT</option></select></label>
+    <label id="usb-return-row" hidden>USB Return <select id="usb-return"><option value="0">OFF</option><option value="1">INPUT</option><option value="2">OUTPUT</option></select></label>
     <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
     <small>Save and reload this preset to apply the clock setting.</small>
   </fieldset>

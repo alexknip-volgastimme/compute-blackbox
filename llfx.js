@@ -15,7 +15,10 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
   "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
   "This operation requires USB.", "Another library transfer is in progress. Try again when it finishes.",
-  "Module instance limit reached.", "AUX audio port occupied."];
+  "Module instance limit reached.", "AUX audio port occupied.",
+  "Audio recovery incomplete. Wait for pedal audio before retrying.",
+  "LLFX installed. Audio recovery failed. Check pedal audio before continuing.",
+  "LLFX installed. The active chain rejected the new version. Check resources and reload the preset."];
 
 async function pedalError(link, header, code) {
   let message=errors[code] || "Unknown pedal error";
@@ -693,7 +696,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -739,21 +742,29 @@ export async function midiState(link,rev,page=9) {
 
 // Sound Editor always requests the current route and panel state. Backup
 // helpers share the decoder but still need older pages before an upgrade.
-export function liveState(link,previous,extended=link.demo) {
-  return editorState(link,true,true,true,true,previous,true,true,extended ? 12 : true);
+export function liveState(link,previous,extended=link.demo,version) {
+  const [major,minor,patch]=firmwareVersion(version)??[];
+  const usb=link.demo || major>0 || minor>9 || (minor===9 && patch>=7);
+  return editorState(link,true,true,true,true,previous,true,true,usb ? 14 : extended ? 12 : true);
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
   const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
-  const b = await exchange(link,transaction()(35,splitMerge===12 ? 12 : splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
+  const b = await exchange(link,transaction()(35,splitMerge>=12 ? splitMerge : splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
   if (known.length && !b.length) return previous;
   if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
   let route={};
   if (splitMerge) {
     if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
-    if (splitMerge===12 && (b[18]&16)) route.dmaCache=true;
+    if (splitMerge>=12 && (b[18]&16)) route.dmaCache=true;
     Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
-    if (splitMerge===12) {
+    if (splitMerge===14) {
+      route.usbSend=(b[17]>>2)&3;
+      route.usbReturn=b[17]>>4;
+      if (route.usbSend>2 || route.usbReturn>2) throw Error("Invalid USB routes");
+      b[17]&=3;
+    }
+    if (splitMerge>=12) {
       if (!(b[18]&64)) throw Error("Missing Split/Merge controls.");
       Object.assign(route,{mode:(b[18]>>1)&3,manual:(b[18]>>3)&1,mix:[b[13],b[14],b[15],b[52]],balance:50});
       checkMix(route.mode,route.mix,route.manual);

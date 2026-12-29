@@ -12,6 +12,7 @@ export const defaultVersion = builds[0].version;
 export const rollbackVersion = "0.9.4";
 // Only an exact, explicit version link can select rollback or testing.
 const testing = [
+  release("0.9.7", "457fa68fea026218b0badbcbfaf8f411b2a3bf6c05c4e9e41b0eed50d59baa24"),
 ];
 export const installerVersion = requested =>
   requested === rollbackVersion ? rollbackVersion :

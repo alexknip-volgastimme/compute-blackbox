@@ -47,6 +47,7 @@ export function historyStep(s,op,data,{params,midi}={}) {
     case edit.midiBpm: back=[s.midiBpm];break;
     case edit.latency: back=[s.latency,s.limit];break;
     case edit.name: back=[...new TextEncoder().encode(s.name)];break;
+    case edit.usbRoutes: back=[s.usbSend,s.usbReturn];break;
     case edit.overclock: back=[s.overclock];break;
     case edit.longTapMute: back=[s.longTapMute];break;
     case edit.presetColor: back=[s.color];break;

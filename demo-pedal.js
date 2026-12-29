@@ -56,7 +56,7 @@ function controlValues(module,instance) {
 import {categoryName} from "./module-library.js?v=ui-081";
 import {auto,before,checkMix,defaults,insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=editor-081";
 function fresh(name="Demo") {
-  return {name,maps:Array(8).fill(null),color:0,scene:0,parallel:0,pre:0,mid:1,end:2,mode:1,mix:defaults(1),manual:0,balance:50,latency:0,limit:85,bpm:120,overclock:0,gate:[0,0,0,0],
+  return {name,maps:Array(8).fill(null),color:0,scene:0,parallel:0,pre:0,mid:1,end:2,mode:1,mix:defaults(1),manual:0,balance:50,latency:0,limit:85,bpm:120,overclock:0,usbSend:0,usbReturn:0,gate:[0,0,0,0],
     slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
 }
 function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[true,true,true,true]};}
@@ -178,9 +178,10 @@ export class DemoPedal {
     v.setUint16(34,w.slots.reduce((mask,x,i)=>x && (x.opaque || !this.modules.has(x.id))?mask|(1<<i):mask,0),true);
     b.set(fixed(w.name,17),36);w.slots.forEach((m,i)=>v.setUint32(53+i*4,m?.id||0,true));
     b.set([w.bpm,this.midiBpm|(this.midiClock<<1)|(this.midiThru<<3)|(this.latencyOverride<<4)|128,w.bpm],117);
-    if (index===8 || index===12) {
+    if (index===8 || index===12 || index===14) {
       b[18]|=128; b[19]|=w.pre<<3; b[23]|=w.mid<<3; b[24]|=w.end<<3; b[52]=w.balance;
-      if (index===12) {
+      if (index===14) b[17]|=(w.usbSend<<2)|(w.usbReturn<<4);
+      if (index>=12) {
         b[18]|=64|(w.mode<<1)|(w.manual<<3);
         b.set([this.free,...w.mix.slice(0,3)],12);
         b[52]=w.mix[3];
@@ -297,6 +298,9 @@ export class DemoPedal {
         this.globalCc[i]=data[1];this.change(false);return;
       case edit.map: w.maps[i]=data.length===1 ? null : Array.from(data.slice(1));break;
       case edit.sceneCc: this.sceneCc=i;break;
+      case edit.usbRoutes:
+        if(data.length!==2 || i>2 || data[1]>2)throw Error("Invalid USB routes");
+        w.usbSend=i;w.usbReturn=data[1];break;
       case edit.overclock: w.overclock=i;break;
       case edit.presetColor: w.color=i;break;
       case edit.sceneColor: w.sceneColors[i]=get16(data,1);break;
@@ -351,7 +355,8 @@ export class DemoPedal {
       Object.assign(p,{parallel,mode:mode||3,pre:raw[426]>>3,mid:mode||code?raw[430]>>3:1,end:mode||code?raw[431]>>3:2,
         manual:mode?raw[424]>>4&1:Number(b!==50),mix:mode?[code|((raw[424]&32)<<2),...raw.slice(1245)]:[100-b,100,b,100]});
     }
-    Object.assign(p,{raw,scene:raw[424]&3,bpm:raw[435]||120,color:raw[434]>>3&7,overclock:raw[434]>>6,
+    Object.assign(p,{raw,scene:raw[424]&3,bpm:raw[435]<=1?120:raw[435],color:raw[434]>>3&7,overclock:raw[434]>>6,
+      usbSend:raw[432]&16?2:raw[434]&1,usbReturn:raw[432]&32?1:(raw[435]<=1?raw[435]:raw[434]&2)?2:0,
       limit:raw[427],latency:raw[426]&7,gate:[raw[428],raw[429],raw[430]&7,raw[431]&7],
       sceneColors:p.sceneColors.map((_,j)=>get16(raw,436+2*j)),slots:p.slots.map((_,k)=>this.decodeSlot(raw,k))});
     p.maps=p.maps.map((_,i)=>{
@@ -366,7 +371,8 @@ export class DemoPedal {
   encode(p) {
     const raw=p.raw?.slice()??new Uint8Array(1248),name=fixed(p.name,16);
     raw[424]=p.scene;raw[427]=p.limit;raw[435]=p.bpm;
-    raw[434]=(raw[434]&7)|(p.color<<3)|(p.overclock<<6);
+    raw[432]=(raw[432]&~48)|(p.usbSend===2?16:0)|(p.usbReturn===1?32:0);
+    raw[434]=(raw[434]&4)|(p.usbSend===1?1:0)|(p.usbReturn===2?2:0)|(p.color<<3)|(p.overclock<<6);
     raw[426]=p.latency;raw.set(p.gate,428);
     p.sceneColors.forEach((v,i)=>raw.set(u16(v),436+i*2));
     if(p.raw && !p.routeEdited) {

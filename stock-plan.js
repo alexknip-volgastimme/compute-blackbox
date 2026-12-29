@@ -545,7 +545,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
   const known=oldLib6Apps.find(row=>row[0]===version && row[1]===build);
   if (known && await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3])
     return version;
-  if (["0.9.6","0.9.5-fix","0.9.4","0.9.3","0.9.1","0.9.0"].includes(version)) {
+  if (["0.9.7","0.9.6","0.9.5-fix","0.9.4","0.9.3","0.9.1","0.9.0"].includes(version)) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))

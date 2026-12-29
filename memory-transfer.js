@@ -260,6 +260,7 @@ export async function execute(link,action,selection,ctx) {
       completed++;
     }
   } catch(error) {
+    if ([24,25].includes(error.pedalStatus)) completed++;
     throw Error(completed+" / "+order.length+" confirmed. "+error.message+" Reconnect and reimport to compare committed items.");
   }
   return "Installed "+completed+" items."+(pending?" Reload the preset to apply.":"");
