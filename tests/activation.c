@@ -87,10 +87,11 @@ static unsigned split_irq;
 static void dma_sync(void)
 {
 #if COMPUTE_M7
-    if (cold_tx_armed && dma.silent_banks) cold_tx_armed=2;
+    if (cold_tx_armed && dma.silent_banks && !dma.pending[RX]) cold_tx_armed=2;
 #endif
     if (reclaim) banks ^= 2;
-    postwrite_sample=postwrite_only;
+    // An RX-first callback has no post-write bank read.
+    postwrite_sample=postwrite_only && !dma.pending[RX];
 }
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
@@ -133,7 +134,7 @@ void iis_channel_on(uint8_t mask, uint8_t index)
     assert(!index && mask == 3 && open_driver && !running && !amp);
     assert(!dma.pending[RX] && !dma.pending[TX] && !dma.previous[RX] && !dma.previous[TX]);
 #if COMPUTE_M7
-    cold_tx_armed=lose_cold_tx && settings->sr_points==16;
+    cold_tx_armed=lose_cold_tx && settings->sr_points==(lose_cold_tx==3 ? 256 : 16);
 #endif
     ++enable_checks;
     running = 1;

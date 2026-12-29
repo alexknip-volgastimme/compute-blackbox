@@ -1528,9 +1528,24 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         // backoff once, only for an unpinned MINIMAL graph. Never substitute
         // a different size for a bad pointer, active bank or driver failure.
         if (resume_pressure) {
+            // A final in-flight job can retire after the driver has stopped.
+            // store_recover_audio still bounds the wait to one deferred round.
+            if (resume_mode==DMA48_128 && worker_online() && worker_busy()) return;
             resume_pressure=0;
-            if (fixed_mode<0 && resume_rounds<RESUME_ROUNDS)
-                commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_PRESSURE);
+            if (fixed_mode<0 && resume_rounds<RESUME_ROUNDS) {
+                if (resume_mode!=DMA48_128) {
+                    commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_PRESSURE);
+                } else if (!(requested_services()&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+                           !tuning && !adaptive_busy && worker_online() && !worker_busy()) {
+                    // There is no 129-frame candidate. Veto a direct restart
+                    // at the failed size, then use the same admission as recall.
+                    GraphKey key=graph_key(&fx_live,requested_services());
+                    GraphTiming *r=timing_for(&key);
+                    r->faults|=1u<<DMA48_128;
+                    r->clean[DMA48_128]=0;
+                    commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
+                }
+            }
         }
 #endif
         return;

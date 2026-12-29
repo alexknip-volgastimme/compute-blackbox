@@ -74,11 +74,14 @@ void graph_transfer(Master *m, int32_t *pcm, unsigned words)
     for (unsigned i = 0; i < words; i += 2) {
         if (m->remaining)
             m->gain = --m->remaining ? m->gain + m->increment : m->target;
-        for (unsigned ch = 0; ch < 2; ++ch) {
-            int32_t scaled = (int32_t)((int64_t)pcm[i+ch] * m->gain / GAIN_ONE);
-            pcm[i+ch] = audio_clip24(scaled);
-            if (scaled != pcm[i+ch]) m->clipped = 1;
-        }
+        // One ramp step and one gain load per stereo frame. Keep signed
+        // division (including truncation towards zero) before saturation.
+        int gain=m->gain;
+        int32_t left=(int32_t)((int64_t)pcm[i]*gain/GAIN_ONE);
+        int32_t right=(int32_t)((int64_t)pcm[i+1]*gain/GAIN_ONE);
+        pcm[i]=audio_clip24(left);
+        pcm[i+1]=audio_clip24(right);
+        if (left!=pcm[i] || right!=pcm[i+1]) m->clipped=1;
     }
 }
 

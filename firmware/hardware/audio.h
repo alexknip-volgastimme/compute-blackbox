@@ -93,6 +93,11 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned completed = s->transfers;
     int32_t *written = dma_callback(&dma, &master, dir, (int32_t *)data, len, now, banks);
     dma_sync();
+#if !COMPUTE_TRACE
+    // RX-first only retained a pointer. No TX store to verify. Keep the
+    // barrier and check both actual banks again when the partner arrives.
+    if (!written && completed==s->transfers) return;
+#endif
     unsigned after = alnk_banks();
     if (completed != s->transfers) {
         // Includes time waiting for the second callback across separate IRQs.
@@ -183,7 +188,8 @@ void fm1_alnk0_irq(void)
 #if COMPUTE_ADAPTIVE
     int paired = s->transfers != transfers && dma_meter.consecutive;
     unsigned demand = paired ? dma_meter.last_service : elapsed;
-    adaptive_observe(demand, paired, s->faults != faults);
+    if (paired || s->faults != faults)
+        adaptive_observe(demand, paired, s->faults != faults);
 #endif
 #if COMPUTE_HARDLAB
     if (hl_state==HL_RUN) hl_boundary(begin,dma.mode->period_ticks,s->transfers!=transfers,s->faults!=faults);
@@ -492,6 +498,9 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
     AudioStats *s=&stats[mode];
     unsigned before=s->faults, overruns=s->overruns, transfers=s->transfers;
     unsigned timing=overruns+s->service_overruns+s->reclaimed;
+#if COMPUTE_M7
+    unsigned invalid=invalid_banks(s);
+#endif
     int ok=start_audio(mode);
     // One callback can account for three faults. Exclude mixed failures
     // (missing pair, expired callback, invalid slice or bank) from retry.
@@ -505,7 +514,8 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
         ok=start_audio(mode);
 #if COMPUTE_M7
         if (policy==OPEN_RESUME)
-            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed;
+            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed &&
+                            invalid_banks(s)==invalid;
 #endif
     }
     // A parked resume can itself fall back to a clean full open.

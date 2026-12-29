@@ -173,10 +173,13 @@ static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p,
     unsigned offset=fx_u16(p+11);
     if (offset>=LLP_FILE_MAX) return FX_BOUNDS;
     if (llp_cached != LLP_CACHE_KEY(slot)) {
-        int mode=llp_pause();
-        if (mode==-2) return FX_IO;
-        unsigned rc=llp_cache(slot);
-        if (!store_resume_audio(mode)) return FX_MODE;
+        // A cache miss is a read, like bank_read_record. Leave the two
+        // silent banks running and revalidate them before restoring gain.
+        if (!store_supported) return FX_IO;
+        if (resume_mode>=0) return FX_RESUME_FAILED;
+        int mode=library_park();
+        if (mode==-2) return FX_AUDIO_BUSY;
+        unsigned rc=library_resume(mode,llp_cache(slot));
         if (rc) return rc;
     }
     LlpPreset preset=LLP_VALUE(slot);
