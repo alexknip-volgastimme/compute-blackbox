@@ -42,7 +42,7 @@ async function execute(d) {
   if(cmd==="download") return diag.download(d.link);
   if(cmd==="backup") return backup(d,args[0]);
   const b=await safety(d,dir);
-  if(cmd==="probe") return probe(d,b);
+  if(cmd==="probe") return probe(d,b,args[0]==="--resume-empty");
   if(cmd==="resume") return resume(d,b);
   if(cmd==="verify") return verify(d,b,args[0]==="--idle");
   if(cmd==="nor") {

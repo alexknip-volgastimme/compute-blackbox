@@ -47,8 +47,9 @@ export async function update(d,b,target,dry=false) {
   const {identity}=d;
   const current=await snapshot(d);
   assert(!(current.current.services&12),"Close USB Audio before OTA");
-  assert(!current.state.dirty && current.state.active<40 && !b.baseline.state.dirty);
-  assert.equal(current.state.rev,b.baseline.state.rev,"Recall original configuration first");
+  const temporary=target==="reboot" && current.state.active===254 && !current.state.ids.some(Boolean);
+  assert(!current.state.dirty && (temporary || current.state.active<40) && !b.baseline.state.dirty);
+  if(!temporary) assert.equal(current.state.rev,b.baseline.state.rev,"Recall original configuration first");
   assert.equal(current.state.library,b.baseline.state.library);
   assert.equal(current.state.bank,b.baseline.state.bank);
   if(target==="reboot") {

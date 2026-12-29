@@ -77,14 +77,18 @@ export async function resume(d,b) {
   const ok=!error && after.state.rev===before.state.rev && after.state.dma && summary.pairs && !after.state.missing;
   return {status:ok?"OBSERVED":"FAIL",error,before,immediate,after,summary};
 }
-export async function probe(d,b) {
+export async function probe(d,b,empty=false) {
   const before=await snapshot(d);
-  baseline(before,b);
+  if(empty) {
+    const s=before.state;
+    assert(!(before.current.services&12) && !s.dirty && s.active===254 && s.dma && !s.ids.some(Boolean));
+    for(const k of ["bank","library"]) assert.equal(s[k],b.baseline.state[k],k);
+  } else baseline(before,b);
   await info(d.link);
   await request(d.link,1);
   const traces=[],rows=[];
   try {
-    let state=await action(d,before.state,["temp"]);
+    let state=empty?before.state:await action(d,before.state,["temp"]);
     for(const frames of [16,8]) {
       state=await action(d,state,["dma",frames,80]);
       for(let j=0;j<4;j++) {
@@ -104,5 +108,8 @@ export async function probe(d,b) {
       catch(e) {throw Error(test.join(",")+" "+e.message);}
     }
     return {build:before.buildId,traces,rows:verify(rows),after:await snapshot(d)};
-  } finally { await recall(d,b); }
+  } finally {
+    if(empty) await action(d,(await snapshot(d)).state,["dma",["minimal",8,16,32,64,128][before.state.latency],before.state.limit]);
+    else await recall(d,b);
+  }
 }
