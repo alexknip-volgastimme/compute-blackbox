@@ -127,7 +127,9 @@ static void hl_request(const uint8_t *p,unsigned n)
     }
     if (op==37 && n==7 && hl_state!=HL_RUN) {
         memcpy(reply+8,&probe_real,sizeof probe_real);
-        count=sizeof probe_real; rc=FX_OK; goto done;
+        probe_late[3]=dma_meter.late_count;
+        memcpy(reply+8+sizeof probe_real,probe_late,sizeof probe_late);
+        count=sizeof probe_real+sizeof probe_late; rc=FX_OK; goto done;
     }
     if (op==36 && n==8 && p[7]<4 && !hl_state && !probe_trace) {
         probe_reference=p[7];
@@ -157,6 +159,7 @@ static void hl_request(const uint8_t *p,unsigned n)
 #if COMPUTE_PROBE
         probe_trace=probe_valid=0;
         memset(probe_slots,0,sizeof probe_slots);
+        memset(probe_late,0,sizeof probe_late);
 #endif
         memset(&hl,0,sizeof hl);
         hl.low=hl.free=~0u;

@@ -168,7 +168,7 @@ void iis_irq_handler(uint8_t index)
 {
     assert(!index && running && !masked);
 #if COMPUTE_M5
-    if (split_irq != 2)
+    if (split_irq != 2 && split_irq != 3)
 #endif
     banks ^= 3;
     unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
@@ -186,6 +186,11 @@ void iis_irq_handler(uint8_t index)
     if (split_irq) {
         if (split_irq == 1) rx(0, in, n*4, 1);
         else tx(0, out, n*4, 0);
+        if (split_irq==3) {
+            // A long TX handler can see the next RX in the same dispatch.
+            banks^=3;
+            rx(0,(uint8_t *)(jl_heap+2*n+(1-(banks&1))*n),n*4,1);
+        }
         return;
     }
 #endif

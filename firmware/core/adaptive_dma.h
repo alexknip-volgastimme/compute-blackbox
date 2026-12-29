@@ -772,6 +772,45 @@ static struct {
 } dma_admission;
 #endif
 
+#if COMPUTE_M7
+// Sparse real overruns can be thousands of clean blocks apart. Preserve
+// the ordinary fast strike path, but also escalate the third complete late
+// pair within two settle intervals on one graph and one DMA epoch. Count
+// transfers instead of TIMER4 timestamps so idle gaps cannot alias its wrap.
+static __attribute__((noinline,minsize,section(".xip_cold")))
+void adaptive_late_pair(unsigned service)
+{
+#if COMPUTE_PROBE
+    if (hl_state==HL_RUN) ++probe_late[0];
+#endif
+    if (!observing || adaptive_busy || admission_frame || budget_changed || tuning) return;
+#if COMPUTE_PROBE
+    if (hl_state==HL_RUN) ++probe_late[1];
+#endif
+    unsigned now=dma.stats->transfers;
+    unsigned span=2u*TOPOLOGY_SETTLE_TICKS/dma.mode->period_ticks;
+    if (dma_meter.late_count==2 && now-dma_meter.first_late<=span) {
+        dma_meter.late_count=0;
+#if COMPUTE_PROBE
+        if (hl_state==HL_RUN) ++probe_late[2];
+#endif
+        worst_pair(&observing->demand[active_mode],&observing->window[active_mode],
+                   service,dma.mode->period_ticks);
+        // A saturated warning burst may already have been acknowledged.
+        // Re-arm actual protection even then. The very next adaptive_observe
+        // charges this fault once and updates the ordinary history.
+        adaptive_pending|=DMA_FAULT_PENDING;
+        if (strikes<2) strikes=2;
+    } else {
+        // Discard only the expired witness. An overrun near the right
+        // edge of a previous window can start the next one.
+        dma_meter.late_count=dma_meter.late_count && now-dma_meter.last_late<=span ? 2 : 1;
+        dma_meter.first_late=dma_meter.last_late;
+        dma_meter.last_late=now;
+    }
+}
+#endif
+
 // Keep strike escalation outside the normal paired IRQ path.
 static __attribute__((noinline,minsize,section(".xip_cold")))
 void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
@@ -1632,6 +1671,9 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
                 dma_recovery.since=fm1_ticks();
                 dma_recovery.peak=dma_recovery.backoff=dma_recovery.retry_from=0;
             }
+#if COMPUTE_M7
+            if (observing!=sample) dma_meter.late_count=0;
+#endif
             observing=sample;
             budget_changed=0;
         }

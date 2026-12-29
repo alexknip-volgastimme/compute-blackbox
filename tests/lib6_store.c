@@ -797,6 +797,41 @@ static int resume_model(void)
     assert(dma_meter.last_service>=period && dma_meter.last_service<period+40);
     assert(runtime_deadline_misses==misses+1 && !dma_meter.consecutive);
     puts("PASS split pair deadline at first IRQ, single strike on TX reclaim");
+    assert(dma_meter.late_count==1 && !adaptive_pending);
+    // No advancement from budget-only excursions, no cross-window carry.
+    dma_meter.previous_service=period-1;
+    dma_meter.block_window=period;
+    adaptive_observe(period-1,1,0);
+    assert(dma_meter.late_count==1 && !adaptive_pending);
+    dma.stats->transfers+=4*48000/dma.mode->frames+1;
+    adaptive_late_pair(period+1);
+    assert(dma_meter.late_count==1);
+    // At 0, 3, 5, 6 seconds the oldest witness expires at 5. The pair
+    // at 3 must still participate in the rolling 3, 5, 6 window.
+    for (unsigned i=0;i<3;++i) {
+        clean_blocks=0;
+        strikes=i==2 ? 3 : 0; // the foreground already consumed a warning
+        dma.stats->transfers+=(3-i)*48000/dma.mode->frames;
+        adaptive_late_pair(period+1);
+        adaptive_observe(period+1,0,1);
+        assert(!!(adaptive_pending&DMA_FAULT_PENDING)==(i==2));
+    }
+    assert(observing->faults&(1u<<active_mode));
+    assert(observing->demand[active_mode]>=period);
+    puts("PASS sparse completed overruns, expiry and retained peak");
+    // Discard the intentionally skewed TX bank from the reclaim injection.
+    reset_audio_epoch(active_mode);
+    banks=0;
+    split_irq=1;
+    fm1_alnk0_irq();
+    assert(dma_meter.split_valid && !dma_meter.late_count);
+    unsigned old_since=dma.since, completed=dma.stats->transfers;
+    simulated_ticks=period/calls+1;
+    split_irq=3;
+    fm1_alnk0_irq();
+    assert(dma.since!=old_since && dma.stats->transfers==completed+1);
+    assert(dma_meter.late_count==1 && runtime_deadline_misses==misses+5);
+    puts("PASS completed late TX with following RX in same dispatch");
     return 0;
 }
 

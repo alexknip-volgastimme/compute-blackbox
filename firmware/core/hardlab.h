@@ -36,7 +36,7 @@ typedef struct {
     uint32_t peak,window;
 } PhaseRow;
 static PhaseRow probe_phase[6],probe_real;
-static unsigned probe_attempt;
+static unsigned probe_attempt,probe_late[4];
 unsigned probe_reference;
 static inline void probe_callback(unsigned dir,unsigned tick,unsigned banks)
 {

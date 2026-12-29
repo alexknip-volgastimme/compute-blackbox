@@ -106,8 +106,10 @@ export async function phase(link) {
   const state=decodePhase(page);
   if(process.env.HARDLAB_PHASE==="2") {
     const real=Buffer.from(await request(link,37));
-    assert.equal(real.length,20);
-    const row=decodePhase(Buffer.concat([real,Buffer.alloc(108)])).current;
+    assert(real.length===20 || real.length===36);
+    if(real.length===36) state.late=Object.fromEntries(["observed","attributed","bursts","pending"].map(
+      (key,i)=>[key,real.readUInt32LE(20+4*i)]));
+    const row=decodePhase(Buffer.concat([real.subarray(0,20),Buffer.alloc(108)])).current;
     state.selected=row.result?row:null;
   }
   return state;

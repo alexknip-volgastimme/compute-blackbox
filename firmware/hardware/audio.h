@@ -59,6 +59,9 @@ static void m3_record_response(unsigned ticks);
 
 #if COMPUTE_ADAPTIVE
 static void adaptive_observe(unsigned ticks, int paired, int fault);
+#if COMPUTE_M7
+static void adaptive_late_pair(unsigned service);
+#endif
 static void adaptive_reset_usb_epoch(void);
 #endif
 
@@ -195,6 +198,14 @@ void fm1_alnk0_irq(void)
                        dma.mode->period_ticks,s->faults!=faults);
 #endif
     if (__builtin_expect(s->faults != faults,0)) {
+#if COMPUTE_ADAPTIVE && COMPUTE_M7
+        // A late second IRQ can also deliver the next RX and replace
+        // dma.since. Even without a valid split timestamp its own duration
+        // is a lower bound. Never count an IRQ without a completed block.
+        unsigned charged=observed ? dma_meter.last_service : elapsed;
+        if (s->transfers!=transfers && charged>=dma.mode->period_ticks)
+            adaptive_late_pair(charged);
+#endif
         dma_meter.gap = 0;
         dma_meter.have_gap = 1;
         dma_meter.consecutive = dma_meter.split_valid = 0;
