@@ -270,11 +270,12 @@ def incremental():
         expect(feedback).to_be_hidden()
         reject_edit = None
         page.locator("#tab-library").click()
-        # Device-only LLFX have no catalog origin. Select the installed
-        # inventory before adding one from the library.
+        # All effects includes device-only LLFX even without a catalog origin.
         inventory = page.locator("#library-filter")
-        expect(inventory).to_have_value("compute")
+        expect(inventory).to_have_value("all")
         effect_c = page.locator(".package-row").filter(has_text="Effect C")
+        expect(effect_c).to_be_visible()
+        inventory.select_option("available")
         expect(effect_c).to_be_hidden()
         inventory.select_option("installed")
         expect(effect_c).to_be_visible()
