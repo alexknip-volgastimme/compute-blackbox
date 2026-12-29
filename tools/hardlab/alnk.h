@@ -93,7 +93,7 @@ static unsigned one_run(unsigned id,unsigned frames,unsigned method,unsigned loa
     volatile uint16_t *con=(volatile uint16_t *)0x12e00u;
     unsigned start=fm1_ticks();
     if (method==0) iis_channel_on(3,0);
-    else if (method==1) {
+    else if (method==1 || method>=5) {
         if (!alnk_start_pair()) return 5;
     } else if (method==2) {
         // Prepare both nibbles while the peripheral itself is stopped.
@@ -134,7 +134,29 @@ static unsigned one_run(unsigned id,unsigned frames,unsigned method,unsigned loa
     irq[26]=tx-nt;
     irq[27]=errors;
     if (load && fm1_cpu1_wait()) return 9;
+    if (method>=5 && id==3) {
+        // Bracket half a second on the same uninterrupted clock.
+        for (unsigned i=0;i<50;i++) {
+            unsigned t=fm1_ticks();
+            fm1_wdt_feed();
+            while (fm1_ticks()-t<240000) {}
+        }
+    }
     FL_FAR(edges)(last,period);
+    if (method>=5) {
+        unsigned t=fm1_ticks(), delay=(id*137)%500;
+        while (fm1_ticks()-t<delay) {}
+        if (method==6) {
+            unsigned before=alnk_banks();
+            while (!((alnk_banks()^before)&2))
+                if (fm1_ticks()-t>period*2) return 13;
+            t=fm1_ticks();
+            while (fm1_ticks()-t<100) {}
+        }
+        con[2]&=~0x11u;
+        dma_sync();
+        if (con[2]&0x11) return 12;
+    }
     iis_channel_off(3,0);
     iis_close(0);
     if (heap_bytes) return 10;
@@ -158,6 +180,11 @@ static unsigned sweep(void)
         }
         unsigned frames=i<24 ? sizes[i/8] : i<28 ? 128 : i<30 ? 8 : 16;
         unsigned method=i<24 ? methods[i%8] : i<28 ? i%2 : (i&1);
+#if COMPUTE_PHASE>=2
+        static const uint8_t alternate[]={8,16,32,8,64,128,16,8};
+        if (i<28) frames=alternate[i%8];
+        method=COMPUTE_PHASE+3;
+#endif
         unsigned err=one_run(i,frames,method,i>=28);
         if (err) return err;
     }

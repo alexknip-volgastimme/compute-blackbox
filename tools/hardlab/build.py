@@ -70,6 +70,8 @@ def build(profile, enabled, probe, bare=False, phase=False):
     h = hashlib.sha256(version + label.encode() + bytes([probe]))
     for path in inputs:
         h.update(hashlib.sha256(path.read_bytes()).digest())
+    if phase:
+        h.update(bytes([phase]))
     identity = h.hexdigest()[:12]
     for script, name in (("tools/gains.py", "gains.inc"), ("tools/usb_filter.py", "usb_coeff.inc"),
                          ("firmware/ble/pack_rf.py", "packed_rf.h")):
@@ -152,11 +154,17 @@ if __name__ == "__main__":
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--bare", action="store_true", help="Legacy USB + CPU/SRAM/XIP/ALNK, no COMPUTE engine")
     parser.add_argument("--alnk", action="store_true", help="Use the isolated ALNK sweep instead of CPU kernels")
+    parser.add_argument("--paired", action="store_true", help="Vary stop alignment with paired ALNK enables")
+    parser.add_argument("--edge", action="store_true", help="Stop both channels relative to an observed TX bank edge")
     args = parser.parse_args()
+    if args.edge and not args.paired:
+        parser.error("--edge requires --paired")
+    if args.paired and not args.alnk:
+        parser.error("--paired requires --alnk")
     if args.alnk and not args.bare:
         parser.error("--alnk requires --bare")
     if args.bare and (args.profile != "Legacy" or args.control or args.probe):
         parser.error("--bare is a standalone Legacy target")
     if args.control and args.probe:
         parser.error("probe requires instrumentation")
-    build(args.profile, not (args.control or args.bare), args.probe, args.bare, args.alnk)
+    build(args.profile, not (args.control or args.bare), args.probe, args.bare, 3 if args.edge else 2 if args.paired else args.alnk)

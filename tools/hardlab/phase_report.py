@@ -34,7 +34,7 @@ def decode(data):
         samples = [(irq[i], irq[i+1] & 3, irq[i+1] >> 8) for i in range(0, 2*irq[24], 2)]
         gaps = [delta(y[0], x[0]) for x, y in zip(samples, samples[1:]) if delta(y[0], x[0]) < period/2]
         dispatch = [t for _, _, t in samples]
-        yield dict(run=j//3, frames=frames, method=["sdk", "pair", "gate", "tx-first", "rx-first"][method],
+        yield dict(run=j//3, frames=frames, method=["sdk", "pair", "gate", "tx-first", "rx-first", "paired-stop", "tx-stop"][method],
                    worker=cpu1, enableTicks=startup, period=period,
                    phaseStart=statistics.median(a), phaseEnd=statistics.median(b),
                    minPhase=min(a+b), maxPhase=max(a+b), maxPollStep=max(first[26], last[26]),
