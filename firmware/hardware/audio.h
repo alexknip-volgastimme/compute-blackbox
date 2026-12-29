@@ -260,6 +260,9 @@ static void stop_audio(void)
     parked_mode = -1;
 #endif
     if (driver_open) {
+#if ALNK_PAIRED
+        if (dma.mode) alnk_stop_pair(dma.mode->period_ticks);
+#endif
         iis_channel_off(3, 0); // close refuses a running driver
         iis_close(0);
     }
@@ -369,12 +372,19 @@ static int open_audio(unsigned id)
     }
     fm1_irq_off();
     reset_audio_epoch(id);
+#if ALNK_PAIRED
+    if (!alnk_start_pair()) {
+        fm1_irq_on();
+        audio_stop_reason="ALNK channel start";
+        goto failed;
+    }
+#else
     fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
+#endif
 #if COMPUTE_BLE
-    // RX and TX are enabled sequentially inside the SDK. Drop pending edges
-    // from that muted setup interval, as on a parked-preset resume.
+    // Drop pending edges from muted setup, as on a parked-preset resume.
     alnk_clear_pending_pair();
 #endif
 #if COMPUTE_HARDLAB
