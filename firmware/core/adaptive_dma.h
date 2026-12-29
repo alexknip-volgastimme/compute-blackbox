@@ -209,6 +209,9 @@ typedef struct {
     int mode;
     unsigned probe_modes, estimate;
     unsigned headroom, warning, hard_refusal;
+#if COMPUTE_M7
+    unsigned over_period;
+#endif
     const char *reason;
 } DmaDecision;
 
@@ -717,6 +720,9 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #endif
     if (d.mode >= 0) {
         unsigned window = work.shortest_ticks[d.mode], demand = work.worst_ticks[d.mode];
+#if COMPUTE_M7
+        d.over_period=demand>=window;
+#endif
         if (demand < window) d.headroom = 100 * (window - demand) / window;
     }
     return d;
@@ -764,6 +770,45 @@ static struct {
     uint16_t reserve;
     volatile uint8_t excursions;
 } dma_admission;
+#endif
+
+#if COMPUTE_M7
+// Sparse real overruns can be thousands of clean blocks apart. Preserve
+// the ordinary fast strike path, but also escalate the third complete late
+// pair within two settle intervals on one graph and one DMA epoch. Count
+// transfers instead of TIMER4 timestamps so idle gaps cannot alias its wrap.
+static __attribute__((noinline,minsize,section(".xip_cold")))
+void adaptive_late_pair(unsigned service)
+{
+#if COMPUTE_PROBE
+    if (hl_state==HL_RUN) ++probe_late[0];
+#endif
+    if (!observing || adaptive_busy || admission_frame || budget_changed || tuning) return;
+#if COMPUTE_PROBE
+    if (hl_state==HL_RUN) ++probe_late[1];
+#endif
+    unsigned now=dma.stats->transfers;
+    unsigned span=2u*TOPOLOGY_SETTLE_TICKS/dma.mode->period_ticks;
+    if (dma_meter.late_count==2 && now-dma_meter.first_late<=span) {
+        dma_meter.late_count=0;
+#if COMPUTE_PROBE
+        if (hl_state==HL_RUN) ++probe_late[2];
+#endif
+        worst_pair(&observing->demand[active_mode],&observing->window[active_mode],
+                   service,dma.mode->period_ticks);
+        // A saturated warning burst may already have been acknowledged.
+        // Re-arm actual protection even then. The very next adaptive_observe
+        // charges this fault once and updates the ordinary history.
+        adaptive_pending|=DMA_FAULT_PENDING;
+        if (strikes<2) strikes=2;
+    } else {
+        // Discard only the expired witness. An overrun near the right
+        // edge of a previous window can start the next one.
+        dma_meter.late_count=dma_meter.late_count && now-dma_meter.last_late<=span ? 2 : 1;
+        dma_meter.first_late=dma_meter.last_late;
+        dma_meter.last_late=now;
+    }
+}
 #endif
 
 // Keep strike escalation outside the normal paired IRQ path.
@@ -850,12 +895,16 @@ static __attribute__((noinline)) void adaptive_observe(unsigned ticks, int paire
         if (paired && !fault && service && service <= window * SHORT_RUNNING_PERCENT / 100) {
             if (++observing->clean[active_mode] == SHORT_PROVEN_BLOCKS) {
                 dma_recovery.stable=modes[active_mode].frames;
-                if (fixed_mode==active_mode) {
+                // A short quiet FIXED run can clear a transient warning,
+                // never a failed full trial or a known expensive live peak.
+                if (fixed_mode==active_mode
+#if COMPUTE_M7
+                    && !(observing->probe_failed&bit) &&
+                    observing->demand[active_mode]<=observing->window[active_mode]*SHORT_RUNNING_PERCENT/100
+#endif
+                ) {
                     observing->faults &= ~bit;
                     observing->budget &= ~bit;
-#if COMPUTE_M7
-                    observing->probe_failed &= ~bit;
-#endif
                 }
             }
         } else observing->clean[active_mode] = 0;
@@ -1013,6 +1062,19 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
             ascending=1;
         }
     }
+    // A provisional short candidate can exceed a whole period. For a
+    // synchronous MINIMAL recall or structural edit, qualify it while muted
+    // before publication. Leave parameter edits, pins and workers alone.
+    if (d.mode>=0 && fixed<0 && trial_size(d.mode) && d.over_period &&
+        (transition==DMA_EDIT || transition==DMA_TOPOLOGY) &&
+        !cab && !candidates && !nam && !nam_lane.owner && !spl.long_on && !spl.running &&
+        !wet.owner && !wet_requested(next) && !sync_tail_plan(next) && dma_can_probe(&d,services)) {
+        // Start at the provisional size. Smaller sizes already failed the
+        // planner, including the 120% allowance. No new persistent floor.
+        if (d.mode==DMA48_16) d.probe_modes &= ~(1u<<DMA48_8);
+        d.mode=-1;
+        ascending=1;
+    }
     if (d.mode<0 && transition<=DMA_TOPOLOGY && dma_can_probe(&d,services)) {
         // probe_route rechecks USB under exclusion before staging.
         dma_recovery.requested=0;
@@ -1020,6 +1082,17 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
         // A history-only retry starts at the shortest allowed period and
         // stops at the first successful measurement AND bank validation.
         if (fixed<0 && !(d.probe_modes & ~(record->faults|record->budget))) ascending=1;
+        // A parked recall of an identical key can reuse a negative trial
+        // when there is a previously qualified alternative. Still test that
+        // alternative again. Live reevaluation remains available.
+        if (previous<0 && fixed<0 && ascending && record->probe_failed &&
+            (d.probe_modes & record->qualified & ~record->probe_failed)) {
+            d.probe_modes &= ~record->probe_failed;
+            // Do not jump below a rejected 16 into an unqualified 8 that
+            // also failed the planner. A qualified 8 is independent.
+            if ((record->probe_failed&(1u<<DMA48_16)) && !(record->qualified&(1u<<DMA48_8)))
+                d.probe_modes &= ~(1u<<DMA48_8);
+        }
         unsigned rc=probe_route(next,route,&d,record,fixed>=0 ? limit : 100,cab,resident,ascending);
         if (rc) {
 #if DMA_EVIDENCE
@@ -1528,9 +1601,24 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         // backoff once, only for an unpinned MINIMAL graph. Never substitute
         // a different size for a bad pointer, active bank or driver failure.
         if (resume_pressure) {
+            // A final in-flight job can retire after the driver has stopped.
+            // store_recover_audio still bounds the wait to one deferred round.
+            if (resume_mode==DMA48_128 && worker_online() && worker_busy()) return;
             resume_pressure=0;
-            if (fixed_mode<0 && resume_rounds<RESUME_ROUNDS)
-                commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_PRESSURE);
+            if (fixed_mode<0 && resume_rounds<RESUME_ROUNDS) {
+                if (resume_mode!=DMA48_128) {
+                    commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_PRESSURE);
+                } else if (!(requested_services()&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+                           !tuning && !adaptive_busy && worker_online() && !worker_busy()) {
+                    // There is no 129-frame candidate. Veto a direct restart
+                    // at the failed size, then use the same admission as recall.
+                    GraphKey key=graph_key(&fx_live,requested_services());
+                    GraphTiming *r=timing_for(&key);
+                    r->faults|=1u<<DMA48_128;
+                    r->clean[DMA48_128]=0;
+                    commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
+                }
+            }
         }
 #endif
         return;
@@ -1583,6 +1671,9 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
                 dma_recovery.since=fm1_ticks();
                 dma_recovery.peak=dma_recovery.backoff=dma_recovery.retry_from=0;
             }
+#if COMPUTE_M7
+            if (observing!=sample) dma_meter.late_count=0;
+#endif
             observing=sample;
             budget_changed=0;
         }

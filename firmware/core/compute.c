@@ -19,6 +19,9 @@ unsigned compute_modern;
 #include "build_id.h"
 #include "version.h"
 #include "iis.h"
+#if COMPUTE_HARDLAB
+#include "hardlab.h"
+#endif
 #if COMPUTE_HWDSP
 static uint8_t *hd_lease_start;
 static unsigned hd_lease_size;
@@ -340,6 +343,9 @@ static __attribute__((minsize)) void run(void)
 #endif
         fm1_wdt_feed();
         update_service();
+#if COMPUTE_HARDLAB
+        hl_poll();
+#endif
 #if COMPUTE_HWDSP
         hd_service();
         if (hd_isolated()) continue;

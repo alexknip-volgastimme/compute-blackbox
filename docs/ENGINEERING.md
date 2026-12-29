@@ -4,6 +4,7 @@ Read the [firmware catalog](../web/catalog.js) for the single published `default
 
 | Working on | Read first | Evidence / next lookup |
 | --- | --- | --- |
+| USB hardware experiments | [HARDLAB workflow](../.agents/skills/compute-hardlab/SKILL.md) | [Commands](HARDLAB.md), [DMA measurements](evidence/hardlab.md) |
 | Platform and hardware | [Platform specification](COMPUTE-SPEC.md), [handoff](HANDOFF.md) | [Bench protocols](BENCH.md), [open validation](ROADMAP.md) |
 | LLFX, controls, presets | [LLFX workflow](../.agents/skills/compute-llfx/SKILL.md), [DSP index](DSP-INDEX.md) | [SDK](../sdk/llfx/README.md), [SPL2 worker](LLFX-SPL2.md), [minimum DMA](../sdk/llfx/MINIMUM-DMA.md), [control coordinates](../sdk/llfx/CONTROLS.md), [LLP](LLP.md) |
 | CPU, DMA, SRAM or audio parity | [Audio and firmware workflow](../.agents/skills/compute-firmware/SKILL.md) | [DMA recovery](DMA-ADAPTIVE-RECOVERY.md), [resource comparison](LLFX-DSP-RESOURCE-COMPARISON.md), [linker layout](../firmware/app.ld), [0.7.7 memory audit](evidence/077-memory/README.md) |

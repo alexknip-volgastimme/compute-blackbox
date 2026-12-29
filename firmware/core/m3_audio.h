@@ -389,6 +389,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M4
     else if (processed_load & LOAD_EFFECTS) {
 #if COMPUTE_M7
+#if COMPUTE_HARDLAB
+        if (hl_state==HL_RUN && !admission_frame) hl.dsp+=frames;
+#endif
         if (guitar_route.raw_input) {
             raw_input_slice=instrument;
             effect_chain_process(&guitar_route,rx,tx,frames);
@@ -456,6 +459,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     else
 #endif
     raw_transfer(m, rx, tx, words);
+#if COMPUTE_HARDLAB
+    if (hl_state==HL_RUN && !admission_frame) hl.output|=tx[0]|tx[1]|tx[words-1];
+#endif
 #if COMPUTE_M7
     clock_frame+=frames;
     unsigned phase=clock_phase+frames*master_bpm;

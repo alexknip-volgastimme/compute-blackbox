@@ -1,6 +1,5 @@
 """Build the headless crates from an immutable upstream tree and the board patch."""
 
-import fcntl
 import hashlib
 import os
 import platform
@@ -16,6 +15,15 @@ URL = "https://github.com/joakimeriksson/fm1-emu.git"
 
 
 def binary(modern=False):
+    override = os.getenv("COMPUMULATOR_MODERN" if modern else "COMPUMULATOR_LEGACY")
+    if override:
+        exe = Path(override).resolve(strict=True)
+        BUILD.mkdir(parents=True, exist_ok=True)
+        return exe
+    if os.name == "nt":
+        raise ValueError("Set COMPUMULATOR_LEGACY or COMPUMULATOR_MODERN to the matching native binary")
+    import fcntl
+
     # Immutable build directories allow concurrent invocations and preserve the
     # binary of a run in progress if the board or frontend is edited meanwhile.
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -23,6 +31,7 @@ def binary(modern=False):
         HERE / "blackbox.patch",
         HERE / "Cargo.toml.in",
         HERE / "Cargo.lock",
+        HERE / "pi32.patch",
         *sorted((HERE / "src").glob("*.rs")),
     ]
     digest = hashlib.sha256()
@@ -70,7 +79,8 @@ def binary(modern=False):
                     ],
                     check=True,
                 )
-                subprocess.run(["git", "-C", src, "apply", str(inputs[0])], check=True)
+                for patch in (inputs[0], inputs[3]):
+                    subprocess.run(["git", "-C", src, "apply", str(patch)], check=True)
                 if modern:
                     # Compile an isolated XIP window for the native AC791N SPL.
                     soc = src / "crates/fm1-soc/src/lib.rs"

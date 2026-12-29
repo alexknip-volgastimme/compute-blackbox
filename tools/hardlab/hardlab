@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ -n "${WSL_INTEROP:-}" || -n "${WSL_DISTRO_NAME:-}" ]]; then
+    if [[ -n "${HARDLAB_BACKUP:-}" ]]; then
+        export HARDLAB_BACKUP="$(wslpath -w "$HARDLAB_BACKUP")"
+        export WSLENV="HARDLAB_BACKUP${WSLENV:+:$WSLENV}"
+    fi
+    exec node.exe tools/hardlab/cli.mjs "$@"
+fi
+exec node tools/hardlab/cli.mjs "$@"

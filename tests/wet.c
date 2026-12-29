@@ -674,6 +674,30 @@ int main(int argc, char **argv)
                 assert(plan_graph_for(&fx_live,0,-1,90,0,DMA_RECOVER).mode!=DMA48_8);
             }
         }
+        // A quiet fixed window must not erase the full trial verdict.
+        {
+            GraphTiming saved=*cached;
+            unsigned bit=1u<<DMA48_16;
+            cached->probe_failed|=bit;
+            cached->budget|=bit;
+            cached->clean[DMA48_16]=0;
+            fixed_mode=DMA48_16;
+            run_periods(64);
+            assert(cached->clean[DMA48_16]==SHORT_PROVEN_BLOCKS);
+            assert(cached->probe_failed&cached->budget&bit);
+            fixed_mode=-1;
+            *cached=saved;
+        }
+        // Rechecking a parked graph must not provoke another known
+        // short failure. The selected size still needs a fresh trial.
+        cached->budget=0xf8;
+        assert(park_preset_audio()==DMA48_16);
+        unsigned previous_trials=dma_admission.attempts;
+        assert(!fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(!dma_admission.per_mode[DMA48_8]);
+        assert(dma_admission.per_mode[DMA48_16]==PROBE_ACCEPTED);
+        mode_is(16);
         // A live failure that already bounced back to 16 must remain
         // guarded across a same-key recall, until real relief arrives.
         cached->probe_failed=0;
@@ -712,6 +736,19 @@ int main(int argc, char **argv)
             fresh->probe_failed=short_bit;
         }
         assert(!usb_baseline && find_timing(&live->key)==live);
+        // A 110% witness is within the provisional allowance. Even when
+        // quiet now, an unpinned recall must qualify it before publication.
+        assert(park_preset_audio()==DMA48_8);
+        live->faults=live->budget=live->probe_failed=0;
+        live->paired[DMA48_8]=SHORT_PROVEN_BLOCKS;
+        live->window[DMA48_8]=4000;
+        live->demand[DMA48_8]=4400;
+        DmaDecision provisional=plan_graph(&recalled,0,-1,90);
+        assert(provisional.mode==DMA48_8 && provisional.over_period);
+        previous_trials=dma_admission.attempts;
+        assert(!fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(live->demand[DMA48_8]==4400 && live->window[DMA48_8]==4000);
         puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }

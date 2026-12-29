@@ -40,7 +40,7 @@ static inline __attribute__((always_inline)) unsigned alnk_banks(void)
     return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);
 }
 
-#if COMPUTE_M7
+#if COMPUTE_M7 || COMPUTE_BARE
 static void alnk_clear_pending_pair(void)
 {
     // ALNK0 CON2: the SDK acknowledges each pending channel with its low
@@ -51,3 +51,48 @@ static void alnk_clear_pending_pair(void)
 #endif
 
 static void dma_sync(void) { __asm__ volatile("csync" ::: "memory"); }
+
+#if COMPUTE_PHASE || (COMPUTE_UNIFIED && COMPUTE_BLE && !COMPUTE_BARE)
+#define ALNK_PAIRED 1
+// WL82 ALNK0. iis_open has set the format, addresses and length.
+// dma_alloc has cleared both rings. For this SDK, a zero mask advances
+// the driver's lifecycle to running without enabling any DMA channel.
+static int alnk_start_pair(void)
+{
+    volatile uint16_t *channels=(volatile uint16_t *)0x12e04u;
+    if (*channels & 0x1111u) return 0;
+    iis_channel_on(0,0);
+    alnk_clear_pending_pair();
+    *channels |= 0x11u;
+    dma_sync();
+    return (*channels & 0x1111u)==0x11u;
+}
+
+// ALNK IRQ and amplifier already off. Cutting both channels between the
+// RX and TX sample strobes can leave a one-frame offset on the NEXT open.
+// Wait for a TX bank edge, then stop in the same frame. TIMER4 is 24 MHz.
+// Leave all other IRQs live while polling. Discard a delayed observation.
+// A missing clock must never prevent driver teardown.
+static void alnk_stop_pair(unsigned period)
+{
+    volatile uint16_t *channels=(volatile uint16_t *)0x12e04u;
+    if ((*channels&0x11u)!=0x11u) return;
+    unsigned start=fm1_ticks(), prev=start, banks=alnk_banks();
+    do {
+        unsigned now=fm1_ticks(), next=alnk_banks();
+        if ((next^banks)&2) {
+            fm1_irq_off();
+            if (fm1_ticks()-prev<100) {
+                while (fm1_ticks()-now<100) {}
+                *channels &= ~0x11u;
+                dma_sync();
+                fm1_irq_on();
+                break;
+            }
+            fm1_irq_on();
+        }
+        banks=next;
+        prev=now;
+    } while (prev-start<2*period);
+}
+#endif

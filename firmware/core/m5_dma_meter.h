@@ -6,7 +6,14 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t block_window, previous_service;
 #endif
+#if COMPUTE_M7 && COMPUTE_ADAPTIVE
+    // Saturation is 32 pairs. Keep the epoch-local late-burst witness in
+    // the space previously occupied by four full-width boolean/counter words.
+    uint8_t have_peak, have_gap, consecutive, split_valid, late_count;
+    uint32_t first_late,last_late;
+#else
     unsigned have_peak, have_gap, consecutive, split_valid;
+#endif
 } DmaMeter;
 static DmaMeter dma_meter;
 

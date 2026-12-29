@@ -409,7 +409,11 @@ static int store_erase(uint32_t addr)
     return fl_erase4k(addr, &ticks);
 }
 #endif
+#if COMPUTE_BARE
+static void ota_show(uint32_t step, int32_t code) { (void)step; (void)code; }
+#else
 #include "../hardware/ota_display.h"
+#endif
 static void ota_commit(const uint8_t *parm)
 {
     guard.pending = 0;
@@ -427,8 +431,10 @@ static void recovery(void)
     mute_hardware();
     guard.pending = 0;
     guard.failed = 0;
+#if !COMPUTE_BARE
     lcd_rect(8, 218, 224, LCD_FONT_HEIGHT, BLK);
     lcd_text(8, 218, "USB ROM recovery", WHT, BLK, 1);
+#endif
     usb_detach();
     fm1_delay_ms(30);
     fm1_enter_uboot();
@@ -444,6 +450,7 @@ static void update_init(void)
 #endif
     flash_ok = (id & 0xff) == 0x14;
 #if COMPUTE_LIB6
+#if !COMPUTE_BARE
     // Interrupts are still off. A missing UID just disables persistence.
     uint8_t uid[16];
     if (flash_ok && !FL_FAR(fl_uid_ram)(uid)) {
@@ -451,6 +458,7 @@ static void update_init(void)
         if (part && part!=UINT32_MAX)
             hint_log.scope=preset_hash(fm1_cpu1_bar.build ^ M6_APP_LO,uid,sizeof uid);
     }
+#endif
     if (flash_ok && ota_boot_cleanup()<0) flash_ok=0;
 #else
     if (flash_ok) ota_boot_cleanup();
@@ -498,6 +506,8 @@ static void update_service(void)
     editor_events_service(transfer_busy,0,usb_ms);
 #endif
 #endif
+#elif COMPUTE_BARE
+    bare_service();
 #else
     ota_service();
 #endif

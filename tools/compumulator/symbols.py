@@ -1,6 +1,7 @@
 """Read pi32v2 ELF32 load images, symbols and debug structure offsets."""
 
 import os
+import sys
 import re
 import struct
 import subprocess
@@ -31,7 +32,8 @@ def debug_fields(elf):
     # The toolchain emits DWARF 4. Read the actual structures for this build,
     # including anonymous and nested ones (their layouts change between M5/M8).
     output = subprocess.check_output(
-        ["readelf", "--debug-dump=info", elf],
+        ([sys.executable, os.environ["COMPUMULATOR_READELF"]] if os.getenv("COMPUMULATOR_READELF") else ["readelf"])
+        + ["--debug-dump=info", elf],
         text=True,
         env={**os.environ, "LC_ALL": "C"},
         errors="replace",

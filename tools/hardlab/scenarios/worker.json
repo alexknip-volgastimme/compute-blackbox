@@ -1,0 +1,15 @@
+{
+  "build": "f58d71c80fea",
+  "modules": [
+    "../../../web/modules/pedal-effects-v1/spektralmaschine.llfx"
+  ],
+  "dma": 8,
+  "dsp_limit": 80,
+  "overclock": "off",
+  "signal": "physical",
+  "durationMs": 10000,
+  "hashes": [
+    "ecd148f2d046d5e2366c161d016cc291e5a23e65faa767b6343d5e3f162729bf"
+  ],
+  "requireWorker": true
+}

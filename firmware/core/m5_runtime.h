@@ -1040,7 +1040,18 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     inst->process(inst->state, inst->value, stereo, frames);
 #endif
 #if COMPUTE_ADAPTIVE
-    fx_budget_observe(inst,frames,fm1_ticks()-begin,key);
+    unsigned spent=fm1_ticks()-begin;
+    fx_budget_observe(inst,frames,spent,key);
+#if COMPUTE_PROBE
+    if (hl_state==HL_RUN && !admission_frame) {
+        for (unsigned k=0;k<4;k++) if (fx_live.slot[k]==inst) {
+            unsigned *p=probe_slots[k];
+            ++p[0]; p[1]+=spent;
+            if (spent>p[2]) p[2]=spent;
+            break;
+        }
+    }
+#endif
 #endif
 #if COMPUTE_WET
     inst->value[FX_CONTROL_BYTES]=0; // synchronous discontinuity consumed
