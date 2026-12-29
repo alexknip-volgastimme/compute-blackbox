@@ -28,6 +28,16 @@ static union {
 #define hl_pcm probe_buffer.pcm
 static volatile unsigned probe_trace,probe_valid,probe_busy,probe_sink;
 static unsigned probe_slots[4][3];
+// One signed split IRQ sample from each epoch. Positive means RX first.
+// 0 is coalesced, INT32_MIN is unavailable. Foreground freezes trial rows.
+typedef struct {
+    int32_t gap;
+    uint16_t epoch,frames,causes,result;
+    uint32_t peak,window;
+} PhaseRow;
+static PhaseRow probe_phase[6],probe_real;
+static unsigned probe_attempt;
+unsigned probe_reference;
 static inline void probe_callback(unsigned dir,unsigned tick,unsigned banks)
 {
     if (!probe_trace) return;

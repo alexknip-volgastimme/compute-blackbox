@@ -71,6 +71,21 @@ void graph_transfer(Master *m, int32_t *pcm, unsigned words)
         }
         return;
     }
+#if COMPUTE_PROBE
+    extern unsigned probe_reference;
+    if (probe_reference&2) {
+        for (unsigned i=0;i<words;i+=2) {
+            if (m->remaining)
+                m->gain=--m->remaining ? m->gain+m->increment : m->target;
+            for (unsigned ch=0;ch<2;ch++) {
+                int32_t scaled=(int32_t)((int64_t)pcm[i+ch]*m->gain/GAIN_ONE);
+                pcm[i+ch]=audio_clip24(scaled);
+                if (scaled!=pcm[i+ch]) m->clipped=1;
+            }
+        }
+        return;
+    }
+#endif
     for (unsigned i = 0; i < words; i += 2) {
         if (m->remaining)
             m->gain = --m->remaining ? m->gain + m->increment : m->target;

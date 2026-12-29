@@ -111,6 +111,11 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
     }
     history->retry=0;
     dma_admission.attempts++;
+#if COMPUTE_PROBE
+    probe_attempt=dma_admission.attempts;
+    probe_real=(PhaseRow){0};
+    memset(probe_phase+1,0,5*sizeof *probe_phase);
+#endif
 #if DMA_EVIDENCE
     decision->event.trial=PROBE_RESOURCES;
 #endif
@@ -308,7 +313,18 @@ restore:
                 begin=fm1_ticks();
             }
 #endif
+#if COMPUTE_PROBE
+            unsigned before_trial=probe_phase[0].epoch;
+#endif
             unsigned detail=measure_route(mode,budget,reserve,test_nam,cab!=NULL);
+#if COMPUTE_PROBE
+            PhaseRow *row=probe_phase+mode-DMA48_64+1;
+            *row=probe_phase[0].epoch==before_trial ?
+                (PhaseRow){.frames=modes[mode].frames,.gap=INT32_MIN} : probe_phase[0];
+            row->result=dma_admission.result;
+            row->peak=dma_admission.peak;
+            row->window=dma_admission.interval;
+#endif
 #if COMPUTE_HARDLAB
             if (begin) {
                 unsigned duration=fm1_ticks()-begin;
@@ -385,8 +401,18 @@ restore:
         }
         // These commits are owned by commit_latency after successful startup.
         fm1_irq_on();
+#if COMPUTE_PROBE
+        unsigned before_real=probe_phase[0].epoch;
+#endif
         int started=start_banks(mode,OPEN_TRIAL,&faults);
         fm1_irq_off();
+#if COMPUTE_PROBE
+        probe_real=probe_phase[0].epoch==before_real ?
+            (PhaseRow){.frames=modes[mode].frames,.gap=INT32_MIN} : probe_phase[0];
+        probe_real.result=PROBE_START;
+        probe_real.peak=dma_meter.peak;
+        probe_real.window=dma_meter.have_gap ? dma_meter.gap : ~0u;
+#endif
         if (started && stats[mode].faults==faults &&
             (!test_nam || (worker_online() && !nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
             if (cab) spl.bound=1;
@@ -403,6 +429,9 @@ restore:
             decision->headroom=headroom;
             decision->warning=demand>history->window[mode]*limit/100;
             decision->reason=decision->warning ? "DSP LIMIT exceeded" : "DMA trial passed";
+#if COMPUTE_PROBE
+            probe_real.result=PROBE_ACCEPTED;
+#endif
             dma_admission.selected=modes[mode].frames;
             return FX_OK;
         }

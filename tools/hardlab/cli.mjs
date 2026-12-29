@@ -21,12 +21,12 @@ const dir=process.env.HARDLAB_BACKUP;
 function help() {
   if(["help","--help",undefined].includes(cmd)) {
     return {
-      read:["detect","status","telemetry","info","download","backup [manifest]"],
+      read:["detect","status","telemetry","phase","info","download","backup [manifest]"],
       guarded:["bare run [--dry-run]","bare rollback","verify [--idle]","restore","flash diagnostic|candidate|rollback [--dry-run]","reboot","nor"],
       runtime:["chain FILE [OPTIONS]","preset N","scene N","parameter SLOT INDEX VALUE","bypass SLOT 0|1",
         "ram SLOT FILE","install SLOT FILE","temp","remove SLOT","add|replace SLOT ID VERSION",
         "route JSON","clock 360|auto|396","dma minimal|8|16|32|64|128 [LIMIT]","usb SEND RETURN"],
-      measurement:["probe","resume","reset","arm SIGNAL","start LENGTH MS","stop","run FILE [OPTIONS]",
+      measurement:["probe","resume","reference MASK","reset","arm SIGNAL","start LENGTH MS","stop","run FILE [OPTIONS]",
         "quick NAME","dma-lab NAME ...","matrix [OPTIONS] NAME ..."],
       offline:["model DIRECTORY","compare HARDWARE REFERENCE"],
       manual:"docs/HARDLAB.md"
@@ -42,6 +42,16 @@ async function execute(d) {
   if(cmd==="download") return diag.download(d.link);
   if(cmd==="backup") return backup(d,args[0]);
   const b=await safety(d,dir);
+  if(cmd==="phase") return diag.phase(d.link);
+  if(cmd==="reference") {
+    const mask=Number(args[0]);
+    assert(Number.isInteger(mask) && mask>=0 && mask<=3);
+    await diag.info(d.link);
+    await diag.request(d.link,36,[mask]);
+    const state=await diag.phase(d.link);
+    assert.equal(state.reference,mask);
+    return state;
+  }
   if(cmd==="probe") return probe(d,b,args[0]==="--resume-empty");
   if(cmd==="resume") return resume(d,b);
   if(cmd==="verify") return verify(d,b,args[0]==="--idle");

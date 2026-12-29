@@ -87,12 +87,38 @@ export function decode(data) {
     sourceFetchUsPerBlock:h.pairs?h.sourceTicks/h.pairs/24:null,
     recorderUsPerIRQ:h.irqs?h.overhead/h.irqs/24:null};
 }
+export function decodePhase(data) {
+  const b=Buffer.from(data);
+  assert.equal(b.length,128);
+  const tags=["lateRx","lateTx","repeatRx","repeatTx","unpaired","expired","address","active","slice","reclaimed","service","irq"];
+  const rows=Array.from({length:6},(_,i)=>{
+    const at=i*20, gap=b.readInt32LE(at), u=k=>b.readUInt16LE(at+k);
+    const value=b.readUInt32LE(at+16);
+    return {epoch:u(4),frames:u(6),splitTicks:gap===-2147483648?null:gap,
+      causes:tags.filter((_,k)=>u(8)&1<<k),result:u(10),peak:b.readUInt32LE(at+12),
+      ...(i?{window:value}:{gapProxy:value===0xffffffff?null:value})};
+  });
+  return {attempt:b.readUInt32LE(120),reference:b.readUInt32LE(124),
+    current:rows[0],trials:rows.slice(1).filter(r=>r.result).sort((a,b)=>a.epoch-b.epoch)};
+}
+export async function phase(link) {
+  const page=await request(link,35);
+  const state=decodePhase(page);
+  if(process.env.HARDLAB_PHASE==="2") {
+    const real=Buffer.from(await request(link,37));
+    assert.equal(real.length,20);
+    const row=decodePhase(Buffer.concat([real,Buffer.alloc(108)])).current;
+    state.selected=row.result?row:null;
+  }
+  return state;
+}
 export async function download(link) {
   const {state}=await info(link);
   assert.equal(state,3,"Measurement is not frozen");
   const parts=[];
   for(let i=0;i<10;i++) parts.push(Buffer.from(await request(link,16+i)));
   const record=decode(Buffer.concat(parts));
+  if(["1","2"].includes(process.env.HARDLAB_PHASE)) record.phase=await phase(link);
   if(process.env.HARDLAB_PROBE==="1") {
     const b=Buffer.from(await request(link,34));
     assert.equal(b.length,48);

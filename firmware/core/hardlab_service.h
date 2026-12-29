@@ -112,6 +112,27 @@ static void hl_request(const uint8_t *p,unsigned n)
         memcpy(reply+8,probe_buffer.irq+(op-40)*4,128);
         count=128; rc=FX_OK; goto done;
     }
+    if (op==35 && n==7 && hl_state!=HL_RUN) {
+        _Static_assert(sizeof probe_phase==120,"phase page");
+        fm1_irq_off();
+        PhaseRow live=probe_phase[0];
+        live.peak=dma_meter.peak;
+        live.window=dma_meter.have_gap ? dma_meter.gap : ~0u;
+        fm1_irq_on();
+        memcpy(reply+8,&live,20);
+        memcpy(reply+28,probe_phase+1,100);
+        memcpy(reply+128,&probe_attempt,4);
+        memcpy(reply+132,&probe_reference,4);
+        count=128; rc=FX_OK; goto done;
+    }
+    if (op==37 && n==7 && hl_state!=HL_RUN) {
+        memcpy(reply+8,&probe_real,sizeof probe_real);
+        count=sizeof probe_real; rc=FX_OK; goto done;
+    }
+    if (op==36 && n==8 && p[7]<4 && !hl_state && !probe_trace) {
+        probe_reference=p[7];
+        rc=FX_OK; goto done;
+    }
     if (op==34 && n==7 && hl_state==HL_DONE) {
         memcpy(reply+8,probe_slots,sizeof probe_slots);
         count=sizeof probe_slots; rc=FX_OK; goto done;

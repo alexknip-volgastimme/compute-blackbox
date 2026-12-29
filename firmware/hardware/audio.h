@@ -18,6 +18,9 @@ void audio_fault(AudioStats *s,unsigned cause)
 #endif
     ++s->faults;
     ++audio_faults.causes[cause];
+#if COMPUTE_PROBE
+    probe_phase[0].causes|=1u<<cause;
+#endif
     audio_faults.transition_count+=audio_phase!=0;
     audio_faults.last_cause=cause+1;
     audio_faults.last_frames=(unsigned)active_mode<MODE_COUNT ? modes[active_mode].frames : 0;
@@ -96,7 +99,11 @@ static void callback(Direction dir, uint8_t *data, int len)
 #if !COMPUTE_TRACE
     // RX-first only retained a pointer. No TX store to verify. Keep the
     // barrier and check both actual banks again when the partner arrives.
-    if (!written && completed==s->transfers) return;
+    if (!written && completed==s->transfers
+#if COMPUTE_PROBE
+        && !(probe_reference&1)
+#endif
+    ) return;
 #endif
     unsigned after = alnk_banks();
     if (completed != s->transfers) {
@@ -150,6 +157,9 @@ void fm1_alnk0_irq(void)
     uint32_t transfers = s->transfers, faults = s->faults;
     uint32_t since = dma.since;
     int split = dma.pending[RX] || dma.pending[TX];
+#if COMPUTE_PROBE
+    int tx_first=dma.pending[TX]!=0;
+#endif
 #endif
     iis_irq_handler(0);
     uint32_t end = fm1_ticks();
@@ -166,6 +176,10 @@ void fm1_alnk0_irq(void)
     if (s->transfers != transfers) {
         if (!split || (dma_meter.split_valid && dma.since == since)) {
             dma_meter_block(split ? dma_meter.split_start : begin, end, dma.mode->period_ticks);
+#if COMPUTE_PROBE
+            if (dma_meter.consecutive==3 && probe_phase[0].gap==INT32_MIN)
+                probe_phase[0].gap=!split ? 0 : tx_first ? dma_meter.split_start-begin : begin-dma_meter.split_start;
+#endif
 #if COMPUTE_HWDSP
             observed=1;
 #endif
@@ -188,7 +202,11 @@ void fm1_alnk0_irq(void)
 #if COMPUTE_ADAPTIVE
     int paired = s->transfers != transfers && dma_meter.consecutive;
     unsigned demand = paired ? dma_meter.last_service : elapsed;
-    if (paired || s->faults != faults)
+    if (paired || s->faults != faults
+#if COMPUTE_PROBE
+        || (probe_reference&1)
+#endif
+    )
         adaptive_observe(demand, paired, s->faults != faults);
 #endif
 #if COMPUTE_HARDLAB
@@ -304,6 +322,9 @@ static void reset_audio_epoch(unsigned id)
     ++hd_audio_epoch;
 #endif
     const AudioMode *mode = &modes[id];
+#if COMPUTE_PROBE
+    probe_phase[0]=(PhaseRow){.gap=INT32_MIN,.epoch=probe_phase[0].epoch+1,.frames=mode->frames};
+#endif
     dma = (DmaPair){ .mode = mode, .stats = &stats[id],
                      .base = {jl_heap + 2 * mode->words, jl_heap} };
     master.gain = master.target = master.increment = master.remaining = 0;
