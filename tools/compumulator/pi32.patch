@@ -1,0 +1,91 @@
+--- a/crates/fm1-core/src/lib.rs
++++ b/crates/fm1-core/src/lib.rs
+@@ -7973,4 +7973,16 @@
+ /// it: XIP's cache (fm1_soc's `XipCache`) and load-use stalls.
+ fn op_cost8(f: &Fast, len: u8, taken: bool, back: bool) -> u32 {
++    // Opt-in Black Box sensitivity model. Costs include unresolved loop
++    // dependencies. Never scale the core clock or all instructions together.
++    static PROBE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *PROBE.get_or_init(|| std::env::var("COMPUMULATOR_PI32").as_deref() == Ok("probe")) {
++        match *f {
++            Fast::DecBr { .. } if taken && back => return 60,
++            Fast::LdIdx { .. } => return 32,
++            Fast::FOp { op: 7 | 8, .. } => return 32,
++            Fast::FOp { op: 0..=2, .. } => return 20,
++            _ => {}
++        }
++    }
+     let br = if back { 38 } else { 52 };
+     let mask = |m: u16| m.count_ones();
+--- a/crates/fm1-soc/src/periph.rs
++++ b/crates/fm1-soc/src/periph.rs
+@@ -316,4 +316,6 @@
+     alnk_half: u32,
+     alnk_next: u64,
++    split_alnk: bool,
++    alnk_tx: u64,
+     /// Interleaved L/R 16-bit samples played so far.
+     pub audio: Vec<i16>,
+@@ -500,4 +502,6 @@
+             alnk_half: 0,
+             alnk_next: u64::MAX,
++            split_alnk: matches!(std::env::var("COMPUMULATOR_PI32").as_deref(), Ok("phase" | "probe")),
++            alnk_tx: u64::MAX,
+             audio: Vec::new(),
+             audio_halves: 0,
+@@ -655,5 +659,5 @@
+     /// The next cycle at which something timed happens.
+     fn next_event(&self) -> u64 {
+-        let mut n = self.t5_next.min(self.alnk_next).min(self.tick_next).min(self.spi2_next).min(self.adc_next).min(self.spi1_irq_at);
++        let mut n = self.t5_next.min(self.alnk_next).min(self.alnk_tx).min(self.tick_next).min(self.spi2_next).min(self.adc_next).min(self.spi1_irq_at);
+         n = n.min(self.uart.next).min(self.uart.ot_next).min(self.usb_next).min(self.wdt_at);
+         for t in &self.tmr {
+@@ -722,5 +726,15 @@
+             }
+         }
+-        if self.cycles >= self.alnk_next && self.board == crate::Board::BlackBox {
++        // A second channel completion shares the original RX deadline.
++        // Transfer TX only at its own edge. One output block per pair.
++        if self.cycles >= self.alnk_tx && self.alnk_tx != u64::MAX {
++            let b = &mut self.blackbox;
++            let tx = b.adr[0].wrapping_add((b.active & 1) * b.last_words * 4);
++            due.duplex = Some((None, Some(tx), b.last_words));
++            b.active ^= 1;
++            self.alnk_pend |= 0x10;
++            self.alnk_tx = u64::MAX;
++            b.blocks += 1;
++        } else if self.cycles >= self.alnk_next && self.board == crate::Board::BlackBox {
+             let words = self.alnk_len;
+             let enabled = (self.alnk_con1 & 1) | ((self.alnk_con1 >> 3) & 2);
+@@ -731,5 +745,6 @@
+                 let bank = |ch: usize| (enabled & (1 << ch) != 0)
+                     .then(|| b.adr[ch].wrapping_add(((b.active >> ch) & 1) * words * 4));
+-                due.duplex = Some((bank(1), bank(0), words));
++                let split = self.split_alnk && enabled == 3 && b.rate == 48000 && words >= 16;
++                due.duplex = Some((bank(1), if split { None } else { bank(0) }, words));
+                 if self.alnk_pend & (enabled << 4) != 0 {
+                     if unmasked { b.overruns += 1; } else { b.masked_overruns += 1; }
+@@ -740,7 +755,14 @@
+                     b.next_deadline = self.alnk_next + period;
+                 }
+-                self.alnk_pend |= enabled << 4;
+-                b.active ^= enabled;
+-                b.blocks += 1;
++                if split {
++                    // Effective callback phase on Legacy, not a sampled pin edge.
++                    self.alnk_tx = self.alnk_next + self.hz * 80 / 24_000_000;
++                    self.alnk_pend |= 0x20;
++                    b.active ^= 2;
++                } else {
++                    self.alnk_pend |= enabled << 4;
++                    b.active ^= enabled;
++                    b.blocks += 1;
++                }
+                 b.last_words = words;
+                 b.boundary = self.alnk_next;
+@@ -1262,4 +1284,5 @@
+                 } else if v & 0x800 == 0 {
+                     self.alnk_next = u64::MAX;
++                    self.alnk_tx = u64::MAX;
+                 }
+             }

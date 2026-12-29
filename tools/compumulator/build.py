@@ -31,6 +31,7 @@ def binary(modern=False):
         HERE / "blackbox.patch",
         HERE / "Cargo.toml.in",
         HERE / "Cargo.lock",
+        HERE / "pi32.patch",
         *sorted((HERE / "src").glob("*.rs")),
     ]
     digest = hashlib.sha256()
@@ -78,7 +79,8 @@ def binary(modern=False):
                     ],
                     check=True,
                 )
-                subprocess.run(["git", "-C", src, "apply", str(inputs[0])], check=True)
+                for patch in (inputs[0], inputs[3]):
+                    subprocess.run(["git", "-C", src, "apply", str(patch)], check=True)
                 if modern:
                     # Compile an isolated XIP window for the native AC791N SPL.
                     soc = src / "crates/fm1-soc/src/lib.rs"
