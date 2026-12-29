@@ -14,10 +14,11 @@ export async function locked(action) {
   try { return await action(); } finally { server.close(); }
 }
 
-export async function connect() {
+export async function connect({identify,bare=false}={}) {
   const midi=(await import("@julusian/midi")).default;
   const raw=nodeMidiAccess(midi);
-  const ports=side=>[...raw[side].values()].filter(p=>/compute|black.?box|openpocket|ota-|m-vave/i.test(p.name) && !/bluetooth/i.test(p.name));
+  const ports=side=>[...raw[side].values()].filter(p=>(/compute|black.?box|openpocket|ota-|m-vave/i.test(p.name) ||
+    (bare || identify) && /hortator/i.test(p.name)) && !/bluetooth/i.test(p.name));
   const access=Object.fromEntries(["inputs","outputs"].map(side=>[side,{values(){
     const list=ports(side);
     if(list.length>1) throw Error("Multiple candidate USB ports. Connect one Black Box.");
@@ -29,7 +30,8 @@ export async function connect() {
     if(!dev) throw Error("No handshake. Check USB and close MIDI clients. Inputs: "+updater.seen());
     const {id,link}=dev;
     const identity={protocol:id.text,input:link.input.name,output:link.output.name,loader:IS_OTA(id)};
-    if(!identity.loader) {
+    if(!identity.loader && identify) identity.firmware=(await identify(link)).firmware;
+    else if(!identity.loader) {
       const caps=await fx.effectCapabilities(link,true);
       identity.firmware=await readFirmwareInfo(link,caps.firmwareInfoAvailable,true);
       identity.capabilities={...caps,...await fx.executionCapabilities(link,true)};

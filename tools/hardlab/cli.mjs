@@ -11,7 +11,7 @@ import {probe,resume} from "./probe.mjs";
 import {matrix} from "./matrix.mjs";
 import {graph,run,scenario} from "./run.mjs";
 import {snapshot} from "./telemetry.mjs";
-import {update} from "./ota.mjs";
+import {update,bareLab} from "./ota.mjs";
 import * as diag from "./diagnostic.mjs";
 import assert from "node:assert/strict";
 
@@ -22,7 +22,7 @@ function help() {
   if(["help","--help",undefined].includes(cmd)) {
     return {
       read:["detect","status","telemetry","info","download","backup [manifest]"],
-      guarded:["verify [--idle]","restore","flash diagnostic|candidate|rollback [--dry-run]","reboot","nor"],
+      guarded:["bare run [--dry-run]","bare rollback","verify [--idle]","restore","flash diagnostic|candidate|rollback [--dry-run]","reboot","nor"],
       runtime:["chain FILE [OPTIONS]","preset N","scene N","parameter SLOT INDEX VALUE","bypass SLOT 0|1",
         "ram SLOT FILE","install SLOT FILE","temp","remove SLOT","add|replace SLOT ID VERSION",
         "route JSON","clock 360|auto|396","dma minimal|8|16|32|64|128 [LIMIT]","usb SEND RETURN"],
@@ -101,6 +101,7 @@ async function execute(d) {
 try {
   validate(cmd,args);
   const result=help()??(cmd==="model"?model(...args):cmd==="compare"?compare(...args):await locked(async()=>{
+    if(cmd==="bare") return bareLab(args[0],args.includes("--dry-run"),dir);
     const d=await connect();
     try { return await execute(d); }
     finally {d.close();}

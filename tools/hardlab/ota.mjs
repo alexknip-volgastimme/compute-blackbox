@@ -5,9 +5,10 @@ import {join,resolve} from "node:path";
 import {ufwEntries} from "../../web/pxpkg.js";
 import {checkRefresh} from "../../web/storage.js";
 import {connect,live} from "./device.mjs";
-import {packageFor,root,read} from "./safety.mjs";
+import {packageFor,root,read,save,stamp,safety} from "./safety.mjs";
 import {info,reboot} from "./diagnostic.mjs";
 import {snapshot} from "./telemetry.mjs";
+import {check,inspect,sweep} from "./bare-protocol.mjs";
 
 function section(pkg,type) {
   const e=ufwEntries(pkg.image).find(e=>e.type===type);
@@ -58,18 +59,22 @@ export async function update(d,b,target,dry=false) {
     d.close();
     return reconnect(identity.firmware,true,b.baseline);
   }
-  const back=target==="rollback",candidate=target==="candidate";
+  const back=target==="rollback",candidate=target==="candidate",bare=target==="bare";
+  if(bare) {
+    assert.equal(identity.firmware.profile,"Legacy");
+    checkBoot(identity,b.rollback.manifest,b.baseline,current.state);
+  }
   const variant=identity.firmware.profile==="Legacy"?"m12-unified":"m12-modern";
-  const dir=resolve(root,"build/hardlab",candidate?"control":"hardlab",variant);
+  const dir=resolve(root,"build/hardlab",bare?"bare":candidate?"control":"hardlab",variant);
   const next=back?b.rollback:await packageFor(join(dir,"manifest.json"),identity);
   const {manifest,pkg,entry}=next;
-  assert(back || candidate || target==="diagnostic","Unknown local package");
+  assert(back || candidate || bare || target==="diagnostic","Unknown local package");
   assert.equal(manifest.version,b.rollback.manifest.version);
   assert.equal(pkg.product,identity.protocol);
   assert.deepEqual(section(pkg,100),section(b.rollback.pkg,100),"Loader differs from rollback");
   if(!back) {
     assert.notEqual(manifest.build,b.rollback.manifest.build);
-    assert.equal(entry.file,candidate?"CONTROL-BlackBox.fwsc":"HARDLAB-BlackBox.fwsc");
+    assert.equal(entry.file,bare?"BARE-BlackBox.fwsc":candidate?"CONTROL-BlackBox.fwsc":"HARDLAB-BlackBox.fwsc");
     const report=read(join(dir,"preflight.json"));
     assert(report.sha256===entry.sha256 && report.original===b.rollback.entry.sha256 &&
            report.backup===b.ready.sha256 && report.build===manifest.build && report.status==="PASS","Run preflight for this pair");
@@ -80,6 +85,12 @@ export async function update(d,b,target,dry=false) {
   const after=await live(d);
   assert(after.dma && !after.dirty && after.rev===current.state.rev && after.bank===current.state.bank &&
     after.library===current.state.library,"State changed during storage check");
+  await transfer(d,pkg);
+  if(bare) return bareConnection(manifest.build);
+  return reconnect(manifest,!back && !candidate,b.baseline);
+}
+
+async function transfer(d,pkg) {
   try {
     await d.updater.installOn(d.dev,pkg.image,pkg.product,(step,n)=>{
       if(step==="loader" || step==="reboot") d.close();
@@ -88,11 +99,59 @@ export async function update(d,b,target,dry=false) {
   } catch(e) {
     d.close();
     await wait(1500);
-    const probe=await connect().catch(()=>null);
+    const probe=await connect().catch(()=>connect({identify:inspect}).catch(()=>null));
     const state=probe?.identity;
     probe?.close();
     throw Error(e.message+" Current state "+JSON.stringify(state??"unknown")+". No automatic retry.");
   }
   d.close();
-  return reconnect(manifest,!back && !candidate,b.baseline);
+}
+
+async function bareConnection(build) {
+  let last;
+  for(let i=0;i<8;i++) {
+    await wait(750);
+    let next;
+    try { next=await connect({identify:inspect}); }
+    catch(e) { last=e; continue; }
+    if(next.identity.protocol==="BlackBox_976" && next.identity.firmware?.build===build) return next;
+    next.close();
+    throw Error("Unexpected device after bare OTA");
+  }
+  throw last;
+}
+
+export async function bareLab(command,dry,dir) {
+  const base=resolve(root,"build/hardlab/bare/m12-unified");
+  const report=read(join(base,"preflight.json"));
+  const path=join(base,stamp()+".json");
+  let probe;
+  if(command==="rollback") probe=await bareConnection(report.build);
+  else {
+    const d=await connect({bare:true});
+    try {
+      const result=await update(d,await safety(d,dir),"bare",dry);
+      if(dry) return result;
+      probe=result;
+    } finally { d.close(); }
+  }
+  try {
+    const b=await safety(probe,dir);
+    assert.equal(report.original,b.ready.rollback);
+    assert.equal(report.backup,b.ready.sha256);
+    let failure;
+    if(command==="run") {
+      try {
+        const data=await sweep(probe.link);
+        save(path,data);
+        check(data,report.build,read(join(report.evidence,"model.json")));
+      } catch(e) { failure=e; }
+    }
+    // Require a fresh, matching reply even on a failed or incomplete sweep.
+    assert.equal((await inspect(probe.link)).firmware.build,report.build);
+    await transfer(probe,b.rollback.pkg);
+    const restored=await reconnect(b.rollback.manifest,false,b.baseline);
+    if(failure) throw Error("Restored "+restored.identity.firmware.build+". Probe failed: "+failure.message);
+    return {path:command==="run"?path:undefined,restored};
+  } finally { probe.close(); }
 }

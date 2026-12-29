@@ -8,6 +8,11 @@ export function validate(cmd,args) {
     add:3,replace:3,parameter:3};
   const invalid="Invalid arguments. See hardlab help.";
   if(cmd===undefined) return;
+  if(cmd==="bare") {
+    assert(args.length===1 && ["run","rollback"].includes(args[0]) ||
+      args.length===2 && args[0]==="run" && args[1]==="--dry-run",invalid);
+    return;
+  }
   if(cmd==="flash") {
     assert(["diagnostic","candidate","rollback"].includes(args[0]) &&
       (args.length===1 || args.length===2 && args[1]==="--dry-run"),invalid);

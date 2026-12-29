@@ -17,6 +17,10 @@ import {unpack7} from "../web/pxota.js";
 test("reject unknown flags before opening MIDI",()=>{
   validate("flash",["diagnostic","--dry-run"]);
   validate("flash",["candidate","--dry-run"]);
+  validate("bare",["run","--dry-run"]);
+  validate("bare",["rollback"]);
+  assert.throws(()=>validate("bare",["rollback","--dry-run"]));
+  assert.throws(()=>validate("flash",["bare"]));
   assert.throws(()=>validate("flash",["candidate","unsafe"]));
   for(const [cmd,args] of [["restore",["--replace-library","--dry-run"]],["flash",["diagnostic","--dryrun"]],
     ["install",["1","a","--dry-run"]],["reboot",["--dry-run"]],["temp",["typo"]]])

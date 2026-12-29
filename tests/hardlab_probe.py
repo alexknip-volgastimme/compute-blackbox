@@ -4,10 +4,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from elftools.elf.elffile import ELFFile
 
 
 def validate(base):
+    if not __debug__:
+        raise RuntimeError("Enable assertions")
     with (base / "core.o").open("rb") as f:
         obj = ELFFile(f)
         section = obj.get_section_index(".probe.kernel")
@@ -27,7 +30,10 @@ def main():
         raise RuntimeError("Enable assertions")
     base = Path("build/hardlab/hardlab/m12-unified")
     validate(base)
-    out = Path("build/probe") / json.loads((base / "manifest.json").read_bytes())["build"]
+    root = Path("build/probe")
+    root.mkdir(exist_ok=True, parents=True)
+    identity = json.loads((base / "manifest.json").read_bytes())["build"]
+    out = Path(tempfile.mkdtemp(prefix=identity+"-", dir=root))
     def node(fn):
         subprocess.run(["node", "--input-type=module", "-e",
                         f"import {{ {fn} }} from './tools/hardlab/probe.mjs'; {fn}('{out.as_posix()}')"], check=True)
