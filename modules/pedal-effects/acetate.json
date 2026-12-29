@@ -1,0 +1,24 @@
+{
+  "id": "0x41434554",
+  "version": 1,
+  "name": "ACETATE AMP",
+  "category": "AMP",
+  "abi_minor": 5,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 244,
+  "latency_frames": 3,
+  "parameters": [
+    {"name":"CHANNEL","bits":8,"min":0,"max":1,"default":1,"step":1,"choices":["NORMAL","TOP BOOST"]},
+    {"name":"GAIN","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"VOLUME","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"BASS","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"TREBLE","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"CUT","bits":8,"min":0,"max":100,"default":40,"step":1}
+  ],
+  "metadata": {
+    "stable":{"CHANNEL":[0,8],"GAIN":[8,8],"VOLUME":[16,8],"BASS":[24,8],"TREBLE":[32,8],"CUT":[40,8]}
+  }
+}
