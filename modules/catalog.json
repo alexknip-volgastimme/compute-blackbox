@@ -418,20 +418,20 @@
       "addedAt": "2026-12-24T19:58:41Z"
     },
     {
-      "id": 1380669489,
-      "version": 6,
-      "name": "ROCKMAN DIST",
-      "category": "Drive",
+      "id": 1380669505,
+      "version": 1,
+      "name": "ROCKMAN AMP",
+      "category": "Amp",
       "origin": "COMPUTE",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/rockman-dist.llfx",
-      "sha256": "cb4c75c3c0c6511beae8ba0bee8f6be32181813869ad4dbcc52a0ed799523711",
-      "packageBytes": 2504,
-      "stateBytes": 124,
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/rockman-amp.llfx",
+      "sha256": "d3171b460d770180863a02fcd1fce6a052223076f4ef969eb1914350fb737096",
+      "packageBytes": 3382,
+      "stateBytes": 4604,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.8.9",
-      "addedAt": "2026-12-27T16:42:11Z"
+      "addedAt": "2026-12-29T18:56:20Z"
     },
     {
       "id": 1127757889,
