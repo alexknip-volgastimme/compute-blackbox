@@ -772,6 +772,31 @@ static int resume_model(void)
     run_periods(20);
     assert(amp && master.gain && dma.stats->transfers>pairs);
     puts("PASS warm LLP export and bounded MINIMAL recovery after two DMA128 TX reclaims");
+
+    // A split completion can lose its deadline even when its last handler
+    // and both callbacks are shorter than a period. Count the pair once.
+    fm1_irq_off();
+    unsigned cost=simulated_ticks;
+    simulated_ticks=0;
+    split_irq=1;
+    fm1_alnk0_irq();
+    split_irq=2;
+    fm1_alnk0_irq();
+    unsigned base=dma_meter.last_service, misses=runtime_deadline_misses;
+    unsigned calls=(dma.mode->frames+15)/16;
+    assert(base<period);
+    split_irq=1;
+    fm1_alnk0_irq();
+    assert(dma_meter.split_valid);
+    simulated_ticks=(period-base+calls-1)/calls;
+    reclaim=1;
+    split_irq=2;
+    fm1_alnk0_irq();
+    simulated_ticks=cost;
+    reclaim=split_irq=0;
+    assert(dma_meter.last_service>=period && dma_meter.last_service<period+40);
+    assert(runtime_deadline_misses==misses+1 && !dma_meter.consecutive);
+    puts("PASS split pair deadline at first IRQ, single strike on TX reclaim");
     return 0;
 }
 

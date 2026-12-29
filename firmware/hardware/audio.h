@@ -170,7 +170,7 @@ void fm1_alnk0_irq(void)
         audio_fault(s,AF_IRQ);
     }
 #if COMPUTE_M5
-#if COMPUTE_HWDSP
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
     int observed=0;
 #endif
     if (s->transfers != transfers) {
@@ -180,7 +180,7 @@ void fm1_alnk0_irq(void)
             if (dma_meter.consecutive==3 && probe_phase[0].gap==INT32_MIN)
                 probe_phase[0].gap=!split ? 0 : tx_first ? dma_meter.split_start-begin : begin-dma_meter.split_start;
 #endif
-#if COMPUTE_HWDSP
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
             observed=1;
 #endif
         }
@@ -200,8 +200,10 @@ void fm1_alnk0_irq(void)
         dma_meter.consecutive = dma_meter.split_valid = 0;
     }
 #if COMPUTE_ADAPTIVE
-    int paired = s->transfers != transfers && dma_meter.consecutive;
-    unsigned demand = paired ? dma_meter.last_service : elapsed;
+    int paired = observed && dma_meter.consecutive;
+    // A fault breaks the consecutive chain. Still charge a completed split
+    // pair from its first IRQ, once, even with multiple cause flags.
+    unsigned demand = observed ? dma_meter.last_service : elapsed;
     if (paired || s->faults != faults
 #if COMPUTE_PROBE
         || (probe_reference&1)
