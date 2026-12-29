@@ -998,6 +998,15 @@ static void test_serial_window(void)
             assert(plus==(n<FX_SLOTS && n<first+8));
             check_frame(ms+60,51);
         }
+        if (n==8) {
+            // Moving onto the trailing gap previews an effect at rank 8,
+            // not a simultaneous selection of the ninth (+) target.
+            chain_level=CH_DEST; chain_choice=8;
+            panel_dirty=1; frame(ms+=120,51);
+            assert(!serial_first && glass[3][3].bar_color && path_source(8)==0);
+            check_frame(ms+60,51);
+            chain_level=CH_BLOCKS;
+        }
         panel_turn(-1); assert(chain_cursor==CH_TITLE);
         panel_turn(-1); assert(chain_cursor==CH_INPUT);
     }

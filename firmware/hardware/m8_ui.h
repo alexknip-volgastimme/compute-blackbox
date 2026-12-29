@@ -83,9 +83,9 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
         if (y<PATH_SPLIT) lcd_rect(233,y+h-6,2,6,UI_DIM);
         else {
             unsigned left=x ? x : 5, right=x+w==240 ? 235 : x+w;
-            lcd_rect(left,y,right-left,2,UI_DIM);
+            lcd_rect(left,y,right-left,1,UI_DIM);
             if (!x) {
-                lcd_rect(5,y+2,2,3,UI_DIM);
+                lcd_rect(5,y+1,2,4,UI_DIM);
                 for (unsigned i=0;i<3;++i) lcd_rect(2+i,y+5+i,8-2*i,1,UI_DIM);
             }
         }
@@ -282,7 +282,9 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
         if (i==focus) at=n;
         visible[n++]=i;
     }
-    if (focus==add) at=n;
+    // When moving into a gap the destination now holds the preview.
+    int adding=focus==add && (fx_live.parallel || chain_level!=CH_DEST);
+    if (adding) at=n;
     if (!fx_live.parallel) {
         // Scroll in compact visual ranks. All edits, including a move
         // preview across physical holes, still address the original slots.
@@ -295,7 +297,7 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
             unsigned row=2+j/COLS,col=j%COLS,k=serial_first+j;
             if (k<n) path_tile(j,visible[k],visible[k]==focus,0);
             else {
-                int plus=k==n && room, active=plus && add==focus;
+                int plus=k==n && room, active=plus && adding;
                 cell(row,col,60,plus ? "+" : "",MEDIUM,active ? BLK:UI_DIM,
                      active ? chain_color() : plus ? UI_CARD : BLK,PATH_TILE);
             }
