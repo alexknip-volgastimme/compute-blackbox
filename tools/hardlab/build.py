@@ -47,7 +47,7 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def build(profile, enabled, probe, bare=False):
+def build(profile, enabled, probe, bare=False, phase=False):
     cc = Path(shutil.which("clang") or "").resolve(strict=True)
     suffix = cc.suffix
     ld = cc.with_name("ld.lld"+suffix)
@@ -62,6 +62,8 @@ def build(profile, enabled, probe, bare=False):
               Path("tools/gains.py"), Path("tools/usb_filter.py"), SDK / "iis.bc"]
     if bare:
         inputs.append(HERE / "bare.c")
+        if phase:
+            inputs.append(HERE / "alnk.h")
     for folder in ("firmware", "sdk/llfx", "third_party/optimist-ble"):
         inputs.extend(sorted(p for p in Path(folder).rglob("*") if p.suffix in
                              (".h", ".c", ".inc", ".S", ".ld", ".py")))
@@ -82,6 +84,7 @@ def build(profile, enabled, probe, bare=False):
              "-Wall -Werror=implicit-function-declaration -Wno-unused-function -DCOMPUTE_HWDSP=0 "
              f"-DCOMPUTE_HARDLAB={int(enabled)} -DCOMPUTE_PROBE={int(probe)}").split()
     if bare:
+        flags.append(f"-DCOMPUTE_PHASE={int(phase)}")
         flags += ("-DCOMPUTE_BARE=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_DUAL=1 -DCOMPUTE_LIB6=1 "
                   "-DCOMPUTE_WET=1 -DFM1_CPU1=1 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_M7=0 "
                   "-Ifirmware/core").split()
@@ -148,9 +151,12 @@ if __name__ == "__main__":
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--bare", action="store_true", help="Legacy USB + CPU/SRAM/XIP/ALNK, no COMPUTE engine")
+    parser.add_argument("--alnk", action="store_true", help="Use the isolated ALNK sweep instead of CPU kernels")
     args = parser.parse_args()
+    if args.alnk and not args.bare:
+        parser.error("--alnk requires --bare")
     if args.bare and (args.profile != "Legacy" or args.control or args.probe):
         parser.error("--bare is a standalone Legacy target")
     if args.control and args.probe:
         parser.error("probe requires instrumentation")
-    build(args.profile, not (args.control or args.bare), args.probe, args.bare)
+    build(args.profile, not (args.control or args.bare), args.probe, args.bare, args.alnk)

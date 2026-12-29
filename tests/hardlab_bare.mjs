@@ -10,7 +10,7 @@ import {safety,packageFor,read,save} from "../tools/hardlab/safety.mjs";
 import {inspect,sweep,check} from "../tools/hardlab/bare-protocol.mjs";
 
 const base="build/hardlab/bare/m12-unified/";
-execFileSync("python3",["-c","import sys; sys.path.insert(0,'tests'); from hardlab_probe import validate,Path; validate(Path(sys.argv[1]))",base]);
+if(!process.argv.includes("--alnk")) execFileSync("python3",["-c","import sys; sys.path.insert(0,'tests'); from hardlab_probe import validate,Path; validate(Path(sys.argv[1]))",base]);
 const backup=process.env.HARDLAB_BACKUP;
 const {identity}=read(join(backup,"baseline.json"));
 const {rollback,ready}=await safety({identity},backup);
@@ -38,6 +38,7 @@ await stage("BlackBox_976",{firmware,mode,flash_in:dir+"start",stock_probe:dir+"
   const result=await sweep(link);
   console.log(result.meta,dir);
   save(dir+"model.json",result);
+  assert.equal(!result.meta.size,process.argv.includes("--alnk"));
   check(result,next.manifest.build);
   assert.deepEqual(await inspect(link),result.meta);
   return rollback.pkg.image;

@@ -10,7 +10,7 @@ unsigned compute_modern;
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #include "libc.c"
-enum { SLOTS=2, MAX_FRAMES=8 };
+enum { SLOTS=2, MAX_FRAMES=COMPUTE_PHASE ? 128 : 8 };
 #include "iis.h"
 #include "fm1_cpu1.h"
 #include "probe.h"
@@ -26,6 +26,9 @@ static void bare_service(void);
 #include "preset_clock.h"
 
 static const char compatibility[]="COMPUTE|" COMPUTE_VERSION "|Legacy|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+#if COMPUTE_PHASE
+#include "alnk.h"
+#else
 static uint8_t storage[1024+64] __attribute__((section(".ram_text.probe"),aligned(4)));
 static float input[64] __attribute__((aligned(64))), output[64];
 static volatile unsigned busy,sink;
@@ -147,6 +150,7 @@ static unsigned sweep(void)
     return bad ? 10 : 0;
 }
 
+#endif
 static void measure(void)
 {
     fm1_irq_off();

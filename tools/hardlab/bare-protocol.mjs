@@ -32,6 +32,14 @@ export async function inspect(link,run=false) {
 export async function sweep(link) {
   const meta=await inspect(link,true);
   const rows=[];
+  if(!meta.size) {
+    for(let i=0;i<3*meta.changed;i++) {
+      const b=await request(link,2,i);
+      assert.equal(b.length,130);
+      rows.push(Array.from({length:32},(_,j)=>b.readUInt32LE(2+j*4)));
+    }
+    return {meta,rows};
+  }
   for(const group of groups) for(const kernel of kernels) {
     const b=await request(link,2,rows.length);
     assert.equal(b.length,110);
@@ -46,6 +54,23 @@ export async function sweep(link) {
 }
 export function check({meta,rows},expected,model) {
   assert.equal(meta.firmware.build,expected);
+  if(!meta.size) {
+    assert(meta.done && !meta.rc && meta.changed===32 && rows.length===96 && meta.mhz===360);
+    for(let i=0;i<rows.length;i+=3) {
+      const period=500*rows[i][28];
+      for(const row of [rows[i],rows[i+2]]) {
+        assert(row[24]===12 && row[25]===12,"No bank edges");
+        for(let j=1;j<24;++j) if(j!==12)
+          assert(Math.abs(((row[j]-row[j-1])>>>0)-period)<period/50,"Discontinuous banks");
+      }
+      const irq=rows[i+1];
+      assert(irq[24]===12 && irq[25] && irq[26] && !irq[27],"IRQ or ownership failure");
+      assert(Math.abs(irq[25]-irq[26])<=1,"Unbalanced callbacks");
+      for(let j=1;j<24;j+=2) assert((irq[j]&3) && irq[j]>>>8,"Empty IRQ");
+      if(model) assert.deepEqual(rows[i].slice(28,31),model.rows[i].slice(28,31));
+    }
+    return;
+  }
   assert(meta.done && !meta.rc && meta.size>0 && meta.rx>3 && meta.tx>3 && meta.changed===3 && meta.sink);
   assert(Math.abs(meta.mhz-360)<=3);
   // Same PI32 results as the 512-iteration full-engine suite.

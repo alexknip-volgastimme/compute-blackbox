@@ -51,3 +51,19 @@ static void alnk_clear_pending_pair(void)
 #endif
 
 static void dma_sync(void) { __asm__ volatile("csync" ::: "memory"); }
+
+#if COMPUTE_PHASE
+// WL82 ALNK0. iis_open has set the format, addresses and length.
+// dma_alloc has cleared both rings. For this SDK, a zero mask advances
+// the driver's lifecycle to running without enabling any DMA channel.
+static int alnk_start_pair(void)
+{
+    volatile uint16_t *channels=(volatile uint16_t *)0x12e04u;
+    if (*channels & 0x1111u) return 0;
+    iis_channel_on(0,0);
+    alnk_clear_pending_pair();
+    *channels |= 0x11u;
+    dma_sync();
+    return (*channels & 0x1111u)==0x11u;
+}
+#endif
