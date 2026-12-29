@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {DemoPedal} from "../web/demo-pedal.js";
-import {readUsage} from "../web/memory.js";
+import {readUsage,availableAfterRemoval} from "../web/memory.js";
+import {sectorBytes} from "../web/lib5-space.js";
 import {parsePack,makePack,readObject,plan,inspect} from "../web/sound-pack.js";
 import {execute} from "../web/memory-transfer.js";
 import {readBanks,exportPositions,makeLLB,parseLLB,importPositions} from "../web/preset-banks.js";
@@ -11,6 +12,16 @@ import {crc32} from "../web/stock-assets.js";
 const image=async path=>new Uint8Array(await readFile("web/"+path));
 const file=(blob,name="Library.compute-pack")=>new File([blob],name);
 const bytes=async blob=>new Uint8Array(await blob.arrayBuffer());
+{
+  const a={kind:"llfx",size:sectorBytes+100,tail:3},b={kind:"llfx",size:220,tail:3};
+  const bank={kind:"bank",allocated:sectorBytes*2};
+  const usage={entries:[a,b,bank],total:sectorBytes*8,transaction:sectorBytes};
+  assert.equal(availableAfterRemoval(usage,[b]),sectorBytes*3);
+  assert.equal(availableAfterRemoval(usage,[a]),sectorBytes*4);
+  assert.equal(availableAfterRemoval(usage,[a,b]),sectorBytes*5);
+  assert.equal(availableAfterRemoval(usage,[a,b,bank]),sectorBytes*7);
+  assert.equal(availableAfterRemoval({entries:[a,b],total:2*sectorBytes},[a]),0);
+}
 const source=new DemoPedal(),link=source.link();
 const fx=await image("basic/fet-comp.llfx"), other=await image("basic/orange-squeezer.llfx");
 const comp=source.install(fx);

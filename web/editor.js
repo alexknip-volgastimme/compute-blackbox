@@ -12,6 +12,7 @@ import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,cat
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory} from "./memory.js?v=lib6-1";
+import {categories} from "./llfx-categories.js?v=llfx-colors-01";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
 import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=3";
@@ -519,13 +520,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if ($("add-dialog").open) addControls();
     if ($("module-library").hidden) return;
     const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
+    const category=$("library-category").value;
     renderCatalog(filter==="new");
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     const canAdd=ready && room(state);
-    const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
+    const view=[packageControls,filter,category,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
     if(libraryView && view.every((v,i)=>libraryView[i]===v))return;
     libraryView=view;
-    let count=0;
+    let count=0, shown=0;
     for (const {row,action,uninstall,indicator,element,add,details,saved,search} of packageControls) {
       const upgrade=needsUpdate(row,saved);
       if (upgrade) ++count;
@@ -539,11 +541,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (reinstall && action.parentNode!==details) details.append(action);
       if (!reinstall && action.parentNode!==element) element.insertBefore(action,add);
       uninstall.hidden=!saved;
-      element.hidden=!search.includes(query) ||
+      element.hidden=!search.includes(query) || (category!=="" && row.category!==category) ||
         (filter==="installed" && !saved) || (filter==="available" && !!saved) ||
-        (filter==="updates" && !upgrade) ||
-        (filter==="compute" && row.origin!=="COMPUTE");
+        (filter==="updates" && !upgrade);
+      if (!element.hidden) ++shown;
     }
+    $("library-count").textContent=shown+(shown===1 ? " effect" : " effects");
+    $("library-empty").hidden=shown>0 || refreshing || !packageControls.length;
     for (const section of $("library-online").children)
       section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
     $("library-refresh").disabled=refreshing || working;
@@ -2561,7 +2565,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       sections.get(heading).append(packageRow(row,saved.get(row.id)));
     }
     $("library-online").replaceChildren(...sections.values());
-    $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh(reloadDefinitions=true) {
     if(!catalogUrl && reloadDefinitions)definitions.refresh();
@@ -2580,7 +2583,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
   }
   const refreshCatalog=(reload=true)=>refresh(reload).catch(e=>status(e.message,true,false));
-  $("library-search").oninput=$("library-filter").onchange=controls;
+  for (const {name} of categories) $("library-category").add(new Option(name,name));
+  $("library-search").oninput=$("library-category").onchange=$("library-filter").onchange=controls;
   $("library-refresh").onclick=()=>refreshCatalog();
   window.addEventListener("compute-library-updated",async()=>{
     await pending.catch(()=>{});

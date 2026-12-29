@@ -78,8 +78,7 @@ export async function execute(link,action,selection,ctx) {
   }
   if(action==="unused") {
     const map=await index();
-    ctx.filter(map);
-    return "Showing effects absent from saved presets.";
+    return ctx.selectUnused(map);
   }
   if(action==="used") {
     const list=await affected(selection);

@@ -208,6 +208,54 @@ dialog::backdrop {background:#000b}
 .resource-tools>details {padding:4px 9px;border-left:2px solid var(--line)}
 .catalog-tools {color:var(--dim)}
 .catalog-tools .row {margin-left:auto}
+.library-filters label {display:flex;align-items:center;gap:6px;min-width:0}
+.library-filters :is(input,select) {min-width:0}
+.library-filters label+label {margin-left:6px}
+#library-empty {margin:8px 0}
+.memory-picker {position:relative}
+#memory-select {min-width:4em}
+#memory-categories::after {content:"";display:inline-block;margin:0 2px 3px 10px;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#memory-categories,#memory-unused {transition:none}
+#editor-view :is(#memory-categories[aria-expanded=true],#memory-unused[aria-pressed=true]) {background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#memory-groups {
+  position:absolute;z-index:4;top:calc(100% + 4px);left:0;width:18rem;max-width:calc(100vw - 64px);
+  max-height:60dvh;overflow:auto;overscroll-behavior:contain;background:var(--panel);
+  border:1px solid var(--line);padding:4px;box-shadow:0 6px 18px #0009;
+  font:500 .94rem/1.2 var(--control-font);font-variant-numeric:tabular-nums;
+}
+#memory-groups label {
+  display:grid;grid-template-columns:16px 1fr 3ch 9ch;align-items:center;gap:8px;
+  border-left:4px solid var(--category-color);margin:2px 0;padding:8px;cursor:pointer;
+}
+#memory-groups label:has(:disabled) {opacity:.5;cursor:default}
+#memory-groups label:has(:enabled):is(:hover,:focus-within) {background:var(--steel)}
+#memory-groups label:has(:checked,:indeterminate) {background:color-mix(in srgb,var(--category-color) 20%,var(--panel))}
+#editor-view #memory-groups input {width:16px;height:16px;min-height:0;margin:0;padding:0;cursor:inherit}
+#memory-groups span {text-align:right;color:var(--dim);white-space:nowrap}
+@media (max-width:830px) {
+  .memory-tools {position:relative}
+  .memory-picker {position:static}
+  #memory-groups {max-width:100%;width:min(100%,19rem)}
+  #memory-groups label {min-height:40px}
+}
+@media (max-width:620px) {
+  .library-filters {display:grid;grid-template-columns:1fr 1fr}
+  .library-filters label:first-child {grid-column:1/-1}
+  .library-filters label+label {margin:0;display:grid;gap:3px}
+  #editor-view .library-filters :is(input,select) {width:100%;min-height:40px}
+  .memory-tools,#memory-batch {display:grid;grid-template-columns:1fr 1.45fr 1fr;gap:6px}
+  #editor-view :is(.memory-tools,#memory-batch) button {width:100%;min-width:0;min-height:40px;padding-inline:3px;font-size:1rem}
+  #memory-count {grid-column:1/-1}
+  #memory-categories::after {margin-left:6px}
+  #memory-groups {width:100%}
+  #memory-groups label {padding-inline:6px;gap:5px}
+  .memory-totals>div {padding:6px}
+  .memory-totals dd {font-size:1.08rem}
+}
+@media (max-width:370px) {
+  #editor-view :is(.memory-tools,#memory-batch) button {font-size:.875rem}
+  #editor-view .library-filters :is(input,select) {padding-inline:3px;font-size:.875rem}
+}
 .memory-totals {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;border-block:1px solid var(--line)}
 .memory-totals>div {min-width:0;padding:8px}
 .memory-totals>div+div {border-left:1px solid var(--line)}

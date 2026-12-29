@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {storageRequest} from "./llfx.js?v=editor-081";
-import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
+import {sectorBytes,tailBytes,reserveSectors,freePages} from "./lib5-space.js";
 import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
+import {categories} from "./llfx-categories.js?v=llfx-colors-01";
 
 const headerBytes=7, entryBytes=37;
 const portable=e=>["llfx","nam","ir","bank","micro"].includes(e.kind);
@@ -9,6 +10,16 @@ const kindNames={system:"System",cache:"System cache",llfx:"LLFX",ir:"IR",nam:"N
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
+
+// Count pages still occupied after deletion. A shared tail page stays allocated
+// until its last file is gone. Bank pages and the transaction spare are separate.
+export function availableAfterRemoval(snapshot,group) {
+  const removed=new Set(group);
+  const kept=snapshot.entries.filter(e=>!removed.has(e));
+  const banks=kept.reduce((sum,e)=>sum+(e.kind==="bank" ? e.allocated : 0),0);
+  const capacity=(snapshot.total-banks)/sectorBytes-(snapshot.transaction ? 1 : reserveSectors);
+  return Math.max(0,freePages(kept.filter(e=>e.kind!=="bank"),capacity))*sectorBytes;
+}
 
 function isNam(id,name) {
   // The factory engines have fixed IDs. Current and legacy user banks use
@@ -126,11 +137,65 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
   let device, attempt, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
   const cache={},picked=new Set();
-  let selecting=false,anchor,unused,group=[];
+  let selecting=false,anchor,group=[];
   const selectedItems=()=>entries.filter(e=>picked.has(key(e)));
   const module=e=>e.kind==="llfx" || e.kind==="nam";
   const deletable=e=>module(e) || e.kind==="ir" || e.kind==="bank" && e.id!==1;
   const menu=$("menu"),body=$("body"),actions=$("actions");
+  const trigger=$("categories"),groups=$("groups");
+  function showGroups(open) {
+    groups.hidden=!open;
+    trigger.setAttribute("aria-expanded",String(open));
+  }
+  trigger.onclick=()=>showGroups(groups.hidden);
+  trigger.parentElement.onkeydown=event=>{
+    if(event.key==="Escape" && !groups.hidden) {
+      event.preventDefault();
+      showGroups(false);
+      trigger.focus();
+    }
+  };
+  const dismiss=event=>{
+    if(!groups.hidden && !trigger.parentElement.contains(event.target))showGroups(false);
+  };
+  document.addEventListener("pointerdown",dismiss);
+  document.addEventListener("focusin",dismiss);
+  const choices=categories.map(({name})=>{
+    const label=document.createElement("label"), box=document.createElement("input");
+    const count=document.createElement("span"), size=document.createElement("span");
+    const choice={name,box,count,size,items:[]};
+    label.style.setProperty("--category-color",categoryColor(name));
+    box.type="checkbox";
+    box.setAttribute("aria-label",name);
+    label.append(box,name,count,size);
+    groups.append(label);
+    box.onchange=()=>{
+      for(const entry of choice.items) {
+        if(box.checked)picked.add(key(entry));
+        else picked.delete(key(entry));
+      }
+      anchor=null;
+      selection(true);
+    };
+    return choice;
+  });
+  function groupItems() {
+    for(const choice of choices) {
+      const items=entries.filter(e=>module(e) && e.category===choice.name);
+      choice.items=items;
+      choice.box.disabled=!items.length;
+      choice.count.textContent=items.length;
+      choice.size.textContent=kb(items.reduce((sum,e)=>sum+e.allocated,0));
+    }
+    checkGroups();
+  }
+  function checkGroups() {
+    for(const {items,box} of choices) {
+      const count=items.filter(e=>picked.has(key(e))).length;
+      box.checked=count>0 && count===items.length;
+      box.indeterminate=count>0 && count<items.length;
+    }
+  }
   function button(parent,label,fn) {
     const b=document.createElement("button");
     b.type="button";b.textContent=label;b.onclick=fn;parent.append(b);
@@ -197,13 +262,18 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     action("Add as new",()=>({name:field.value}));
     if(replace)action("Replace "+name,()=>({replace:true}));
   });
-  function filter(index) {
-    unused=index;
-    $("unused").setAttribute("aria-pressed",String(!!index));
-    for(const e of entries) e.tile.hidden=!!index && (!module(e) || index.has("llfx/"+e.id));
-    if(entries.length)layout();
+  function selectUnused(index) {
+    const subset=group.length>0;
+    const candidates=subset ? group : entries;
+    picked.clear();
+    for(const e of candidates)if(module(e) && !index.has("llfx/"+e.id))picked.add(key(e));
+    anchor=null;
+    selection(selecting || picked.size>0);
+    if(!picked.size)return subset ? "No unused effects in this selection." : "No unused effects.";
+    $("unused").setAttribute("aria-pressed","true");
   }
   function selection(on=false) {
+    $("unused").setAttribute("aria-pressed","false");
     selecting=on;
     if(!on) {picked.clear();anchor=null;}
     $("select").setAttribute("aria-pressed",String(on));
@@ -215,6 +285,8 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     $("batch").hidden=!on;
     group=selectedItems();
     $("count").textContent=picked.size+" selected";
+    checkGroups();
+    if(usage)showAvailable(usage);
     controls();
   }
   function run(action,items,report=message) {
@@ -233,7 +305,7 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
       try {
         result=await execute(link,action,items,{device,report,ask,save,update:upgrade,send,cache,valid,
           checkpoint:()=>{if(stopped || !valid())throw Error("Read cancelled.");},
-          conflicts,bankName,filter,usage:visible()?usage:null});
+          conflicts,bankName,selectUnused,usage:visible()?usage:null});
       } finally {cancel.hidden=true;cancel.onclick=null;}
       if(action==="delete")selection();
       return result;
@@ -263,8 +335,8 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
   };
   $("select").onclick=()=>selection(!selecting);
   $("unused").onclick=()=>{
-    selection();
-    if(unused){filter();message("");}else run("unused",entries.filter(portable));
+    if($("unused").getAttribute("aria-pressed")==="true"){selection();message("");}
+    else run("unused",entries.filter(portable));
   };
   $("download").onclick=()=>run("pack",selectedItems());
   $("delete").onclick=()=>run("delete",selectedItems());
@@ -292,18 +364,31 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     status.hidden=!message;
     retry.hidden=!retryable;
   }
+  function showAvailable(snapshot) {
+    const free=$("free");
+    const before=kb(snapshot.free===undefined ? undefined : snapshot.free-(snapshot.reserve ?? 0));
+    if(snapshot===usage && group.length && group.every(deletable)) {
+      const after=kb(availableAfterRemoval(snapshot,group));
+      free.textContent=before.replace(" KiB","")+" → "+after;
+      free.title="Available after deletion: "+after;
+    } else {
+      free.textContent=before;
+      free.removeAttribute("title");
+    }
+  }
   function totals(snapshot={}) {
     $("reserved").parentElement.hidden=!snapshot.transaction;
     $("reserved").textContent=kb(snapshot.transaction);
     $("used").textContent=kb(snapshot.entries?.reduce((sum,entry)=>sum+entry.allocated,0));
-    $("free").textContent=kb(snapshot.free===undefined ? undefined : snapshot.free-(snapshot.reserve ?? 0));
+    showAvailable(snapshot);
   }
   function controls(writable=canWrite) {
     canWrite=writable;
     const blocked=!writable || !usage || map.ariaBusy==="true";
     for(const parent of [map,$("empty")])
       if(parent.ariaDisabled!==String(blocked))parent.ariaDisabled=String(blocked);
-    for(const id of ["new","import","select","export","unused"])$(id).disabled=blocked;
+    for(const id of ["new","import","select","export","unused","categories"])$(id).disabled=blocked;
+    if(blocked && !groups.hidden)showGroups(false);
     $("unused").hidden=!usage?.transaction;
     $("download").disabled=blocked || !picked.size;
     $("delete").disabled=blocked || !picked.size || !group.every(deletable);
@@ -370,7 +455,6 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
   }
   function paint(snapshot) {
     usage=snapshot;
-    unused=null;$("unused").setAttribute("aria-pressed","false");
     selection();
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
@@ -391,10 +475,8 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
       button.type="button";
       if (e.allocated) button.className="memory-tile";
       button.dataset.kind=e.kind;
-      if (e.kind==="llfx") {
-        const label=categoryName(category(e));
-        button.style.setProperty("--memory-color",categoryColor(label));
-      }
+      if (module(e)) e.category=categoryName(category(e));
+      if (e.kind==="llfx") button.style.setProperty("--memory-color",categoryColor(e.category));
       const info=e.kind==="cache" ? "4 KiB NOR · Reclaimable" : e.kind==="bank" ? e.count+"/40 · "+kb(e.allocated) : kb(e.allocated);
       button.title=e.name+" · "+info;
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
@@ -437,6 +519,7 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     const tiles=entries.filter(e=>e.allocated);
     map.replaceChildren(...tiles.map(e=>e.tile));
     map.hidden=!tiles.length;
+    groupItems();
     select(entries.find(e=>key(e)===previous));
     if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
     layout();
@@ -522,6 +605,6 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     // A background cache write changes ED_STATE without changing the library.
     refresh();
   },sync,controls,run,
-    close:()=>{details.close();menu.close();}};
+    close:()=>{details.close();menu.close();showGroups(false);}};
 
 }
