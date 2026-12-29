@@ -14,7 +14,7 @@ static int ui_unsaved;
 typedef struct {
     char text[40];
     uint16_t fg,bg,bar_color;
-    uint8_t width,font,shape,bar; // bar: wrap on PATH_TILE, otherwise pixel length + 1 or zero
+    uint8_t width,font,shape,bar; // bar: pixel length + 1, zero disables
 } UiCell;
 enum { ROWS=6, COLS=4 };
 typedef UiCell UiRow[COLS];
@@ -76,19 +76,6 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
     if (c->shape==PATH_LANE) {
         lcd_rect(x,y+h/2-2,2,2,UI_DIM);
         lcd_rect(x+w-2,y+h/2-2,2,2,UI_DIM);
-    }
-    // The wrap belongs to the cells it crosses. A change to the fifth
-    // item invalidates the corner and the return line, even on empty tiles.
-    if (c->bar) {
-        if (y<PATH_SPLIT) lcd_rect(233,y+h-6,2,6,UI_DIM);
-        else {
-            unsigned left=x ? x : 5, right=x+w==240 ? 235 : x+w;
-            lcd_rect(left,y,right-left,1,UI_DIM);
-            if (!x) {
-                lcd_rect(5,y+1,2,4,UI_DIM);
-                for (unsigned i=0;i<3;++i) lcd_rect(2+i,y+5+i,8-2*i,1,UI_DIM);
-            }
-        }
     }
     if (c->bar_color) lcd_rect(x+(w-36)/2,y+h-MARK_HEIGHT,36,MARK_HEIGHT,c->bar_color);
 }
@@ -292,7 +279,6 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
         if (at<serial_first) serial_first=at/COLS*COLS;
         if (at>=serial_first+2*COLS) serial_first=(at/COLS-1)*COLS;
         while (serial_first && serial_first+COLS>=count) serial_first-=COLS;
-        int wrap=count>serial_first+COLS;
         for (unsigned j=0;j<2*COLS;++j) {
             unsigned row=2+j/COLS,col=j%COLS,k=serial_first+j;
             if (k<n) path_tile(j,visible[k],visible[k]==focus,0);
@@ -301,7 +287,6 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
                 cell(row,col,60,plus ? "+" : "",MEDIUM,active ? BLK:UI_DIM,
                      active ? chain_color() : plus ? UI_CARD : BLK,PATH_TILE);
             }
-            target[row][col].bar=wrap && j>=COLS-1;
         }
         return;
     }

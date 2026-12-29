@@ -986,7 +986,7 @@ static void test_serial_window(void)
                 unsigned k=first+j;
                 assert(c->width==60 && c->shape==PATH_TILE);
                 assert(ft_width(&FT_SM,c->text)<=56);
-                assert(!!c->bar==(count>first+4 && j>=3));
+                assert(!c->bar);
                 if (k<n) {
                     assert(!!c->bar_color==(pos==k));
                     if (k&1) assert(c->bg==UI_BYPASS);
@@ -996,6 +996,11 @@ static void test_serial_window(void)
                 } else assert(!*c->text && c->bg==BLK);
             }
             assert(plus==(n<FX_SLOTS && n<first+8));
+            // No connector through the gutter or over the next tile.
+            for (unsigned x=0;x<240;++x)
+                for (unsigned y=141;y<143;++y) assert(framebuffer[y][x]==BLK);
+            for (unsigned y=143;y<149;++y)
+                assert(framebuffer[y][5]==glass[3][0].bg);
             check_frame(ms+60,51);
         }
         if (n==8) {
@@ -1033,7 +1038,7 @@ static void test_serial_window(void)
     assert(!strcmp(glass[3][0].text,"+") && !*glass[3][1].text);
     check_frame(ms+60,51);
     fx_live=saved; llp_missing=missing; fx_selected=selected;
-    puts("PASS serial 0..16, forward/back, move preview, missing & sparse slots, wrap and incremental LCD");
+    puts("PASS serial 0..16, forward/back, move preview, missing & sparse slots, clear gutter and incremental LCD");
 }
 
 static void test_horizontal_chain(void)
