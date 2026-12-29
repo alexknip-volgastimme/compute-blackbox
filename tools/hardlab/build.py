@@ -47,7 +47,7 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def build(profile, enabled):
+def build(profile, enabled, probe):
     cc = Path(shutil.which("clang") or "").resolve(strict=True)
     suffix = cc.suffix
     ld = cc.with_name("ld.lld"+suffix)
@@ -63,7 +63,7 @@ def build(profile, enabled):
     for folder in ("firmware", "sdk/llfx", "third_party/optimist-ble"):
         inputs.extend(sorted(p for p in Path(folder).rglob("*") if p.suffix in
                              (".h", ".c", ".inc", ".S", ".ld", ".py")))
-    h = hashlib.sha256(version + label.encode())
+    h = hashlib.sha256(version + label.encode() + bytes([probe]))
     for path in inputs:
         h.update(hashlib.sha256(path.read_bytes()).digest())
     identity = h.hexdigest()[:12]
@@ -77,7 +77,7 @@ def build(profile, enabled):
     defines = next(line for line in script.splitlines() if line.strip().startswith("-DCOMPUTE_DUAL="))
     flags = ("-target pi32v2 -mcpu=r3 -Os -ffunction-sections -fdata-sections -fno-builtin "
              "-Wall -Werror=implicit-function-declaration -Wno-unused-function -DCOMPUTE_HWDSP=0 "
-             f"-DCOMPUTE_HARDLAB={int(enabled)}").split()
+             f"-DCOMPUTE_HARDLAB={int(enabled)} -DCOMPUTE_PROBE={int(probe)}").split()
     flags += re.sub(r"\$[a-z0-9_]+", lambda m: "0" if m[0] == "$scale_trace" else "1",
                     defines.split("-Isdk/")[0]).split()
     flags += ["-Isdk/llfx", "-I"+BSP.as_posix(), "-Ifirmware/hardware", "-Ifirmware/audio",
@@ -137,5 +137,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=["Legacy", "Modern"], default="Legacy")
     parser.add_argument("--control", action="store_true")
+    parser.add_argument("--probe", action="store_true")
     args = parser.parse_args()
-    build(args.profile, not args.control)
+    if args.control and args.probe:
+        parser.error("probe requires instrumentation")
+    build(args.profile, not args.control, args.probe)

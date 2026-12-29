@@ -78,6 +78,9 @@ static void hl_poll(void)
         fm1_irq_on();
     }
 }
+#if COMPUTE_PROBE
+#include "probe.h"
+#endif
 // Op 58, dedicated high pages. One-shot commands use a transaction nonce.
 // Data pages are immutable until the next reset/arm.
 static void hl_request(const uint8_t *p,unsigned n)
@@ -88,6 +91,33 @@ static void hl_request(const uint8_t *p,unsigned n)
     static unsigned last;
     memcpy(reply,p,7);
     if (!fx_u32(p+1)) goto done;
+#if COMPUTE_PROBE
+    if ((op==32 || op==33) && nonce==fx_u32(p+1) && last==op) goto done;
+    if (op==32 && n==12) {
+        probe_valid=0;
+        nonce=fx_u32(p+1); last=op;
+        unsigned result[25];
+        rc=probe_test(p+7,result);
+        if (!rc) {memcpy(reply+8,result,sizeof result);count=sizeof result;}
+        goto done;
+    }
+    if (op==33 && n==7 && !hl_state && !probe_trace && active_mode>=0) {
+        memset(probe_buffer.irq,0,sizeof probe_buffer.irq);
+        probe_valid=0;
+        nonce=fx_u32(p+1); last=op;
+        probe_trace=1;
+        rc=FX_OK; goto done;
+    }
+    if (op>=40 && op<48 && probe_valid && n==7 && !hl_state && !probe_trace) {
+        memcpy(reply+8,probe_buffer.irq+(op-40)*4,128);
+        count=128; rc=FX_OK; goto done;
+    }
+    if (op==34 && n==7 && hl_state==HL_DONE) {
+        memcpy(reply+8,probe_slots,sizeof probe_slots);
+        count=sizeof probe_slots; rc=FX_OK; goto done;
+    }
+    if (probe_trace && op!=0 && op!=1) goto done;
+#endif
     if (op==0 && n==7) {
         uint32_t info[]={0x31424c48,sizeof hl,FM1_TICKS_PER_US,hl_state,
                          usb_audio.playback.rate,usb_audio.capture.rate};
@@ -103,6 +133,10 @@ static void hl_request(const uint8_t *p,unsigned n)
         rc=FX_OK;
     } else if ((op==1 || op==2) && n==7 && hl_state!=HL_RUN) {
         hl_state=0;
+#if COMPUTE_PROBE
+        probe_trace=probe_valid=0;
+        memset(probe_slots,0,sizeof probe_slots);
+#endif
         memset(&hl,0,sizeof hl);
         hl.low=hl.free=~0u;
         hl_fill=hl_length=hl_at=0;

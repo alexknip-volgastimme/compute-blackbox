@@ -18,7 +18,28 @@ typedef struct {
 static HlReport hl;
 static volatile unsigned hl_state, hl_cpu1;
 static unsigned hl_length,hl_at,hl_fill,hl_last_usb,hl_armed_at;
+#if COMPUTE_PROBE
+typedef struct { unsigned begin,first,last,dirs,banks,end,exit_tick,pair; } ProbeIRQ;
+static union {
+    int32_t pcm[2*(HL_SIGNAL+16)];
+    ProbeIRQ irq[32];
+    float data[128];
+} probe_buffer;
+#define hl_pcm probe_buffer.pcm
+static volatile unsigned probe_trace,probe_valid,probe_busy,probe_sink;
+static unsigned probe_slots[4][3];
+static inline void probe_callback(unsigned dir,unsigned tick,unsigned banks)
+{
+    if (!probe_trace) return;
+    ProbeIRQ *q=probe_buffer.irq+probe_trace-1;
+    if (!q->dirs) q->first=tick;
+    q->last=tick;
+    q->dirs=(q->dirs<<4)|(dir+1);
+    q->banks=(q->banks<<4)|banks;
+}
+#else
 static int32_t hl_pcm[2*(HL_SIGNAL+16)];
+#endif
 static void hl_log(unsigned code,unsigned value,unsigned detail,int anomaly)
 {
     if (!hl_state || hl_state==HL_DONE || (hl.trigger && hl.head-hl.trigger>=8)) return;

@@ -63,6 +63,9 @@ static void callback(Direction dir, uint8_t *data, int len)
 {
     unsigned banks = alnk_banks();
     uint32_t now = fm1_ticks();
+#if COMPUTE_PROBE
+    probe_callback(dir,now,banks);
+#endif
     AudioStats *s = dma.stats;
 #if COMPUTE_BLE
     // Validate the physical allocation independently of the SDK's callback pair.
@@ -186,6 +189,16 @@ void fm1_alnk0_irq(void)
     if (hl_state==HL_RUN) hl_boundary(begin,dma.mode->period_ticks,s->transfers!=transfers,s->faults!=faults);
 #endif
     cpu_audio_ticks += fm1_ticks() - begin;
+#if COMPUTE_PROBE
+    if (probe_trace) {
+        unsigned i=probe_trace-1;
+        ProbeIRQ *q=probe_buffer.irq+i;
+        q->begin=begin; q->end=end; q->pair=(s->transfers!=transfers)|((s->faults!=faults)<<1);
+        q->exit_tick=fm1_ticks();
+        probe_valid=i==31;
+        probe_trace=i==31 ? 0 : i+2;
+    }
+#endif
 #endif
 #if COMPUTE_TRACE
     PC_OUT |= PC7;
