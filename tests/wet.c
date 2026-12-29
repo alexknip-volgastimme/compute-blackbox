@@ -603,6 +603,23 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
+        // A single high, on-time pair used to veto recovery indefinitely.
+        run_periods(48);
+        dma_meter.previous_service=3800;
+        dma_meter.block_window=4000;
+        adaptive_observe(3800,1,0);
+        run_periods(12000);
+        assert(!strikes && observing->demand[DMA48_8]==3800);
+        assert(!set_latency(DMA48_16,80));
+        fixed_mode=-1;
+        run_periods(48);
+        dma_recovery.pending=1;
+        dma_recovery.backoff=dma_recovery.retry_from=0;
+        dma_recovery.peak=period/4;
+        clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+        next_event=clock_ticks+period;
+        adaptive_service();
+        mode_is(8);
         // A temporary miss on a proven key must not compare a normal
         // two-times-longer block against the last short overrun forever.
         run_periods(48);
@@ -749,6 +766,30 @@ int main(int argc, char **argv)
         assert(!fx_publish(&recalled));
         assert(dma_admission.attempts==previous_trials+1);
         assert(live->demand[DMA48_8]==4400 && live->window[DMA48_8]==4000);
+        // The successful muted trial and real banks supersede that old
+        // estimate. A repeat recall must not spend another 378 ms muted.
+        run_periods(18000);
+        assert(park_preset_audio()==DMA48_8 && !fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(live->demand[DMA48_8]==4400 && live->window[DMA48_8]==4000);
+        // A previous soft budget warning at the only remaining size must
+        // not strand a currently overloaded epoch. Hard vetoes still win.
+        assert(!set_latency(DMA48_64,80));
+        fixed_mode=-1;
+        run_periods(48);
+        unsigned last=1u<<DMA48_128;
+        live->budget=last;
+        live->probe_failed=last;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_PRESSURE).mode<0);
+        live->probe_failed=0;
+        live->faults=last;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_PRESSURE).mode<0);
+        live->faults=0;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_EDIT).mode<0);
+        for (unsigned j=0;j<3;++j) adaptive_observe(period+100,0,1);
+        adaptive_service();
+        mode_is(128);
+        assert(live->budget&last);
         puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }

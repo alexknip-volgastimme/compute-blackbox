@@ -23,6 +23,7 @@ typedef struct {
     uint32_t retry; // throttle repeat user requests after a failed measurement
     uint8_t retry_ram; // lack of scratch depends on resident, even bypassed, instances
     uint8_t qualified; // mask of sizes qualified on this exact graph
+    uint8_t rechecked; // old over-period peak followed by a full trial and real startup
     uint8_t probe_failed; // measured failure, distinct from transient live pressure
 #endif
     unsigned demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
@@ -455,7 +456,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
 #if COMPUTE_M7
-    int measure_nam=0;
+    int measure_nam=0, budget_trial=-1;
 #endif
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
         int i = latency_modes[j];
@@ -596,6 +597,18 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         if (veto && fixed < 0) {
             if (!vetoed && !d.probe_modes) d.estimate=demand;
             vetoed|=1u<<i;
+#if COMPUTE_M7
+            // A prior live budget warning alone must not strand an
+            // overloaded epoch. Keep it behind every non-vetoed size.
+            // Failed trials, driver faults and stream pins remain binding.
+            if (transition==DMA_PRESSURE && budget_trial<0 && pinned<0 &&
+                !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+                !((record->faults|record->probe_failed)&(1u<<i))) {
+                budget_trial=i;
+                work.worst_ticks[i]=demand;
+                work.shortest_ticks[i]=window;
+            }
+#endif
             if (transition!=DMA_RECOVER) continue;
 #if COMPUTE_M7
             // Low load at a larger size cannot disprove a smaller block's
@@ -603,8 +616,17 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             if (record->probe_failed & (1u<<i)) continue;
 #endif
         }
+        int use_peak=!veto;
 #if COMPUTE_M7
-        int measured_graph=!veto && record && record->window[i] &&
+        // After the ordinary settle, headroom and bounce checks, use the
+        // current cost forecast for a proven short block with an isolated
+        // on-time peak. A full trial veto still prevents this downshift.
+        if (transition==DMA_RECOVER && record && trial_size(i) &&
+            record->clean[i]==SHORT_PROVEN_BLOCKS &&
+            record->demand[i]>record->window[i]*MINIMAL_DSP_LIMIT/100 &&
+            record->demand[i]<=record->window[i]*SHORT_RUNNING_PERCENT/100)
+            use_peak=0;
+        int measured_graph=use_peak && record && record->window[i] &&
             ((record->qualified&(1u<<i)) || record->paired[i]>=SHORT_PROVEN_BLOCKS);
         if (measured_graph) {
 #if DMA_EVIDENCE
@@ -626,7 +648,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #endif
         if (!d.probe_modes) d.estimate=demand;
         d.probe_modes |= 1u<<i;
-        if (record && !veto && record->window[i] &&
+        if (record && use_peak && record->window[i] &&
             demand<=65535 && record->demand[i]*window > demand*record->window[i]) {
 #if DMA_EVIDENCE
             ev->flags|=EV_MEASURED;
@@ -661,6 +683,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             larger_trial = i;
     }
 #if COMPUTE_M7
+    if (larger_trial<0) larger_trial=budget_trial;
     if (measure_nam) {
         d.mode=-1;
         d.reason="Measure NAM route";
@@ -721,7 +744,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     if (d.mode >= 0) {
         unsigned window = work.shortest_ticks[d.mode], demand = work.worst_ticks[d.mode];
 #if COMPUTE_M7
-        d.over_period=demand>=window;
+        d.over_period=demand>=window && !(record && (record->rechecked&(1u<<d.mode)) &&
+            record->clean[d.mode]==SHORT_PROVEN_BLOCKS);
 #endif
         if (demand < window) d.headroom = 100 * (window - demand) / window;
     }
@@ -817,6 +841,9 @@ void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
 {
     unsigned bit=1u<<active_mode;
     clean_blocks = 0;
+#if COMPUTE_M7
+    if (attributable) observing->rechecked &= ~bit;
+#endif
     if (++strikes >= 3) {
 #if COMPUTE_M7
         // Unpinned MINIMAL first moves the complete graph. A suffix
@@ -1388,6 +1415,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
             record->faults &= ~bit;
 #if COMPUTE_M7
             record->qualified &= ~bit;
+            record->rechecked &= ~bit;
 #endif
             record->window[d.mode]=record->demand[d.mode]=0;
             record->clean[d.mode]=0;

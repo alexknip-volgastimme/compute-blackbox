@@ -350,6 +350,7 @@ restore:
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;
+            history->rechecked &= ~bit;
             if (dma_admission.result==PROBE_FAULT || dma_admission.result==PROBE_OVER_BUDGET)
                 history->probe_failed|=bit;
             if (dma_admission.result==PROBE_ACCEPTED) {
@@ -426,6 +427,7 @@ restore:
             history->probe_failed &= ~bit;
             history->faults &= ~bit;
             history->budget &= ~bit;
+            if (demand>=history->window[mode]) history->rechecked|=bit;
             history->qualified|=bit|(passed & ~(history->faults|history->budget));
             decision->mode=mode;
             decision->headroom=headroom;
