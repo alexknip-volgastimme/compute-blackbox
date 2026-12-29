@@ -120,8 +120,9 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     int ext=home && external_midi_ready();
     int mode_key=mode+(ext ? 256 : 0);
     if (mode_key!=last_mode) {
-        char label[9]="DMA--";
-        if (mode>=0) number(label+3,modes[mode].frames);
+        const char *label="";
+        for (unsigned i=1;i<sizeof latency_modes/sizeof *latency_modes;++i)
+            if (mode==latency_modes[i]) label=latency_labels[i];
         ft_box(home ? 78 : 128,4,55,label,&FT_SM,UI_DIM,BLK,1);
         if (!home) lcd_rect(127,4,1,FT_SM.h,BLK);
         if (home) ft_box(133,4,50,ext ? "MIDI" : "",&FT_SM,YEL,BLK,1);

@@ -26,7 +26,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=usb-097",
+    "./editor.js?v=lib6-1": "./editor.js?v=latency-098",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
     "./lib6.js": "./lib6.js?v=nor-upgrade-1",
@@ -122,8 +122,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     <output id="sync-timing"></output>
   <output id="edit-timing"></output></details><fieldset id="system-controls" class="card" disabled><legend>Performance &amp; MIDI</legend>
     <label>LATENCY OVERRIDE <select id="latency-override" disabled>
-      <option value="0">PRESET</option><option value="1">SAFE</option><option value="2">FIXED 32</option>
-      <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
+      <option value="0">PRESET</option><option value="1">AUTO SAFE</option><option value="2">1.8 ms</option>
+      <option value="3">3.1 ms</option><option value="4">5.8 ms</option>
     </select></label>
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
@@ -234,10 +234,11 @@ if (new URLSearchParams(location.search).get("demo")==="1")
         </label>
         <label>Attack <select id="live-attack"></select></label>
         <label>Release <select id="live-release"></select></label>
-      </details><details><summary>Latency</summary>
-        <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
+      </details><details><summary>BASE LATENCY</summary>
+        <select id="live-latency" aria-label="BASE LATENCY"></select><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
         <button id="live-set-latency">Apply latency</button>
         <small id="live-latency-override" hidden></small>
+        <small>Additional effect latency may apply.</small>
       </details></div>
       </section>
     </fieldset>

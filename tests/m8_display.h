@@ -1361,7 +1361,7 @@ static uint32_t panel_raster(const op_font *face)
 static void check_settings_order(void)
 {
     static const char *const preset[]={"Panel buttons","Color","MIDI Assignments","Smart Gate",
-        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","Latency","Overclock","DSP limit","Back"};
+        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","BASE LATENCY","Overclock","DSP limit","Back"};
     static const char *const global[]={
 #if COMPUTE_LIB6
         "PRESET BANK",
@@ -1633,7 +1633,11 @@ static void test_display(void)
     assert(!saved_reference_offset);
     assert(!llp_scene(current_scene));
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
-    const char *const labels[]={"DMA16","DMA32","DMA64","DMA128","DMA8"};
+    const char *const labels[]={"1.1 ms","1.8 ms","3.1 ms","5.8 ms","0.8 ms"};
+    assert(!strcmp(latency_labels[0],"MINIMAL"));
+    assert(!strcmp(global_label(GLOBAL_LATENCY,0),"PRESET"));
+    assert(!strcmp(global_label(GLOBAL_LATENCY,1),"AUTO SAFE"));
+    for (unsigned i=2;i<=4;++i) assert(!strcmp(global_label(GLOBAL_LATENCY,i),labels[i-1]));
     const unsigned views[]={PLAY,FX_VIEW,FX_EDIT,CPU_VIEW,PLAY};
     for (unsigned i=0;i<5;++i) {
         page=views[i]; live_mode=i==4;
@@ -1644,6 +1648,9 @@ static void test_display(void)
         assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
+    status_bar(78,-1,0,50,1011);
+    for (unsigned y=4;y<4u+FT_SM.h;y++)
+        for (unsigned x=128;x<183;x++) assert(framebuffer[y][x]==BLK);
     live_mode=0;
     wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
     unsigned phase=8;
