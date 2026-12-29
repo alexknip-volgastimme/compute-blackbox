@@ -47,7 +47,7 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def build(profile, enabled, probe):
+def build(profile, enabled, probe, bare=False):
     cc = Path(shutil.which("clang") or "").resolve(strict=True)
     suffix = cc.suffix
     ld = cc.with_name("ld.lld"+suffix)
@@ -55,11 +55,13 @@ def build(profile, enabled, probe):
     version = subprocess.check_output([cc, "--version"])
     if b"clang version 23." not in version or b"pi32v2" not in version:
         raise ValueError("Set PATH to PI32 LLVM 23")
-    label = "hardlab" if enabled else "control"
+    label = "bare" if bare else "hardlab" if enabled else "control"
     out = Path("build/hardlab") / label / ("m12-modern" if profile == "Modern" else "m12-unified")
     out.mkdir(exist_ok=True, parents=True)
     inputs = [Path(__file__), HERE / "memmove.c", Path("tools/build.sh"),
               Path("tools/gains.py"), Path("tools/usb_filter.py"), SDK / "iis.bc"]
+    if bare:
+        inputs.append(HERE / "bare.c")
     for folder in ("firmware", "sdk/llfx", "third_party/optimist-ble"):
         inputs.extend(sorted(p for p in Path(folder).rglob("*") if p.suffix in
                              (".h", ".c", ".inc", ".S", ".ld", ".py")))
@@ -69,7 +71,8 @@ def build(profile, enabled, probe):
     identity = h.hexdigest()[:12]
     for script, name in (("tools/gains.py", "gains.inc"), ("tools/usb_filter.py", "usb_coeff.inc"),
                          ("firmware/ble/pack_rf.py", "packed_rf.h")):
-        write(out / name, subprocess.check_output([sys.executable, script]))
+        if not bare:
+            write(out / name, subprocess.check_output([sys.executable, script]))
     write(out / "build_id.h", (f'#define BUILD_ID "{identity}"\n#define COMPUTE_BENCH 0\n'
                               '#define COMPUTE_TRACE 0\n#define BOOT_MODE 5\n').encode())
     # Keep target/features in sync with the unified application in tools/build.sh.
@@ -78,8 +81,13 @@ def build(profile, enabled, probe):
     flags = ("-target pi32v2 -mcpu=r3 -Os -ffunction-sections -fdata-sections -fno-builtin "
              "-Wall -Werror=implicit-function-declaration -Wno-unused-function -DCOMPUTE_HWDSP=0 "
              f"-DCOMPUTE_HARDLAB={int(enabled)} -DCOMPUTE_PROBE={int(probe)}").split()
-    flags += re.sub(r"\$[a-z0-9_]+", lambda m: "0" if m[0] == "$scale_trace" else "1",
-                    defines.split("-Isdk/")[0]).split()
+    if bare:
+        flags += ("-DCOMPUTE_BARE=1 -DCOMPUTE_UNIFIED=1 -DCOMPUTE_DUAL=1 -DCOMPUTE_LIB6=1 "
+                  "-DCOMPUTE_WET=1 -DFM1_CPU1=1 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_M7=0 "
+                  "-Ifirmware/core").split()
+    else:
+        flags += re.sub(r"\$[a-z0-9_]+", lambda m: "0" if m[0] == "$scale_trace" else "1",
+                        defines.split("-Isdk/")[0]).split()
     flags += ["-Isdk/llfx", "-I"+BSP.as_posix(), "-Ifirmware/hardware", "-Ifirmware/audio",
               "-Ifirmware/usb", "-I"+out.as_posix()]
     objects = []
@@ -107,12 +115,13 @@ def build(profile, enabled, probe):
 
     for unit in ("crt0", "fm1_vec", "fm1_isr"):
         compile_unit(BSP / (unit+".S"), unit)
-    compile_unit("firmware/core/compute.c", "core", "-Oz -gdwarf-4 -Xclang -mlink-bitcode-file -Xclang firmware/hardware/sdk/iis.bc")
-    for unit in ("raw", "mode", "asrc", "gate", "tuner", "effect_route"):
+    compile_unit("tools/hardlab/bare.c" if bare else "firmware/core/compute.c", "core", "-Oz -gdwarf-4 -Xclang -mlink-bitcode-file -Xclang firmware/hardware/sdk/iis.bc")
+    for unit in () if bare else ("raw", "mode", "asrc", "gate", "tuner", "effect_route"):
         subdir = "usb" if unit == "asrc" else "audio"
         compile_unit(f"firmware/{subdir}/{unit}.c", unit, "-Oz" if unit == "tuner" else "")
     compile_unit(BSP / "fm1_cpu1.S", "cpu1")
-    compile_unit("firmware/ble/radio.c", "ble-radio", "-Oz -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal")
+    if not bare:
+        compile_unit("firmware/ble/radio.c", "ble-radio", "-Oz -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal")
     compile_unit("tools/hardlab/memmove.c", "memmove")
     elf = out / "compute.elf"
     run(ld, "--gc-sections", "-e", "_start", "--defsym=APP_SIZE=0x4D740", "--defsym=LIBRARY_POOL=1",
@@ -138,7 +147,10 @@ if __name__ == "__main__":
     parser.add_argument("--profile", choices=["Legacy", "Modern"], default="Legacy")
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument("--bare", action="store_true", help="Legacy USB + CPU/SRAM/XIP/ALNK, no COMPUTE engine")
     args = parser.parse_args()
+    if args.bare and (args.profile != "Legacy" or args.control or args.probe):
+        parser.error("--bare is a standalone Legacy target")
     if args.control and args.probe:
         parser.error("probe requires instrumentation")
-    build(args.profile, not args.control, args.probe)
+    build(args.profile, not (args.control or args.bare), args.probe, args.bare)

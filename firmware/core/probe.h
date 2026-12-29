@@ -39,6 +39,7 @@ static PROBE_KERNEL unsigned probe_kernel(unsigned kind,unsigned n,const float *
 static const float probe_table[64] __attribute__((aligned(32)))={
     PROBE_DATA,PROBE_DATA,PROBE_DATA,PROBE_DATA,PROBE_DATA,PROBE_DATA,PROBE_DATA,PROBE_DATA
 };
+#if !COMPUTE_BARE
 static void probe_worker(uint32_t count)
 {
     probe_busy=1;
@@ -103,3 +104,4 @@ static unsigned probe_test(const uint8_t *p,unsigned *result)
 }
 #undef PROBE_KERNEL
 #undef PROBE_DATA
+#endif

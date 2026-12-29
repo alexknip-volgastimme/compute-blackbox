@@ -40,7 +40,7 @@ static inline __attribute__((always_inline)) unsigned alnk_banks(void)
     return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);
 }
 
-#if COMPUTE_M7
+#if COMPUTE_M7 || COMPUTE_BARE
 static void alnk_clear_pending_pair(void)
 {
     // ALNK0 CON2: the SDK acknowledges each pending channel with its low
