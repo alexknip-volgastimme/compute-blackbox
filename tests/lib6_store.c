@@ -733,6 +733,48 @@ static void full_banks(void)
     puts("PASS 8 x 40 presets, 16 opaque snapshots, stable bit 511");
 }
 
+static int resume_model(void)
+{
+    // Slot 25 is a cache miss during a library export on the live graph.
+    LlpPreset p;
+    llp_empty_defaults(&p);
+    assert(!bank_replace(24,&p,24));
+    llp_cached=-1;
+    unsigned n=read_file("web/modules/pedal-effects-v1/KENTAUR.llfx",fx_transfer,sizeof fx_transfer);
+    assert(!fx_publish(&fx_live));
+    assert(!fx_install(fx_transfer,n,0,0));
+    FxInstance *live=fx_live.slot[0];
+    unsigned mask=fx_live.enabled;
+    assert(live && mask && fixed_mode<0);
+    master.position=56;
+    assert(!restore_output(10,0,56) && restore_output(30,0,56));
+    run_periods(20);
+    unsigned start=opens, warm=warm_resumes;
+    uint8_t read[13]={STORAGE_PRESET,1,0,0,0,24,0},out[128];
+    memcpy(read+7,&llp_generation,4);
+    assert(!llp_exchange(read,sizeof read,out,&n) && n==128);
+    assert(warm_resumes==warm+1 && opens==start && amp && running);
+    assert(fx_live.slot[0]==live && fx_live.enabled==mask);
+
+    // Drive the actual post-Flash state machine at its upper size.
+    assert(store_pause_audio()>=0);
+    assert(store_resume_audio(DMA48_128));
+    assert(store_pause_audio()==DMA48_128);
+    lose_cold_tx=3;
+    assert(!store_resume_audio(DMA48_128) && resume_pressure);
+    assert(!running && !amp && resume_mode==DMA48_128);
+    adaptive_service();
+    assert(running && !amp && resume_mode<0 && dma.silent_banks==3);
+    assert(active_mode>=0 && active_mode!=DMA48_128 && !resume_pressure);
+    assert(fx_live.slot[0]==live && fx_live.enabled==mask);
+    assert(!restore_output(10,0,56) && restore_output(30,0,56));
+    unsigned pairs=dma.stats->transfers;
+    run_periods(20);
+    assert(amp && master.gain && dma.stats->transfers>pairs);
+    puts("PASS warm LLP export and bounded MINIMAL recovery after two DMA128 TX reclaims");
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -746,6 +788,7 @@ int main(int argc,char **argv)
         assert(!!STORE_RANGE(a,4096)==!!seen[i]);
         assert(!!UNIFIED_WRITE_OK(a,4096)==(seen[i] || i==0x9a || i==0xa1 || i==0xa2 || (i>=0xe0 && i<0xe5)));
     }
+    if (argc==2 && !strcmp(argv[1],"--resume")) return resume_model();
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc>1) {
         FILE *f=fopen(argv[1],"rb");
