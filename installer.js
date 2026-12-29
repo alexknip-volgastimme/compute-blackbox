@@ -60,7 +60,7 @@ function render() {
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
   const unconfirmed=!!device?.problem;
-  $("version-recommended").disabled=$("version-actual").disabled=writing || probing;
+  $("version-recommended").disabled=$("version-latest").disabled=writing || probing;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
@@ -490,19 +490,19 @@ const experimentalStock=query.get("recovery")==="advanced" && query.get("restore
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 let targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
 // Promote this pair explicitly. Future testing builds stay link-only.
-const actualVersion=installerVersion("0.9.7");
-const selectable=actualVersion!==defaultVersion && [defaultVersion,actualVersion].includes(targetVersion);
+const latestVersion=installerVersion("0.9.7");
+const selectable=latestVersion!==defaultVersion && [defaultVersion,latestVersion].includes(targetVersion);
 $("version-control").hidden=!selectable;
 $("package-status").hidden=selectable;
 $("recommended").hidden=legacyLink;
 function showVersion() {
   $("version-recommended").checked=targetVersion===defaultVersion;
-  $("version-actual").checked=targetVersion===actualVersion;
+  $("version-latest").checked=targetVersion===latestVersion;
   $("recommended").textContent=targetVersion===defaultVersion ? "Recommended" :
-    targetVersion===actualVersion ? "Actual" : targetVersion===rollbackVersion ? "Rollback" : "Testing";
+    targetVersion===latestVersion ? "Latest" : targetVersion===rollbackVersion ? "Rollback" : "Testing";
   $("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
 }
-for (const [channel,version] of [["recommended",defaultVersion],["actual",actualVersion]]) {
+for (const [channel,version] of [["recommended",defaultVersion],["latest",latestVersion]]) {
   const radio=$("version-"+channel);
   radio.value=version;
   $(channel+"-version").textContent=version;
