@@ -5,13 +5,13 @@
 enum { LLFX_CAT_CMP, LLFX_CAT_DRV, LLFX_CAT_AMP, LLFX_CAT_CAB, LLFX_CAT_EQ, LLFX_CAT_PIT, LLFX_CAT_MOD, LLFX_CAT_DLY, LLFX_CAT_REV, LLFX_CAT_SYN, LLFX_CAT_SFX, LLFX_CAT_FX, LLFX_CAT_COUNT };
 static const struct { const char *name, *tag; uint8_t button; uint16_t color; }
 llfx_categories[LLFX_CAT_COUNT]={
-    {"Comp", "CMP", 0, 0x077f},
+    {"Comp", "CMP", 0, 0x53fd},
     {"Drive", "DRV", 0, 0xf647},
     {"Amp", "AMP", 1, 0xec47},
     {"Cab", "CAB", 5, 0xb44b},
     {"EQ", "EQ", 0, 0xaea9},
     {"Pitch", "PIT", 0, 0xfa77},
-    {"Modulation", "MOD", 2, 0x53fd},
+    {"Modulation", "MOD", 2, 0x077f},
     {"Delay", "DLY", 3, 0xe79f},
     {"Reverb", "REV", 4, 0x0637},
     {"Synth", "SYN", 0, 0xb27f},

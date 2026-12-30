@@ -60,6 +60,9 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
 #if COMPUTE_NOR_DUMP
 #include "nor_dump.h"
 #endif
+#if COMPUTE_HARDLAB
+#include "../core/hardlab_service.h"
+#endif
 static __attribute__((noinline)) void fx_service(void)
 {
     // The IRQ keeps the packed frame until ota_take_into releases it.
@@ -70,6 +73,9 @@ static __attribute__((noinline)) void fx_service(void)
 #if COMPUTE_M6
 #if COMPUTE_BLE
         const uint8_t *p=ota_dec+6;
+#if COMPUTE_HARDLAB
+        if (p[0]==58 && p[6]==0x48) { hl_request(p,decoded-7); return; }
+#endif
 #if COMPUTE_HWDSP
         if (p[0]==HD_OP || hd_isolated()) {
             uint8_t reply[8+14*4];

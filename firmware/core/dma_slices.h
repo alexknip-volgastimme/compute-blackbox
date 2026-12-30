@@ -21,6 +21,14 @@ static __attribute__((noinline)) unsigned dma_slice(Master *m,unsigned offset,un
         dma_history.data.in_slice=offset+1;
     }
     if (admission_frame) admission_slice(m,tx,frames);
+#if COMPUTE_HARDLAB
+    else if (hl_state==HL_RUN && hl_length) {
+        unsigned before=fm1_ticks();
+        const int32_t *signal=hl_source(frames);
+        hl.signal_ticks+=fm1_ticks()-before;
+        m3_slice(m,signal,tx,frames*SLOTS);
+    }
+#endif
     else m3_slice(m,rx,tx,frames*SLOTS);
     return frames*SLOTS;
 }

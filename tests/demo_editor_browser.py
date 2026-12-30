@@ -71,6 +71,14 @@ def run():
         expect(page.locator("#state")).to_have_text("DEMO · Virtual pedal connected")
         expect(page.locator(".tile.on")).to_have_count(3)
         expect(page.locator("#connect")).to_be_hidden()
+        status=page.locator("#live-status")
+        expect(status).to_contain_text("DEMO")
+        assert " ms" not in status.inner_text() and "DMA" not in status.inner_text()
+        assert page.locator("#live-latency option").all_text_contents()==[
+            "MINIMAL","0.8 ms","1.1 ms","1.8 ms","3.1 ms","5.8 ms"]
+        assert page.locator("#latency-override option").all_text_contents()==[
+            "PRESET","AUTO SAFE","1.8 ms","3.1 ms","5.8 ms"]
+        expect(page.get_by_text("Additional effect latency may apply.")).to_have_count(1)
         page.locator("#tab-settings").click()
         send, ret = page.locator("#usb-send"), page.locator("#usb-return")
         expect(send).to_be_visible()

@@ -13,8 +13,14 @@ static struct {
 static volatile unsigned audio_phase __attribute__((section(".ble.report"))); // 0 playback, 1 starting/resuming, 2 draining
 void audio_fault(AudioStats *s,unsigned cause)
 {
+#if COMPUTE_HARDLAB
+    if (hl_state) hl_log(HL_FAULT,cause,s->faults+1,1);
+#endif
     ++s->faults;
     ++audio_faults.causes[cause];
+#if COMPUTE_PROBE
+    probe_phase[0].causes|=1u<<cause;
+#endif
     audio_faults.transition_count+=audio_phase!=0;
     audio_faults.last_cause=cause+1;
     audio_faults.last_frames=(unsigned)active_mode<MODE_COUNT ? modes[active_mode].frames : 0;
@@ -53,6 +59,9 @@ static void m3_record_response(unsigned ticks);
 
 #if COMPUTE_ADAPTIVE
 static void adaptive_observe(unsigned ticks, int paired, int fault);
+#if COMPUTE_M7
+static void adaptive_late_pair(unsigned service);
+#endif
 static void adaptive_reset_usb_epoch(void);
 #endif
 
@@ -60,6 +69,9 @@ static void callback(Direction dir, uint8_t *data, int len)
 {
     unsigned banks = alnk_banks();
     uint32_t now = fm1_ticks();
+#if COMPUTE_PROBE
+    probe_callback(dir,now,banks);
+#endif
     AudioStats *s = dma.stats;
 #if COMPUTE_BLE
     // Validate the physical allocation independently of the SDK's callback pair.
@@ -87,6 +99,15 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned completed = s->transfers;
     int32_t *written = dma_callback(&dma, &master, dir, (int32_t *)data, len, now, banks);
     dma_sync();
+#if !COMPUTE_TRACE
+    // RX-first only retained a pointer. No TX store to verify. Keep the
+    // barrier and check both actual banks again when the partner arrives.
+    if (!written && completed==s->transfers
+#if COMPUTE_PROBE
+        && !(probe_reference&1)
+#endif
+    ) return;
+#endif
     unsigned after = alnk_banks();
     if (completed != s->transfers) {
         // Includes time waiting for the second callback across separate IRQs.
@@ -139,6 +160,9 @@ void fm1_alnk0_irq(void)
     uint32_t transfers = s->transfers, faults = s->faults;
     uint32_t since = dma.since;
     int split = dma.pending[RX] || dma.pending[TX];
+#if COMPUTE_PROBE
+    int tx_first=dma.pending[TX]!=0;
+#endif
 #endif
     iis_irq_handler(0);
     uint32_t end = fm1_ticks();
@@ -149,13 +173,17 @@ void fm1_alnk0_irq(void)
         audio_fault(s,AF_IRQ);
     }
 #if COMPUTE_M5
-#if COMPUTE_HWDSP
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
     int observed=0;
 #endif
     if (s->transfers != transfers) {
         if (!split || (dma_meter.split_valid && dma.since == since)) {
             dma_meter_block(split ? dma_meter.split_start : begin, end, dma.mode->period_ticks);
-#if COMPUTE_HWDSP
+#if COMPUTE_PROBE
+            if (dma_meter.consecutive==3 && probe_phase[0].gap==INT32_MIN)
+                probe_phase[0].gap=!split ? 0 : tx_first ? dma_meter.split_start-begin : begin-dma_meter.split_start;
+#endif
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
             observed=1;
 #endif
         }
@@ -170,16 +198,44 @@ void fm1_alnk0_irq(void)
                        dma.mode->period_ticks,s->faults!=faults);
 #endif
     if (__builtin_expect(s->faults != faults,0)) {
+#if COMPUTE_ADAPTIVE && COMPUTE_M7
+        // A late second IRQ can also deliver the next RX and replace
+        // dma.since. Even without a valid split timestamp its own duration
+        // is a lower bound. Never count an IRQ without a completed block.
+        unsigned charged=observed ? dma_meter.last_service : elapsed;
+        if (s->transfers!=transfers && charged>=dma.mode->period_ticks)
+            adaptive_late_pair(charged);
+#endif
         dma_meter.gap = 0;
         dma_meter.have_gap = 1;
         dma_meter.consecutive = dma_meter.split_valid = 0;
     }
 #if COMPUTE_ADAPTIVE
-    int paired = s->transfers != transfers && dma_meter.consecutive;
-    unsigned demand = paired ? dma_meter.last_service : elapsed;
-    adaptive_observe(demand, paired, s->faults != faults);
+    int paired = observed && dma_meter.consecutive;
+    // A fault breaks the consecutive chain. Still charge a completed split
+    // pair from its first IRQ, once, even with multiple cause flags.
+    unsigned demand = observed ? dma_meter.last_service : elapsed;
+    if (paired || s->faults != faults
+#if COMPUTE_PROBE
+        || (probe_reference&1)
+#endif
+    )
+        adaptive_observe(demand, paired, s->faults != faults);
+#endif
+#if COMPUTE_HARDLAB
+    if (hl_state==HL_RUN) hl_boundary(begin,dma.mode->period_ticks,s->transfers!=transfers,s->faults!=faults);
 #endif
     cpu_audio_ticks += fm1_ticks() - begin;
+#if COMPUTE_PROBE
+    if (probe_trace) {
+        unsigned i=probe_trace-1;
+        ProbeIRQ *q=probe_buffer.irq+i;
+        q->begin=begin; q->end=end; q->pair=(s->transfers!=transfers)|((s->faults!=faults)<<1);
+        q->exit_tick=fm1_ticks();
+        probe_valid=i==31;
+        probe_trace=i==31 ? 0 : i+2;
+    }
+#endif
 #endif
 #if COMPUTE_TRACE
     PC_OUT |= PC7;
@@ -189,6 +245,13 @@ void fm1_alnk0_irq(void)
 static void mute_hardware(void)
 {
     gpio_direction_output(9, 0);
+#if COMPUTE_HARDLAB
+    fm1_irq_mask(FM1_IRQ_ALNK0);
+    if (hl_state && amp_state!=AMP_OFF) {
+        if (hl_state==HL_RUN) ++hl.mutes;
+        hl_log(HL_MUTED,0,hl.frames,hl_state==HL_RUN);
+    }
+#endif
     amp_state = AMP_OFF;
     fm1_irq_mask(FM1_IRQ_ALNK0);
 }
@@ -205,6 +268,9 @@ static int restore_output(uint32_t now, uint32_t started, unsigned position)
     if (amp_state == AMP_WARMING && now - amp_enabled_at < 20) return 0;
     amp_state = AMP_READY;
     fm1_irq_off();
+#if COMPUTE_HARDLAB
+    if (hl_state) hl_log(HL_READY,position,hl.frames,0);
+#endif
     master_ramp(&master, position);
     fm1_irq_on();
     return 1;
@@ -215,6 +281,9 @@ static void split_epoch(void);
 #endif
 static void stop_audio(void)
 {
+#if COMPUTE_HARDLAB
+    if (hl_state==HL_RUN) ++hl.stopped;
+#endif
     mute_hardware();
     int driver_open = active_mode >= 0;
 #if COMPUTE_M7
@@ -222,6 +291,9 @@ static void stop_audio(void)
     parked_mode = -1;
 #endif
     if (driver_open) {
+#if ALNK_PAIRED
+        if (dma.mode) alnk_stop_pair(dma.mode->period_ticks);
+#endif
         iis_channel_off(3, 0); // close refuses a running driver
         iis_close(0);
     }
@@ -263,6 +335,9 @@ static void reset_audio_epoch(unsigned id)
     ++hd_audio_epoch;
 #endif
     const AudioMode *mode = &modes[id];
+#if COMPUTE_PROBE
+    probe_phase[0]=(PhaseRow){.gap=INT32_MIN,.epoch=probe_phase[0].epoch+1,.frames=mode->frames};
+#endif
     dma = (DmaPair){ .mode = mode, .stats = &stats[id],
                      .base = {jl_heap + 2 * mode->words, jl_heap} };
     master.gain = master.target = master.increment = master.remaining = 0;
@@ -290,6 +365,10 @@ static int open_audio(unsigned id)
             reset_audio_epoch(id);
             active_mode = id;
             parked_mode = -1;
+#if COMPUTE_HARDLAB
+            if (hl_state==HL_RUN) ++hl.started;
+            hl_log(HL_RESTART,mode->frames,hl.frames,0);
+#endif
             alnk_clear_pending_pair();
             fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
             fm1_irq_on();
@@ -327,13 +406,26 @@ static int open_audio(unsigned id)
     }
     fm1_irq_off();
     reset_audio_epoch(id);
+#if ALNK_PAIRED
+    if (!alnk_start_pair()) {
+        fm1_irq_on();
+        audio_stop_reason="ALNK channel start";
+        goto failed;
+    }
+#else
     fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
+#endif
 #if COMPUTE_BLE
-    // RX and TX are enabled sequentially inside the SDK. Drop pending edges
-    // from that muted setup interval, as on a parked-preset resume.
+    // Drop pending edges from muted setup, as on a parked-preset resume.
     alnk_clear_pending_pair();
+#endif
+#if COMPUTE_HARDLAB
+    if (hl_state) {
+        if (hl_state==HL_RUN) ++hl.started;
+        hl_log(HL_RESTART,dma.mode->frames,hl.frames,0);
+    }
 #endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
@@ -450,6 +542,9 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
     AudioStats *s=&stats[mode];
     unsigned before=s->faults, overruns=s->overruns, transfers=s->transfers;
     unsigned timing=overruns+s->service_overruns+s->reclaimed;
+#if COMPUTE_M7
+    unsigned invalid=invalid_banks(s);
+#endif
     int ok=start_audio(mode);
     // One callback can account for three faults. Exclude mixed failures
     // (missing pair, expired callback, invalid slice or bank) from retry.
@@ -463,7 +558,8 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
         ok=start_audio(mode);
 #if COMPUTE_M7
         if (policy==OPEN_RESUME)
-            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed;
+            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed &&
+                            invalid_banks(s)==invalid;
 #endif
     }
     // A parked resume can itself fall back to a clean full open.
@@ -531,6 +627,10 @@ static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void))
         fm1_irq_mask(FM1_IRQ_ALNK0);
         // The new route must not play stale samples from either direction.
         adaptive_reset_usb_epoch();
+#if COMPUTE_HARDLAB
+        if (hl_state==HL_RUN) ++hl.stopped;
+        hl_log(HL_MUTED,1,hl.frames,hl_state==HL_RUN);
+#endif
         parked_mode = mode;
         active_mode = -1;
         split_epoch();
@@ -553,6 +653,9 @@ static void fade_from_silence(void)
 {
     if (active_mode>=0 && amp_state==AMP_READY && !master.target) {
         fm1_irq_off();
+#if COMPUTE_HARDLAB
+        hl_log(HL_READY,master.position,hl.frames,0);
+#endif
         master_ramp(&master,master.position);
         fm1_irq_on();
         if (store_audio_restarted) store_audio_restarted=STORE_AUDIO_AUDIBLE;

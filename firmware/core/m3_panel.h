@@ -126,7 +126,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
-    {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
+    {LATENCY_SERVICE,LATENCY_MODE,"BASE LATENCY"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
@@ -393,7 +393,8 @@ static void panel_effect_open(unsigned slot)
 }
 
 #if COMPUTE_ADAPTIVE
-static const char *const latency_labels[] = {"MINIMAL", "FIXED 8", "FIXED 16", "FIXED 32", "FIXED 64", "FIXED 128"};
+// Empty-path 48 kHz reference, in latency_modes order. No DSP or USB latency.
+static const char *const latency_labels[] = {"MINIMAL","0.8 ms","1.1 ms","1.8 ms","3.1 ms","5.8 ms"};
 static uint8_t latency_edit, limit_edit;
 static unsigned latency_index(void)
 {
@@ -410,7 +411,7 @@ static unsigned latency_index(void)
 static const char *panel_service_name(void)
 {
 #if COMPUTE_ADAPTIVE
-    if (service == LATENCY_SERVICE) return "LATENCY";
+    if (service == LATENCY_SERVICE) return "BASE LATENCY";
 #endif
 #if COMPUTE_M7
     if (service == SETUP_SERVICE) return "Settings";

@@ -113,6 +113,8 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 }
 
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
+const baseLatency={8:"0.8 ms",16:"1.1 ms",32:"1.8 ms",64:"3.1 ms",128:"5.8 ms"};
+
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
@@ -1763,7 +1765,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     paintStatus(s);
   }
   function paintStatus(s) {
-    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+(selectedDevice?.demo ? " · DEMO" : " · DMA"+s.dma)+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+(selectedDevice?.demo ? " · DEMO" : selectedDevice && baseLatency[s.dma] ? " · "+baseLatency[s.dma] : "")+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
   const lastReadout=new Map();
@@ -2201,7 +2203,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (/^[ -~]{0,16}$/.test(name)) send(edit.name,[...new TextEncoder().encode(name)]);
     else status("Use up to 16 printable ASCII characters.");
   };
-  options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
+  options($("live-latency"),["MINIMAL",...Object.values(baseLatency)].map((x,i)=>[x,i]),0);
   $("latency-override").onchange=()=>{
     const select=$("latency-override"), value=Number(select.value);
     select.value=state?.latencyOverride ?? 0;

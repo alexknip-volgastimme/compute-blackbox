@@ -30,6 +30,7 @@ RAMINL void clock_settle(void)
     while (T4_CNT-start<100u*FM1_TICKS_PER_US) {}
 }
 
+#if !COMPUTE_BARE
 // IRQs off throughout. Never return into XIP with flash or its cache disabled.
 // If the hardware doesn't reach the target, return PLL2 to nominal *in SRAM*.
 static RAMFN unsigned pll2_transition(unsigned target,unsigned *actual)
@@ -68,6 +69,7 @@ static RAMFN unsigned pll2_transition(unsigned target,unsigned *actual)
     return ok ? CLOCK_OK : CLOCK_VERIFY;
 }
 
+#endif
 static RAMFN unsigned clock_sample(void) { return measured_clock(); }
 
 // All callers are foreground. Only touch the three CPU0 performance-counter
@@ -81,6 +83,7 @@ static unsigned clock_counters(int enable)
     if (locked) FM1_DBG_WR_EN=0xe7;
     return old&7;
 }
+#if !COMPUTE_BARE
 // A watchdog reset during a transition or the first second of playback
 // makes the next boot recall the saved preset at stock speed.
 enum { OC_PENDING=0x4f43504e, OC_BLOCKED=0x4f43424c };
@@ -137,3 +140,4 @@ static void preset_clock_set(unsigned target)
     }
     clock_notice=clock_errors[rc ? rc : clock_guard.state==OC_BLOCKED ? CLOCK_RESET : CLOCK_OK];
 }
+#endif

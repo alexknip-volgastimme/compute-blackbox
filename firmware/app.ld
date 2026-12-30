@@ -71,6 +71,9 @@ SECTIONS {
         *m12-unified/*.o(.text.fx_input_attack .text.fx_process_raw .text.fx_raw_input_port)
         *m12-modern/*.o(.text.fx_input_attack .text.fx_process_raw .text.fx_raw_input_port)
         *(.text*) *(.rodata*) *(.xip_cold)
+        _probe_start = ALIGN(., 32);
+        *(.probe.kernel)
+        _probe_end = .;
         . = ALIGN(4);
         _etext = .;
     } > XIP

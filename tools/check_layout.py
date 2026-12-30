@@ -47,6 +47,9 @@ def check(stem, binary, ranges, origin, limit):
 
 
 check("compute", f"COMPUTE-{sys.argv[3]}.bin", app_ranges, base, slot_end)
-loader = (0x1C0A800, 0x1C0A800 + 0x14000)
-check("loader", "loader.bin", dict.fromkeys((".text", ".bss"), loader), *loader)
-print("Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.")
+if sys.argv[4:] == ["--app-only"]:
+    print("Verified ELF entry, memory bounds and every loadable byte of app.")
+else:
+    loader = (0x1C0A800, 0x1C0A800 + 0x14000)
+    check("loader", "loader.bin", dict.fromkeys((".text", ".bss"), loader), *loader)
+    print("Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.")

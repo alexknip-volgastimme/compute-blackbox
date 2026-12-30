@@ -714,6 +714,7 @@ lib6-store-test: $(SNAPSHOT32_FIXTURE)
 	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -O1 -DCOMPUTE_LIB6=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
 	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/store-mistress.o build/host/store-wet-delay.o tests/lib6_store.c -lm -o build/host/lib6-store
 	build/host/lib6-store
+	build/host/lib6-store --resume
 
 .PHONY: lib6-writers
 lib6-writers:

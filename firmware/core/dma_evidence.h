@@ -118,6 +118,9 @@ static __attribute__((noinline,minsize)) void dma_record(DmaEvent *e,const Graph
     e->compatible=mask;
     e->trial=trial;
     e->promoted=raised | (startup<<3);
+#if COMPUTE_HARDLAB
+    if (prior!=e->actual) hl_event(HL_DMA,e->actual,prior,0);
+#endif
     dma_log_event(e,source,find_timing(key));
     if (!raised && (!trial || dma_event.promoted)) return;
     dma_event=*e;

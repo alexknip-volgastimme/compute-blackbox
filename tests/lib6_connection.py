@@ -13,7 +13,9 @@ from editor_events_browser import EventPedal, connect
 
 ROLLBACK = "0.9.4"
 CURRENT = "0.9.6"
-TESTING = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+TESTING = "0.9.7"  # Latest in the public Installer
+DEVELOPMENT = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+STAGED = (Path("web/firmware") / DEVELOPMENT / "manifest.json").is_file()
 
 
 def manifest(version):
@@ -81,13 +83,15 @@ def connect_installer(browser, model, target):
     )
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
-    if target == ROLLBACK:
+    local = target == DEVELOPMENT and STAGED
+    if target == ROLLBACK or local:
         expect(page.locator("#version-control")).to_be_hidden()
     else:
         expect(page.locator("#version-control")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
-    target = target if target in (ROLLBACK, TESTING) else CURRENT
-    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Latest" if target == TESTING else "Recommended")
+    target = target if local or target in (ROLLBACK, TESTING) else CURRENT
+    labels = {ROLLBACK: "Rollback", TESTING: "Latest", DEVELOPMENT: "Testing", CURRENT: "Recommended"}
+    expect(page.locator("#recommended")).to_have_text(labels[target])
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -110,7 +114,11 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
-    for installed, link, expected in [(CURRENT, TESTING, TESTING), (TESTING, CURRENT, CURRENT),
+    assert DEVELOPMENT == "0.9.8"
+    local = [(TESTING, DEVELOPMENT, DEVELOPMENT), (DEVELOPMENT, TESTING, TESTING)] if STAGED else [
+        (TESTING, DEVELOPMENT, CURRENT)
+    ]
+    for installed, link, expected in [*local, (CURRENT, TESTING, TESTING), (TESTING, CURRENT, CURRENT),
                                       (ROLLBACK, CURRENT, CURRENT), (CURRENT, ROLLBACK, ROLLBACK),
                                       (ROLLBACK, "0.9.5", CURRENT)]:
         page, errors = connect_installer(browser, Pedal(modern, True, installed), link)

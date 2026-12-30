@@ -480,8 +480,8 @@ static const char *global_label(unsigned item,unsigned value)
     if (item==2) return clocks[value];
     static const char *const ranges[]={"-12 dB","-6 dB","0 dB","+6 dB","+12 dB"};
     if (item==4) return ranges[value];
-    static const char *const overrides[]={"PRESET","SAFE","FIXED 32","FIXED 64","FIXED 128"};
-    if (item==GLOBAL_LATENCY) return overrides[value];
+    if (item==GLOBAL_LATENCY)
+        return value==LATENCY_PRESET ? "PRESET" : value==LATENCY_SAFE ? "AUTO SAFE" : latency_labels[value+1];
     return value ? "ON" : "OFF";
 }
 

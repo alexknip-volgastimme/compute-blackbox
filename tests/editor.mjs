@@ -239,6 +239,8 @@ assert.deepEqual(unordered.map(row=>row.id),[4,3,2,1]);
 assert.deepEqual(["COMP","CMP","Dynamics","PITCH","PIT","Glitch","Cabinet"].map(categoryName),
                  ["Comp","Comp","Comp","Pitch","Pitch","SFX","Cab"]);
 assert.equal(categoryColor("COMP"),categoryColor("CMP"));
+assert.equal(categoryColor("CMP"),"rgb(82 125 239)");
+assert.equal(categoryColor("MOD"),"rgb(0 239 255)");
 const sorted=orderedModules(rows);
 assert.deepEqual([...new Set(sorted.map(row=>row.category))],
                  ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX","Other"]);

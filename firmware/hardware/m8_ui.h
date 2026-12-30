@@ -9,7 +9,7 @@
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_ROUTING=0xd69a, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR, PATH_NAME };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -27,11 +27,11 @@ static UiRow target[ROWS] __attribute__((section(".noinit")));
 static UiRow glass[ROWS] __attribute__((section(".noinit")));
 enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
 static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};
-static unsigned ui_screen, next_row;
+static uint8_t ui_screen, next_row, serial_first;
 
 // Four register arguments on pi32v2. Constant cell geometry folds at the
 // call site, instead of spilling four more arguments for every widget.
-_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && PAN_BAR<8,"cell geometry");
+_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && PATH_NAME<=UINT8_MAX,"cell geometry");
 static __attribute__((noinline,minsize)) void put_cell(unsigned layout,const char *s,uint16_t fg,uint16_t bg)
 {
     UiCell *c=&target[layout&7][(layout>>3)&3];
@@ -63,7 +63,7 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
 {
     unsigned w=c->width;
     const op_font *font=ft_width(&FT_MD,c->text)<=w-8 ? &FT_MD : &FT_SM;
-    unsigned top=y+2+(c->shape==PATH_TILE ? PATH_DROP : 0);
+    unsigned top=y+2+(c->shape==PATH_TILE && h>33 ? PATH_DROP : 0);
     unsigned bottom=y+h-MARK_GAP-MARK_HEIGHT;
     unsigned ty=top+(bottom-top-font->h)/2;
     lcd_rect(x,y,w,top-y,BLK);
@@ -100,8 +100,17 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         if (left) ft_box(x+22,cy-FT_SM.h/2,18,c->text,&FT_SM,c->fg,BLK,1);
         return;
     }
-    if (c->shape==FX_TITLE) {
+    if (c->shape==FX_TITLE || c->shape==PATH_NAME) {
         unsigned font=c->font, w=c->width;
+        if (c->shape==PATH_NAME) {
+            // Keep the focus underline separate from the detail strip.
+            if (old->shape!=PATH_NAME || old->width!=w) {
+                lcd_rect(x,y,w,5,BLK);
+                lcd_rect(x,y+h-5,w,5,BLK);
+            }
+            y+=5;
+            h-=10;
+        }
         while (font>SMALL && ft_width(faces[font],c->text)>w-12) --font;
         const op_font *f=faces[font];
         unsigned top=f->h, end=0;
@@ -216,6 +225,7 @@ static unsigned path_source(unsigned position)
         chain_choice>=fx_live.pre && chain_choice<=FX_SLOTS-(route_end(&fx_live)-route_mid(&fx_live)))
         return merge_position(position,chain_choice,route_mid(&fx_live),route_end(&fx_live)-route_mid(&fx_live));
     if (page!=CHAIN_VIEW || chain_level!=CH_DEST) return position;
+    if (!fx_live.parallel) return moved_slot(position,chain_choice,chain_cursor);
     FxSetup preview=fx_live;
     unsigned to=chain_destination(&preview,chain_cursor,chain_choice);
     return to<FX_SLOTS ? moved_slot(position,to,chain_cursor) : position;
@@ -250,7 +260,8 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
         label=llfx_categories[effect->category].tag;
         path_colors(source,llfx_categories[effect->category].color,&fg,&bg);
     }
-    unsigned row=lane ? 1+lane : 2, width=lane ? 69 : 60;
+    unsigned row=lane ? 1+lane : 2+column/COLS, width=lane ? 69 : 60;
+    column%=COLS;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
     if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
@@ -267,8 +278,28 @@ static void path_window(unsigned lo,unsigned hi,unsigned focus,unsigned lane,uns
         if (i==focus) at=n;
         visible[n++]=i;
     }
-    unsigned cols=lane ? 2 : fx_live.parallel ? 3 : 4;
-    if (focus==add) at=n;
+    // When moving into a gap the destination now holds the preview.
+    int adding=focus==add && (fx_live.parallel || chain_level!=CH_DEST);
+    if (adding) at=n;
+    if (!fx_live.parallel) {
+        // Scroll in compact visual ranks. All edits, including a move
+        // preview across physical holes, still address the original slots.
+        unsigned count=n+room;
+        if (at<serial_first) serial_first=at/COLS*COLS;
+        if (at>=serial_first+2*COLS) serial_first=(at/COLS-1)*COLS;
+        while (serial_first && serial_first+COLS>=count) serial_first-=COLS;
+        for (unsigned j=0;j<2*COLS;++j) {
+            unsigned row=2+j/COLS,col=j%COLS,k=serial_first+j;
+            if (k<n) path_tile(j,visible[k],visible[k]==focus,0);
+            else {
+                int plus=k==n && room, active=plus && adding;
+                cell(row,col,60,plus ? "+" : "",MEDIUM,active ? BLK:UI_DIM,
+                     active ? chain_color() : plus ? UI_CARD : BLK,PATH_TILE);
+            }
+        }
+        return;
+    }
+    unsigned cols=lane ? 2 : 3;
     unsigned first=at ? at-1 : 0;
     if (focus==CH_MERGE || (focus!=add && first+cols>n))
         first=n>cols ? n-cols : 0;
@@ -293,6 +324,7 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
         path_window(0,FX_SLOTS,focus,0,chain_gap(0,FX_SLOTS));
         return;
     }
+    serial_first=0;
     FxSetup view=fx_live;
     if (chain_level==CH_DEST) focus=chain_destination(&view,chain_cursor,chain_choice);
     unsigned pre=view.pre, mid=route_mid(&view), end=route_end(&view);
@@ -628,6 +660,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
     if (slot==CH_TITLE && chain_level==CH_BLOCKS) {label=""; bg=BLK;}
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
+    if (!fx_live.parallel) target[4][0].shape=PATH_NAME;
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : slot==CH_TITLE ? "PARA presets   HOME live" :
@@ -1406,9 +1439,11 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
             line(2,!chain_present(slot) ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
             line(5,"Release MOD to open",SMALL,UI_DIM,BLK);
         }
-        // The serial path borrows space from the blank strip beneath it.
+        // Only PRE/POST outside a parallel section borrow the blank strip.
         unsigned split=PATH_SPLIT;
-        if (target[2][0].shape==PATH_TILE || target[2][1].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
+        if (target[3][0].shape!=PATH_TILE &&
+            (target[2][0].shape==PATH_TILE || target[2][1].shape==PATH_TILE))
+            split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
         // A geometry change invalidates both sides of each moved boundary.
         // Leave the system strip and the path-specific split untouched.
         const uint8_t edges[]={24,74,108,split,174,213,240};

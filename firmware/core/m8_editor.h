@@ -481,7 +481,15 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
     int fader=index==ED_ROUTE && (n==16 || n==20) && same_fork(n==20 ? 1 : p[11],p[12],p[13],p[14]);
+#if COMPUTE_HARDLAB
+    hl_event(index==ED_SCENE ? HL_SCENE : index==ED_ENABLE ? HL_BYPASS :
+             index==ED_LOAD || index==ED_TEMP ? HL_GRAPH : HL_EDIT,index,
+             n>11 ? p[11]+(n>12 ? p[12]<<8 : 0) : 0,0);
+#endif
     unsigned rc=editor_action(index,p+11,n-11);
+#if COMPUTE_HARDLAB
+    if (rc) hl_event(HL_REFUSED,index,rc,1);
+#endif
     if (!rc && !fader && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
         index==ED_REPLACE || index==ED_REMOVE)) chain_panel_open();
     if (!rc) {

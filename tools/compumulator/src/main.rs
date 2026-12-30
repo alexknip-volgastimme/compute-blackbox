@@ -206,6 +206,17 @@ fn main_run() -> Result<()> {
     }
     let entry = stock.entry;
     let mut m = Machine::from_stock(stock, &opts);
+    let timing = std::env::var("COMPUMULATOR_PI32").unwrap_or_default();
+    if !timing.is_empty() {
+        if !strict || !matches!(timing.as_str(), "phase" | "probe") {
+            return Err("COMPUMULATOR_PI32 requires strict mode and phase or probe".into());
+        }
+        let ticks = std::env::var("COMPUMULATOR_ALNK_TICKS").unwrap_or_else(|_| "80".into()).parse::<i32>()?;
+        if ticks.unsigned_abs() >= 2000 {
+            return Err("ALNK phase must be less than half the DMA8 period".into());
+        }
+        m.soc.periph.alnk_phase = ticks;
+    }
     if let Some(image) = physical {
         m.soc.restore_flash(&image);
     }
@@ -425,7 +436,9 @@ fn main_run() -> Result<()> {
         m.cpu.insn_count,
         m.cpu1.as_ref().map_or(0, |c| c.insn_count),
     ];
-    while failure.is_none() && m.soc.periph.blackbox.output.len() < frames as usize * 2 {
+    // TX-first writes the output before RX completes this block.
+    while failure.is_none() && (m.soc.periph.blackbox.output.len() < frames as usize * 2
+        || m.soc.periph.alnk_second != u64::MAX) {
         let now = m.soc.periph.cycles;
         let frame = (now - start_tick) * 48000 / hz;
         if frame > frames + 4800 {
@@ -580,6 +593,7 @@ fn main_run() -> Result<()> {
         "rate":m.soc.usb.audio_rate,"packets":m.soc.usb.audio_packets-usb_packets,
         "underruns":m.soc.usb.audio_underruns-usb_underruns,"midi_received":midi_received,"midi_frames":midi_frames,"voice_pending_changes":voice_changes});
     let report = json!({"failure":failure,"boot_ms":start_ms,"mode":j["mode"],"clock_mhz":b.clock.mhz(),"capture_clock_mhz":capture_clock,"pll2_transitions":b.clock.transitions,"capture_start_tick":start_tick,
+        "pi32_timing":timing,"alnk_ticks":m.soc.periph.alnk_phase,
         "rate":b.rate,"last_dma_frames":b.last_words/2,"rx_address":b.adr[1],"tx_address":b.adr[0],
         "blocks":b.blocks-blocks,"irqs":b.irq_count-irq,"irq_peak_us":b.irq_peak as f64*scale,
         "minimum_slack_us":b.min_slack.map(|v|v as f64*scale),"late_blocks":b.late-late,

@@ -162,7 +162,7 @@ def run(browser):
     page.get_by_role("button",name="Import to pedal").click()
     expect(page.locator("#sound-feedback-text")).to_contain_text("Loaded Test.nam")
     expect(page.locator("#sound-feedback-text")).not_to_contain_text("Editor sync")
-    expect(page.locator("#live-status")).to_contain_text("DMA16")
+    expect(page.locator("#live-status")).to_contain_text("1.1 ms")
     model=page.locator("#block").get_by_role("combobox",name="Model")
     expect(model.locator("option")).to_have_count(2)
     expect(model).to_have_value(f"{pedal.bank}/0")

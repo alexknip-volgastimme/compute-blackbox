@@ -223,6 +223,10 @@ def capture(args):
             env["FM1_FLASH_CUT"] = str(cut)
         subprocess.run([exe, tmp / "job"], check=True, cwd=out, env=env)
     r = json.loads((out / "machine.json").read_text())
+    timing = os.environ.get("COMPUMULATOR_PI32", "")
+    if timing and (r.get("pi32_timing") != timing or
+                   r.get("alnk_ticks") != int(os.getenv("COMPUMULATOR_ALNK_TICKS", "80"))):
+        raise ValueError("Selected emulator did not apply the requested PI32 model")
     raw = out / "output.pcm"
     output = pcm.words(raw.read_bytes())
     pcm.wav(out / "output.wav", output)
