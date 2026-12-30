@@ -7,21 +7,10 @@ export const minimumFirmware="0.8.0-alpha";
 const [minMajor,minMinor,minPatch]=firmwareVersion(minimumFirmware);
 export function supportedFirmware(version) {
   const parts=firmwareVersion(version);
-  if (!parts?.every(Number.isSafeInteger)) return false;
+  if (!parts) return false;
   const [major,minor,patch]=parts;
   return major!==minMajor ? major>minMajor : minor!==minMinor ? minor>minMinor : patch>=minPatch;
 }
-
-// Validate the full editor and LLFX baseline once per connection. NOR dump
-// and wireless file transfer are independent optional transport capabilities.
-const required=[
-  "editor","incremental","editorEvents","presetColors","copilot","presetMidi","globalMidi",
-  "workingPreset","replaceInstalled","longTapMute","overclock","irRemove","wet","split",
-  "extended","hostControls","levels","tails","pitchUnits","nativeClock","attackRetrig",
-  "sequence","namDual","classicPitch","microPresets","metadata","rawInput","snapshot32",
-  "midiIO","managedVoice","auxAudio","rawSplit","moduleUI","audioHeadroom","sequenceUI",
-  "sharedTables","retainedBypassState"
-];
 
 export const updateMessage="Install COMPUTE "+minimumFirmware+" or newer in the firmware installer.";
 // Only publish a session to Sound Editor or Copilot after both read-only
@@ -34,8 +23,8 @@ export async function identifyEditor(selected,link) {
   if (!caps.firmwareInfoAvailable) throw Error(updateMessage);
   const info=await readFirmwareInfo(link,true,true);
   if (!supportedFirmware(info.version)) throw Error("COMPUTE "+info.version+" · "+updateMessage);
-  if (info.profile!==profile || info.layout!==layout || caps.slots!==16 ||
-      !required.every(key=>caps[key]))
+  // Only the editor protocol and route shape are mandatory. Keep feature bits for individual operations.
+  if (info.profile!==profile || info.layout!==layout || caps.slots!==16 || !caps.editor)
     throw Error("Incompatible pedal profile or editor capabilities. "+updateMessage);
   Object.assign(selected,caps,{firmwareInfo:info});
 }

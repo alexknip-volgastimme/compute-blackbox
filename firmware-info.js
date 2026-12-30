@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {firmwareVersion} from "./firmware-version.js?v=1";
 import {storageRequest} from "./llfx.js?v=editor-081";
 
 // The original M-UPGRADE handshake supplies the protocol ID separately.
@@ -12,7 +13,7 @@ export async function readFirmwareInfo(link, supported, strict=false) {
     const [product,version,profile,layout,abi,build]=fields;
     if (fields.length!==6 || product!=="COMPUTE" || !["Legacy","Modern"].includes(profile) ||
         !/^LIB\d+$/.test(layout) || !/^\d+\.\d+$/.test(abi) || !/^[a-f0-9]{12,40}$/.test(build) ||
-        !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version))
+        !firmwareVersion(version))
       throw Error("Invalid firmware information");
     return {product,version,profile,layout,abi,build};
   } catch(error) {
