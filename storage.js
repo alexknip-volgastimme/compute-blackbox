@@ -467,7 +467,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="b91929069354fa5f72067b8170a4186de9af8310b1e2b5c32166d37934fa827d";
+const basicManifestSHA256="aba254afaa03e975df54f45e01c359bf7d6867e54debd78f5090ed7a65888a3b";
 export async function basicFiles(version,abi) {
   const legacy=abi ? !["1.5","1.6"].includes(abi) : version!==undefined && version!=="0.8.8";
   const digest=legacy ? "ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076" : basicManifestSHA256;
