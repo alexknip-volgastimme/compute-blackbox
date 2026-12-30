@@ -450,22 +450,6 @@
       "addedAt": "2026-12-29T18:56:20Z"
     },
     {
-      "id": 1094927700,
-      "version": 1,
-      "name": "ACETATE AMP",
-      "category": "Amp",
-      "panelButton": "AMP",
-      "file": "pedal-effects-v1/ACETATE-AMP.llfx",
-      "sha256": "dd51a3500622ac5fd0e412d361c8edd97e781c1d12639b486a39a5ba760730ea",
-      "packageBytes": 4970,
-      "stateBytes": 244,
-      "splitStateBytes": 0,
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.8.9",
-      "addedAt": "2026-12-29T21:46:09Z"
-    },
-    {
       "id": 1127757889,
       "version": 3,
       "name": "CRUNCH 88 AMP",
