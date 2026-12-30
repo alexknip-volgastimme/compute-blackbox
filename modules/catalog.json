@@ -242,6 +242,22 @@
       "addedAt": "2026-12-19T10:10:31Z"
     },
     {
+      "id": 1447318321,
+      "version": 2,
+      "name": "VINTAGE DISTORTION",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/VINTAGE-DISTORTION-v2.llfx",
+      "sha256": "13cad464e38f9fc1f32ef1094b058ede4ca4e6fd772714d764586901cade82b7",
+      "origin": "COMPUTE",
+      "packageBytes": 3596,
+      "stateBytes": 384,
+      "splitStateBytes": 0,
+      "uiVersion": 4,
+      "minFirmware": "0.9.0",
+      "addedAt": "2026-12-30T09:45:04Z"
+    },
+    {
       "id": 1145523249,
       "version": 3,
       "name": "DARK GLASS",
