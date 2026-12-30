@@ -208,6 +208,9 @@ dialog::backdrop {background:#000b}
 .resource-tools>details {padding:4px 9px;border-left:2px solid var(--line)}
 .catalog-tools {color:var(--dim)}
 .catalog-tools .row {margin-left:auto}
+.catalog-tools .library-sources {margin-left:0;gap:0}
+.library-sources button[aria-pressed=true] {background:var(--paper);color:#171717}
+.package-row details[open] :is(span,a,small:not([hidden])) {display:block;overflow-wrap:anywhere;margin-bottom:6px}
 .memory-totals {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;border-block:1px solid var(--line)}
 .memory-totals>div {min-width:0;padding:8px}
 .memory-totals>div+div {border-left:1px solid var(--line)}

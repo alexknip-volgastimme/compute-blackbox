@@ -188,7 +188,9 @@ async function check(source,reason,requestedAt) {
     return true;
   }
   const ready=await complete();
-  source.postMessage({offline:ready ? "ready" : "preparing"});
+  // A manual retry must not clear "Update pending" for the previous
+  // snapshot until the new catalog and every referenced file are verified.
+  if (!ready || reason!=="manual") source.postMessage({offline:ready ? "ready" : "preparing"});
   if (reason==="offline") {
     if (!ready) source.postMessage({offline:"incomplete"});
     return;

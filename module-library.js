@@ -119,7 +119,17 @@ export function memoryDetails(row) {
 export const catalogURL=import.meta.url.startsWith("http")
   ? new URL("./modules/catalog.json",import.meta.url).href
   : "https://raw.githubusercontent.com/alexknip-volgastimme/compute-blackbox/main/web/modules/catalog.json";
-export async function moduleCatalog(url=catalogURL,legacy=false) {
+export const isCommunityId=id=>Number.isInteger(id) && id>=0x60000000 && id<=0x6fffffff;
+export const communityCatalogURL="https://alexknip-volgastimme.github.io/COMPUTE-community/modules/catalog.json";
+
+function validDeveloper(name) {
+  return typeof name==="string" && name.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(name) &&
+    name.isWellFormed() && new TextEncoder().encode(name).length<=64;
+}
+
+// Only the Community loader supplies the official rows. The source is never
+// selected by a field in a downloaded manifest.
+export async function moduleCatalog(url=catalogURL,legacy=false,official=null) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
   const request=legacy ? new URL("../compat/abi14/catalog.json",url) : new URL(url);
   request.searchParams.set("refresh",crypto.randomUUID());
@@ -127,11 +137,25 @@ export async function moduleCatalog(url=catalogURL,legacy=false) {
   if (!response.ok) throw new Error("Could not read the GitHub LLFX catalog");
   const catalog=await response.json();
   if (catalog.format!==1 || !Array.isArray(catalog.modules)) throw new Error("Invalid LLFX catalog");
+  const seen=new Set(official?.map(row=>row.id));
   return catalog.modules.map(m=>{
+    if (seen.has(m.id) || isCommunityId(m.id)!==(official!==null))
+      throw Error("Duplicate or reserved LLFX ID");
+    seen.add(m.id);
+    if (m.developer!==undefined && !validDeveloper(m.developer)) throw Error("Invalid LLFX developer");
+    if (official!==null) {
+      const project=new URL(m.project);
+      if (project.protocol!=="https:" || project.username || project.password ||
+          typeof m.description!=="string" || !m.description.trim() || m.description.length>1000 ||
+          m.origin!=="Community" || !Number.isInteger(m.packageBytes) || m.packageBytes<68 || m.packageBytes>65534 ||
+          !Number.isInteger(m.stateBytes) || m.stateBytes<0 || !Number.isInteger(m.splitStateBytes) ||
+          m.splitStateBytes<0 || Math.ceil(m.stateBytes/16)*16+m.splitStateBytes>0x3e000)
+        throw Error("Invalid Community module listing");
+    }
     if (typeof m.name!=="string" || !m.name || typeof m.category!=="string" || !m.category ||
-        (m.origin!==undefined && !["LEGACY","COMPUTE"].includes(m.origin)) ||
-        !Number.isInteger(m.id) || !Number.isInteger(m.version) ||
-        !/^[\w./-]+\.llfx$/i.test(m.file) || m.file.includes("..") || m.file.startsWith("/") ||
+        (m.origin!==undefined && official===null && !["LEGACY","COMPUTE"].includes(m.origin)) ||
+        !Number.isInteger(m.id) || m.id<=0 || m.id>0xffffffff || !Number.isInteger(m.version) || m.version<=0 || m.version>0xffffffff ||
+        typeof m.file!=="string" || !/^[\w./-]+\.llfx$/i.test(m.file) || m.file.includes("..") || m.file.startsWith("/") ||
         !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
     const file=new URL(m.file,legacy && m.archived ? request : url);
     file.searchParams.set("sha256",m.sha256);
@@ -425,8 +449,26 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       if ((b[35] && b[35]!==2 && !exchange) || nam) throw new Error("LLFX RAW INPUT requires a CPU0 process or SPL1 head.");
     }
   } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
+  moduleDeveloper(b);
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
 }
+// The LLFX image must have passed the container bounds and CRC checks.
+// Never scan control labels, constants or arbitrary instruction bytes.
+export function moduleDeveloper(b) {
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const split=b[35]===2 || b[35]===3;
+  const payload=b[6]>=4 ? Math.ceil((68+24*b[32]+v.getUint32(64,true))/16)*16 : 64+16*b[32];
+  const start=payload+(split ? 16 : 0), size=v.getUint16(28,true), end=start+size;
+  if (size<8 || String.fromCharCode(...b.subarray(end-8,end))!=="LLFXDEV1") return;
+  const length=b[end-9], record=4*Math.ceil((9+length)/4), name=end-9-length;
+  if (!length || length>64 || record>=size || v.getUint16(30,true)>=size-record ||
+      (split && v.getUint16(payload+10,true)>=size-record) || b.subarray(end-record,name).some(Boolean))
+    throw Error("Invalid LLFX developer record");
+  const value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b.subarray(name,end-9));
+  if (!validDeveloper(value)) throw Error("Invalid LLFX developer");
+  return value;
+}
+
 export async function downloadModule(entry,{reinstall=false}={}) {
   // Retry operations must not reuse a stale raw.githubusercontent.com cache key.
   const request=new URL(entry.url,catalogURL);
@@ -436,8 +478,15 @@ export async function downloadModule(entry,{reinstall=false}={}) {
   const b=new Uint8Array(await response.arrayBuffer());
   // An explicit reinstall trusts the LLFX CRC and identity instead of the
   // catalog SHA. Install, Update and standalone downloads remain strict.
-  if (!reinstall && await sha256hex(b)!==entry.sha256) throw new Error("Module SHA-256 mismatch");
+  if ((!reinstall || isCommunityId(entry.id)) && await sha256hex(b)!==entry.sha256) throw new Error("Module SHA-256 mismatch");
   const file=checkModule(b);
+  if (entry.developer!==undefined && moduleDeveloper(b)!==entry.developer)
+    throw Error("Catalog and LLFX developer disagree");
+  if (isCommunityId(entry.id)) {
+    const memory=moduleMemory(b);
+    if (moduleDeveloper(b)!==entry.developer || Object.keys(memory).some(k=>memory[k]!==entry[k]))
+      throw Error("Community metadata and module disagree");
+  }
   if (file.id!==entry.id || file.version!==entry.version) throw new Error("Catalog and module disagree");
   return b;
 }

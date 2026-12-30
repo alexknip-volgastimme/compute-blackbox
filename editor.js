@@ -8,10 +8,10 @@ import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 import {editorDefinition,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
+import {moduleDeveloper,communityCatalogURL,isCommunityId,moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
-import {startMemory} from "./memory.js?v=lib6-1";
+import {startMemory,readUsage} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
 import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=3";
@@ -112,9 +112,15 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
   return summary(`Updated ${completed.length} of ${updates.length} modules.`);
 }
 
+// Build-time gate. No Community request or UI until enabled for COMPUTE 1.0.
+const communityEnabled=false;
+
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
+  let community=false, catalogRevision=0;
+  let officialRows=[], communityRows=[];
+  const publishedModule=id=>(isCommunityId(id) ? communityRows : officialRows).find(row=>row.id===id);
   const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
   const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
   const readState=(link,prev)=>readLive(link,prev,supports15(),selectedDevice?.firmwareInfo?.version);
@@ -415,11 +421,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const memory=startMemory({
     refresh:()=>{refreshUsage=true;poll(false,true);},
     category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
-      online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
+      (publishedModule(entry.id)?.version===entry.version ? publishedModule(entry.id)?.category : undefined),
     canAdd:entry=>!!state && !locked && !working && room(state) &&
       installed.some(item=>item.id===entry.id && item.generation===entry.generation),
     transact,save:saveFile,send:(...args)=>sendModule(...args),
-    update:entry=>["llfx","nam"].includes(entry.kind) && online.find(row=>row.id===entry.id && needsUpdate(row,entry)),
+    update:entry=>{
+      const row=publishedModule(entry.id);
+      if (row && ["llfx","nam"].includes(entry.kind) && needsUpdate(row,entry)) return row;
+    },
     bank:(...args)=>syncBanks.action(...args),
     add:entry=>{
       $("tab-sound").click();
@@ -473,7 +482,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (cancel.parentNode!==parent) parent.insertBefore(cancel,next);
     }
   }
-  const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>{
+  // Bind credits to the confirmed directory generation. Never read Flash
+  // automatically to populate a label, since that can pause pedal audio.
+  const credits=new Map();
+  function installedCredit(saved) {
+    const record=saved && credits.get(saved.id);
+    return record && saved.version===record.version && saved.generation===record.generation ? record.name : undefined;
+  }
+  const sendModule=async(link,bytes,slot,parallel,persistent,options={},report=status)=>{
+    const device=selectedDevice;
+    const result=await transferModule(link,bytes,slot,parallel,persistent,options,report);
+    if (persistent && device===selectedDevice) {
+      const {id,version}=checkModule(bytes);
+      credits.set(id,{version,name:moduleDeveloper(bytes)});
+    }
+    return result;
+  };
+  function transferModule(link,bytes,slot,parallel,persistent,options,report) {
     if(link.demo) {
       report("Installing in virtual library…");
       return Promise.resolve(link.installModule(bytes));
@@ -522,6 +547,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     renderCatalog(filter==="new");
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     const canAdd=ready && room(state);
+    if (communityEnabled) {
+      for (const button of sources.children) {
+        button.disabled=working || locked;
+        button.setAttribute("aria-pressed",String((button.textContent==="Community")===community));
+      }
+    }
     const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
     if(libraryView && view.every((v,i)=>libraryView[i]===v))return;
     libraryView=view;
@@ -608,9 +639,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
       if (current) cacheOwner=owner;
       const previousAbi=supports15();
+      credits.clear();
       selectedDevice=current;
       if (!!previousAbi!==!!supports15() && !catalogUrl) {
-        online=[];
+        online=[]; officialRows=[]; communityRows=[];
         refreshCatalog(false);
       }
       manualTalk.clear();
@@ -1144,10 +1176,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return;
     }
     const {i,name,params}=selected;
-    const catalogModule=online.find(row=>row.id===s.ids[i]);
+    const catalogModule=publishedModule(s.ids[i]);
     const category=selected.category || catalogModule?.category;
-    const origin=moduleOrigin(installed.find(row=>row.id===s.ids[i]),online);
-    const groupInfo=[category && categoryName(category),origin].filter(Boolean).map(label=>" · "+label).join("");
+    const saved=installed.find(row=>row.id===s.ids[i]);
+    const origin=moduleOrigin(saved,catalogModule ? [catalogModule] : []);
+    const developer=installedCredit(saved) ?? (saved && saved.version===catalogModule?.version ? catalogModule.developer : undefined);
+    const groupInfo=[category && categoryName(category),origin,
+      developer && "Developer · "+developer].filter(Boolean).map(label=>" · "+label).join("");
     const layout=selected.layout, sequence=layout?.sequence;
     const accent=layout?.editor?.blocks[0].accent;
     block.style.setProperty("--c",isHexAccent(accent) ? accent : categoryColor(category));
@@ -1916,6 +1951,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       probeAfter.clear();lastReadout.clear();
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
+      for (const [id,credit] of credits) {
+        const match=entries.find(e=>e.id===id && e.version===credit.version);
+        if (!match || (credit.generation!==undefined && match.generation!==credit.generation)) credits.delete(id);
+        else credit.generation=match.generation;
+      }
       installed=entries;
       libraryRevision=s.library;
       if ($("add-dialog").open) sourceOptions($("add-module").value);
@@ -2486,6 +2526,35 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const label=h("span",{className:"package-name"},h("strong",{textContent:row.name}),h("small",{textContent:row.origin || "Local"}),indicator);
     const add=h("button",{textContent:"Add",onclick:()=>openAdd(state,undefined,false,row.id)});
     const details=h("details",{},h("summary",{textContent:"Details"}),h("small",{textContent:moduleDetails(row)}));
+    const credit=h("small",{hidden:true,dir:"auto"});
+    function showDeveloper(name) {
+      credit.hidden=!name;
+      credit.textContent=name ? "Developer · "+name : "";
+    }
+    showDeveloper(row.developer ?? installedCredit(saved));
+    details.append(credit);
+    if (row.origin==="Community") {
+      details.append(h("span",{textContent:row.description}),
+        h("a",{textContent:"Author’s project",href:row.project,target:"_blank",rel:"noopener noreferrer"}));
+    }
+    if (!row.file && saved && !saved.damaged && !credits.has(saved.id) && supports16() && selectedDevice?.transport!=="Bluetooth") {
+      const read=h("button",{type:"button",textContent:"Read file info",onclick:()=>{
+        if (working || locked || !selectedDevice ||
+            (!selectedDevice.demo && !confirm("Reading the installed file can briefly mute audio. Continue?"))) return;
+        transact(async link=>{
+          const {entries}=await readUsage(link);
+          const entry=entries.find(e=>e.kind==="llfx" && e.id===saved.id && e.generation===saved.generation);
+          if (!entry) throw Error("Library changed. Refresh and retry.");
+          const {readObject}=await import("./sound-pack.js");
+          const {bytes}=await readObject(link,entry);
+          const name=moduleDeveloper(bytes);
+          credits.set(saved.id,{version:saved.version,generation:saved.generation,name});
+          showDeveloper(name);
+          read.remove();
+        },report);
+      }});
+      details.append(read);
+    }
     const action=h("button",{type:"button"});
     const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
     const feedback=h("output",{className:"package-status"});
@@ -2539,7 +2608,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (!row.file) download.hidden=true;
     const element=h("div",{className:"package-row"},label,details,feedback,action,add);
     packageControls.push({row,action,uninstall,indicator,element,add,feedback,details,saved,
-      search:(row.name+" "+row.category).toLowerCase()});
+      search:[row.name,row.category,row.developer,row.description].filter(Boolean).join(" ").toLowerCase()});
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
   }
@@ -2553,7 +2622,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const saved=new Map(installed.map(row=>[row.id,row]));
     const rows=byDate
       ? online.slice().sort((a,b)=>(Date.parse(b.addedAt)||0)-(Date.parse(a.addedAt)||0))
-      : orderedModules([...online,...installed.filter(e=>!published.has(e.id))],online);
+      : orderedModules([...online,...installed.filter(e=>!published.has(e.id) && (!communityEnabled || isCommunityId(e.id)===community))],online);
     for (const row of rows) {
       const heading=byDate ? row.addedAt?.slice(0,10) || "Undated" : row.category;
       if (!sections.has(heading))
@@ -2564,22 +2633,43 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh(reloadDefinitions=true) {
+    const revision=++catalogRevision, fromCommunity=community;
     if(!catalogUrl && reloadDefinitions)definitions.refresh();
     refreshing=true;
     controls();
     try {
       const legacy=!catalogUrl && !supports15();
-      const list=await moduleCatalog(catalogUrl,legacy);
+      const official=await moduleCatalog(catalogUrl,legacy);
+      const list=fromCommunity ? await moduleCatalog(communityCatalogURL,false,official) : official;
+      if (revision!==catalogRevision) return [];
       if (legacy!==(!catalogUrl && !supports15())) throw Error("Pedal changed. Reload the library.");
-      online=orderedModules(list.filter(row=>row.origin!=="LEGACY"),list);
+      officialRows=official.filter(row=>row.origin!=="LEGACY");
+      if (fromCommunity) communityRows=list;
+      online=orderedModules(fromCommunity ? communityRows : officialRows,list);
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
     } finally {
-      refreshing=false;
+      if (revision===catalogRevision) refreshing=false;
       controls();
     }
   }
   const refreshCatalog=(reload=true)=>refresh(reload).catch(e=>status(e.message,true,false));
+  let sources;
+  if (communityEnabled) {
+    sources=h("div",{className:"row library-sources",role:"group",ariaLabel:"Library source"});
+    const filter=$("library-filter"), compute=filter.querySelector('[value="compute"]');
+    for (const name of ["Official","Community"]) {
+      sources.append(h("button",{type:"button",textContent:name,onclick:()=>{
+        if (community===(name==="Community") || working || locked) return;
+        community=!community;
+        compute.hidden=compute.disabled=community;
+        if (filter.value==="compute") filter.value="all";
+        online=[];
+        refreshCatalog(false);
+      }}));
+    }
+    $("library-count").before(sources);
+  }
   $("library-search").oninput=$("library-filter").onchange=controls;
   $("library-refresh").onclick=()=>refreshCatalog();
   window.addEventListener("compute-library-updated",async()=>{

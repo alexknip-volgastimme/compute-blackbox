@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Validated LLFX image. No device, browser state or transport dependencies.
-import {checkModule,compactScale} from "./module-library.js?v=ui-081";
+import {checkModule,compactScale,moduleDeveloper} from "./module-library.js?v=ui-081";
 import {editorLayout,decodeModuleUI} from "./module-ui.js?v=ui-081";
 
 const empty=new Uint8Array(), dec=new TextDecoder();
@@ -100,7 +100,8 @@ export function describeModule(bytes,definition=null) {
     }
   }
   const [name,category=""]=dec.decode(b.subarray(40,60)).split("\0");
-  return {id,version,name,category,placement:(b[34]>>1)&15,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
+  const developer=definition ? undefined : moduleDeveloper(b);
+  return {id,version,name,category,...(developer===undefined ? {} : {developer}),placement:(b[34]>>1)&15,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
     params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,snapshotTag,stableSchema,schema,migrations,
     features:(cab?18:0)|(nam?4:0)|(ui.length?8:0)|(ui[2]?1:0)};
 }
