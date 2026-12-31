@@ -16,7 +16,7 @@ def check_dsp_limit(page):
         expect(override).to_have_value(value)
         page.locator("#tab-sound").click()
 
-    page.locator("summary", has_text="BASE LATENCY").click()
+    page.get_by_text("Base latency", exact=True).click()
     expect(latency).to_have_value("0")
     expect(limit).to_be_disabled()
     latency.select_option("1")
