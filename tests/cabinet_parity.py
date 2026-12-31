@@ -14,9 +14,15 @@ def controls(image):
     src = Path('modules/pedal-effects')
     old = json.loads(Path('archive/llfx/cabinet/v4/module.json').read_text())['parameters']
     new = json.loads((src/'cabinet/module.json').read_text())['parameters']
-    assert len(new)==13 and old[1:]==new[1:11]
-    assert [x for i,x in enumerate(new[0]['choices'][:8]) if i not in (2,3)]==old[0]['choices'][:2]+old[0]['choices'][4:]
-    assert new[0]['choices'][2:4]==['ORANGE 212V','G12H ANNI']
+    defaults = {'CAB': 4, 'AIR': 50, 'THUMP': 50}
+    assert len(new)==13
+    for i, param in enumerate(old[1:], 1):
+        assert new[i] == {**param, 'default': defaults.get(param['name'], param['default'])}
+    assert new[0]['choices'] == [
+        'V30', 'GREEN', '212V', 'G12H ANNI', 'IOMMI 412', '112',
+        'BN10 410', 'BN15 115', 'M1960 VINT', 'M1960A', 'MOD CUSTOM',
+    ]
+    assert new[0]['choices'][new[0]['default']] == 'IOMMI 412'
     assert new[12]['default']==0 and new[12]['max']==250
     assert new[11]['choices']==['1','2','3']
     original = Path('archive/llfx/cabinet/CABINET-OLD.llfx').read_bytes()
@@ -27,6 +33,8 @@ def controls(image):
         if i==0:
             assert legacy[14]==7
             legacy[14]=10
+        if old[i]['name'] in defaults:
+            struct.pack_into('<H', legacy, 16, defaults[old[i]['name']])
         assert image[offset:offset+22]==legacy
     layout = json.loads((src/'cabinet/module.ui.json').read_text())
     assert all(layout['controls'][key]['widget']=='select' for key in ('MIC', 'MIC NUMBER'))
