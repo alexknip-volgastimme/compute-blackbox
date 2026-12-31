@@ -70,24 +70,55 @@ export function resourceLabel({entry,file}) {
   return name+" (ID 0x"+u32(entry,0).toString(16).padStart(8,"0")+", v"+u32(entry,4)+")";
 }
 
-export function readDirectory(raw,v2,expanded=false,packed=false,lib6Pages=null) {
+function directoryFormat(v2,expanded,packed,six) {
   const slots=expanded ? 144 : v2 ? 114 : 78, width=v2 ? 20 : 40;
-  const offset=12+slots*width, end=lib6Pages ? 3380 : (offset+slots+2+3)&~3;
-  const page=i=>sector(raw,lib6Pages ? lib6Pages[i] : v2 ? physical(i) : 64+i);
+  const offset=12+slots*width, end=six ? 3380 : (offset+slots+2+3)&~3;
+  const magic=six ? 0x3642494c : packed ? 0x3542494c : expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
+  return {slots,width,offset,end,magic};
+}
+
+function directoryCopies(page,{magic,end},strict=false) {
   let dir, recognized=false;
-  const magic=lib6Pages ? 0x3642494c : packed ? 0x3542494c : expanded ? 0x3442494c : v2 ? 0x3342494c : 0x3242494c;
   for (const candidate of [page(0),page(1)]) {
     if (u32(candidate,0)!==magic) continue;
     recognized=true;
     if ((u32(candidate,4)^u32(candidate,8))!==-1 ||
         crc16(candidate.subarray(4,end))!==u32(candidate,end)) continue;
-    if (lib6Pages) {
+    if (magic===0x3642494c)
       libraryCheck(u32(candidate,3044)===0x01900601 && u32(candidate,4)>0 && u32(candidate,4)<=0x3fffffff,"Unknown LIB6 schema.");
-      if (dir && u32(dir,4)===u32(candidate,4))
-        libraryCheck(equal(dir.subarray(0,end),candidate.subarray(0,end)),"Ambiguous LIB6 directory.");
-    }
+    if ((strict || magic===0x3642494c) && dir && u32(dir,4)===u32(candidate,4))
+      libraryCheck(equal(dir.subarray(0,end),candidate.subarray(0,end)),"Ambiguous library directory.");
     if (!dir || ((u32(candidate,4)-u32(dir,4))|0)>0) dir=candidate;
   }
+  return {dir,recognized};
+}
+
+// Inspection only. Look at both physical roots, even when the application
+// is unreadable or describes a different generation from the stored data.
+export function snapshotDirectory(raw) {
+  libraryCheck(raw.length===0x100000,"Expected a full 1 MiB snapshot.");
+  let result, recognized=false;
+  for(let gen=2;gen<=6;gen++) {
+    const format=directoryFormat(gen>=3,gen>=4,gen>=5,gen===6);
+    const page=i=>sector(raw,gen===2 ? 64+i : physical(i));
+    const copy=directoryCopies(page,format,true);
+    recognized ||= copy.recognized;
+    if(!copy.dir) continue;
+    libraryCheck(!result,"Conflicting library generations in this snapshot.");
+    result={layout:"LIB"+gen,dir:copy.dir,
+      owners:copy.dir.subarray(format.offset,format.offset+(gen===6 ? 150 : format.slots+2))};
+    libraryCheck(!result.owners[0] && !result.owners[1] && result.owners.every(x=>
+      x<=format.slots || gen>=5 && x===255 || gen===6 && x===254),"Invalid library allocation.");
+  }
+  libraryCheck(result || !recognized,"Neither directory copy passed revision and CRC checks.");
+  return result;
+}
+
+export function readDirectory(raw,v2,expanded=false,packed=false,lib6Pages=null) {
+  const format=directoryFormat(v2,expanded,packed,!!lib6Pages);
+  const {slots,width,offset}=format;
+  const page=i=>sector(raw,lib6Pages ? lib6Pages[i] : v2 ? physical(i) : 64+i);
+  let {dir,recognized}=directoryCopies(page,format);
   let state="valid";
   if (!dir && !v2 && !recognized) {
     dir=importPairs(raw,offset);

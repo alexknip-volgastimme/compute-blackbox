@@ -9,7 +9,7 @@ import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
 import {verifiedArchive,backupDevice,deviceArchive} from "./recovery.js?v=editor-081";
 import {storageRequest,editorState} from "./llfx.js?v=editor-081";
-import {audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
+import {checkDirectory,audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=editor-081";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {validPrefs} from "./storage.js?v=dist-2bedfa922e61";
@@ -193,7 +193,7 @@ export function stageGuard(size,factory=false) {
   };
 }
 
-async function startService(updater,device,ufw,progress,state,id=usbID) {
+async function startService(updater,device,ufw,progress,state,id=usbID,checkSource) {
   const next=handoff(updater,device);
   const link=await selectedLink(device);
   try {
@@ -201,6 +201,7 @@ async function startService(updater,device,ufw,progress,state,id=usbID) {
     // has just verified the pinned pair and checksummed product again.
     if (!["factory","verify"].includes(device.route))
       check(await capabilities(link,device.id,device.storageOnly,true)===device.route,"Firmware capabilities changed. Reconnect.");
+    if(checkSource) await checkSource(link);
     state.starting=true;
     state.findService=()=>next(id,3000);
     check(link.send(UPGRADE),"USB disconnected.");
@@ -362,6 +363,47 @@ async function saveFull(file,archive,direct) {
   const sum=await sha256hex(raw);
   await save(await file(prefix+"bin.sha256"),new TextEncoder().encode(sum+"  "+bin.name+"\n"));
   return saved;
+}
+
+// Starting a reader is a separate, opt-in operation. Existing services can
+// already answer NOR_READ, including during an interrupted write: leave those
+// sessions alone. A factory-style identity alone cannot establish scratch.
+export async function recoveryReader(updater,selected,progress,onCapture) {
+  check(selected.route==="app","Use Save device backup to read a running service.");
+  const source=await selectedLink(selected);
+  let info;
+  try { info=await readFirmwareInfo(source); } finally { source.close(); }
+  const refusal="Cannot verify the installed OTA staging contract. Use Save device backup or USB ROM backup.";
+  check(info && ["LIB4","LIB5","LIB6"].includes(info.layout),refusal);
+  // Only service installation needs a qualified OTA implementation. A direct
+  // capture or offline preset export never consults the firmware catalog.
+  let qualified=false;
+  for(let revision=0;revision<=archivedBuildCount(info.version);revision++) {
+    const pkg=await loadBuild(info.version,info.profile==="Modern",revision);
+    if(pkg.product===selected.id.text && pkg.profile===info.profile && pkg.layout===info.layout &&
+       pkg.build===info.build && pkg.llfxAbi===info.abi) { qualified=true; break; }
+  }
+  check(qualified,refusal);
+  const id=currentService(stockService(selected.id)), reader=await fetchService(id);
+  const state={};
+  if (!await approve(progress,"Start the temporary USB reader? Save any unsaved preset edits first. The pedal will restart and replace its OTA scratch with the service. The backup will contain that service. Keep USB and power connected.")) return false;
+  const service=await startService(updater,{...selected,route:"store",storageOnly:true},reader,progress,state,id,async link=>{
+    const current=await readFirmwareInfo(link);
+    check(current && ["profile","layout","abi","version","build"].every(k=>current[k]===info[k]),refusal);
+    await checkDirectory(link,[info.layout==="LIB6" ? 148 : 144]);
+  });
+  const link=await selectedLink(service);
+  let result;
+  try {
+    result=await backupDevice(link,(_,size,pass,done,passes=2)=>
+      progress(28+68*(pass+done/size)/passes,"Reading staged NOR…"));
+  } finally { link.close(); }
+  onCapture(result);
+  // A verified capture stays available even if the staged bytes or reboot
+  // cannot be confirmed. Never clear scratch for an unrecognized service.
+  checkStage(await verifiedArchive(result.bytes),reader);
+  await returnToApp(updater,service,selected);
+  return true;
 }
 
 async function fullBackup({selected,updater,file,progress,state}) {

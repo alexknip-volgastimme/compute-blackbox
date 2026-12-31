@@ -29,7 +29,7 @@
     "./editor.js?v=lib6-1": "./editor.js?v=library-098-01",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
-    "./lib6.js": "./lib6.js?v=nor-upgrade-1",
+    "./lib6.js": "./lib6.js?v=recovery-2",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=library-01",
     "./llfx.js?v=dma-082": "./llfx.js?v=graph-096b",
     "./llfx.js?v=dma-085": "./llfx.js?v=graph-096b",
@@ -44,16 +44,16 @@
     "./preset-banks.js?v=lib6-1": "./preset-banks.js?v=abi16-090",
     "./pxota.js?v=identity-1": "./pxota.js?v=lib6-public-1",
     "./pxpkg.js": "./pxpkg.js?v=lib6-public-1",
-    "./recovery.js?v=editor-081": "./recovery.js?v=nor-upgrade-1",
+    "./recovery.js?v=editor-081": "./recovery.js?v=recovery-2",
     "./split-merge.js?v=editor-081": "./split-merge.js?v=abi15-088",
-    "./stock-midi.js?v=editor-081": "./stock-midi.js?v=factory-014",
+    "./stock-midi.js?v=editor-081": "./stock-midi.js?v=recovery-2",
     "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=usb-099",
     "./stock-plan.js?v=editor-081": "./stock-plan.js?v=usb-099",
     "./transition.js?v=lib6-verify3": "./transition.js?v=nor-upgrade-1",
     "./transition.js": "./transition.js?v=nor-upgrade-1",
     "./transition.js?v=lib6-verify2": "./transition.js?v=nor-upgrade-1",
-    "./unified.js": "./unified.js?v=nor-upgrade-1",
-    "./unified.js?v=editor-081": "./unified.js?v=nor-upgrade-1"
+    "./unified.js": "./unified.js?v=recovery-2",
+    "./unified.js?v=editor-081": "./unified.js?v=recovery-2"
   }
 }
 </script>
@@ -183,26 +183,38 @@
     <input id="backup-file" type="file" accept=".compute-backup" hidden>
     <input id="upgrade-file" type="file" accept=".compute-device" hidden>
       </section>
-      <section data-install class="advanced-section" id="advanced" aria-label="Device recovery" hidden>
+      <section data-install class="advanced-section" id="advanced" aria-label="Device recovery">
     <details>
       <summary>Advanced Recovery</summary>
       <p class="note">Full 1 MiB backups include private device data. Keep them local. Recovery pauses audio.</p>
       <button class="alt" id="resume-with-backup" hidden>Resume from backup</button>
-      <label>Check a saved device backup <input type="file" id="layout-original" accept=".compute-device"></label>
+      <label>Check a backup for stock migration <input type="file" id="layout-original" accept=".compute-device"></label>
       <p id="layout-diagnostics" class="note" role="status"></p>
       <div class="row">
         <button class="alt" id="device-backup">Save device backup</button>
+        <button class="alt" id="device-reader">Back up via temporary reader</button>
+        <button class="alt" id="device-presets">Extract presets from snapshot</button>
         <button class="alt" id="device-restore">Check device backup</button>
         <button class="alt" id="device-factory">Inspect V21 FWSC</button>
         <button class="alt" id="device-legacy">Check legacy backup</button>
       </div>
+      <p class="note">Save device backup reads an advertised USB MIDI NOR service, including a running migration service. For compatible COMPUTE installations, the temporary reader uses OTA scratch and restarts the pedal. If direct reading is unavailable, USB ROM can preserve the original scratch bytes.</p>
       <input type="file" id="device-file" hidden>
+      <ul id="preset-downloads"></ul>
       <progress id="device-progress" max="2097152" value="0" hidden></progress>
       <p class="msg load-command" id="device-result" role="status"></p>
       <a id="device-download" hidden>Save verified device backup</a>
-      <p class="note">USB ROM recovery uses the local Python tool. Start it before entering ROM. Run without --write first to review the plan.
-        <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md" target="_blank" rel="noopener">Offline setup and recovery steps</a></p>
-      <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button>
+      <details>
+        <summary>USB ROM backup</summary>
+        <p class="note">WebUSB reserves the WL82 Mass Storage interface for the operating system. BLE and the stock preset protocol expose only logical objects.</p>
+        <ol>
+          <li><button class="alt" id="device-helper">Download ROM backup helper</button> The installer downloads and verifies the local tool and its RAM loader.</li>
+          <li>With Python 3.10+ and libusb installed, run <code>python3 blackbox-rom-backup.pyz</code> from the download folder (Windows: <code>py blackbox-rom-backup.pyz</code>).</li>
+          <li>Connect one pedal. When the helper is waiting, use <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button> or the documented ROM entry for your board. The verified archive is saved beside the helper in <code>device-backups</code>.</li>
+        </ol>
+        <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md" target="_blank" rel="noopener">Offline setup and recovery steps</a>
+      </details>
+      <p class="note">To write a compatible snapshot, connect the original pedal and use <a href="#stock-card">Restore Backup</a>. The installer verifies the image, device and protected regions before writing.</p>
     </details>
       </section>
       <details class="advanced-section">
@@ -230,4 +242,4 @@
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a>
     <button type="button" id="install-web-app" hidden>Install web app</button></nav></footer>
-</main><script type="module" src="installer.js?v=installer-ccb78800019c"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-0562b88696f5"></script></body></html>
