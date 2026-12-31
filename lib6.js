@@ -396,6 +396,15 @@ export function checkMigrationResources(logical,abi) {
   return [...missing];
 }
 
+// Recovery reads only the verified preset records and their directory.
+export function snapshotPresets(raw,directory) {
+  if(directory?.layout==="LIB6") return read6(raw,directory);
+  const result=read5(raw,{});
+  check(directory || result.banks[0].positions.some(Boolean) || result.work,
+    "No supported preset directory or verified legacy preset records.");
+  return result;
+}
+
 export function readLibrary(raw,layout) {
   check(raw.length===1048576 && ["LIB5","LIB6"].includes(layout));
   checkVm(raw,true);

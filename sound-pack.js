@@ -21,7 +21,7 @@ export const key=e=>(e.kind==="nam"?"llfx":e.kind)+"/"+(e.kind==="bank"?e.name.t
 export const portable=e=>["llfx","nam","ir","micro","bank"].includes(e.kind);
 const path=(kind,i)=>({llfx:"effects/"+i+".llfx",ir:"ir/"+i+".lir",micro:"micro/"+i+".mpu",bank:"banks/"+i+".llb"})[kind];
 
-function zip(files) {
+export function zipFiles(files) {
   const local=[],central=[];
   let offset=0,size=0;
   for(const [name,data] of files) {
@@ -54,7 +54,7 @@ async function unzip(bytes) {
     at+=length;
   }
   // Also checks every local CRC, central offset, flag, length and end marker.
-  const canonical=new Uint8Array(await zip(files).arrayBuffer());
+  const canonical=new Uint8Array(await zipFiles(files).arrayBuffer());
   check(bytes.length===canonical.length && bytes.every((b,i)=>canonical[i]===b));
   return files;
 }
@@ -107,7 +107,7 @@ export async function makePack(items,missing=[]) {
     entries.push({file,kind:e.kind,id:e.id,name:e.name,version:e.version,size:e.bytes.length,sha256:await sha256hex(e.bytes)});
   }
   files.set("manifest.json",json({format:"COMPUTE",version:1,layout:"LIB6",abi:"1.6",missing,entries}));
-  return zip(files);
+  return zipFiles(files);
 }
 export async function parsePack(bytes) {
   const files=await unzip(bytes);

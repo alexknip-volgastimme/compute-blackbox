@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {crc16, enc, sha256hex, productOf, logicalImage, ufwEntries} from "./pxpkg.js";
-import {dumpNor, effectCapabilities} from "./llfx.js?v=editor-081";
+import {dumpNor, storageRequest} from "./llfx.js?v=editor-081";
+
+import {snapshotDirectory} from "./unified.js";
+import {snapshotPresets,presetFile} from "./lib6.js";
+import {makeLLB} from "./preset-banks.js";
 
 const size = 1 << 20;
 const magic = new TextEncoder().encode("CNOR0001");
@@ -13,45 +17,51 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function layout(raw) {
+function applicationInfo(raw) {
   check(raw.length === size, "Expected a full 1 MiB dump.");
   const entry = enc(new Uint8Array(raw.subarray(96,128)));
   const view = new DataView(entry.buffer);
   const start=view.getUint32(4,true);
   check(crc16(entry.subarray(2)) === view.getUint16(0,true) &&
-        text.decode(entry.subarray(16,28)) === "app_dir_head" && [0x4000,0x6000].includes(start),
-        "Unsupported boot layout. Use the read-only ROM inspection tool.");
+        text.decode(entry.subarray(16,29)) === "app_dir_head\0" &&
+        start>=4096 && start%4096===0 && start<=size-64,
+        "Unrecognized application boundary.");
   // Decode a temporary copy of the JLFS directory, leaving the backup physical.
   const boot = enc(new Uint8Array(raw.subarray(64,96)));
-  const cfg = new DataView(boot.buffer).getUint32(4,true);
-  check(cfg >= 160 && cfg+34 <= start, "Invalid configuration bounds.");
+  const config=new DataView(boot.buffer), cfg=config.getUint32(4,true), length=config.getUint32(8,true);
+  check(crc16(boot.subarray(2))===config.getUint16(0,true) && text.decode(boot.subarray(16,31))==="isd_config.ini\0" &&
+    cfg>=160 && length>=34 && cfg+length<=start && crc16(raw.subarray(cfg,cfg+length))===config.getUint16(2,true),
+    "Unrecognized JLFS configuration.");
   const key = raw.subarray(cfg,cfg+32);
   let sum = key.subarray(0,16).reduce((a,b)=>a+b,0) & 255;
   if (sum >= 224) sum = 170;
   else if (sum <= 16) sum = 85;
   let seed = 0;
   for (let i=0; i<16; i++) if ((key[16+i] ^ key[15-i]) < sum) seed |= 1 << i;
-  const app = new Uint8Array(raw.subarray(start,0xa3000));
+  const app = new Uint8Array(raw.subarray(start));
   for (let i=0; i<app.length; i+=32) enc(app.subarray(i,i+32),seed ^ (i>>2));
   const dir = new DataView(app.buffer);
   const end = dir.getUint32(8,true);
-  if (end < 64 || end > app.length || crc16(app.subarray(32,end)) !== dir.getUint16(2,true))
-    return {kind:"unknown", info:"Unknown or interrupted firmware. Use a known good backup for recovery."};
-  const contents = text.decode(app.subarray(0,end));
+  const offset=dir.getUint32(36,true), slot=dir.getUint32(40,true);
+  if (end<64 || end>app.length || offset<64 || !slot || offset+slot>end ||
+      text.decode(app.subarray(16,30))!=="app_area_head\0" || text.decode(app.subarray(48,56))!=="app.bin\0" ||
+      crc16(app.subarray(2,32))!==dir.getUint16(0,true) || crc16(app.subarray(34,64))!==dir.getUint16(32,true) ||
+      crc16(app.subarray(32,end))!==dir.getUint16(2,true) || crc16(app.subarray(offset,offset+slot))!==dir.getUint16(34,true))
+    return {kind:"unknown", info:"Unknown or interrupted application."};
+  const contents = text.decode(app.subarray(offset,offset+slot));
   if (!contents.includes("OP-PRODUCT:")) return {kind:"stock", info:"Possible stock firmware. Verify with official FWSC."};
-  const identity = contents.match(/COMPUTE\|([^|\0]+)\|(?:Legacy|Modern)\|(LIB[456])\|[0-9.]+\|[a-f0-9]{12,40}\0/);
-  const build = identity?.[1] ?? contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
-  const slot = dir.getUint32(40,true);
-  const modern=start===0x6000, packed=identity?.[2]==="LIB5";
-  if (identity?.[2]==="LIB6" && slot===(modern?0x4d740:0x4f740) && contents.includes(modern?"UFS8":"UFS7"))
-    return {kind:"unified",layout:"LIB6",info:"COMPUTE LIB6 · "+(modern?"Modern":"Legacy")+" · "+build};
-  const marker=packed ? (modern ? "UFS6" : "UFS5") : (modern ? "UFS4" : "UFS3");
-  if (slot===(modern ? 0x41740 : 0x43740) && contents.includes(marker))
-    return {kind:"unified",layout:identity?.[2] ?? "LIB4",info:"COMPUTE "+(identity?.[2] ?? "LIB4")+" · "+(start===0x6000?"Modern":"Legacy")+" · "+(build || "unknown build")};
-  const legacy = /OP-PRODUCT:BlackBox_97[012]\0/.test(contents) && contents.includes("COMPUTE ") &&
-    [0x3a740,0x3b740,0x9d740].includes(slot);
+  const build=contents.match(/m\d+-[a-z0-9-]+-\d+\0/)?.[0].slice(0,-1);
+  const legacy = start===0x4000 && offset===0x120 &&
+    contents.includes("COMPUTE ") && [0x3a740,0x3b740,0x9d740].includes(slot);
   if (legacy) {
-    const limit = slot === 0x9d740 ? app.length : 0x3c000;
+    const regions=[["VM",0xa3000,0x1b000],["PRCT",0,0xa3000],["BTIF",0xbe000,0x1000],["USR",0xbf000,0x40000]];
+    regions.forEach(([name,base,length],index)=>{
+      const at=96+32*index;
+      check(text.decode(app.subarray(at+16,at+17+name.length))===name+"\0" &&
+        dir.getUint32(at+4,true)===base && dir.getUint32(at+8,true)===length &&
+        dir.getUint16(at,true)===crc16(app.subarray(at+2,at+32)),"Unrecognized legacy partition map.");
+    });
+    const limit = slot === 0x9d740 ? 0xa3000-start : 0x3c000;
     check(end+64 <= limit, "Invalid configuration offset.");
     const n = dir.getUint32(end+8,true);
     check(n>=64 && end+n<=limit &&
@@ -59,8 +69,20 @@ function layout(raw) {
           dir.getUint16(end+2,true)===crc16(app.subarray(end+32,end+n)),
           "Damaged nested configuration.");
   }
-  return {kind:legacy ? "legacy" : "unknown", info:"Custom firmware · "+(build || "unknown build")+" · "+(legacy ? "legacy-1" : "unknown layout")+
-    ". Factory sounds may be incomplete."};
+  return {kind:legacy ? "legacy" : "unknown", info:"Application at 0x"+start.toString(16)+
+    (legacy ? " · legacy-1" : "")+(build ? " · "+build : "")};
+}
+
+function layout(raw) {
+  let app;
+  try { app=applicationInfo(raw); }
+  catch (error) { app={kind:"unknown",info:error.message}; }
+  try {
+    const directory=snapshotDirectory(raw);
+    if(directory) return {...app,layout:directory.layout,
+      info:app.info+" · Verified "+directory.layout+" directory."};
+    return {...app,info:app.info+" · No recognized LIB directory."};
+  } catch (error) { return {kind:"unknown",info:app.info+" · "+error.message}; }
 }
 
 export async function deviceArchive({bytes, jedec, sha256}) {
@@ -74,13 +96,32 @@ export async function deviceArchive({bytes, jedec, sha256}) {
   return data;
 }
 
-export async function inspectDevice(data, originalHash) {
+async function snapshotBytes(data, originalHash) {
   if (data.length === size) {
     check(originalHash && await sha256hex(data) === originalHash.trim().toLowerCase(),
       "Original capture SHA-256 required for a raw BIN.");
-    return layout(data);
+    return data;
   }
-  return layout(await verifiedArchive(data));
+  return verifiedArchive(data);
+}
+
+export async function inspectDevice(data, originalHash) {
+  return layout(await snapshotBytes(data,originalHash));
+}
+
+export async function extractPresets(data,originalHash) {
+  const raw=await snapshotBytes(data,originalHash), directory=snapshotDirectory(raw);
+  const {banks,work}=snapshotPresets(raw,directory);
+  const files=[];
+  for(const bank of banks) {
+    const count=bank.positions.filter(Boolean).length;
+    if(!count) continue;
+    const document=await makeLLB(bank.name,bank.positions);
+    files.push({name:"bank-"+(bank.index+1)+".llb",label:bank.name+" · "+count+" presets",
+      bytes:new TextEncoder().encode(JSON.stringify(document))});
+  }
+  if(work) files.push({name:"working-preset.llp",label:"Working preset",bytes:presetFile(work.preset)});
+  return {layout:directory?.layout || "Legacy preset records",files};
 }
 
 export async function verifiedArchive(data) {
@@ -101,8 +142,13 @@ export async function inspectFactory(bytes) {
 }
 
 export async function backupDevice(link, progress, archive) {
-  check((await effectCapabilities(link))?.norDump,
-    "NOR read access unavailable. Reconnect the pedal and retry Full Backup.");
+  let caps;
+  if (!link.exchange) {
+    try { caps=await storageRequest(link,9,0,[],1); }
+    catch (error) { if(link.lost) throw error; }
+  }
+  check(caps?.length>=7 && (caps[6]&64),
+    "NOR read access unavailable. Use the temporary reader on a supported installation, or USB ROM backup.");
   const previous=archive && {bytes:await verifiedArchive(archive),
     jedec:new DataView(archive.buffer,archive.byteOffset).getUint32(8,true)};
   let capture;
@@ -112,9 +158,5 @@ export async function backupDevice(link, progress, archive) {
     throw error;
   }
   const bytes = await deviceArchive(capture);
-  // Always allow saving a complete, verified capture, even for a damaged image.
-  let info;
-  try { info = layout(capture.bytes).info; }
-  catch (error) { info = error.message+" For diagnosis only."; }
-  return {bytes, info, hash:capture.sha256};
+  return {bytes, info:layout(capture.bytes).info, hash:capture.sha256};
 }

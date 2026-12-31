@@ -101,10 +101,10 @@ export const audioBlocked=error=>[6,16].includes(error.pedalStatus);
 
 // Storage INFO on older builds stops and restarts the live graph. When
 // that fails, require two independent read-only RAM directory responses.
-async function checkDirectory(link) {
+export async function checkDirectory(link,capacities=[62,78,114,144]) {
   const page=await storageRequest(link,5,0,[1]);
   check(page.length>=7 && page.length<=118 && (page.length-7)%37===0 &&
-    [62,78,114,144].includes(page[4]) && page[5]<=page[4] && page[6]<page[4],"Unrecognized storage directory.");
+    capacities.includes(page[4]) && page[5]<=page[4] && page[6]<page[4],"Unrecognized storage directory.");
   await presetBank(link);
 }
 
