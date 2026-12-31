@@ -422,19 +422,6 @@
       "minFirmware": "0.8.8"
     },
     {
-      "id": 1179405635,
-      "version": 5,
-      "name": "FLÜRESCENT MICRO",
-      "category": "Other",
-      "panelButton": "FX",
-      "file": "fluerescent-micro.llfx",
-      "sha256": "c464d0a7415fd215afffacffbcb1de7857d2b3d153bb442f81d6b6253e75d654",
-      "origin": "COMPUTE",
-      "uiVersion": 2,
-      "minFirmware": "0.8.8",
-      "variant": "Experimental"
-    },
-    {
       "id": 1297109573,
       "version": 3,
       "name": "MIC PRE",
