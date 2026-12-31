@@ -41,12 +41,20 @@ def check_sustained_restart(firmware, folder, report):
     assert report["masked_blocks"] == masked
     assert all(not b["irq_pc_sample"] for b in new[:detached+1])
     assert new[detached+1]["irq_pc_sample"]
-    audible = next(i for i, b in enumerate(new) if b["amp"])
-    assert detached + 3 + 30 <= audible <= detached + 3 + 32
+    # The amp flag samples PA9, not the Master ramp. Legacy takes one
+    # StartPair for foreground DSP, then clears silent_banks. Both profiles
+    # must write two silent banks and drain one transfer before starting
+    # the 10 ms PA9 timer. Foreground checks it on the next 1 ms tick.
+    blocks_ms = RATE // 1000 // 16
+    validated = detached + int(profile == "Legacy") + 2 + 1
+    first_enable = validated + 10 * blocks_ms
+    amp_on = next(i for i, b in enumerate(new) if b["amp"])
+    poll_budget = blocks_ms if profile == "Legacy" else 2
+    assert first_enable <= amp_on <= first_enable + poll_budget, (profile, amp_on)
     assert new[-1]["end"] >= report["frames"] >= 7 * RATE
     for i, block in enumerate(new):
         assert block["frames"] == 16 and block["end"] == resume + 16 * (i+1)
-        assert block["amp"] == (i >= audible)
+        assert block["amp"] == (i >= amp_on)
         assert block["masked"] == min(i, masked)
         assert block["late"] == old[-1]["late"]
         assert block["overwritten"] == old[-1]["overwritten"]
@@ -58,8 +66,14 @@ def check_sustained_restart(firmware, folder, report):
         assert after["dma5." + key] == before["dma5." + key], key
     with wave.open(str(folder / "output.wav")) as audio:
         assert audio.getframerate() == RATE
-        audio.setpos(resume)
-        assert not any(audio.readframes(16 * audible))
+        # The model places the first completed bank one *new* period
+        # after resume. Its first edge can use the earlier ALNK stride.
+        # Thus resume is not the generator start timestamp. Bound silence
+        # from the stopped stream and from the observed PA9 edge.
+        audio.setpos(stop)
+        guarded = max(stop + 44 * RATE // 1000, resume + 16 * (amp_on + 20 * blocks_ms))
+        assert not any(audio.readframes(guarded - stop))
+        audio.setpos(resume + 16 * amp_on)
         assert any(audio.readframes(RATE))
         audio.setpos(audio.getnframes() - RATE)
         assert any(audio.readframes(RATE))
