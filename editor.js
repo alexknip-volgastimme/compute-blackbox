@@ -112,13 +112,10 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
   return summary(`Updated ${completed.length} of ${updates.length} modules.`);
 }
 
-// Build-time gate. No Community request or UI until enabled for COMPUTE 1.0.
-const communityEnabled=false;
-
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
-  let community=false, catalogRevision=0;
+  let community=false, catalogRevision=0, communityFailed=false;
   let officialRows=[], communityRows=[];
   const publishedModule=id=>(isCommunityId(id) ? communityRows : officialRows).find(row=>row.id===id);
   const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
@@ -547,20 +544,27 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     renderCatalog(filter==="new");
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     const canAdd=ready && room(state);
-    if (communityEnabled) {
-      for (const button of sources.children) {
-        button.disabled=working || locked;
-        button.setAttribute("aria-pressed",String((button.textContent==="Community")===community));
-      }
-    }
-    const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready];
+    const view=[packageControls,filter,query,libraryReady,libraryWritable,locked,working,canAdd,refreshing,impulses,ready,community,communityFailed];
     if(libraryView && view.every((v,i)=>libraryView[i]===v))return;
     libraryView=view;
-    let count=0;
+    for (const button of sources) {
+      button.disabled=working || locked;
+      button.setAttribute("aria-pressed",String((button.value==="community")===community));
+    }
+    $("community-info").hidden=!community;
+    if (community) {
+      const empty=!refreshing && !communityFailed && !online.length;
+      $("community-empty").hidden=$("community-guide").hidden=!empty;
+      $("community-status").textContent=refreshing ? "Loading Community Library…" :
+        communityFailed ? "Community catalog unavailable. Choose Refresh catalog to try again." : "";
+    }
+    let count=0, visible=0;
     for (const {row,action,uninstall,indicator,element,add,details,saved,search} of packageControls) {
       const upgrade=needsUpdate(row,saved);
-      if (upgrade) ++count;
+      if (upgrade && row.file) ++count;
       indicator.textContent=!libraryReady ? "" : saved ? (upgrade ? "Update available" : "Installed") : "Available";
+      if (saved && libraryReady && isCommunityId(row.id))
+        indicator.textContent="Installed V"+saved.version+(upgrade && row.file ? " · Update available" : "");
       action.textContent=saved ? (saved.damaged ? "Repair" : upgrade ? "Update" : "Reinstall") : "Install";
       action.disabled=uninstall.disabled=!libraryWritable || !libraryReady || locked || working;
       add.hidden=!saved;
@@ -572,13 +576,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       uninstall.hidden=!saved;
       element.hidden=!search.includes(query) ||
         (filter==="installed" && !saved) || (filter==="available" && !!saved) ||
-        (filter==="updates" && !upgrade) ||
+        (filter==="updates" && (!row.file || !upgrade)) ||
         (filter==="compute" && row.origin!=="COMPUTE");
+      if (!element.hidden) ++visible;
     }
+    $("library-count").textContent=visible+(visible===1 ? " effect" : " effects");
     for (const section of $("library-online").children)
       section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
     $("library-refresh").disabled=refreshing || working;
-    $("library-update-all").disabled=!libraryWritable || locked || working || refreshing;
+    $("library-update-all").disabled=!libraryWritable || !libraryReady || locked || working || refreshing || !count;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
     $("library-local").disabled=!libraryWritable || !ready;
     $("ir-file").disabled=$("ir-source").disabled=$("ir-wav-slot").disabled=$("ir-length").disabled=!libraryWritable || !ready;
@@ -1013,7 +1019,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       handle.onpointercancel=endDrag;
       tile.append(handle);
       const source=installed.find(item=>item.id===s.ids[i]);
-      tile.style.setProperty("--c",categoryColor(category || source?.category || online.find(item=>item.id===s.ids[i])?.category));
+      tile.style.setProperty("--c",categoryColor(category || source?.category || publishedModule(s.ids[i])?.category));
       let removePressed=false;
       tile.onpointerdown=e=>{removePressed=remove.contains(e.target);};
       tile.ondragstart=e=>{
@@ -1920,7 +1926,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
     }
   }
-  const syncBanks=bankControls($,transact,()=>installed,()=>online);
+  const syncBanks=bankControls($,transact,()=>installed,()=>[...officialRows,...communityRows]);
   async function sync(link,device,fast=false) {
     // Idle cache writes do not advance the editor revision. Piggyback on
     // the slow poll while Memory is visible, keeping event reads compact.
@@ -2276,7 +2282,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     return !ids.some((id,i)=>id===row.id && limits[i] && copies>=limits[i]);
   }
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
+    return orderedModules(installed,[...officialRows,...communityRows]).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
   function sourceOptions(keep) {
@@ -2622,7 +2628,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const saved=new Map(installed.map(row=>[row.id,row]));
     const rows=byDate
       ? online.slice().sort((a,b)=>(Date.parse(b.addedAt)||0)-(Date.parse(a.addedAt)||0))
-      : orderedModules([...online,...installed.filter(e=>!published.has(e.id) && (!communityEnabled || isCommunityId(e.id)===community))],online);
+      : orderedModules([...online,...installed.filter(e=>!published.has(e.id) && isCommunityId(e.id)===community)],online);
     for (const row of rows) {
       const heading=byDate ? row.addedAt?.slice(0,10) || "Undated" : row.category;
       if (!sections.has(heading))
@@ -2630,46 +2636,62 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       sections.get(heading).append(packageRow(row,saved.get(row.id)));
     }
     $("library-online").replaceChildren(...sections.values());
-    $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh(reloadDefinitions=true) {
     const revision=++catalogRevision, fromCommunity=community;
-    if(!catalogUrl && reloadDefinitions)definitions.refresh();
+    if(!catalogUrl && reloadDefinitions && !fromCommunity)definitions.refresh();
     refreshing=true;
     controls();
     try {
       const legacy=!catalogUrl && !supports15();
       const official=await moduleCatalog(catalogUrl,legacy);
+      // The demo seeds the virtual pedal from this first Official request,
+      // even if the user switches sources while the request is in flight.
+      if (revision!==catalogRevision) return fromCommunity ? [] : official;
+      officialRows=official.filter(row=>row.origin!=="LEGACY");
       const list=fromCommunity ? await moduleCatalog(communityCatalogURL,false,official) : official;
       if (revision!==catalogRevision) return [];
       if (legacy!==(!catalogUrl && !supports15())) throw Error("Pedal changed. Reload the library.");
-      officialRows=official.filter(row=>row.origin!=="LEGACY");
-      if (fromCommunity) communityRows=list;
+      if (fromCommunity) {
+        communityRows=list;
+        communityFailed=false;
+      }
       online=orderedModules(fromCommunity ? communityRows : officialRows,list);
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
+    } catch (error) {
+      if (revision!==catalogRevision) return [];
+      if (fromCommunity) {
+        communityFailed=true;
+        online=communityRows=[];
+        if ($("add-dialog").open) sourceOptions($("add-module").value);
+      }
+      throw error;
     } finally {
       if (revision===catalogRevision) refreshing=false;
       controls();
     }
   }
-  const refreshCatalog=(reload=true)=>refresh(reload).catch(e=>status(e.message,true,false));
-  let sources;
-  if (communityEnabled) {
-    sources=h("div",{className:"row library-sources",role:"group",ariaLabel:"Library source"});
-    const filter=$("library-filter"), compute=filter.querySelector('[value="compute"]');
-    for (const name of ["Official","Community"]) {
-      sources.append(h("button",{type:"button",textContent:name,onclick:()=>{
-        if (community===(name==="Community") || working || locked) return;
-        community=!community;
-        compute.hidden=compute.disabled=community;
-        if (filter.value==="compute") filter.value="all";
-        online=[];
-        refreshCatalog(false);
-      }}));
-    }
-    $("library-count").before(sources);
+  const refreshCatalog=(reload=true)=>refresh(reload).catch(error=>{
+    if (!community) status(error.message,true,false);
+  });
+  const sources=[$("source-official"),$("source-community")];
+  const libraryFilter=$("library-filter"), librarySearch=$("library-search");
+  const computeFilter=libraryFilter.querySelector('[value="compute"]');
+  const preferences={official:{filter:"compute",query:""},community:{filter:"all",query:""}};
+  function selectSource(source) {
+    const current=community ? "community" : "official";
+    if (source===current || working || locked) return;
+    preferences[current]={filter:libraryFilter.value,query:librarySearch.value};
+    community=source==="community";
+    computeFilter.hidden=computeFilter.disabled=community;
+    libraryFilter.value=preferences[source].filter;
+    librarySearch.value=preferences[source].query;
+    // Keep the last validated Official list available through a network outage.
+    online=community ? [] : orderedModules(officialRows);
+    return refreshCatalog(false);
   }
+  for (const button of sources) button.onclick=()=>selectSource(button.value);
   $("library-search").oninput=$("library-filter").onchange=controls;
   $("library-refresh").onclick=()=>refreshCatalog();
   window.addEventListener("compute-library-updated",async()=>{
@@ -2749,7 +2771,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     await sendImpulse(link,bytes,bundled ? slot : undefined);
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
-  const initialCatalog=refreshCatalog();
+  const initialCatalog=!catalogUrl && location.hash==="#library" && new URLSearchParams(location.search).get("source")==="community"
+    ? selectSource("community") : refreshCatalog();
   function refreshSettings() {
     if(eventStream)showSync(eventStream);
     paintGlobalMidi();

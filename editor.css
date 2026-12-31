@@ -209,7 +209,16 @@ dialog::backdrop {background:#000b}
 .catalog-tools {color:var(--dim)}
 .catalog-tools .row {margin-left:auto}
 .catalog-tools .library-sources {margin-left:0;gap:0}
-.library-sources button[aria-pressed=true] {background:var(--paper);color:#171717}
+#editor-view .library-sources button[aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#community-info {font:.94rem/1.45 var(--control-font);color:var(--dim)}
+#community-info a {color:var(--ink);font:inherit;text-underline-offset:3px}
+#community-info .row {gap:8px 18px}
+#community-info span {font-size:.85rem}
+#community-info:has(#community-empty:not([hidden])) {padding:16px;border-left:3px solid var(--ink);background:var(--panel)}
+#community-empty h2 {color:var(--paper);padding-bottom:6px}
+#community-empty, #community-status:not(:empty) {margin-bottom:12px}
+#community-empty:not([hidden]) ~ .row span {flex-basis:100%}
+.package-name strong {overflow-wrap:anywhere}
 .package-row details[open] :is(span,a,small:not([hidden])) {display:block;overflow-wrap:anywhere;margin-bottom:6px}
 .memory-totals {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;border-block:1px solid var(--line)}
 .memory-totals>div {min-width:0;padding:8px}

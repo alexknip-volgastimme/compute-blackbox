@@ -133,7 +133,7 @@ export async function moduleCatalog(url=catalogURL,legacy=false,official=null) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
   const request=legacy ? new URL("../compat/abi14/catalog.json",url) : new URL(url);
   request.searchParams.set("refresh",crypto.randomUUID());
-  const response=await fetch(request,{cache:"no-store"});
+  const response=await fetch(request,{cache:"no-store",signal:AbortSignal.timeout(15000)});
   if (!response.ok) throw new Error("Could not read the GitHub LLFX catalog");
   const catalog=await response.json();
   if (catalog.format!==1 || !Array.isArray(catalog.modules)) throw new Error("Invalid LLFX catalog");
@@ -145,7 +145,7 @@ export async function moduleCatalog(url=catalogURL,legacy=false,official=null) {
     if (m.developer!==undefined && !validDeveloper(m.developer)) throw Error("Invalid LLFX developer");
     if (official!==null) {
       const project=new URL(m.project);
-      if (project.protocol!=="https:" || project.username || project.password ||
+      if (!["1.4","1.5","1.6"].includes(m.abi) || project.protocol!=="https:" || project.username || project.password ||
           typeof m.description!=="string" || !m.description.trim() || m.description.length>1000 ||
           m.origin!=="Community" || !Number.isInteger(m.packageBytes) || m.packageBytes<68 || m.packageBytes>65534 ||
           !Number.isInteger(m.stateBytes) || m.stateBytes<0 || !Number.isInteger(m.splitStateBytes) ||
@@ -484,7 +484,7 @@ export async function downloadModule(entry,{reinstall=false}={}) {
     throw Error("Catalog and LLFX developer disagree");
   if (isCommunityId(entry.id)) {
     const memory=moduleMemory(b);
-    if (moduleDeveloper(b)!==entry.developer || Object.keys(memory).some(k=>memory[k]!==entry[k]))
+    if (entry.abi!==b[5]+"."+b[6] || moduleDeveloper(b)!==entry.developer || Object.keys(memory).some(k=>memory[k]!==entry[k]))
       throw Error("Community metadata and module disagree");
   }
   if (file.id!==entry.id || file.version!==entry.version) throw new Error("Catalog and module disagree");

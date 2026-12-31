@@ -26,7 +26,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=compat-2",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=library-01",
+    "./editor.js?v=lib6-1": "./editor.js?v=community-alpha-1",
     "./firmware-version.js?v=1": "./firmware-version.js?v=compat-2",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=compat-2",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
@@ -39,7 +39,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./memory.js?v=editor-081": "./memory.js?v=memory-install-1",
     "./memory.js?v=lib6-1": "./memory.js?v=memory-install-1",
     "./memory-transfer.js": "./memory-transfer.js?v=usb-097",
-    "./module-library.js?v=ui-081": "./module-library.js?v=library-01",
+    "./module-library.js?v=ui-081": "./module-library.js?v=community-alpha-1",
     "./module-ui.js?v=ui-081": "./module-ui.js?v=usb-097",
     "./packing.js": "./packing.js?v=lib6-public-1",
     "./preset-banks.js": "./preset-banks.js?v=editor-perf-1",
@@ -61,7 +61,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
-<link rel="stylesheet" href="editor.css?v=library-01">
+<link rel="stylesheet" href="editor.css?v=community-alpha-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 <script defer src="install-web-app.js?v=1"></script>
 <script defer src="editor-offline.js"></script>
@@ -292,10 +292,27 @@ if (new URLSearchParams(location.search).get("demo")==="1")
       </div>
       <output id="ir-timing"></output>
     </details>
-    </div><div class="catalog-tools"><output id="library-count"></output>
+    </div><div class="catalog-tools">
+    <div class="row library-sources" role="group" aria-label="Library source">
+      <button type="button" id="source-official" value="official" aria-pressed="true">Official</button>
+      <button type="button" id="source-community" value="community" aria-pressed="false">Community α</button>
+    </div>
+    <output id="library-count"></output>
     <span id="library-space"></span>
     <div class="row"><button id="library-refresh">Refresh catalog</button><button id="library-update-all" disabled>Update all</button></div></div>
     <div class="row library-filters"><label>Search <input id="library-search" type="search" autocomplete="off"></label><label>Show <select id="library-filter"><option value="all">All</option><option value="installed">Installed</option><option value="available">Available</option><option value="updates">Updates</option><option value="compute" selected>COMPUTE</option><option value="new">New</option></select></label></div>
+    <div id="community-info" hidden>
+      <div id="community-empty" hidden>
+        <h2>Community Library is open.</h2>
+        Be the first to share an effect for COMPUTE.
+      </div>
+      <div id="community-status" role="status"></div>
+      <div class="row">
+        <a href="https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Submit an effect</a>
+        <a id="community-guide" href="https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md#getting-started" target="_blank" rel="noopener noreferrer" hidden>Developer guide</a>
+        <span>Community effects are created by independent developers and may be experimental.</span>
+      </div>
+    </div>
     <fieldset id="library-packages"><legend>LLFX</legend><div id="library-online"></div></fieldset>
   </section>
     <dialog id="memory-menu" aria-labelledby="memory-title">
