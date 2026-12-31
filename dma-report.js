@@ -38,6 +38,20 @@ const slots=mask=>Array.from({length:16},(_,i)=>i+1).filter(n=>mask&(1<<(n-1))).
 const load=(ticks,size)=>ticks && size ? Math.floor(100*ticks/(500*size))+"% ("+ticks+" ticks)" : "unavailable";
 const capped=(value,max)=>value===max ? "≥"+value : String(value);
 
+// Page 35 carries the stored preference and per-candidate limits, but no
+// live strike threshold. Only infer it for a known policy and settled key.
+function limitLine(version,size,pending,setting,services,limit) {
+  const override=setting&15, fixed=setting>>4;
+  const saved="Preset DSP limit "+limit+"%";
+  if (fixed) return saved+" · FIXED budget "+limit+"%";
+  const adaptive=saved+" (inactive) · ";
+  if (!["0.9.8h","0.9.8i","0.9.8j","0.9.9-alpha"].includes(version) || !frames.includes(size) || pending&4 || override>1)
+    return adaptive+"running threshold unavailable";
+  // Match adaptive_observe, including USB and REAMP restrictions.
+  const relaxed=!(services&12) && (size<=16 || (!override && !(services&16)));
+  return adaptive+version+" inferred base forecast 90% · running "+(relaxed ? 98 : 90)+"%";
+}
+
 function chainLines(chain) {
   if (!chain) return ["Editor chain unavailable"];
   const lines=["Editor snapshot · rev "+chain.rev+" · "+(chain.name || "Untitled")+" · scene "+("ABCD"[chain.scene] ?? "?")+
@@ -107,7 +121,8 @@ export function dmaLines(page,chain,table=[],history) {
   const fixed=frames[modes.indexOf((setting>>4)-1)];
   const waiting=pending&3;
   lines.push("Current · DMA"+size+" · requested "+(request || "–")+" · stable "+stable+" · LLFX minimum "+minimum+
-      " · "+(fixed ? "FIXED "+fixed : "MINIMAL")+" · override "+overrides[setting&15]+" · preset limit "+limit+"%",
+      " · "+(fixed ? "FIXED "+fixed : (setting&15)===1 ? "AUTO SAFE" : "MINIMAL")+" · override "+overrides[setting&15],
+    limitLine(chain?.firmwareVersion,size,pending,setting,u16(118),limit),
     "Graph "+hex(u32(100))+(pending&4 ? " (refresh pending)" : "")+" · enabled slots "+slots(u16(116)),
     u16(120)+" MHz · CPU0 "+(cpu===255 ? "unavailable" : cpu+"%")+" · Master EQ "+(eq || "off")+" · "+services(u16(118)),
     "Qualified "+sizes(qualified)+" · failed trial "+sizes(failed)+" · budget veto "+sizes(budget)+" · fault veto "+sizes(faults),
@@ -154,6 +169,6 @@ export function dmaLines(page,chain,table=[],history) {
   for (const {fields} of rows)
     table.push(fields.map((value,i)=>String(value).padStart([3,9,6,6,5,5,5,6,0][i])).join(" "));
   lines.push(...table,"EQ reserve applies once to a measured trial. Forecasts already include EQ.",
-    "Short MINIMAL direct starts can use 120% forecast / 98% running limits.");
+    "Unpinned adaptive starts on DMA8/16 can use a 120% provisional forecast.");
   return lines;
 }

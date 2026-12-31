@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-// Publish the newest build first.
+// The first two public pairs are Current and Previous, in release order.
 const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.9.6", "47b80ffae7ecd2a8a0ed5df4bd576064f4622ae30963dfbedc43c8f9702c6254"),
-];
-export const defaultVersion = builds[0].version;
-export const rollbackVersion = "0.9.4";
-// Only an exact, explicit version link can select rollback or testing.
-const testing = [
+  release("0.9.9-alpha", "c6962c3261739016be2a0c109a01324b201b688d39ae75adfeca81b2ff34614a"),
   release("0.9.7", "457fa68fea026218b0badbcbfaf8f411b2a3bf6c05c4e9e41b0eed50d59baa24"),
 ];
+export const defaultVersion = builds[0].version;
+export const previousVersion = builds[1].version;
+export const rollbackVersion = "0.9.4";
+// These public links select a named version, never an old build of it.
+const linked = ["0.9.6",rollbackVersion];
+const testing = [
+];
 export const installerVersion = requested =>
-  requested === rollbackVersion ? rollbackVersion :
-    testing.find(entry => entry.version === requested)?.version ?? defaultVersion;
+  linked.includes(requested) || [...builds,...testing].some(entry=>entry.version===requested)
+    ? requested : defaultVersion;
+export const installerChannel = version => version===defaultVersion ? "Current" :
+  version===previousVersion ? "Previous" : version===rollbackVersion ? "Rollback" :
+  linked.includes(version) ? "Earlier version" : "Testing";
+// An interrupted transaction can pin a package older than either radio option.
+export const recoveryVersions = Object.freeze([...builds,...testing].map(entry=>entry.version)
+  .concat("0.9.7",...linked,"0.9.3","0.9.1","0.9.0","0.8.9"));
 const archivedPairs = {
   "0.9.6": [
     {...release("0.9.6", "e44ac1dc557a9e4a47b1780e803788b8bbafcd128f2a60d1648e674af4d7454d"),
@@ -41,9 +49,11 @@ async function getBytes(url) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function loadBuild(version, modern=false, previous=0) {
+export async function loadBuild(version, modern=false, revision=0) {
   if (version==="0.9.5") throw Error("Withdrawn COMPUTE build");
-  let build = previous && archivedBuildCount(version) ? archivedPairs[version][previous-1] :
+  if (!Number.isInteger(revision) || revision<0 || revision>archivedBuildCount(version))
+    throw Error("Unknown archived build");
+  let build = revision ? archivedPairs[version][revision-1] :
     builds.find(entry => entry.version === version) ?? testing.find(entry => entry.version === version);
   if (!build) {
     const {archive} = await import("./firmware-archive.js?v=archive4-"+defaultVersion);
@@ -59,7 +69,7 @@ export async function loadBuild(version, modern=false, previous=0) {
   // Stock MIDI has no trustworthy physical profile. Defer the only FWSC
   // request until the staged backup reveals the native JLFS boundary.
   if (modern===null) {
-    if (version!==installerVersion(version) || meta.version!==version || !build.paired || packages.length!==2 ||
+    if (revision || version!==installerVersion(version) || meta.version!==version || !build.paired || packages.length!==2 ||
         !packages.every(entry=>entry.layout==="LIB6")) throw Error("Invalid factory release");
     return {version,selection:version,build:meta.build,label,layout:"LIB6",llfxAbi:meta.llfxAbi,packageFor:modern=>load(modern)};
   }

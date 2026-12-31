@@ -65,7 +65,9 @@ NEBELMASCHINE (NEBEL). This COMPUTE LLFX adapts the
 granular engine by the NEBULA and OpenPocket contributors. GPL-3.0-only.
 License: LICENSE.txt
 Upstream: https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a
-Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v8
+NEBELMASCHINE v19 source and build instructions:
+https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules/pedal-effects/nebelmaschine
+NEBELMASCHINE v8 source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v8
 Basic pack v7 source: https://github.com/alexknip-producer/compute-blackbox/tree/14ae0f3
 
 POLYHARM adapts HARMONY from Pitschmaschine and OpenPocket, GPL-3.0-or-later.

@@ -113,6 +113,8 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 }
 
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
+const baseLatency={8:"0.8 ms",16:"1.1 ms",32:"1.8 ms",64:"3.1 ms",128:"5.8 ms"};
+
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let community=false, catalogRevision=0, communityFailed=false;
@@ -1798,13 +1800,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     overrideNote.hidden=!(s.latencyOverride>0);
     overrideNote.textContent=overrideNote.hidden ? "" : "Override · "+override.selectedOptions[0]?.textContent;
     $("live-limit").value=s.limit;
+    updateDspLimit(s);
     paintChain(s,slots);
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     paintStatus(s);
   }
   function paintStatus(s) {
-    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+(selectedDevice?.demo ? " · DEMO" : " · DMA"+s.dma)+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+(selectedDevice?.demo ? " · DEMO" : selectedDevice && baseLatency[s.dma] ? " · "+baseLatency[s.dma] : "")+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
   const lastReadout=new Map();
@@ -2247,7 +2250,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (/^[ -~]{0,16}$/.test(name)) send(edit.name,[...new TextEncoder().encode(name)]);
     else status("Use up to 16 printable ASCII characters.");
   };
-  options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
+  options($("live-latency"),["MINIMAL",...Object.values(baseLatency)].map((x,i)=>[x,i]),0);
+  function updateDspLimit(s) {
+    // PRESET follows the selection being edited. AUTO SAFE and global FIXED
+    // override it, independently of the size currently running on the pedal.
+    const limit=$("live-limit");
+    limit.disabled=s.latencyOverride ? s.latencyOverride===1 : $("live-latency").value==="0";
+    if (limit.disabled) limit.value=s.limit;
+  }
+  $("live-latency").onchange=()=>updateDspLimit(state);
   $("latency-override").onchange=()=>{
     const select=$("latency-override"), value=Number(select.value);
     select.value=state?.latencyOverride ?? 0;
@@ -2255,7 +2266,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("live-set-latency").onclick=()=>{
     const limit=$("live-limit");
-    if (limit.reportValidity() && limit.value!=="") send(edit.latency,[Number($("live-latency").value),Number(limit.value)]);
+    if (!limit.disabled && (!limit.reportValidity() || limit.value==="")) return;
+    send(edit.latency,[Number($("live-latency").value),limit.disabled ? state.limit : Number(limit.value)]);
   };
   $("live-threshold").oninput=showGateThreshold;
   for (const [key,labels] of [["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],
@@ -2796,7 +2808,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   function diagnosticContext(device) {
     if (!state || device!==selectedDevice) return;
-    return {...state,modules:state.ids.map(id=>installed.find(entry=>entry.id===id))};
+    return {...state,firmwareVersion:device.firmwareInfo?.version,
+      modules:state.ids.map(id=>installed.find(entry=>entry.id===id))};
   }
   return {update,initialize,initialCatalog,diagnosticContext,refreshLibrary:controls,refreshSettings,idle:()=>pending,refreshMemory:memory.open,closeMemory:memory.close};
 }

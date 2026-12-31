@@ -74,13 +74,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #version-control { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #version-control label { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--line); cursor: pointer; color: var(--dim); }
 #version-control input { margin: 0; flex: none; accent-color: var(--acc); }
-#version-control strong { display: block; color: var(--ink); font: normal 1.55rem/1 var(--compute-font); }
+#version-control strong { display: block; color: var(--ink); font: normal 1.55rem/1 var(--compute-font); overflow-wrap: anywhere; }
 #version-control label:has(:checked) { border-color: var(--acc); color: var(--acc); background: #ffcf000a; }
 #version-control label:has(:disabled) { cursor: default; opacity: .7; }
 @media (max-width: 410px) {
   #version-control label { padding: 9px 6px; gap: 5px; font-size: 1.05rem; }
-}
-@media (max-width: 350px) {
   #version-control { grid-template-columns: 1fr; }
 }
 #pkgver { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }

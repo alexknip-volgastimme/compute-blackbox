@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-6d376345c18e";
+import {chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-e60d23af65a6";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,installerVersion,rollbackVersion} from "./catalog.js?v=dist-06a92dd38cef";
+import {loadBuild,defaultVersion,previousVersion,installerVersion,installerChannel} from "./catalog.js?v=dist-c5ab77fa2415";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-06a92dd38cef";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-c5ab77fa2415";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -60,7 +60,7 @@ function render() {
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
   const unconfirmed=!!device?.problem;
-  $("version-recommended").disabled=$("version-latest").disabled=writing || probing;
+  $("version-current").disabled=$("version-previous").disabled=writing || probing;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
@@ -489,20 +489,17 @@ const linkedVersion=query.get("version");
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 let targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
-// Promote this pair explicitly. Future testing builds stay link-only.
-const latestVersion=installerVersion("0.9.7");
-const selectable=latestVersion!==defaultVersion && [defaultVersion,latestVersion].includes(targetVersion);
+const selectable=[defaultVersion,previousVersion].includes(targetVersion);
 $("version-control").hidden=!selectable;
 $("package-status").hidden=selectable;
-$("recommended").hidden=legacyLink;
+$("version-channel").hidden=legacyLink;
 function showVersion() {
-  $("version-recommended").checked=targetVersion===defaultVersion;
-  $("version-latest").checked=targetVersion===latestVersion;
-  $("recommended").textContent=targetVersion===defaultVersion ? "Recommended" :
-    targetVersion===latestVersion ? "Latest" : targetVersion===rollbackVersion ? "Rollback" : "Testing";
+  $("version-current").checked=targetVersion===defaultVersion;
+  $("version-previous").checked=targetVersion===previousVersion;
+  $("version-channel").textContent=installerChannel(targetVersion);
   $("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
 }
-for (const [channel,version] of [["recommended",defaultVersion],["latest",latestVersion]]) {
+for (const [channel,version] of [["current",defaultVersion],["previous",previousVersion]]) {
   const radio=$("version-"+channel);
   radio.value=version;
   $(channel+"-version").textContent=version;

@@ -22,15 +22,17 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./demo-page.js?v=lib6-1": "./demo-page.js?v=offline-1",
     "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=usb-097",
     "./dev-preset.js?v=editor-081": "./dev-preset.js?v=offline-1",
+    "./dma-report.js?v=dma-095-fix": "./dma-report.js?v=dma-099-alpha",
     "./editor-firmware.js?v=1": "./editor-firmware.js?v=compat-2",
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=compat-2",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=community-alpha-1",
+    "./editor.js?v=lib6-1": "./editor.js?v=dma-099-alpha",
     "./firmware-version.js?v=1": "./firmware-version.js?v=compat-2",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=compat-2",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
     "./lib6.js": "./lib6.js?v=nor-upgrade-1",
+    "./llfx-categories.js?v=llfx-colors-01": "./llfx-categories.js?v=llfx-colors-098",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=library-01",
     "./llfx.js?v=dma-082": "./llfx.js?v=usb-097",
     "./llfx.js?v=dma-085": "./llfx.js?v=usb-097",
@@ -50,8 +52,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./tone3000.js?v=demo-tone-1": "./tone3000.js?v=offline-1",
     "./split-merge.js?v=editor-081": "./split-merge.js?v=abi15-088",
     "./stock-midi.js?v=editor-081": "./stock-midi.js?v=lib6-public-1",
-    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=usb-097",
-    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=usb-097",
+    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=usb-099",
+    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=usb-099",
     "./transition.js": "./transition.js?v=nor-upgrade-1",
     "./transition.js?v=lib6-verify2": "./transition.js?v=nor-upgrade-1",
     "./unified.js": "./unified.js?v=nor-upgrade-1",
@@ -123,8 +125,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     <output id="sync-timing"></output>
   <output id="edit-timing"></output></details><fieldset id="system-controls" class="card" disabled><legend>Performance &amp; MIDI</legend>
     <label>LATENCY OVERRIDE <select id="latency-override" disabled>
-      <option value="0">PRESET</option><option value="1">SAFE</option><option value="2">FIXED 32</option>
-      <option value="3">FIXED 64</option><option value="4">FIXED 128</option>
+      <option value="0">PRESET</option><option value="1">AUTO SAFE</option><option value="2">1.8 ms</option>
+      <option value="3">3.1 ms</option><option value="4">5.8 ms</option>
     </select></label>
     <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
     <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
@@ -235,10 +237,11 @@ if (new URLSearchParams(location.search).get("demo")==="1")
         </label>
         <label>Attack <select id="live-attack"></select></label>
         <label>Release <select id="live-release"></select></label>
-      </details><details><summary>Latency</summary>
-        <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
+      </details><details><summary>BASE LATENCY</summary>
+        <select id="live-latency" aria-label="BASE LATENCY"></select><label title="Applies only when the effective latency is fixed.">DSP limit % <input type="number" id="live-limit" min="50" max="90" disabled></label>
         <button id="live-set-latency">Apply latency</button>
         <small id="live-latency-override" hidden></small>
+        <div><small>Additional effect latency may apply.</small></div>
       </details></div>
       </section>
     </fieldset>
