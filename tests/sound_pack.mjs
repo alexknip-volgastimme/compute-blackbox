@@ -126,6 +126,78 @@ await execute(partial.link(),"import",[file(pack)],settings);
 assert(partial.banks[1]);
 console.log("PASS portable pack, opaque MIDI, bypass, IR, micro, corruption, interruption, retry, conflict and COW preflight");
 
+// Exercise the real Memory actions and transport requests with two filled banks.
+async function maintenanceActions(transport) {
+  const pedal=new DemoPedal();
+  pedal.seed([pedal.install(fx),pedal.install(other)]);
+  for (let i=0;i<4;i++) pedal.edit(edit.save,[i]);
+  const plain=pedal.link();
+  const rows=await readBanks(plain);
+  await importPositions(plain,rows[1],"Stage",await exportPositions(plain,rows[0]));
+  const items=(await readUsage(plain)).entries.filter(e=>e.kind==="llfx");
+  assert.equal(items.length,2);
+  const calls=[];
+  let token,failRead=false,loseBegin=false,reads=0;
+  const checked={...plain,async exchange(header,data,...args) {
+    const op=header[0],ticket=header.slice(1,5).toString();
+    if(op===69) {
+      if(header[5]===0) {
+        assert(!token);
+        token=ticket;
+        calls.push("begin");
+        if(loseBegin)throw Error("Lost BEGIN reply");
+      } else {
+        assert.equal(token,ticket);
+        token=null;
+        calls.push("end");
+      }
+      return Uint8Array.of(0);
+    }
+    if(op===67 && data[0]===6) {
+      assert(token);
+      reads++;
+      if(failRead)throw Error("Read timeout");
+    }
+    if(op===6) {
+      assert(token);
+      calls.push("remove");
+    }
+    return plain.exchange(header,data,...args);
+  }};
+  const ctx={...settings,device:{demo:true,transport,maintenanceMute:true},cache:{},
+    ask:async()=>{assert(!token);return false;}};
+  await execute(checked,"used",items.slice(0,1),ctx);
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  assert.equal(reads,80);
+  assert.equal(ctx.cache.index.get("llfx/"+items[0].id).length,8);
+  await execute(checked,"unused",items,{...ctx,filter:index=>assert.equal(index,ctx.cache.index)});
+  await execute(checked,"delete",items.slice(0,1),ctx); // Cancel after cached scan.
+  assert.deepEqual(calls,[]);
+  await execute(checked,"delete",items.slice(0,1),{...ctx,cache:{}});
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  assert.equal(pedal.modules.size,2);
+  assert(await download(checked,[bank],"download",ctx));
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  failRead=true;
+  await assert.rejects(execute(checked,"used",items.slice(0,1),{...ctx,cache:{}}),/Read timeout/);
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  failRead=false;
+  loseBegin=true;
+  await assert.rejects(execute(checked,"used",items.slice(0,1),{...ctx,cache:{}}),/Lost BEGIN/);
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  loseBegin=false;
+  await assert.rejects(execute(checked,"used",items.slice(0,1),{...ctx,cache:{},checkpoint:()=>{
+    if(token)throw Error("Operation cancelled.");
+  }}),/Operation cancelled/);
+  assert.deepEqual(calls.splice(0),["begin","end"]);
+  const remove=transport==="USB" ? items : items.slice(0,1);
+  await execute(checked,"delete",remove,{...ctx,cache:{},ask:async()=>{assert(!token);return true;}});
+  assert.deepEqual(calls,["begin","end","begin",...remove.map(()=>"remove"),"end"]);
+  assert.equal(pedal.modules.size,2-remove.length);
+}
+for(const transport of ["USB","Bluetooth"])await maintenanceActions(transport);
+console.log("PASS maintenance mute scopes, two-bank reads, cache, confirmation, cancel, timeout, lost ACK and batch removal");
+
 // Called from storage.mjs with the production USB SysEx transport and C model.
 export async function interop(usb) {
   const hardware={...settings,device:{firmwareInfo:{abi:"1.6"}},cache:{}};

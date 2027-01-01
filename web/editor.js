@@ -1949,7 +1949,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       }
     }
   }
-  const syncBanks=bankControls($,transact,()=>installed,()=>[...officialRows,...communityRows]);
+  const syncBanks=bankControls($,transact,()=>installed,()=>[...officialRows,...communityRows],
+                               ()=>selectedDevice?.maintenanceMute);
   async function sync(link,device,fast=false) {
     // Idle cache writes do not advance the editor revision. Piggyback on
     // the slow poll while Memory is visible, keeping event reads compact.

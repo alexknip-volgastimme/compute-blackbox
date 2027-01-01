@@ -18,6 +18,9 @@ class LibraryPedal(EventPedal):
         self.delay_write = False
         self.modules, self.ir = {}, {}
         self.completed = []
+        self.maintenance_caps = 0
+        self.maintenance_token = None
+        self.maintenance_commands = []
 
     def request(self, body):
         if len(body) < 7:
@@ -27,6 +30,17 @@ class LibraryPedal(EventPedal):
         if op == 9 and arg == 2:
             # Advertise LLFX UI 2 and the NAM EQ execution profile.
             data = bytes([1, 132 if self.supported else 0])
+        elif op == 9 and arg == 3:
+            data = bytes([1, self.maintenance_caps])
+        elif op == 69:
+            assert self.maintenance_caps & 4 and len(body) == 7
+            self.maintenance_commands.append(arg)
+            if arg == 0:
+                assert self.maintenance_token is None
+                self.maintenance_token = token
+            else:
+                assert arg == 1 and self.maintenance_token == token
+                self.maintenance_token = None
         elif op == 9:
             reply = super().request(body)
             if arg == 0 and not self.supported:
@@ -203,9 +217,40 @@ def run(browser, supported):
     page.close()
 
 
+def maintenance(browser):
+    pedal = LibraryPedal()
+    page = browser.new_page()
+    page.route(ORIGIN+"/**", serve)
+    page.expose_function("modelRequest", pedal.request)
+    page.add_init_script("window.modern=true;("+GATT+")()")
+    page.goto(ORIGIN+"/editor.html")
+    for capable in [False, True]:
+        pedal.maintenance_caps = 4 if capable else 0
+        result = page.evaluate("""async () => {
+          const {connectBluetooth}=await import("./bluetooth-editor.js?v=lib6-1");
+          const {editorExtensions,withMaintenanceMute}=await import("./llfx.js?v=lib6-1");
+          const session=await connectBluetooth(()=>{},stage=>{
+            if(stage==="Confirm on pedal")window.decide(1);
+          });
+          try {
+            const flags=await editorExtensions(session.link);
+            return await withMaintenanceMute(session.link,flags&4,async ()=>{
+              if(flags&4) throw Error("Cancelled during Bluetooth read");
+              return "legacy";
+            }).catch(error=>error.message);
+          } finally {session.disconnect();}
+        }""")
+        assert result == ("Cancelled during Bluetooth read" if capable else "legacy"), result
+        assert pedal.maintenance_token is None
+        assert pedal.maintenance_commands == ([0, 1] if capable else [])
+    page.close()
+    print("PASS maintenance capability and BEGIN/END through fragmented Web Bluetooth after cancellation")
+
+
 if __name__=="__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        maintenance(browser)
         run(browser, False)
         run(browser, True)
         browser.close()
