@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-// The first two public pairs are Current and Previous, in release order.
+// Stable releases in release order. The installer choices are configured separately.
 const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
@@ -9,7 +9,8 @@ const builds = [
   release("0.9.9-alpha", "c6962c3261739016be2a0c109a01324b201b688d39ae75adfeca81b2ff34614a"),
   release("0.9.7", "457fa68fea026218b0badbcbfaf8f411b2a3bf6c05c4e9e41b0eed50d59baa24"),
 ];
-export const defaultVersion = builds[0].version;
+export const recommendedVersion = builds[0].version;
+export const defaultVersion = recommendedVersion;
 export const previousVersion = builds[1].version;
 export const rollbackVersion = "0.9.4";
 // These public links select a named version, never an old build of it.
@@ -19,12 +20,14 @@ const testing = [
   release("0.9.9c", "82c0f8d136eb7c772e5b4794d938baddbd8e744e9f6e3a73524b2b164ead3874"),
   release("0.9.9b", "9523e7a02d79f5587438599c1baf367a0dcb89ba0c671107018dd7d02589f584"),
 ];
+// Offer the current development build and preselect the recommended stable pair.
+export const installerChoices = Object.freeze({current:"0.9.9d",previous:recommendedVersion});
 export const installerVersion = requested =>
   linked.includes(requested) || [...builds,...testing].some(entry=>entry.version===requested)
     ? requested : defaultVersion;
-export const installerChannel = version => version===defaultVersion ? "Current" :
-  version===previousVersion ? "Previous" : version===rollbackVersion ? "Rollback" :
-  linked.includes(version) ? "Earlier version" : "Testing";
+export const installerChannel = version => version===installerChoices.current ? "Current Dev" :
+  version===installerChoices.previous ? "Previous Stable" : version===rollbackVersion ? "Rollback" :
+  version===previousVersion || linked.includes(version) ? "Earlier version" : "Testing";
 // An interrupted transaction can pin a package older than either radio option.
 export const recoveryVersions = Object.freeze([...builds,...testing].map(entry=>entry.version)
   .concat("0.9.7",...linked,"0.9.3","0.9.1","0.9.0","0.8.9"));
