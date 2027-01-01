@@ -6,6 +6,71 @@ The [native migration protocol](LIB6.md) uses the original SPL and requires a di
 
 This page records implementation details and engineering evidence. For ordinary installation, backup and restoration see the [English Restore Guide](RESTORE-STOCK.md). The [previous detailed engineering record](https://github.com/alexknip-volgastimme/compute-blackbox/blob/416597ebcbe04ef9bd2f562bcb7944cdd00214ab/docs/RESTORE-STOCK.md) is preserved at its original revision, including older services, exact reproduction instructions, regional Flash tables and historical observations. Do not follow obsolete setup or migration steps from the historical record for a new operation.
 
+## Direct LIB6 installation and interrupted Factory transactions
+
+The V20 case in [#56](https://github.com/alexknip-volgastimme/compute-blackbox/issues/56)
+contains an earlier complete OTA under the current stage. The original host
+rejected B2000 as unknown VM. Factory_014 independently rejected a different
+VM journal at B7000 and a pending record at B7F00 (writer result -4).
+Keep its 10881-byte image for Resume. New installations use Factory_015.
+
+The host validates the current BA000 stage through BCFFF against its pinned
+service and restart record. It verifies the relocated 19969-byte loader at
+B2000, including the header CRC, full payload SHA-256, padding, the B8000
+prefix and continuation, plus the old journal and restart record. The
+previous journal has to parse exactly up to vmLen, fit below B7F00, and
+agree with the radio calibration saved at BD000. The rest must be erased.
+The separate #27 prefix rule still accepts the two known loader sizes.
+
+The transport trusts the verified planner for SHA-256, device identity and
+RF comparisons. The writer reads the physical source against the sector
+table before pinning. For #56 it additionally compares seven fixed sector
+CRCs, parses the old journal with per-record checksums and erased slack,
+checks the request CRC16 and compares a CRC32 over the normalized request
+and padding. Only vmLen and its dependent CRC vary. CRCs detect corruption
+and do not authenticate a hostile host. The RAM code also validates target
+ranges, protected data and write readback. The 11265-byte image leaves 255
+bytes before BCD00 in the 12 KiB stage. Its linked code and BSS end at
+0x1C10F6C, leaving 55444 bytes in the 80 KiB loader region before runtime
+stack use. SHA-256 is
+`7782c9025afbbe979c403369aff0fa79d6e0a837f2e1b95b354bf7fef678c822`.
+
+| Interruption | Recovery |
+| --- | --- |
+| Before pin | Revalidate all physical input and save the staged backup before writing. |
+| Partial pin | Require identical source except compatible programmed bits. If the digest is incomplete, keep the 015 backup filename containing the package SHA. For 014 explicitly confirm the original target. |
+| Confirmed pin through app, LIB6 and OTA erases | Resume with the same device, original verified backup, package and service. Check the original OTA fingerprint in the backup. Live B2000–B9FFF must be an erased prefix, at most one torn erase and the untouched suffix. |
+| Header pending or published, service still active | Resume the pinned operation. The writer verifies the body before publishing the header. |
+| Restart retired or stage cleanup interrupted | Reconnect and verify the booted application and library. Do not start a new transaction on unknown fragments. Keep the backup for documented recovery if boot fails. |
+
+Run these checks with the pinned compiler, the corresponding COMPUMULATOR
+profile, original V20 FWSC and M-EFCS resources outside the checkout.
+
+```sh
+sh tools/build-stock.sh factory modern factory6
+python3 tools/agent_checks.py installer
+node tests/nor_compatibility.mjs "$V20" 0.9.9-alpha
+node tests/lib6_factory.mjs "$EMU" "$V20" "$BANK" Legacy --issue56 0.9.9-alpha eb6014
+node tests/installer.mjs --issue56
+node tests/flash_lib6.mjs build/lib6-factory-legacy-eb6014-0.9.9-alpha--issue56 eb6014
+node tests/midi_node.mjs
+```
+
+Use --issue27 for the shorter residue or --014 with 0.9.7 for historical
+Resume. The guest runs the stock handoff, the actual writer, application
+boot and Restore Stock. The previous V23 → V20 history and power cuts are
+synthetic. The vendor second stage stops at unsupported bkpt 0x119A8 in
+COMPUMULATOR. ROM, USB and Flash timing still require hardware evidence.
+
+For CLI preflight use `node tools/flash.mjs --dry-run`. Factory installation
+and Factory Resume require `--clean-install --backup-dir DIR` with an existing
+private folder. Physical SPL selection requires a staged service and is
+deferred on dry runs. Use `--backup-dir DIR` without clean for a supported
+library migration. An ordinary update preserves the library. Every write
+requires `--confirm-flash`. Keep the original manifest and package for
+recovery. OTA rescue cannot select a migration or identify a pedal by USB
+name. Disconnect other pedals and verify the selected route after a change.
+
 ## Validation status
 
 The owner reported COMPUTE Legacy → V23 (122.1 s) and V23 → V20 (76.9 s) on a physical Black Box; each target responded and its 120 factory sounds matched the M-EFCS resources. The earlier factory return required an existing direct archive. Migration Tool 009 removes that requirement: the owner subsequently confirmed V20 ↔ V23 in both directions on the pedal without an old backup. See the [physical test record](RESTORE-STOCK.md#physical-tests).

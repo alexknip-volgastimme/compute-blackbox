@@ -42,11 +42,12 @@ if [ "${3:-}" = lib5 ]; then
     b="$b-lib5-${2:-legacy}"
 fi
 case "${3:-}" in
-    factory6)
+    factory6|factory014)
         test "$1:$2" = factory:modern
         flags="$flags -DCOMPUTE_SERVICE_LIB6=1"
         opt=-Oz
-        b="$b-factory6-modern" ;;
+        if [ "$3" = factory6 ]; then flags="$flags -DFACTORY_015=1"; fi
+        b="$b-$3-modern" ;;
     up6|down6|stock6)
         case "$1:$3" in unified:up6|unified:down6|rollback:stock6) ;; *) exit 2 ;; esac
         case "$2" in v4|modern) ;; *) exit 2 ;; esac

@@ -4,7 +4,8 @@ from pathlib import Path
 import subprocess
 
 services = {
-    "Factory_014": "factory modern factory6",
+    "Factory_014": "factory modern factory014",
+    "Factory_015": "factory modern factory6",
     "Factory_011": "factory modern lib5",
     "Factory_013": "factory modern",
     "Factory_012": "layout-factory",

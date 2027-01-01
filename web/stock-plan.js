@@ -26,6 +26,7 @@ export const factory7="ota-COMPUTE-Factory_007";
 // Retain the exact old identities, bytes and SHA pins for interrupted sessions.
 // New operations use the current revision of the same protocol and layout.
 const revisions=[
+  ["Factory_014","Factory_015","7782c9025afbbe979c403369aff0fa79d6e0a837f2e1b95b354bf7fef678c822"],
   ["Factory_014","Factory_014","f68babd8c4f060202aa3a53817fb2c114eef871f99f1441dd2a295c3342e3272"],
   ["USB_004","USB_005","33998a1f01ee2b155f579b49361a9d479b02ff524c376ad91b7707a8ec91c50e"],
   ["Factory_010","Factory_011","83a0c52594f600c3a96399ffda02c1a9c39d1da3aef38543131505cec1c2c6b2"],
@@ -52,7 +53,7 @@ const revisions=[
 export const revisionPaths=Object.fromEntries(revisions.map(r=>[r.id,r.file]));
 export const currentService=role=>revisions.find(r=>r.role===role)?.id ?? role;
 export const serviceRole=id=>revisions.find(r=>r.id===id)?.role ?? id;
-export const allRevisions=ids=>[...new Set([...ids,...ids.map(currentService)])];
+export const allRevisions=ids=>[...new Set([...ids,...revisions.filter(r=>ids.includes(r.role)).map(r=>r.id)])];
 export const lib6Writers=allRevisions([...up6,...down6]);
 export const factoryServices=allRevisions([factoryID,familyID,nativeFactory,lib5Factory,lib6Factory]);
 const backupWriters=allRevisions([...lib6Writers,unifiedID,writerID,modernWriter,lib5Writer,lib5ModernWriter]);
@@ -194,8 +195,8 @@ export async function officialImage(bytes,version=20) {
   return image;
 }
 
-function journal(raw,base) {
-  const vm=raw.subarray(base,base+4096), records=new Map();
+function journal(raw,base,limit=4096) {
+  const vm=raw.subarray(base,base+limit), records=new Map();
   require(u32(vm,0)===0x55aaaa55,"Missing radio calibration at 0x"+base.toString(16)+". V20 could reinitialize Bluetooth.");
   let i=4;
   for (;i+4<=vm.length && u32(vm,i)!==0xffffffff;) {
@@ -214,8 +215,8 @@ function journalLength(raw) {
   return length;
 }
 
-function calibration(raw,base) {
-  const {records}=journal(raw,base);
+function calibration(raw,base,limit) {
+  const {records}=journal(raw,base,limit);
   for (const [key,n] of [[106,2],[107,7],[108,20],[187,68]])
     require(records.get(key)?.length===n,"Incomplete RF calibration.");
   const trims=records.get(187);
@@ -223,8 +224,8 @@ function calibration(raw,base) {
   return records;
 }
 
-function checkRadio(raw,factoryVM) {
-  let reference=factoryVM && calibration(raw,factoryVM);
+function checkRadio(raw,factoryVM,limit) {
+  let reference=factoryVM && calibration(raw,factoryVM,limit);
   for (const a of [0xbd000,0xa3000,0xa4000,0xa5000]) {
     if (u32(raw,a)!==0x55aaaa55) continue;
     const records=calibration(raw,a);
@@ -620,7 +621,8 @@ const geometry=chip=>newNOR(chip) || [0x856014,0xef4014,0xc84014,0xc22014].inclu
 async function serviceForChip(ufw,chip) {
   const sha=await sha256hex(ufw.subarray(1024));
   const revision=revisions.find(r=>r.hash===sha);
-  require(geometry(chip) && (!newNOR(chip) || revision),"Unsupported NOR or old RAM service. Restart with the current installer.");
+  require(geometry(chip),"Unsupported NOR 0x"+chip.toString(16).toUpperCase()+". Keep the original firmware.");
+  require(!newNOR(chip) || revision,"Incompatible RAM service for this NOR. Restart with the current installer.");
   return revision ? serviceHashes[revision.role] : sha;
 }
 function applicationLibrary(code,slot,modern) {
@@ -654,14 +656,14 @@ async function legacyVM(raw) {
 
 // A stock restart request is 80 checksummed bytes and a 32-byte filename.
 // The length is the occupied part of the relocated journal, not a constant.
-function factoryRecord(raw,r,base,retired=false) {
+function factoryRecord(raw,r,base,retired=false,vm=0xbd000,length=journalLength(raw)) {
   const id=decoder.decode(raw.subarray(r+8,r+24));
   if (!/^ota-BlackBox_0(?!00)[0-9]{2}$/.test(id)) return false;
   const expected=new Uint8Array(112);
   expected.set([13,90,1,90,65,84],2);
   expected.set(ascii(id),8);
-  put32(expected,40,0xbd000);
-  put32(expected,44,journalLength(raw));
+  put32(expected,40,vm);
+  put32(expected,44,length);
   put32(expected,72,base);
   expected.set(ascii("ota.bin"),88);
   if (!retired) put16(expected,0,crc16(expected.subarray(2,80)));
@@ -676,16 +678,27 @@ const stockLoaders=[
   [19969,"32c2186875342fe1c89c537a6429590ca92b9b3151c1e5e6db4a54e4a72be957","53d670ce90e2d651913b2417f8c10ea611db6277c5700873502e6818fe3652f8"],
   [19958,"f1f757c0885ff8777e1df761d71fe9cbd47c0ce32eab8e5ee73829e5f88ee8c0","9d0671fed8f8fc233971737128c79243dd0f6da41cadd6d5377b5f7863b98524"]
 ];
-async function stockRemainder(raw) {
+async function stockRemainder(raw,previous=false) {
   const prefix=async a=>{
     const row=stockLoaders.find(([size])=>loaderSize(raw,a)===size);
     require(row && u16(raw,a+2)===65535 && equal(raw.subarray(a+27,a+32),ascii("SHA-2")) &&
       await sha256hex(raw.subarray(a+32,a+4096))===row[1],"Unknown factory OTA header or payload at "+address(a)+".");
     return row;
   };
-  if (!blank(raw.subarray(0xb7000,0xb8000))) await prefix(0xb7000);
+  if (previous) {
+    const row=await prefix(0xb2000);
+    require(row===stockLoaders[0] &&
+      await sha256hex(raw.subarray(0xb2020,0xb2000+row[0]))==="a19bb1bee72c12af9db218fd713b903273ad9d4ae868d1300d8041d6235dc134" &&
+      blank(raw.subarray(0xb2000+row[0],0xb7000)),"Unknown or damaged factory OTA at 0xB2000.");
+    const {length}=journal(raw,0xb7000,0xf00);
+    checkRadio(raw,0xb7000,0xf00);
+    require(length<=0xf00 && blank(raw.subarray(0xb7000+length,0xb7f00)) &&
+      equal(raw.subarray(0xb7f08,0xb7f18),ascii("ota-BlackBox_020")) &&
+      u16(raw,0xb7f00) && factoryRecord(raw,0xb7f00,0xb2000,false,0xb7000,length),
+      "Unknown factory OTA journal or restart record at 0xB7000.");
+  } else if (!blank(raw.subarray(0xb7000,0xb8000))) await prefix(0xb7000);
   const loader=await prefix(0xb8000);
-  require(await sha256hex(raw.subarray(0xb9000,0xba000))===loader[2],"Unknown factory OTA continuation at 0xB9000.");
+  require((!previous || loader===stockLoaders[0]) && await sha256hex(raw.subarray(0xb9000,0xba000))===loader[2],"Unknown factory OTA continuation at 0xB9000.");
 }
 
 export function factoryStage(raw,ufw,product) {
@@ -734,10 +747,17 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
       const page=raw.subarray(a,a+4096);
       return blank(page) || (a!==0xa4000 && equal(page,raw.subarray(0xbd000,0xbe000)));
     };
-    for (let a=base;a<0xb7000;a+=4096)
+    const previous=!ordinary(0xb2000);
+    if (previous) {
+      require(await sha256hex(ufw.subarray(1024))===serviceHashes[currentService(lib6Factory)],
+        "Incompatible RAM service for residual factory OTA. Return to stock and restart installation.");
+      await stockRemainder(raw,true);
+    }
+    const limit=previous ? 0xb2000 : 0xb7000;
+    for (let a=base;a<limit;a+=4096)
       require(ordinary(a),"Unknown VM data at "+address(a)+". Keep the original firmware.");
-    if (![0xb7000,0xb8000,0xb9000].every(ordinary)) await stockRemainder(raw);
-    clean.fill(255,0xb7000,0xbd000);
+    if (!previous && ![0xb7000,0xb8000,0xb9000].every(ordinary)) await stockRemainder(raw);
+    clean.fill(255,limit,0xbd000);
     layout="factory";
   } else {
     if (!blank(raw.subarray(OTA,END)) && !(allowRetired && await retiredLoader(raw,OTA,END))) checkStage(raw,ufw);
@@ -767,7 +787,7 @@ async function inspectSource(raw,ufw,factory,modern,start,allowRetired=false) {
   return {clean,layout,vm,raw};
 }
 
-function lib6Identity(raw) {
+export function lib6Identity(raw) {
   const profile=nativeStart(raw)===0x6000 ? "Modern" : "Legacy";
   const app=application(raw,0x54000,0xa3000);
   const identities=decoder.decode(app.subarray(0x120,0x120+u32(app,40)))
@@ -815,7 +835,7 @@ export async function transitionPlan(archive,current,ufw,build,chosen,staged=fal
   const plan=await unifiedPlan({raw:target,vm,expanded:true,layout:build.layout},current,ufw,staged,archive,false,true);
   return {...plan,target,logical,free,layout,service,source,missing,recall,chosen:chosen??logical.active};
 }
-export async function migrationPlan(archive,current,ufw,build,factory,reset=false) {
+export async function migrationPlan(archive,current,ufw,build,factory,reset=false,receipt) {
   const {clean,layout,vm,raw}=await migrationSource(archive,ufw,factory);
   if (factory && build.layout==="LIB6") {
     const start=nativeStart(raw), modern=start===0x6000;
@@ -830,6 +850,15 @@ export async function migrationPlan(archive,current,ufw,build,factory,reset=fals
     const staged=target.slice();
     staged.set(raw.subarray(0xba000,0xbd000),0xba000);
     const plan=await unifiedPlan({raw:staged,vm,expanded:true,layout:"LIB6"},current,ufw,true,archive,true,true);
+    // If even the first half tore, a few programmed bits may admit
+    // multiple builds. New backups record the intended package digest.
+    if (plan.resume) {
+      const pin=(await verifiedArchive(current)).subarray(0xbcd00,0xbcd20);
+      require(equal(pin,plan.transfer.subarray(0x100420,0x100440)) ||
+        await sha256hex(ufw.subarray(1024))===serviceHashes[lib6Factory] ||
+        (build.sha256 && receipt===build.sha256),
+        "Incomplete transaction pin. Select the original named factory backup.");
+    }
     return {...plan,target};
   }
   require(layout!=="LIB6" && build.layout!=="LIB6","Use a verified LIB6 migration.");
@@ -960,7 +989,20 @@ async function unifiedPlan(snapshot,current,ufw,active,safety,factory=false,migr
   put32(meta,12,crc32(meta.subarray(32,1056)));
   const digest=await digestOf(new Uint8Array([...await digestOf(before),...await digestOf(target),meta[24],...(bridge || direct6 ? [...meta.subarray(25,28),...await digestOf(ufw)] : [])]));
   if (resume) require(digest.every((v,i)=>(live[tag+i]&v)===v && (live[tag+i+32]|v)===255),
-    "Resume requires the original files and build.");
+    "Incompatible transaction pin. Resume requires the original files and build.");
+  if (resume && direct6 && u32(before,0xb7f48)===0xb2000 && pendingAt(before,0xb7f00)) {
+    // The verified backup bound to this pin passed inspectSource. B2..B9
+    // are erase-only in ascending order. At most one sector may be torn.
+    let untouched=false;
+    for (let a=0xb2000;a<0xba000;a+=4096) {
+      const now=live.subarray(a,a+4096), old=before.subarray(a,a+4096);
+      if (untouched) require(equal(now,old),"Unexpected factory OTA data during Resume.");
+      else if (!blank(now)) {
+        require(now.every((v,i)=>(v&old[i])===old[i]),"Unexpected programmed bits in factory OTA.");
+        untouched=true;
+      }
+    }
+  }
   meta.set(digest,1056);
   put32(meta,16,crc32(digest));
   put32(meta,28,crc32(meta.subarray(0,28)));
@@ -992,6 +1034,7 @@ async function knownJournal(raw,a,vm=0xbd000) {
 // Factory services. The last sector can disappear with the restart
 // record. Only accept that exact prefix when the whole sector is erased.
 const loaderBodies=[
+  [11265,"1bc08e2facfb68e823456cf55d8b45a8dc8653fc52fe31d74b5b45abf99a26a7","c089ad63e9305d720fc3900d042ac2241c0f5035daa99fbc907ab82cca5bb55f"],
   [10881,"c6303d5462f08d10ba966690dadec5728e841c05c6d29d8c4d6019192586e852","7a2573d6e1da0a7f892de1dee9d05f4912bad688893e3d999b4ac0fff5bdaa10"],
   [11484,"a55a5256c905abae995d02ad31f6ac7fcde93f30c6b7f44f2fc60355461a2c99","b7d6a2033a87cbdfb68c6188dea240fded5812b0d154b997173def9a50f8f571"],
   [11253,"d02c3f78bdeeab606b3871e7228a2b3dbc5bf4184184ff4b3f9b6f2cbb138ded","30de38c29db00788a5155c13731b5ac1bc675ecc5f0671516c257e2551fe93ee"],
@@ -1067,6 +1110,7 @@ export async function directScratch(raw) {
 // A later two-sector OTA can replace BB and erase BC, leaving only
 // the first page of a previously canceled three-sector Factory service.
 const factoryFirstPages=new Set([
+  "11265:c54cb8fd9caf554d84b2f4651d06c447c060ea584420e5bc48d46ca64db265c1",
   "10881:3a7fdff78aebb80551dab7a46660a3584c7168af6702c9f997e9e81b55c8fd26",
   "11192:1e630e7053c6cfea6e1e88167b42f9a4fa55fefe6ce3f5341872bca3437bac65",
   "11020:1af9673e065e926f003e475d9e140dee87d3002ed67365d939fa5e232cdeae78",
