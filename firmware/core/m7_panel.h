@@ -855,7 +855,7 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
     case CH_BLOCKS:
         if (chain_cursor==CH_TITLE) {llp_panel_open(); return;}
         if (chain_cursor==CH_INPUT) {
-            service=GATE_SERVICE; field=GATE_ON; page=SETTINGS; in_setup=0;
+            service=GATE_SERVICE; field=GATE_LEARN; page=SETTINGS; in_setup=0;
             return;
         }
         if (chain_cursor==CH_MERGE || chain_cursor==CH_SPLIT) {

@@ -140,11 +140,22 @@ static void test_home_with_effects(void)
     assert(!strcmp(glass[4][0].text,"Smart Gate") && !strcmp(glass[1][1].text,"Gate OFF"));
     gate.enabled=1; panel_dirty=1; frame(20,50); assert(!strcmp(glass[1][1].text,"Gate ON"));
     gate.enabled=gate_enabled;
-    panel_push(); assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && !in_setup);
-    for (unsigned f=THRESHOLD; f<=GATE_LEARN; ++f) {panel_turn(1); assert(field==f);}
+    panel_push(); assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_LEARN && !in_setup);
+    frame(30,50);
+    assert(!strcmp(glass[0][0].text,"SMART GATE") && glass[1][0].bg==UI_CARD);
+    for (unsigned f=GATE_LEARN; f<=RELEASE; ++f)
+        assert(!strcmp(glass[f+1][0].text,fields[f]));
+    panel_turn(-1); assert(field==RELEASE);
+    panel_push(); assert(page==EDIT_VALUE);
+    frame(100,50);
+    assert(glass[5][1].fg==YEL && !strcmp(glass[1][0].text,"LEARN"));
+    chain_panel_back(); assert(page==SETTINGS && field==RELEASE);
+    panel_turn(1); assert(field==GATE_LEARN);
     unsigned threshold=gate.threshold;
     panel_push();
     assert(gate_listening && page==SETTINGS && !strcmp(panel_value(),"LISTENING..."));
+    frame(170,50);
+    assert(!strcmp(glass[1][1].text,"LISTENING...") && ft_width(&FT_SM,glass[1][1].text)<=106);
     gate_started=fm1_ticks()-3000001u*FM1_TICKS_PER_US;
     panel_gate_service();
     assert(!gate_listening && gate.threshold==threshold);
@@ -927,6 +938,9 @@ static void test_working_preset(void)
     // A real editor Learn uses the same foreground commit as the pedal.
     uint8_t cmd[]={ED_EDIT,43,0,0,0,ED_GATE_LEARN,0,0,0,0,0}, response[132];
     unsigned length;
+    if (gate.enabled) panel_gate_toggle();
+    adaptive_service();
+    assert(!(adaptive_services&LOAD_GATE));
     gate.attack=6; gate.release=7;
     uint32_t before=editor_revision();
     memcpy(cmd+7,&before,4);
@@ -934,10 +948,23 @@ static void test_working_preset(void)
     assert(editor_revision()!=before);
     uint8_t query[]={ED_STATE,44,0,0,0,14,0};
     assert(!editor_exchange(query,7,response,&length) && length==132 && (response[18]&32));
-    unsigned enabled=gate.enabled;
     while (gate_learn.frames<GATE_LEARN_FRAMES) gate_listen(&gate_learn,NULL,290,16);
     panel_gate_service();
-    assert(!gate_listening && gate.threshold==26 && gate.enabled==enabled && gate.attack==6 && gate.release==7);
+    assert(!gate_listening && gate.threshold==26 && gate.enabled && (adaptive_services&LOAD_GATE));
+    assert(gate.attack==6 && gate.release==7);
+    panel_gate_toggle();
+    adaptive_service();
+    int stopped=store_pause_audio();
+    SmartGate prior_gate=gate;
+    panel_gate_learn();
+    while (gate_learn.frames<GATE_LEARN_FRAMES) gate_listen(&gate_learn,NULL,580,16);
+    panel_gate_service();
+    assert(!gate_listening && !memcmp(&gate,&prior_gate,sizeof gate));
+    store_resume_audio(stopped);
+    panel_gate_learn();
+    while (gate_learn.frames<GATE_LEARN_FRAMES) gate_listen(&gate_learn,NULL,290,16);
+    panel_gate_service();
+    assert(gate.enabled && gate.threshold==26 && (adaptive_services&LOAD_GATE));
     // SAVE from 00 opens the destination picker, including occupied slots.
     llp_panel_open(); assert(llp_field==LLP_SAVE_AS);
     panel_push(); assert(llp_editing==AS_SLOT);
@@ -1908,6 +1935,7 @@ static void test_display(void)
     for (unsigned y=4;y<4u+FT_SM.h;y++)
         for (unsigned x=128;x<183;x++) assert(framebuffer[y][x]==BLK);
     live_mode=0;
+    lcd_rect(0,0,240,240,BLK);
     wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
     unsigned phase=8;
     for (unsigned ms=0;ms<1250;ms+=10) {
@@ -1916,11 +1944,12 @@ static void test_display(void)
         assert(phase==ms/160 && leds_byte==(uint8_t)~(phase==7 ? 127u : 1u<<phase));
         assert(ui_pixels-pixels<=2*24*48);
         if (old==phase) assert(edges==led_edges && pixels==ui_pixels);
-        for (unsigned x=0;x<LOGO_W;++x)
-            for (unsigned y=0;y<LOGO_H;++y) {
-                unsigned bit=logo_bits[y/8*LOGO_STRIDE+x/64] & (128u>>(x/8%8));
-                assert(framebuffer[(240-LOGO_H)/2+y][(240-LOGO_W)/2+x]==
-                       (bit ? (x/32==phase ? WHT : COMPUTE_YELLOW) : BLK));
+        for (unsigned y=0;y<240;++y)
+            for (unsigned x=0;x<240;++x) {
+                unsigned col=x-(240-LOGO_W)/2, row=y-(240-LOGO_H)/2;
+                unsigned bit=col<LOGO_W && row<LOGO_H &&
+                    (logo_bits[row/8*LOGO_STRIDE+col/64] & (128u>>(col/8%8)));
+                assert(framebuffer[y][x]==(bit ? (col/32==phase ? WHT : COMPUTE_YELLOW) : BLK));
             }
     }
     for (unsigned tick=0;tick<8;++tick) {

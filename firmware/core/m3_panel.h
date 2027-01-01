@@ -19,9 +19,9 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        SERVICE_COUNT
 #endif
 };
-enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, GATE_LEARN, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
+enum { GATE_LEARN, GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "LEARN", "USB send", "USB return", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"LEARN", "ON/OFF", "THRESHOLD", "ATTACK", "RELEASE", "USB send", "USB return", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -122,7 +122,7 @@ static const SetupItem preset_items[]={
     {BUTTON_SERVICE,0,"Panel buttons"},
     {LLP_SETTING,LLP_COLOR,"Color"},
     {MIDI_SETTING,0,"MIDI Assignments"},
-    {GATE_SERVICE,0,"Smart Gate"},
+    {GATE_SERVICE,GATE_LEARN,"Smart Gate"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
@@ -307,6 +307,21 @@ static void panel_open_tuner(void)
 
 static uint32_t gate_started;
 
+// Admission walks the graph while ALNK keeps running.
+static int panel_gate_admit(unsigned enabled)
+{
+    return !enabled || m3_admit(m3_load() | LOAD_GATE);
+}
+
+static void panel_gate_write(unsigned enabled, unsigned threshold)
+{
+    fm1_irq_off();
+    if (gate.enabled!=enabled) gate.gain=1.f;
+    gate.threshold=threshold;
+    gate.enabled=enabled;
+    fm1_irq_on();
+}
+
 static void panel_gate_learn(void)
 {
     if (gate_listening) return;
@@ -326,20 +341,36 @@ static void panel_gate_service(void)
     gate_listening=0;
     fm1_irq_on();
     unsigned code=gate_learn_result(&gate_learn);
-    if (code) gate.threshold=code;
+    if (code) {
+#if COMPUTE_ADAPTIVE
+        int needs_enable=!(adaptive_services & LOAD_GATE);
+#else
+        int needs_enable=!gate.enabled;
+#endif
+        if (!needs_enable) panel_gate_write(1,code);
+        else if (panel_gate_admit(1)) {
+#if COMPUTE_ADAPTIVE
+            SmartGate previous=gate;
+#endif
+            panel_gate_write(1,code);
+#if COMPUTE_ADAPTIVE
+            // The first admission only plans the change. Publish the service
+            // now so a rejected start cannot leave a learned threshold behind.
+            if (commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_SERVICES)) {
+                fm1_irq_off();
+                gate=previous;
+                fm1_irq_on();
+            }
+#endif
+        }
+    }
     panel_dirty=1;
 }
 
 static void panel_gate_toggle(void)
 {
-    // Admission walks the graph. Keep ALNK running until the foreground
-    // publishes the request. Adaptive DMA rechecks services at commit.
-    if (gate.enabled || m3_admit(m3_load() | LOAD_GATE)) {
-        fm1_irq_off();
-        gate.enabled ^= 1;
-        gate.gain = 1.f;
-        fm1_irq_on();
-    }
+    unsigned enabled=!gate.enabled;
+    if (panel_gate_admit(enabled)) panel_gate_write(enabled,gate.threshold);
     panel_dirty = 1;
 }
 
@@ -653,8 +684,8 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     }
 #endif
     else if (page == SETTINGS) {
-        unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
-        unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
+        unsigned first = service == GATE_SERVICE ? GATE_LEARN : USB_SEND;
+        unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_LEARN : OUTPUT - USB_SEND + 1;
         field = first + wrapped(field-first, step, count);
 #if COMPUTE_M7
     } else if (field==USB_SEND || field==OUTPUT) {
@@ -789,7 +820,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
 #endif
     else if (page == PLAY && service == TUNER_SERVICE) panel_open_tuner();
     else if (page == PLAY) {
-        field = service == GATE_SERVICE ? GATE_ON : USB_SEND;
+        field = service == GATE_SERVICE ? GATE_LEARN : USB_SEND;
         page = SETTINGS;
     } else if (page == SETTINGS && field == GATE_ON) panel_gate_toggle();
     else if (page == SETTINGS && field == GATE_LEARN) panel_gate_learn();
@@ -1256,9 +1287,9 @@ static const char *usb_setting(unsigned item)
 }
 #endif
 
-static const char *panel_value(void)
+static const char *panel_field_value(unsigned control)
 {
-    switch (field) {
+    switch (control) {
 #if COMPUTE_ADAPTIVE
     case LATENCY_MODE: return latency_labels[page == EDIT_VALUE ? latency_edit : latency_index()];
     case DSP_LIMIT: {
@@ -1270,7 +1301,7 @@ static const char *panel_value(void)
     }
 #endif
     case GATE_LEARN: return gate_listening ? "LISTENING..." : "Press PARA";
-    case GATE_ON: return gate.enabled ? "On" : "Off";
+    case GATE_ON: return gate.enabled ? "ON" : "OFF";
     case THRESHOLD: {
         if (!gate.threshold) return "AUTO";
         static char label[12];
@@ -1284,13 +1315,15 @@ static const char *panel_value(void)
     case ATTACK: return gate_attack_label[gate.attack];
     case RELEASE: return gate_release_label[gate.release];
 #if COMPUTE_M7
-    default: return usb_setting(field);
+    default: return usb_setting(control);
 #else
     case USB_SEND: return send_gated ? "Post gate" : "Raw DI";
     default: return reamp ? "USB return" : "Analog";
 #endif
     }
 }
+
+static const char *panel_value(void) { return panel_field_value(field); }
 
 #if COMPUTE_M5
 // Peak rounds up and gap rounds down. Limit screen width even on a stalled run.

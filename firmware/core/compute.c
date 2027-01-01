@@ -203,8 +203,7 @@ static __attribute__((minsize)) void run(void)
     FM1_PR(FM1_PC,FM1_DIE)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
-    // Keep the full package identity in the app. The logo already spells
-    // COMPUTE, and a long prerelease name needs its own display line.
+    // Keep the full package identity in the app for diagnostics.
     static const char identity[] __attribute__((used))="COMPUTE " COMPUTE_VERSION;
     const char *version_text=identity+sizeof("COMPUTE ")-1;
     int splash;
@@ -255,11 +254,7 @@ static __attribute__((minsize)) void run(void)
     master_eq_init();
     prefs_load();
     splash=logo_enabled;
-    if (splash) {
-        wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
-        lcd_text(8,193,version_text,WHT,BLK,1);
-        lcd_text(8,215,"BUILD " BUILD_ID,WHT,BLK,1);
-    }
+    if (splash) wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
 #if COMPUTE_BLE
     bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
 #endif
@@ -488,9 +483,8 @@ static __attribute__((minsize)) void run(void)
 #endif
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
-        status_bar(battery,active_mode,clipped,position,now);
         if (splash) {
-            if (now-splash_at<1250 && configured && !tap_mode) {
+            if (now-splash_at<1250 && configured && !fallback_count && !adaptive_warning && !tap_mode) {
                 previous_phase=startup_step(now-splash_at,previous_phase);
                 continue;
             }
@@ -502,6 +496,7 @@ static __attribute__((minsize)) void run(void)
             panel_dirty=1;
             panel_lights(now);
         }
+        status_bar(battery,active_mode,clipped,position,now);
         if ((configured || tap_mode
 #if COMPUTE_BLE
              || bt.prompt || page==BT_VIEW || page==SETTINGS_HUB

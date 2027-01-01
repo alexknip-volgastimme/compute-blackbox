@@ -26,6 +26,8 @@ def check(firmware, folder, cab, cycles):
     for i in range(2*cycles+1):
         frame = 3000 + i*12023 + (5021 if cab and i else 0)
         events.append(dict(frame=frame, button="push", action="hold", duration=2210))
+        if not i:
+            events.append(dict(frame=frame+9000, encoder=1))  # LEARN → ON/OFF
         events.append(dict(frame=frame+10500, expect={"page":1, "adaptive_services":i%2,
             "fx_live.enabled":(1<<len(modules))-1, "nam_lane.misses":0}))
     with wave.open(str(folder/"di.wav"), "wb") as w:

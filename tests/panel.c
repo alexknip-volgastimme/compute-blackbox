@@ -386,7 +386,9 @@ int main(void)
     phase(2); phase(3); phase(0); phase(3); // bounce and a skipped phase
     assert(!panel_poll() && service == GATE_SERVICE);
     tap(0, 1u<<4);
-    assert(page == SETTINGS && field == GATE_ON);
+    assert(page == SETTINGS && field == GATE_LEARN);
+    turn(1);
+    assert(field == GATE_ON);
     turn(1);
     assert(field == THRESHOLD && !strcmp(panel_value(), "AUTO"));
     tap(0, 1u<<6);

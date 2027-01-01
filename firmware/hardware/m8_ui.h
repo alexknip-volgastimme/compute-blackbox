@@ -784,15 +784,15 @@ static const char *parameter_name(FxInstance *inst,unsigned k)
     return inst->image[33]==7 && k==2 ? "Volume" : (const char *)fx_param(inst->image,k);
 }
 
-static __attribute__((noinline,minsize)) void parameter_row(unsigned i,const char *name,const char *value,
+static __attribute__((noinline,minsize)) void parameter_row(unsigned row,const char *name,const char *value,
                                                            unsigned bar,uint16_t color,int sel,unsigned shape)
 {
     uint16_t bg=sel ? UI_CARD : BLK;
-    int editing=sel && page==FX_EDIT;
-    cell(2+i,0,122,name,MEDIUM,sel?color:WHT,bg,shape);
-    target[2+i][0].bar=bar;
-    target[2+i][0].bar_color=editing ? YEL : color;
-    cell(2+i,1,118,value,NAME,editing ? YEL : WHT,bg,FLAT);
+    int editing=sel && (page==FX_EDIT || page==EDIT_VALUE);
+    cell(row,0,122,name,MEDIUM,sel?color:WHT,bg,shape);
+    target[row][0].bar=bar;
+    target[row][0].bar_color=editing ? YEL : color;
+    cell(row,1,118,value,NAME,editing ? YEL : WHT,bg,FLAT);
 }
 
 static __attribute__((noinline,minsize)) void parameter_edit(const char *name,const char *value,
@@ -831,7 +831,7 @@ static __attribute__((noinline,minsize)) void route_view(void)
         unsigned width=chain_level==CH_GAIN ? 228 : 110;
         unsigned bar=1+(width*v+100)/200;
         if (chain_level==CH_GAIN) parameter_edit(names[j],value,bar,shape,0);
-        else parameter_row(j,names[j],value,bar,UI_ROUTING,j==chain_choice,shape);
+        else parameter_row(2+j,names[j],value,bar,UI_ROUTING,j==chain_choice,shape);
     }
 }
 
@@ -889,7 +889,7 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         FxControl range=fx_view_control(inst,k);
         const char *choice=fx_panel_choice(inst,k,v,val);
         if (!choice) control_text(val,inst,k,v,range.unit);
-        parameter_row(i,parameter_name(inst,k),choice?choice:val,bar_length(110,v,range),
+        parameter_row(2+i,parameter_name(inst,k),choice?choice:val,bar_length(110,v,range),
                       color,k==fx_field,FLAT);
     }
 
@@ -1110,6 +1110,13 @@ static void master_eq_view(void)
 
 static __attribute__((noinline,minsize)) void settings_view(void)
 {
+    if (service==GATE_SERVICE && (page==SETTINGS || page==EDIT_VALUE)) {
+        cell(0,0,240,"SMART GATE",NAME,BLK,UI_ROUTING,FX_TITLE);
+        for (unsigned control=GATE_LEARN;control<=RELEASE;++control)
+            parameter_row(1+control,fields[control],panel_field_value(control),0,
+                          UI_ROUTING,field==control,FLAT);
+        return;
+    }
 #if COMPUTE_BLE
     if (page==BT_VIEW) {bt_view(); return;}
 #endif
@@ -1189,8 +1196,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
     }
     const char *receipt=group ? playing_receipt() : 0;
     if (receipt) {line(5,receipt,MEDIUM,WHT,BLK); return;}
-    int audible=page==EDIT_VALUE && (service==GATE_SERVICE || service==USB_SERVICE);
-    line(5,page==EDIT_VALUE && service==USB_SERVICE ? "Turn: edit   HOME back" : audible ? "Push: done   HOME back" : (page==EDIT_VALUE || page==SETTING_PICK) ?
+    line(5,page==EDIT_VALUE && service==USB_SERVICE ? "Turn: edit   HOME back" : (page==EDIT_VALUE || page==SETTING_PICK) ?
          "Push: apply  HOME back":"Push: open   HOME back",SMALL,UI_DIM,BLK);
 }
 
@@ -1482,7 +1488,9 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         // Leave the system strip and the path-specific split untouched.
         const uint8_t edges[]={24,74,108,split,174,213,240};
         static const uint8_t effect_edges[]={24,56,80,120,160,200,240};
-        const uint8_t *next=screen==3 ? effect_edges : edges;
+        static const uint8_t gate_edges[]={24,56,92,129,166,203,240};
+        const uint8_t *next=screen==3 ? effect_edges :
+            screen==5 && service==GATE_SERVICE && (page==SETTINGS || page==EDIT_VALUE) ? gate_edges : edges;
         for (unsigned r=1;r<ROWS;++r) if (row_y[r]!=next[r]) {
             row_y[r]=next[r];
             memset(glass[r-1],0,2*sizeof(UiRow));
