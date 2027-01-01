@@ -39,6 +39,12 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
 #if COMPUTE_LIB6
         if (op==ED_BANK) { allowed=1; edit=1; }
 #endif
+#if COMPUTE_LIB6
+        if (op==ED_MAINTENANCE) {
+            reply[7]=authorized && bt_editor_owns(generation) ?
+                maintenance_exchange(p,n,MAINTENANCE_BLE,generation) : 18;
+        } else
+#endif
         if (!allowed) reply[7]=19; // requires USB
         else if (upload || library_edit) reply[7]=wireless_library_request(p,n,generation,authorized);
         else if ((edit || op==ED_EVENTS) && !authorized) reply[7]=18;
@@ -52,6 +58,9 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         }
+#if COMPUTE_LIB6
+        if (maintenance.token) maintenance_reply(p,n,MAINTENANCE_BLE,generation,reply[7]);
+#endif
     }
     unsigned skip=n>=7 && p[0]==ED_EDIT && (p[6]&0x80) ? 7 : 0;
     bt_editor_finish(generation,reply+skip,size-skip);
@@ -83,11 +92,22 @@ static __attribute__((noinline)) void fx_service(void)
 #if COMPUTE_NOR_DUMP
         if (p[0]==NOR_DUMP) { nor_request(ota_dec,decoded-7); return; }
 #endif
+#if COMPUTE_LIB6
+        // Release never borrows the buffer. A concurrent BLE upload must
+        // not block a USB editor from giving the output back.
+        if (p[0]==ED_MAINTENANCE && decoded==14 && p[5]==1 && !p[6]) {
+            store_service(p,decoded);
+            return;
+        }
+#endif
         unsigned status=usb_transfer_request(p);
         if (status) {
             uint8_t reply[8];
             memcpy(reply,p,7);
             reply[7]=status;
+#if COMPUTE_LIB6
+            if (maintenance.token) maintenance_reply(p,decoded-7,MAINTENANCE_USB,usb.resets,status);
+#endif
             ota_send_msg(FX_REPLY,reply,sizeof reply);
             return;
         }

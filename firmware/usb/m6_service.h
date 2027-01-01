@@ -3,6 +3,9 @@
 #include "storage_management.h"
 #include "editor_events.h"
 #endif
+#if COMPUTE_LIB6
+#include "maintenance_mute.h"
+#endif
 #if COMPUTE_BLE
 #if COMPUTE_SCALE_TRACE
 #define BT_SCALE_PAGE 1
@@ -70,7 +73,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==3) {
         reply[7]=FX_OK;
         reply[n++]=1; // extension revision
-        reply[n++]=1|2; // UI 3 field references, extended Smart Gate + Learn
+#if COMPUTE_LIB6
+        reply[n++]=1|2|4; // UI 3 references, Smart Gate, maintenance mute
+#else
+        reply[n++]=1|2;
+#endif
         return n;
     }
     // Independent execution and presentation extensions, revision 1.
@@ -309,7 +316,18 @@ static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsi
     }
 #endif
     uint8_t reply[STORE_REPLY_BYTES];
+#if COMPUTE_LIB6
+    if (p[0]==ED_MAINTENANCE) {
+        memcpy(reply,p,7);
+        reply[7]=maintenance_exchange(p,decoded-7,MAINTENANCE_USB,usb.resets);
+        ota_send_msg(FX_REPLY,reply,8);
+        return 1;
+    }
+#endif
     unsigned n=store_catalog_result(p,decoded-7,reply);
+#if COMPUTE_LIB6
+    if (n && maintenance.token) maintenance_reply(p,decoded-7,MAINTENANCE_USB,usb.resets,reply[7]);
+#endif
     if (n) ota_send_msg(FX_REPLY,reply,n);
     return n!=0;
 }

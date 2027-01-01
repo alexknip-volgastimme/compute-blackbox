@@ -271,6 +271,84 @@ static unsigned peer_generation=1;
 static int bt_editor_owns(uint32_t generation) { return generation==peer_generation; }
 #include "../firmware/usb/library_transfer.h"
 
+static void maintenance_reads(LlpPreset p)
+{
+    provision();
+    assert(!bank_replace(0,&p,0) && !bank_replace(1,&p,0));
+    assert(!bank_edit(BANK_CREATE,1,(const uint8_t *)"Stage",5,0));
+    assert(!bank_focus(1) && !bank_replace(0,&p,0) && !bank_replace(1,&p,0) && !bank_focus(0));
+    assert(!set_latency(DMA48_16,80));
+    if (amp_state!=AMP_READY) model_cold_output(50);
+    master_set(&master,50);
+    run_periods(16);
+    assert(master.gain && amp_state==AMP_READY);
+    unsigned mode=active_mode,faults=dma.stats->faults;
+    usb.config=1;
+    usb.suspended=0;
+    uint8_t control[7]={ED_MAINTENANCE,7};
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    assert(master.maintenance && master.gain && !master.target);
+    uint8_t read[20]={ED_BANK,1,0,0,0,0,0,BANK_READ};
+    ota_wr32(read+9,editor_revision());
+    for (unsigned bank=0;bank<2;++bank) {
+        read[8]=bank;
+        ota_wr32(read+13,library.bank[bank].uid);
+        for (unsigned row=0;row<2;++row) {
+            read[17]=row;
+            assert(store_service(read,sizeof read+7) && !storage_ack[7] && storage_ack[8]==row);
+            unsigned transfers=dma.stats->transfers;
+            run_periods(16);
+            assert(active_mode==(int)mode && amp_state==AMP_READY && dma.stats->transfers>transfers);
+            assert(!master.gain && !master.target && !master.remaining);
+            assert(dma.stats->faults==faults);
+        }
+    }
+    master_set(&master,63);
+    assert(master.position==63 && !master.target);
+    control[5]=1;
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    assert(!master.maintenance && master.target && master.remaining==RAMP_FRAMES);
+    run_periods(16);
+    assert(master.gain==master.target);
+
+    control[5]=0;
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    read[17]=99;
+    assert(store_service(read,sizeof read+7) && storage_ack[7]==FX_BOUNDS);
+    assert(!master.maintenance && master.target);
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    usb_ms+=MAINTENANCE_IDLE_MS;
+    maintenance_service();
+    assert(!master.maintenance && master.target);
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    usb.suspended=1;
+    maintenance_service();
+    assert(!master.maintenance && master.target);
+    usb.suspended=0;
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    assert(maintenance_exchange(control,sizeof control,MAINTENANCE_BLE,1)==20);
+    control[5]=1;
+    assert(!maintenance_exchange(control,sizeof control,MAINTENANCE_BLE,1) && master.maintenance);
+    master_set(&master,0);
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    run_periods(16);
+    assert(!master.position && !master.maintenance && !master.gain && !master.target);
+    master_set(&master,50);
+    run_periods(16);
+    control[5]=0;
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    ++usb.resets;
+    maintenance_service();
+    assert(!master.maintenance && master.target);
+    assert(store_service(control,sizeof control+7) && !storage_ack[7]);
+    usb_ms=maintenance.started+MAINTENANCE_MAX_MS;
+    maintenance.touched=usb_ms;
+    maintenance_service();
+    assert(!master.maintenance && master.target);
+    stop_audio();
+    puts("PASS maintenance Master fades, multiple banks, live DMA, read error, USB disconnect, idle/maximum timeout and logical mute");
+}
+
 static void competing_clients(LlpPreset p)
 {
     provision();
@@ -1023,6 +1101,7 @@ int main(int argc,char **argv)
     mixed(p);
     recall_each_bank(p);
     boundaries(p);
+    maintenance_reads(p);
     competing_clients(p);
     puts("PASS");
 }

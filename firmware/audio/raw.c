@@ -20,6 +20,10 @@ void master_set(Master *m, unsigned position)
 // Temporary silence during reconfiguration preserves the logical Master and CLIP.
 void master_ramp(Master *m, unsigned position)
 {
+    if (m->maintenance) {
+        if (!m->target) return; // Keep any fade-out already in progress.
+        position=0;
+    }
     // Q40 per squared position, rounded to the existing Q24 ramp target.
     m->target = ((uint64_t)range_factor[master_range]*(position*position) + (1u<<15)) >> 16;
     m->increment = (m->target - m->gain) / RAMP_FRAMES;

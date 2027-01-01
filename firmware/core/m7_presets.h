@@ -832,6 +832,7 @@ static int library_park(void)
 // use the ordinary amp sequence only for a previously audible session.
 static unsigned library_fade(unsigned rc)
 {
+    if (master.maintenance) return rc; // DMA resumed; the lease owns the fade-in.
     if (active_mode>=0 && library_audible && amp_state==AMP_OFF) {
         uint32_t start=fm1_ticks();
         do {

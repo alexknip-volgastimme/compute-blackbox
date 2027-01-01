@@ -19,6 +19,7 @@ typedef struct {
     unsigned position;
     int32_t target, gain, increment;
     unsigned remaining, clipped;
+    unsigned maintenance;
 } Master;
 
 enum { MASTER_RANGE_UNITY=2, MASTER_RANGE_COUNT=5 };

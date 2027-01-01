@@ -335,6 +335,9 @@ static __attribute__((minsize)) void run(void)
         }
 #endif
         fm1_wdt_feed();
+#if COMPUTE_LIB6
+        maintenance_service();
+#endif
         update_service();
 #if COMPUTE_HWDSP
         hd_service();
