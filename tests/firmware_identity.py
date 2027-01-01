@@ -6,7 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 from copilot_browser import EDITOR_CAPS, ORIGIN, PORTS, packed, serve
 from editor_events_browser import EventPedal
 from wireless_editor_browser import GATT
-from lib6_connection import CURRENT as default_version, PREVIOUS as previous_version, Pedal, same_lib6_update
+from lib6_connection import CURRENT as default_version, PREVIOUS as previous_version, DEV as dev_version, Pedal, same_lib6_update
 
 identity = b"BlackBox_975"
 
@@ -80,7 +80,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
     else:
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
         expect(page.locator("#firmware-details")).to_have_count(0)
-        expect(page.locator("#version-current")).to_be_checked()
+        expect(page.locator("#version-previous")).to_be_checked()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
         expect(page.locator("#basic-modules")).not_to_be_checked()
         expect(page.locator("#clean-install")).not_to_be_checked()
@@ -100,7 +100,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 def installer_choices(browser, origin=ORIGIN, local=True):
     page_url = origin + ("/index.html" if local else "/")
     for previous in ("", "0.8.8", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
-                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown", "0.9.4", "0.9.5", "0.9.6", previous_version):
+                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown", "0.9.4", "0.9.5", "0.9.6", previous_version, dev_version):
         query = "?version=" + previous if previous else ""
         page = browser.new_page(viewport={"width": 390 if previous else 1280, "height": 850})
         errors = []
@@ -112,24 +112,24 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         basic = page.locator("#basic-modules")
         clean = page.locator("#clean-install")
         status = page.locator("#pkgver")
-        labels = {"0.9.4": "Rollback", "0.9.6": "Earlier version", previous_version: "Previous", default_version: "Current"}
+        labels = {"0.9.4": "Rollback", "0.9.6": "Earlier version", previous_version: "Earlier version",
+                  default_version: "Previous Stable", dev_version: "Current Dev"}
         expected = previous if previous in labels else default_version
         expect(status).to_have_text("COMPUTE " + expected)
         expect(page.locator("#version-channel")).to_have_text(labels[expected])
-        if expected not in (default_version, previous_version):
+        if expected not in (default_version, dev_version):
             expect(picker).to_be_hidden()
         else:
             expect(picker).to_be_visible()
             expect(picker.get_by_role("radio")).to_have_count(2)
-            expect(page.locator("#version-previous" if expected==previous_version else "#version-current")).to_be_checked()
-            if previous in ("", previous_version):
-                picker.get_by_role("radio", name=default_version + " Current", exact=True).check()
-                picker.get_by_role("radio", name=previous_version + " Previous", exact=True).check()
-                expect(status).to_have_text("COMPUTE " + previous_version)
-                assert "version=" + previous_version in page.url
+            expect(page.locator("#version-previous" if expected==default_version else "#version-current")).to_be_checked()
+            if not previous:
+                picker.get_by_role("radio", name=dev_version + " Current Dev", exact=True).check()
+                expect(status).to_have_text("COMPUTE " + dev_version)
+                assert "version=" + dev_version in page.url
                 page.reload()
-                expect(page.locator("#version-previous")).to_be_checked()
-                page.locator("#version-current").check()
+                expect(page.locator("#version-current")).to_be_checked()
+                picker.get_by_role("radio", name=default_version + " Previous Stable", exact=True).check()
                 expect(status).to_have_text("COMPUTE " + default_version)
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
         if not query:

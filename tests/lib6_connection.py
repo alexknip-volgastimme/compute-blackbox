@@ -12,9 +12,9 @@ from editor_events_browser import EventPedal, connect
 
 
 ROLLBACK = "0.9.4"
-CURRENT, PREVIOUS = subprocess.check_output(
+CURRENT, PREVIOUS, DEV = subprocess.check_output(
     ["node", "--input-type=module", "-e",
-     'import {defaultVersion, previousVersion} from "./web/catalog.js"; console.log(defaultVersion, previousVersion)'],
+     'import {defaultVersion, previousVersion, installerChoices} from "./web/catalog.js"; console.log(defaultVersion, previousVersion, installerChoices.current)'],
     text=True,
 ).split()
 
@@ -102,9 +102,10 @@ def connect_installer(browser, model, target):
     )
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
-    labels = {ROLLBACK: "Rollback", "0.9.6": "Earlier version", PREVIOUS: "Previous", CURRENT: "Current"}
+    labels = {ROLLBACK: "Rollback", "0.9.6": "Earlier version", PREVIOUS: "Earlier version",
+              CURRENT: "Previous Stable", DEV: "Current Dev"}
     target = target if target in labels else CURRENT
-    if target not in (CURRENT, PREVIOUS):
+    if target not in (CURRENT, DEV):
         expect(page.locator("#version-control")).to_be_hidden()
     else:
         expect(page.locator("#version-control")).to_be_visible()
@@ -132,7 +133,7 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
-    routes = [(CURRENT, PREVIOUS, PREVIOUS), (PREVIOUS, CURRENT, CURRENT), ("0.9.8i", CURRENT, CURRENT),
+    routes = [(DEV, CURRENT, CURRENT), (CURRENT, DEV, DEV), (CURRENT, PREVIOUS, PREVIOUS), (PREVIOUS, CURRENT, CURRENT), ("0.9.8i", CURRENT, CURRENT),
               (ROLLBACK, CURRENT, CURRENT), (CURRENT, ROLLBACK, ROLLBACK), (ROLLBACK, "0.9.5", CURRENT)]
     if PREVIOUS != "0.9.6":
         routes.extend([("0.9.6", CURRENT, CURRENT), (CURRENT, "0.9.6", "0.9.6")])
@@ -145,8 +146,8 @@ def same_lib6_update(browser, modern):
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Connected")
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + expected)
-        if expected == PREVIOUS:
-            for channel, version in (("current", CURRENT), ("previous", PREVIOUS)):
+        if installed == DEV and expected == CURRENT:
+            for channel, version in (("current", DEV), ("previous", CURRENT)):
                 page.locator("#version-" + channel).check()
                 expect(page.locator("#install")).to_be_enabled(timeout=15000)
                 expect(page.locator("#pkgver")).to_have_text("COMPUTE " + version)

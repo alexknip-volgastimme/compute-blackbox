@@ -4,9 +4,16 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {changelogNotes, identity, selectTag, release, verifyLive} from "../tools/recommended-release.mjs";
 
+import {installerChoices} from "../web/catalog.js";
+
 const meta = identity();
 const base = "v" + meta.version;
 const read = path => readFileSync("web/" + path.split("?")[0]);
+
+test("the Current Dev build does not replace the recommended GitHub release", () => {
+  assert.equal(meta.version, installerChoices.previous);
+  assert.notEqual(meta.version, installerChoices.current);
+});
 
 test("one immutable tag per application, including same-version rebuilds", () => {
   const tags = new Map();

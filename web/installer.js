@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory, extractPresets} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=factory-015";
-import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-08a2e93b9853";
+import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-09c1e39b9446";
 import * as midi from "./stock-midi.js?v=factory-015";
 import { Updater, IS_OTA, IS_OPENPOCKET, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion,previousVersion,installerVersion,installerChannel} from "./catalog.js?v=dist-38c345069e5d";
+import {loadBuild,installerChoices,installerVersion,installerChannel} from "./catalog.js?v=dist-751085e13633";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-38c345069e5d";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-751085e13633";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -530,17 +530,17 @@ const linkedVersion=query.get("version");
 const experimentalStock=query.get("recovery")==="advanced" && query.get("restore")==="experimental";
 const legacyLink=experimentalStock && ["m12-nor-dump-02","m5-dma16-01","m12-dma-live-04"].includes(linkedVersion);
 let targetVersion=legacyLink ? linkedVersion : installerVersion(linkedVersion);
-const selectable=[defaultVersion,previousVersion].includes(targetVersion);
+const selectable=Object.values(installerChoices).includes(targetVersion);
 $("version-control").hidden=!selectable;
 $("package-status").hidden=selectable;
 $("version-channel").hidden=legacyLink;
 function showVersion() {
-  $("version-current").checked=targetVersion===defaultVersion;
-  $("version-previous").checked=targetVersion===previousVersion;
+  $("version-current").checked=targetVersion===installerChoices.current;
+  $("version-previous").checked=targetVersion===installerChoices.previous;
   $("version-channel").textContent=installerChannel(targetVersion);
   $("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+targetVersion;
 }
-for (const [channel,version] of [["current",defaultVersion],["previous",previousVersion]]) {
+for (const [channel,version] of Object.entries(installerChoices)) {
   const radio=$("version-"+channel);
   radio.value=version;
   $(channel+"-version").textContent=version;

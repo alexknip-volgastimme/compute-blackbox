@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
 import assert from "node:assert/strict";
-import {defaultVersion, loadBuild} from "../web/catalog.js";
+import {recommendedVersion, loadBuild} from "../web/catalog.js";
 
 const repo = "alexknip-volgastimme/compute-blackbox";
 const site = "https://alexknip-volgastimme.github.io/";
@@ -14,7 +14,7 @@ const inputs = ["firmware", "sdk/llfx/*.h", "third_party", "tools/gains.py",
   "tools/hwdsp_sine.py", "tools/usb_filter.py", ":(exclude)firmware/loader"];
 
 export function identity() {
-  const version = defaultVersion;
+  const version = recommendedVersion;
   assert.match(version, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
   const path = `web/firmware/${version}/manifest.json`;
   const meta = JSON.parse(readFileSync(path));
@@ -59,7 +59,7 @@ export async function verifyLive(meta, get = download) {
   try {
     globalThis.fetch = async path => new Response(checked(path.replace(/^\.\//, "")));
     for (const modern of [false, true]) {
-      const pkg = await loadBuild(defaultVersion, modern);
+      const pkg = await loadBuild(meta.version, modern);
       assert.equal(pkg.build, meta.build);
       assert.equal(pkg.profile, modern ? "Modern" : "Legacy");
       console.log(pkg.profile, pkg.sha256);
