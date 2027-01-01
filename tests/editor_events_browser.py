@@ -134,7 +134,7 @@ def connect(browser, bluetooth, pedal, scale=1, init_script=None):
         page.evaluate("window.decide(1)")
     page.wait_for_function("document.querySelector('[data-slot=\"0\"] .tsel')!==null")
     for row in ("usb-send-row", "usb-return-row"):
-        assert page.locator("#"+row).evaluate("e => e.hidden")
+        assert page.locator("#"+row).evaluate("e => e.hidden") == (not getattr(pedal,"usb_routes",False))
     if bluetooth and not page.locator("#block").is_visible():
         page.locator('[data-slot="0"] .tsel').tap()
     return page, errors
@@ -896,6 +896,56 @@ def verify_preset_export(browser):
     print("PASS saved preset names in LLP downloads, safe filenames and unnamed fallback")
 
 
+def verify_smart_gate(browser, bluetooth):
+    from lib6_connection import Pedal
+    class GatePedal(Pedal):
+        usb_routes = True
+        listening = False
+        def request(self, body):
+            if len(body)>=7 and body[0]==9 and body[5]==3:
+                return [*body[:7],0,1,3]
+            if len(body)>=7 and body[0]==38 and body[5]==35:
+                assert len(body)==11 and int.from_bytes(body[7:],"little")==self.rev
+                self.rev+=1
+                self.listening=True
+                return [*body[:7],0]
+            reply=super().request(body)
+            if len(body)>=7 and body[0]==35 and body[5]==14 and len(reply)==140 and self.listening:
+                reply[8+18]|=32
+            return reply
+
+    pedal=GatePedal(False,True,"0.9.8i")  # capability, independent of version suffix
+    pedal.gate=[0,2,5,7]
+    page,errors=connect(browser,bluetooth,pedal)
+    if bluetooth:
+        page.locator("#block .close-effect").tap()
+    page.get_by_text("Smart Gate",exact=True).click()
+    button=page.locator("#gate-learn")
+    slider=page.locator("#live-threshold")
+    expect(slider).to_have_value("4")
+    expect(slider).to_have_attribute("max","73")
+    expect(page.locator("#live-attack option")).to_have_text(["AUTO","0.1 ms","0.5 ms","1 ms","2 ms","4 ms","12 ms","30 ms"])
+    expect(page.locator("#live-release option")).to_have_text(["AUTO","1 ms","5 ms","15 ms","40 ms","100 ms","250 ms","600 ms"])
+    button.click()
+    expect(button).to_have_text("LISTENING…")
+    expect(button).to_be_disabled()
+    pedal.listening=False
+    pedal.gate[1]=26
+    pedal.rev+=1
+    pedal.emit(page,bluetooth)
+    expect(button).to_have_text("LEARN")
+    expect(slider).to_have_attribute("aria-valuetext","-83 dBFS")
+    page.expose_function("gateWritten", lambda: bool(pedal.gate_writes))
+    slider.press("ArrowRight")
+    expect(slider).to_have_attribute("aria-valuetext","-82 dBFS")
+    page.evaluate("""async () => {
+        const until=performance.now()+5000;
+        while (!await gateWritten() && performance.now()<until) await new Promise(r=>setTimeout(r,16));
+    }""")
+    expect(page.locator("#live-controls")).to_be_enabled()
+    assert pedal.gate_writes==[[0,27,5,7]] and not errors,(pedal.gate_writes,errors)
+    page.close()
+
 def verify_gate(browser, bluetooth):
     pedal = EventPedal()
     pedal.gate = [1, 1, 2, 3]
@@ -913,7 +963,10 @@ def verify_gate(browser, bluetooth):
 
     if bluetooth:
         page.locator("#block .close-effect").tap()
-    page.get_by_text("Noise gate", exact=True).click()
+    page.get_by_text("Smart Gate", exact=True).click()
+    expect(page.locator("#gate-learn")).to_be_hidden()
+    expect(page.locator("#live-attack option")).to_have_count(5)
+    expect(page.locator("#live-release option")).to_have_count(5)
     slider = page.get_by_role("slider", name="Threshold", exact=True)
     readout = page.locator("#live-threshold-value")
     expect(slider).to_have_value("1")
@@ -1064,6 +1117,7 @@ if __name__ == "__main__":
         for bluetooth in (False, True):
             verify_controls(browser, bluetooth)
             verify_gate(browser, bluetooth)
+            verify_smart_gate(browser, bluetooth)
             verify_midi(browser, bluetooth)
             verify_foot_learn(browser, bluetooth)
             verify_routes(browser, bluetooth)

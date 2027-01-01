@@ -7,6 +7,7 @@ import {editorGrid,editorControl,gridLearn,matrixFields} from "./editor-layout.j
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
+import {gateThresholds,gateAttacks,gateReleases,olderGatePreset} from "./lib6.js";
 import {editorDefinition,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
 import {moduleDeveloper,communityCatalogURL,isCommunityId,moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
@@ -532,7 +533,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!ready;
 
-    $("live-export").disabled=!used || wireless;
+    $("gate-export").disabled=$("live-export").disabled=!used || wireless;
     $("live-import").disabled=$("live-file").disabled=wireless;
     $("dev-preset").disabled=!ready || wireless;
     $("dev-preset").title=wireless ? "USB required for alpha" : "Replace the unsaved working preset";
@@ -649,6 +650,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const previousAbi=supports15();
       credits.clear();
       selectedDevice=current;
+      configureGate(!!(current?.smartGate || current?.demo));
       if (!!previousAbi!==!!supports15() && !catalogUrl) {
         online=[]; officialRows=[]; communityRows=[];
         refreshCatalog(false);
@@ -1718,10 +1720,23 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
       h("div",{className:tree?"params menu-ui":"params"},...widgets.filter(Boolean)));
   }
+  let thresholdCodes;
+  function configureGate(extended) {
+    function ordered(table,count) {
+      return [0,...table.slice(1,extended ? table.length : count).map((_,i)=>i+1).sort((a,b)=>table[a]-table[b])];
+    }
+    thresholdCodes=ordered(gateThresholds,26);
+    $("live-threshold").max=thresholdCodes.length-1;
+    for (const [key,table] of [["attack",gateAttacks],["release",gateReleases]])
+      options($("live-"+key),ordered(table,5).map(code=>[code ? table[code]+" ms" : "AUTO",code]),0);
+    $("gate-export").hidden=!extended;
+    $("gate-learn").hidden=!selectedDevice?.smartGate;
+    $("gate-learn").textContent="LEARN";
+  }
   function showGateThreshold() {
     const slider=$("live-threshold");
     const index=slider.valueAsNumber;
-    const label=index===0 ? "AUTO" : (-84+(index-1)*3)+" dBFS";
+    const label=index===0 ? "AUTO" : gateThresholds[thresholdCodes[index]]+" dBFS";
     $("live-threshold-value").textContent=label;
     slider.setAttribute("aria-valuetext",label);
   }
@@ -1791,7 +1806,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       button.disabled=s.active===255;button.setAttribute("aria-pressed",String(i===s.scene));
     }
     $("live-gate").checked=!!s.gate[0];
-    ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
+    const listening=selectedDevice.smartGate && s.gateListening;
+    $("gate-learn").disabled=$("live-threshold").disabled=!!listening;
+    $("gate-learn").textContent=listening ? "LISTENING…" : "LEARN";
+    $("live-threshold").value=thresholdCodes.indexOf(s.gate[1]);
+    $("live-attack").value=s.gate[2];
+    $("live-release").value=s.gate[3];
     showGateThreshold();
     $("live-latency").value=String(s.latency);
     const override=$("latency-override"), overrideNote=$("live-latency-override");
@@ -2196,15 +2216,21 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     send(edit.saveAs,[draft.slot,Number($("save-as-color").value),...new TextEncoder().encode(name)],draft.rev);
 
   };
-  $("live-export").onclick=()=>{
+  $("live-export").onclick=()=>exportSaved(false);
+  $("gate-export").onclick=()=>exportSaved(true);
+  function exportSaved(olderGate) {
     const slot=dest(), gen=state.bank, savedName=names[slot];
     if (savedName===null) {status("Select a saved preset.");return;}
     let filename=savedName.replace(/[<>:"/\\|?*]/g,"_").trim().replace(/[. ]+$/,"");
     // Windows reserves device names even when they have a file extension.
     if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\.|$)/i.test(filename)) filename="_"+filename;
     if (!filename) filename="COMPUTE-"+presetNumber(slot);
-    transact(async link=>saveFile(await readPreset(link,slot+1,gen),filename+".llp"));
-  };
+    transact(async link=>{
+      const file=await readPreset(link,slot+1,gen);
+      if (olderGate) saveFile(olderGatePreset(file),filename+"-older-gate.llp");
+      else saveFile(file,filename+".llp");
+    });
+  }
   $("live-import").onclick=()=>$("live-file").click();
   $("import-cancel").onclick=()=>$("import-dialog").close();
   $("import-dialog").onclose=()=>{$("import-write").onclick=null;};
@@ -2270,10 +2296,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     send(edit.latency,[Number($("live-latency").value),limit.disabled ? state.limit : Number(limit.value)]);
   };
   $("live-threshold").oninput=showGateThreshold;
-  for (const [key,labels] of [["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],
-      ["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
-    options($("live-"+key),labels.map((x,i)=>[x,i]),0);
-  }
+  configureGate(false);
+  $("gate-learn").onclick=()=>send(edit.gateLearn,[]);
   $("long-tap-mute").onchange=()=>send(edit.longTapMute,[+$("long-tap-mute").checked]);
   $("live-clock").onchange=$("live-thru").onchange=()=>send(edit.midiConfig,[Number($("live-clock").value),+$("live-thru").checked]);
   $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
@@ -2283,7 +2307,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     else input.value=state?.bpm ?? "";
   };
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
-    [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
+    [+($("live-gate").checked),thresholdCodes[$("live-threshold").value],Number($("live-attack").value),Number($("live-release").value)]);
 
   let addState,replacing=false,addingNam=false;
   const addSource=()=>$("add-source").value;

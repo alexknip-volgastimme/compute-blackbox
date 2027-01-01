@@ -659,7 +659,21 @@ async function requireSplitMerge(link) {
     throw Error("Split/Merge presets require firmware with parallel routing.");
 }
 
+// Revision 1 of capability page 3. Older pedals can reject the optional page.
+export async function smartGateSupported(link) {
+  try {
+    const page=await storageRequest(link,9,3,[],1);
+    return page.length===2 && page[0]===1 && !!(page[1]&2);
+  } catch (error) {
+    if (![1,2,3,5,19].includes(error.pedalStatus)) throw error;
+    return false;
+  }
+}
+
 async function nativePreset(link,file) {
+  if (!link.demo && (file[437]>25 || (file[438]&7)>4 || (file[439]&7)>4) &&
+      !await smartGateSupported(link))
+    throw Error("Extended Smart Gate settings require newer firmware. Use Export for older gate.");
   const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
   if(link.demo || (await readFirmwareInfo(link))?.abi==="1.6") {
     const {upgradeLLP}=await import("./lib6.js");
@@ -696,7 +710,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34, gateLearn:35});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -759,6 +773,7 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     if (splitMerge>=12 && (b[18]&16)) route.dmaCache=true;
     Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
     if (splitMerge===14) {
+      route.gateListening=!!(b[18]&32);
       route.usbSend=(b[17]>>2)&3;
       route.usbReturn=b[17]>>4;
       if (route.usbSend>2 || route.usbReturn>2) throw Error("Invalid USB routes");

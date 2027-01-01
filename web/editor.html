@@ -21,31 +21,31 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./control-cache.js?v=editor-081": "./control-cache.js?v=abi16-090",
     "./demo-page.js?v=lib6-1": "./demo-page.js?v=offline-1",
     "./demo-pedal.js?v=lib6-1": "./demo-pedal.js?v=usb-097",
-    "./dev-preset.js?v=editor-081": "./dev-preset.js?v=offline-1",
+    "./dev-preset.js?v=editor-081": "./dev-preset.js?v=smart-gate-1",
     "./dma-report.js?v=dma-095-fix": "./dma-report.js?v=dma-099-alpha",
-    "./editor-firmware.js?v=1": "./editor-firmware.js?v=compat-2",
-    "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=compat-2",
+    "./editor-firmware.js?v=1": "./editor-firmware.js?v=smart-gate-1",
+    "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=smart-gate-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=dma-099-alpha",
+    "./editor.js?v=lib6-1": "./editor.js?v=smart-gate-1",
     "./firmware-version.js?v=1": "./firmware-version.js?v=compat-2",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=compat-2",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
-    "./lib6.js": "./lib6.js?v=nor-upgrade-1",
+    "./lib6.js": "./lib6.js?v=smart-gate-1",
     "./llfx-categories.js?v=llfx-colors-01": "./llfx-categories.js?v=llfx-colors-098",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=library-01",
-    "./llfx.js?v=dma-082": "./llfx.js?v=usb-097",
-    "./llfx.js?v=dma-085": "./llfx.js?v=usb-097",
-    "./llfx.js?v=editor-081": "./llfx.js?v=usb-097",
-    "./llfx.js?v=lib6-1": "./llfx.js?v=usb-097",
+    "./llfx.js?v=dma-082": "./llfx.js?v=smart-gate-1",
+    "./llfx.js?v=dma-085": "./llfx.js?v=smart-gate-1",
+    "./llfx.js?v=editor-081": "./llfx.js?v=smart-gate-1",
+    "./llfx.js?v=lib6-1": "./llfx.js?v=smart-gate-1",
     "./memory.js?v=editor-081": "./memory.js?v=memory-install-1",
     "./memory.js?v=lib6-1": "./memory.js?v=memory-install-1",
     "./memory-transfer.js": "./memory-transfer.js?v=usb-097",
     "./module-library.js?v=ui-081": "./module-library.js?v=community-alpha-1",
     "./module-ui.js?v=ui-081": "./module-ui.js?v=usb-097",
     "./packing.js": "./packing.js?v=lib6-public-1",
-    "./preset-banks.js": "./preset-banks.js?v=editor-perf-1",
-    "./preset-banks.js?v=lib6-1": "./preset-banks.js?v=editor-perf-1",
+    "./preset-banks.js": "./preset-banks.js?v=smart-gate-1",
+    "./preset-banks.js?v=lib6-1": "./preset-banks.js?v=smart-gate-1",
     "./pxota.js?v=identity-1": "./pxota.js?v=lib6-public-1",
     "./pxpkg.js": "./pxpkg.js?v=lib6-public-1",
     "./recovery.js?v=editor-081": "./recovery.js?v=nor-upgrade-1",
@@ -217,6 +217,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
           <button id="live-import">Import .llp</button>
           <input type="file" id="live-file" accept=".llp" hidden>
           <button id="live-export" title="Export the selected saved slot without unsaved changes">Export saved</button>
+          <button type="button" id="gate-export" hidden title="Export saved LLP6 with the nearest older Smart Gate settings">Export for older gate</button>
         </div>
       </details>
       </aside>
@@ -230,11 +231,12 @@ if (new URLSearchParams(location.search).get("demo")==="1")
       <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
       <div id="sound-feedback" class="sound-feedback msg" hidden><span id="sound-feedback-text" role="status"></span><button id="sound-feedback-dismiss" type="button" aria-label="Dismiss message">×</button></div>
       <section id="block" class="block" aria-label="Selected effect"></section>
-      <div class="sound-tools"><details><summary>Noise gate</summary>
+      <div class="sound-tools"><details><summary>Smart Gate</summary>
         <label>Gate <input type="checkbox" id="live-gate"></label>
         <label>Threshold <input type="range" id="live-threshold" min="0" max="25" step="1" value="0" aria-valuetext="AUTO">
           <span id="live-threshold-value" class="value" aria-hidden="true">AUTO</span>
         </label>
+        <button type="button" id="gate-learn" hidden aria-live="polite">LEARN</button>
         <label>Attack <select id="live-attack"></select></label>
         <label>Release <select id="live-release"></select></label>
       </details><details><summary>Base latency</summary>

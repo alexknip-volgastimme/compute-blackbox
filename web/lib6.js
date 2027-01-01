@@ -39,7 +39,8 @@ export function checkPreset(p) {
   check(mode ? (mix|(p[424]&32)<<2)<=200 && p.subarray(tail+33).every(v=>v<=200)
              : p[424]<4 && get(p,tail+32)<=255 && mix<=101);
   check(mode || mix ? parallel && pre<=mid && mid<=end && end<=16 && pre!==end : !(pre|mid|end));
-  check(p[429]<26 && (p[430]&7)<5 && (p[431]&7)<5);
+  // All three low bits of attack/release are valid in extended LLP6.
+  check(wide ? p[429]<=73 : p[429]<=25 && (p[430]&7)<=4 && (p[431]&7)<=4);
   check(p[435]<=1 ? p[434]<=1 : p[435]>=30 && p[435]<=250 && p[434]<192);
   let live=0;
   for(let i=0;i<16;++i) {
@@ -174,6 +175,28 @@ export function presetFile(p) {
   set(a,a.length-4,sum(a));
   return a;
 }
+// Table index is the persisted code, independent of slider order.
+export const gateThresholds=[null,...range(0,25).map(i=>-84+3*i),
+  ...range(-84,-11).filter(db=>db%3)];
+export const gateAttacks=[null,1,4,12,30,0.1,0.5,2];
+export const gateReleases=[null,40,100,250,600,1,5,15];
+
+export function olderGatePreset(file) {
+  if (file.length!==1260) throw Error("Expected LLP6.");
+  const p=upgradeLLP(file).slice(8,-4);
+  function nearest(table,code,last) {
+    if (code<=last) return code;
+    let best=1;
+    for (let i=2;i<=last;i++)
+      if (Math.abs(table[i]-table[code])<Math.abs(table[best]-table[code])) best=i;
+    return best;
+  }
+  p[429]=nearest(gateThresholds,p[429],25);
+  p[430]=(p[430]&248)|nearest(gateAttacks,p[430]&7,4);
+  p[431]=(p[431]&248)|nearest(gateReleases,p[431]&7,4);
+  return presetFile(p);
+}
+
 export function upgradeLLP(file) {
   const version=[448,456,584,712,748,1260].indexOf(file.length)+1;
   check(version && get(file,0)===0x30504c4c+version*0x1000000 && get(file,4)===file.length &&
