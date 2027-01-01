@@ -2,6 +2,7 @@
 import {storageRequest} from "./llfx.js?v=editor-081";
 import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
 import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
+import {categories} from "./llfx-categories.js?v=llfx-colors-01";
 
 const headerBytes=7, entryBytes=37;
 const portable=e=>["llfx","nam","ir","bank","micro"].includes(e.kind);
@@ -123,6 +124,9 @@ function place(entries,x,y,width,height,minWidth,minHeight) {
 export function startMemory({refresh,canAdd,add,library,category,transact,save,send,update:upgrade,bank}) {
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
+  const search=$("search"), categoryFilter=$("category");
+  categoryFilter.replaceChildren(new Option("All",""),...categories.map(({name})=>new Option(name.toUpperCase(),name)));
+  search.value=categoryFilter.value="";
   let device, attempt, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
   const cache={},picked=new Set();
@@ -197,12 +201,30 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     action("Add as new",()=>({name:field.value}));
     if(replace)action("Replace "+name,()=>({replace:true}));
   });
+  function applyFilters() {
+    const query=search.value.trim().toLowerCase(), groupName=categoryFilter.value;
+    const active=!!(query || groupName);
+    for(const e of entries) {
+      e.tile.hidden=(!!unused && (!module(e) || unused.has("llfx/"+e.id))) ||
+        (active && (e.kind!=="llfx" || (query && !e.name.toLowerCase().includes(query)) ||
+          (groupName && categoryName(category(e))!==groupName)));
+      // Never keep invisible items in a batch selection.
+      if(e.tile.hidden)picked.delete(key(e));
+    }
+    if(anchor?.tile.hidden)anchor=null;
+    if(selected?.tile.hidden)select();
+    $("empty").hidden=!entries.some(e=>!e.allocated && !e.tile.hidden);
+    map.hidden=!entries.some(e=>e.allocated && !e.tile.hidden);
+    $("filter-empty").hidden=!usage || !active || !map.hidden;
+    selection(selecting);
+    layout();
+  }
   function filter(index) {
     unused=index;
     $("unused").setAttribute("aria-pressed",String(!!index));
-    for(const e of entries) e.tile.hidden=!!index && (!module(e) || index.has("llfx/"+e.id));
-    if(entries.length)layout();
+    applyFilters();
   }
+  search.oninput=categoryFilter.onchange=applyFilters;
   function selection(on=false) {
     selecting=on;
     if(!on) {picked.clear();anchor=null;}
@@ -432,14 +454,13 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     }
     // List empty banks without giving them any area on the map.
     const empty=entries.filter(e=>!e.allocated);
-    $("empty").hidden=!empty.length;
     $("empty").replaceChildren("Empty banks",...empty.map(e=>e.tile));
     const tiles=entries.filter(e=>e.allocated);
     map.replaceChildren(...tiles.map(e=>e.tile));
-    map.hidden=!tiles.length;
-    select(entries.find(e=>key(e)===previous));
-    if (focused) (entries.find(e=>key(e)===key(focused)) || entries[0])?.tile.focus();
-    layout();
+    applyFilters();
+    select(entries.find(e=>key(e)===previous && !e.tile.hidden));
+    if(focused) (entries.find(e=>key(e)===key(focused) && !e.tile.hidden)?.tile ||
+      entries.find(e=>!e.tile.hidden)?.tile || search).focus();
     if (entries.length && !observer) {
       observer=new ResizeObserver(([entry])=>{
         // Hiding the tab reports zero. Keep the last visible geometry for reuse.
