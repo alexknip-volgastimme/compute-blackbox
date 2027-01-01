@@ -26,6 +26,7 @@ static unsigned preset_epoch; // successful recall, save or content import
 static void preset_changed(void)
 {
     live_target=0;
+    gate_listening=0;
     ++preset_epoch;
 }
 static unsigned llp_missing, llp_learn_slot, llp_learn_control;

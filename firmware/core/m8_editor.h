@@ -3,7 +3,7 @@
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE,
-       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES };
+       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES, ED_GATE_LEARN };
 
 static unsigned set_panel_option(unsigned field,unsigned value)
 {
@@ -26,7 +26,7 @@ static unsigned set_latency_override(unsigned value);
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
-    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override, default_live, live_fsw, recall_last};
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override, default_live, live_fsw, recall_last, gate_listening};
     uint32_t hash=preset_hash(2166136261u,stamp,sizeof stamp);
 #if COMPUTE_BLE
     unsigned midi=midi_clock_source | (midi_thru<<2);
@@ -46,6 +46,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_MIDI_CONFIG && n==2 && v[0]<=MIDI_CLOCK_BLE && v[1]<=1)
         return editor_midi_config(v[0],v[1]);
 #endif
+    if (op==ED_GATE_LEARN && !n) {panel_gate_learn(); return FX_OK;}
     if (op==ED_TEMP && !n) return llp_new();
     if (op==ED_NAME) return rename_preset(v,n);
     if ((op==ED_ADD || op==ED_REPLACE) && n==9) {
@@ -101,6 +102,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_GATE && n==4 && a<=1 && v[1]<GATE_THRESHOLDS && v[2]<GATE_CHOICES && v[3]<GATE_CHOICES) {
         if (a!=gate.enabled) panel_gate_toggle();
         if (a!=gate.enabled) return FX_MODE;
+        if (gate.threshold!=v[1]) gate_listening=0;
         gate.threshold=v[1]; gate.attack=v[2]; gate.release=v[3];
         return FX_OK;
     }
@@ -304,6 +306,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
                 // Page 14 extends page 12 in the unused high bits of scene.
                 if (index==14) out[17]|=(send_gated<<2) | (usb_return<<4);
                 unsigned b=out[52];
+                if (index==14 && gate_listening) out[18]|=32;
                 out[18]|=64 | ((fx_live.mode ? fx_live.mode : ROUTE_STEREO)<<1) |
                     ((fx_live.mode ? fx_live.manual : b!=50)<<3);
                 // Free bytes are a whole number of 3840-byte LIB6 pages.

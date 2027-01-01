@@ -197,7 +197,7 @@ static int test_cab_host(int argc,char **argv)
     }
     // Closed gate silences the CAB input while Recording still exposes RX.
     split_epoch();
-    gate=(SmartGate){.enabled=1,.threshold=GATE_THRESHOLDS-1};
+    gate=(SmartGate){.enabled=1,.threshold=25};
     adaptive_services|=LOAD_GATE;
     for (unsigned block=0;block<32;++block) {
         int32_t in[16], out[16];

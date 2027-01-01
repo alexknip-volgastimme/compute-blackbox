@@ -50,7 +50,7 @@ def main():
         version += ".hwdsp.1"
     if version == "0.9.5":
         parser.error("0.9.5 is withdrawn")
-    if not re.fullmatch(semver, version):
+    if not re.fullmatch(semver, version) and not (args.testing and re.fullmatch(rf"{number}\.{number}\.{number}[a-z]", version)):
         raise SystemExit("Invalid COMPUTE SemVer")
     dest = Path("web/firmware") / version
     if not check and not refresh and dest.exists():

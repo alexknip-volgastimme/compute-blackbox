@@ -60,6 +60,8 @@ static unsigned master_bpm=LLFX_DEFAULT_BPM;
 static volatile uint32_t clock_frame, clock_phase;
 #endif
 static SmartGate gate;
+static GateLearn gate_learn;
+static volatile unsigned gate_listening;
 static unsigned tuning, reamp, send_gated;
 #if COMPUTE_M7
 enum { SEND_RAW, SEND_GATE, SEND_OUTPUT };
@@ -380,6 +382,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         gate_process(&gate, raw, raw, tx, frames);
         rx = tx;
     }
+    if (gate_listening
+#if COMPUTE_M7
+        && !admission_frame
+#endif
+    ) gate_listen(&gate_learn,(processed_load & LOAD_GATE) ? NULL : raw,gate.envelope,frames);
     uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
 #if COMPUTE_M7
     static void *previous[2];

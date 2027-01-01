@@ -70,7 +70,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     if (p[0]==FX_SLOT_COUNT && length==7 && fx_u32(p+1) && fx_u16(p+5)==3) {
         reply[7]=FX_OK;
         reply[n++]=1; // extension revision
-        reply[n++]=1; // UI 3 field references
+        reply[n++]=1|2; // UI 3 field references, extended Smart Gate + Learn
         return n;
     }
     // Independent execution and presentation extensions, revision 1.

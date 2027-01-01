@@ -18,6 +18,22 @@ await assert.rejects(writePreset(oldLink,1,1,extended),/require firmware/);
 await assert.rejects(validatePreset(oldLink,extended),/require firmware/);
 await assert.rejects(writeWorkingPreset(oldLink,extended,0,1),/require firmware/);
 assert.deepEqual(probes,[9,9,9]); // No BEGIN or editor write to an older device.
+const {gateThresholds,olderGatePreset,upgradeLLP}=await import("../web/lib6.js");
+assert.deepEqual(gateThresholds.slice(1).sort((a,b)=>a-b),Array.from({length:73},(_,i)=>i-84));
+for (let threshold=0;threshold<74;threshold++) {
+  const gate={threshold,attack:threshold%8,release:7-threshold%8};
+  const source=compileDevPreset({...spec,parallel:[1,2,2,37],gate},images);
+  const bytes=upgradeLLP(source), before=bytes.slice();
+  assert.deepEqual([...bytes.slice(437,440)],[threshold,16|gate.attack,16|gate.release]);
+  const older=olderGatePreset(bytes);
+  assert.deepEqual([...older.slice(437,440)],[
+    threshold ? Math.round((gateThresholds[threshold]+84)/3)+1 : 0,
+    16|(gate.attack>4?1:gate.attack),16|(gate.release>4?1:gate.release)]);
+  assert.deepEqual(upgradeLLP(older),older);
+  assert.deepEqual(before,bytes);
+  if (threshold===73) await assert.rejects(writeWorkingPreset(oldLink,compileDevPreset({...spec,gate},images),0,1),/Extended Smart Gate/);
+}
+for (const gate of [{threshold:74},{attack:8},{release:8}]) assert.throws(()=>compileDevPreset({...spec,gate},images));
 const file=compileDevPreset(spec,images), v=new DataView(file.buffer);
 assert.equal(file.length,712);
 assert.equal(v.getUint32(0,true),0x34504c4c);

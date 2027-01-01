@@ -206,7 +206,7 @@ static void test_guitar_chain(void)
 
     // A constant audible offset after a closed gate would reveal a late tap
     // or an early mute. play_a checks A2 and both output slots in tuner mode.
-    gate.threshold = GATE_THRESHOLDS - 1;
+    gate.threshold = 25;
     panel_open_tuner();
     play_a();
     assert(add.calls > 1);
@@ -401,7 +401,7 @@ int main(void)
     turn(1);
     tap(0, 1u<<4);
     turn(1);
-    assert(field == ATTACK && gate.attack == 1 && !gate.release && gate.threshold == 1);
+    assert(field == ATTACK && gate.attack == 5 && !gate.release && gate.threshold == 1);
     tap(KEY_HOME, 0);
     assert(page == PLAY);
     tap(KEY_FX, 0);

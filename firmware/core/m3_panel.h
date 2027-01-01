@@ -19,9 +19,9 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        SERVICE_COUNT
 #endif
 };
-enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
+enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, GATE_LEARN, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "LEARN", "USB send", "USB return", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -303,6 +303,31 @@ static void panel_open_tuner(void)
     fm1_irq_on();
     page = TUNER; // the view also identifies an incompatible mode or load
     panel_dirty = 1;
+}
+
+static uint32_t gate_started;
+
+static void panel_gate_learn(void)
+{
+    if (gate_listening) return;
+    gate_started=fm1_ticks();
+    fm1_irq_off();
+    gate_learn=(GateLearn){0};
+    gate_listening=1;
+    fm1_irq_on();
+    panel_dirty=1;
+}
+
+static void panel_gate_service(void)
+{
+    if (!gate_listening || (gate_learn.frames<GATE_LEARN_FRAMES &&
+        fm1_ticks()-gate_started<3000000u*FM1_TICKS_PER_US)) return;
+    fm1_irq_off();
+    gate_listening=0;
+    fm1_irq_on();
+    unsigned code=gate_learn_result(&gate_learn);
+    if (code) gate.threshold=code;
+    panel_dirty=1;
 }
 
 static void panel_gate_toggle(void)
@@ -638,8 +663,8 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
         set_usb_routes(send,ret);
 #endif
     } else {
-        fm1_irq_off();
 #if !COMPUTE_M7
+        fm1_irq_off();
         if (field == USB_SEND) send_gated = step > 0;
         else if (field == OUTPUT) {
 #if COMPUTE_ADAPTIVE
@@ -654,10 +679,15 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
             unsigned *value = field == THRESHOLD ? &gate.threshold :
                               field == ATTACK ? &gate.attack : &gate.release;
             unsigned limit = field == THRESHOLD ? GATE_THRESHOLDS : GATE_CHOICES;
-            int v = (int)*value + step*(shifted ? 10 : 1);
-            *value = v < 0 ? 0 : (unsigned)v >= limit ? limit-1 : (unsigned)v;
+            const uint8_t *order=field==THRESHOLD ? gate_threshold_order :
+                                 field==ATTACK ? gate_attack_order : gate_release_order;
+            int v=(int)gate_position(order,*value)+step*(shifted ? 10 : 1);
+            if (field==THRESHOLD) gate_listening=0;
+            *value=order[v<0 ? 0 : (unsigned)v>=limit ? limit-1 : (unsigned)v];
         }
+#if !COMPUTE_M7
         fm1_irq_on();
+#endif
     }
     panel_dirty = 1;
 }
@@ -762,6 +792,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
         field = service == GATE_SERVICE ? GATE_ON : USB_SEND;
         page = SETTINGS;
     } else if (page == SETTINGS && field == GATE_ON) panel_gate_toggle();
+    else if (page == SETTINGS && field == GATE_LEARN) panel_gate_learn();
     else page = page == SETTINGS ? EDIT_VALUE : SETTINGS;
     panel_dirty = 1;
 }
@@ -1147,6 +1178,7 @@ static __attribute__((noinline,minsize)) void panel_display_state(int action)
 
 static int panel_poll(void)
 {
+    panel_gate_service();
     while (encoder_read != encoder_write) {
         int event = encoder_events[encoder_read % ENC_QUEUE];
         ++encoder_read;
@@ -1237,11 +1269,12 @@ static const char *panel_value(void)
         return text;
     }
 #endif
+    case GATE_LEARN: return gate_listening ? "LISTENING..." : "Press PARA";
     case GATE_ON: return gate.enabled ? "On" : "Off";
     case THRESHOLD: {
         if (!gate.threshold) return "AUTO";
         static char label[12];
-        unsigned magnitude = -GATE_MIN_DB - (gate.threshold - 1) * GATE_STEP_DB;
+        unsigned magnitude = -GATE_MIN_DB - (gate_position(gate_threshold_order,gate.threshold) - 1) * GATE_STEP_DB;
         label[0] = '-';
         char *end = number(label + 1, magnitude);
         const char *unit = " dBFS";

@@ -141,7 +141,13 @@ static void test_home_with_effects(void)
     gate.enabled=1; panel_dirty=1; frame(20,50); assert(!strcmp(glass[1][1].text,"Gate ON"));
     gate.enabled=gate_enabled;
     panel_push(); assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON && !in_setup);
-    for (unsigned f=THRESHOLD; f<=RELEASE; ++f) {panel_turn(1); assert(field==f);}
+    for (unsigned f=THRESHOLD; f<=GATE_LEARN; ++f) {panel_turn(1); assert(field==f);}
+    unsigned threshold=gate.threshold;
+    panel_push();
+    assert(gate_listening && page==SETTINGS && !strcmp(panel_value(),"LISTENING..."));
+    gate_started=fm1_ticks()-3000001u*FM1_TICKS_PER_US;
+    panel_gate_service();
+    assert(!gate_listening && gate.threshold==threshold);
     chain_panel_back(); assert(page==CHAIN_VIEW && chain_cursor==CH_INPUT);
     static const unsigned shortcuts[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     for (unsigned i=0;i<6;++i) {
@@ -918,6 +924,20 @@ static void test_working_preset(void)
         assert(llp_boot() && llp_active==LLP_TEMP && preset_bpm==137 &&
                llp_edit.scene==3 && sound_changed() && !strcmp(work_restore,"Restored TEMP"));
     }
+    // A real editor Learn uses the same foreground commit as the pedal.
+    uint8_t cmd[]={ED_EDIT,43,0,0,0,ED_GATE_LEARN,0,0,0,0,0}, response[132];
+    unsigned length;
+    gate.attack=6; gate.release=7;
+    uint32_t before=editor_revision();
+    memcpy(cmd+7,&before,4);
+    assert(!editor_exchange(cmd,sizeof cmd,response,&length) && gate_listening);
+    assert(editor_revision()!=before);
+    uint8_t query[]={ED_STATE,44,0,0,0,14,0};
+    assert(!editor_exchange(query,7,response,&length) && length==132 && (response[18]&32));
+    unsigned enabled=gate.enabled;
+    while (gate_learn.frames<GATE_LEARN_FRAMES) gate_listen(&gate_learn,NULL,290,16);
+    panel_gate_service();
+    assert(!gate_listening && gate.threshold==26 && gate.enabled==enabled && gate.attack==6 && gate.release==7);
     // SAVE from 00 opens the destination picker, including occupied slots.
     llp_panel_open(); assert(llp_field==LLP_SAVE_AS);
     panel_push(); assert(llp_editing==AS_SLOT);
@@ -925,6 +945,9 @@ static void test_working_preset(void)
     assert(page==CONFIRM_VIEW && confirm_kind==ASK_SAVE_AS && llp_active==LLP_TEMP);
     panel_turn(1); panel_push();
     assert(llp_active==(int)dst && !sound_changed());
+    gate.threshold=1;
+    panel_gate_learn();
+    assert(!llp_apply(dst) && !gate_listening && gate.threshold==26 && gate.attack==6 && gate.release==7);
 
     assert(!llp_apply(prior));
     assert(!set_latency(DMA48_16,80));

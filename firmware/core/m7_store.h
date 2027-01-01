@@ -26,6 +26,7 @@ typedef struct {
     // routes via the mode byte. LLP size, CRC and extension strides stay fixed.
     uint8_t scene:2, route_mode:2, manual:1, vol_hi:1, route_reserved:2;
     uint8_t parallel:1, mix_code:7, latency:3, pre:5, limit;
+    // All eight attack/release codes fit exactly in the existing fields.
     uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
     // Former channel byte: low nibble MIDI channel, bit 7 opts out of
     // long-tap mute. All previously valid records have bits 4..7 clear.
@@ -200,8 +201,8 @@ static int llp_valid(const LlpPreset *p)
         (p->manual || p->vol_hi || p->pan_a || p->vol_b || p->pan_b || p->mix_code>101)) ||
         ((p->route_mode || p->mix_code) ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
                      : (p->pre || p->mid || p->end)) || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
-        p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
-        p->release >= GATE_CHOICES || p->channel_reserved || p->scene_cc > 127 ||
+        p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS ||
+        p->channel_reserved || p->scene_cc > 127 ||
         (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];

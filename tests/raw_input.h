@@ -87,7 +87,7 @@ static int test_raw_input(const char *file)
         next.parallel=1;
         fx_put(image,probe_instances[0]->value,0,0);
         assert(!fx_publish(&next));
-        gate=(SmartGate){.enabled=1,.threshold=GATE_THRESHOLDS-1};
+        gate=(SmartGate){.enabled=1,.threshold=25};
         adaptive_services|=LOAD_GATE;
         probe_block(frames,3,1,1);
         adaptive_services&=~LOAD_GATE;
