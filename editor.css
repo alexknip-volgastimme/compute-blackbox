@@ -171,6 +171,7 @@ button,summary {cursor:pointer}
 .sound-tools details {min-width:0;padding:10px;border:1px solid var(--line);background:var(--panel)}
 .sound-tools details[open] {grid-column:1/-1}
 .sound-tools details[open] label,.ir-group label {display:inline-flex;align-items:center;gap:5px;margin:6px}
+#live-limit:disabled {color:var(--dim);opacity:.55;cursor:not-allowed}
 #editor-view #live-threshold {width:clamp(4.5rem,24vw,10rem);padding:0;border:0;background:transparent;touch-action:pan-y}
 #live-threshold-value {min-width:8ch;white-space:nowrap}
 #settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start;gap:10px}
