@@ -1,0 +1,141 @@
+{
+  "id": "0x42505634",
+  "version": 2,
+  "name": "BASS PEG V4",
+  "category": "AMP",
+  "placement": "AMP",
+  "abi_minor": 5,
+  "optimize": "speed",
+  "no_jump_tables": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 356,
+  "latency_frames": 3,
+  "parameters": [
+    {
+      "name": "GAIN",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "BASS",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MIDDLE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MID FREQ",
+      "bits": 8,
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "step": 1,
+      "choices": [
+        "220 Hz",
+        "800 Hz",
+        "3000 Hz"
+      ]
+    },
+    {
+      "name": "TREBLE",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "ULTRA LO",
+      "bits": 8,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    },
+    {
+      "name": "ULTRA HI",
+      "bits": 8,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    },
+    {
+      "name": "MASTER",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "LEVEL",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    }
+  ],
+  "metadata": {
+    "stable": {
+      "GAIN": [
+        0,
+        8
+      ],
+      "BASS": [
+        8,
+        8
+      ],
+      "MIDDLE": [
+        16,
+        8
+      ],
+      "MID FREQ": [
+        24,
+        8
+      ],
+      "TREBLE": [
+        32,
+        8
+      ],
+      "ULTRA LO": [
+        40,
+        8
+      ],
+      "ULTRA HI": [
+        48,
+        8
+      ],
+      "MASTER": [
+        56,
+        8
+      ],
+      "LEVEL": [
+        64,
+        8
+      ]
+    }
+  }
+}

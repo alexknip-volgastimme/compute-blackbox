@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "primary": [
+    "GAIN",
+    "BASS",
+    "MIDDLE",
+    "MID FREQ",
+    "TREBLE",
+    "ULTRA LO",
+    "ULTRA HI",
+    "MASTER",
+    "LEVEL"
+  ],
+  "controls": {
+    "GAIN": {
+      "widget": "knob"
+    },
+    "BASS": {
+      "widget": "knob"
+    },
+    "MIDDLE": {
+      "widget": "knob"
+    },
+    "MID FREQ": {
+      "widget": "select"
+    },
+    "TREBLE": {
+      "widget": "knob"
+    },
+    "ULTRA LO": {
+      "widget": "select"
+    },
+    "ULTRA HI": {
+      "widget": "select"
+    },
+    "MASTER": {
+      "widget": "knob"
+    },
+    "LEVEL": {
+      "widget": "knob"
+    }
+  }
+}
