@@ -233,10 +233,10 @@ if (new URLSearchParams(location.search).get("demo")==="1")
       <section id="block" class="block" aria-label="Selected effect"></section>
       <div class="sound-tools"><details><summary>Smart Gate</summary>
         <label>Gate <input type="checkbox" id="live-gate"></label>
+        <button type="button" id="gate-learn" hidden aria-live="polite">LEARN</button>
         <label>Threshold <input type="range" id="live-threshold" min="0" max="25" step="1" value="0" aria-valuetext="AUTO">
           <span id="live-threshold-value" class="value" aria-hidden="true">AUTO</span>
         </label>
-        <button type="button" id="gate-learn" hidden aria-live="polite">LEARN</button>
         <label>Attack <select id="live-attack"></select></label>
         <label>Release <select id="live-release"></select></label>
       </details><details><summary>Base latency</summary>
