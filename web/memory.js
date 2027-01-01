@@ -125,7 +125,8 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
   const $=id=>document.getElementById("memory-"+id);
   const panel=$("view"), map=$("map"), status=$("status"), details=$("details"), retry=$("retry");
   const search=$("search"), categoryFilter=$("category");
-  for(const {name} of categories)categoryFilter.append(new Option(name.toUpperCase(),name));
+  categoryFilter.replaceChildren(new Option("All",""),...categories.map(({name})=>new Option(name.toUpperCase(),name)));
+  search.value=categoryFilter.value="";
   let device, attempt, entries=[], selected, observer, canWrite=false, width=0, usage;
   const visible=()=>!panel.closest("[hidden]") && !document.hidden;
   const cache={},picked=new Set();
