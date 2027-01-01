@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {inspect,readObject,makePack,localItems,plan,key,portable,unique} from "./sound-pack.js";
 import {makeLLB,readBanks,exportPositions,importPositions,selectBank,renameBank,deleteBank,dependencies,irSlots,validName} from "./preset-banks.js";
-import {removeEffect,removeImpulse,restoreImpulse,transferMicroBank,validateResource,liveState} from "./llfx.js?v=editor-081";
+import {removeEffect,removeImpulse,restoreImpulse,transferMicroBank,validateResource,liveState,withMaintenanceMute} from "./llfx.js?v=editor-081";
 import {downloadModule} from "./module-library.js?v=ui-081";
 import {readUsage} from "./memory.js?v=lib6-1";
 
@@ -26,6 +26,8 @@ const nextName=(name,used)=>{
 export async function execute(link,action,selection,ctx) {
   const {device,report,ask,save,update,send,cache,valid}=ctx;
   const {checkpoint=()=>{}}=ctx;
+  const muted=(needed,action)=>withMaintenanceMute(link,needed && device.maintenanceMute,
+    lease=>action(()=>{checkpoint();lease();}));
   const wireless=device.transport==="Bluetooth";
   const usb=()=>ensure(!wireless,"Connect via USB to read installed files or write Micro Presets.");
   const state=()=>liveState(link,null,device.demo || ["1.5","1.6"].includes(device.firmwareInfo?.abi));
@@ -47,26 +49,30 @@ export async function execute(link,action,selection,ctx) {
   const find=e=>banks.find(b=>b.uid===e.id);
   const cached=cache.bank===initial.bank && cache.revision===usage.revision;
   if(!cached)Object.assign(cache,{bank:initial.bank,revision:usage.revision,index:null});
-  const readBank=async row=>{
+  const readBank=async (row,check=checkpoint)=>{
     ensure(row);
     report("Reading "+row.name+"…");
-    return exportPositions(link,row,checkpoint);
+    return exportPositions(link,row,check);
   };
   async function index() {
     ensure(banks.length,"All-bank analysis requires LIB6.");
     if(cache.index)return cache.index;
-    const result=new Map();
-    for(const row of banks) {
-      const positions=await readBank(row);
-      positions.forEach((p,i)=>{
-        if(!p)return;
-        const label=row.name+" · "+String(i).padStart(2,"0")+" — "+title(p);
-        for(const k of refs({ids:dependencies([p]),irSlots:irSlots([p])})) {
-          if(!result.has(k))result.set(k,[]);
-          result.get(k).push(label);
-        }
-      });
-    }
+    checkpoint();
+    const result=await muted(banks.some(row=>row.count),async check=>{
+      const map=new Map();
+      for(const row of banks) {
+        const positions=await readBank(row,check);
+        positions.forEach((p,i)=>{
+          if(!p)return;
+          const label=row.name+" · "+String(i).padStart(2,"0")+" — "+title(p);
+          for(const k of refs({ids:dependencies([p]),irSlots:irSlots([p])})) {
+            if(!map.has(k))map.set(k,[]);
+            map.get(k).push(label);
+          }
+        });
+      }
+      return map;
+    });
     await verify();
     return cache.index=result;
   }
@@ -101,38 +107,48 @@ export async function execute(link,action,selection,ctx) {
       list.length?"Saved presets will keep their references.":""].filter(Boolean).join("\n");
     if(!await ask("Delete from Memory",message,"Delete",list))return;
     await verify();
-    if(switching)await selectBank(link,rows[0]);
-    for(const e of selection) {
-      ensure(valid());
-      report("Deleting "+e.name+"…");
-      if(e.kind==="bank") {
-        const next=await readBanks(link);
-        const row=next.find(b=>b.uid===e.id);
-        ensure(row?.index && row.index!==row.active && row.count===e.count && row.name===e.name);
-        await deleteBank(link,row);
-      } else if(e.kind==="ir")await removeImpulse(link,e);
-      else if(["llfx","nam"].includes(e.kind))await removeEffect(link,e);
-    }
+    await muted(true,async check=>{
+      check();
+      if(switching)await selectBank(link,rows[0]);
+      for(const e of selection) {
+        check();
+        ensure(valid());
+        report("Deleting "+e.name+"…");
+        if(e.kind==="bank") {
+          const next=await readBanks(link);
+          const row=next.find(b=>b.uid===e.id);
+          ensure(row?.index && row.index!==row.active && row.count===e.count && row.name===e.name);
+          check();
+          await deleteBank(link,row);
+        } else if(e.kind==="ir")await removeImpulse(link,e);
+        else if(["llfx","nam"].includes(e.kind))await removeEffect(link,e);
+      }
+    });
     return "Deleted "+selection.length+" items.";
   }
   if(["download","pack","with"].includes(action)) {
     const items=[],needed=new Set();
-    for(const entry of banksOnly(selection)) {
-      const positions=await readBank(find(entry));
-      const bank=await inspect("bank",enc.encode(JSON.stringify(await makeLLB(entry.name,positions))));
-      items.push(bank);
-      if(action==="with")for(const k of refs(bank))needed.add(k);
-    }
-    for(const e of selection)if(portable(e) && e.kind!=="bank")needed.add(key(e));
+    const selectedBanks=banksOnly(selection);
+    checkpoint();
     const absent=[];
-    for(const k of needed) {
-      const e=directory.get(k);
-      if(!e || e.status===1) {absent.push(k);continue;}
-      if(e.status===2)absent.push(k+" (incompatible)");
-      usb();
-      report("Reading "+e.name+"…");
-      items.push(await readObject(link,e,(at,total)=>{checkpoint();report("Reading "+e.name+" · "+Math.floor(100*at/total)+"%");}));
-    }
+    await muted(selectedBanks.some(entry=>find(entry)?.count),async check=>{
+      for(const entry of selectedBanks) {
+        const positions=await readBank(find(entry),check);
+        const bank=await inspect("bank",enc.encode(JSON.stringify(await makeLLB(entry.name,positions))));
+        items.push(bank);
+        if(action==="with")for(const k of refs(bank))needed.add(k);
+      }
+      for(const e of selection)if(portable(e) && e.kind!=="bank")needed.add(key(e));
+      for(const k of needed) {
+        const e=directory.get(k);
+        if(!e || e.status===1) {absent.push(k);continue;}
+        if(e.status===2)absent.push(k+" (incompatible)");
+        usb();
+        check();
+        report("Reading "+e.name+"…");
+        items.push(await readObject(link,e,(at,total)=>{check();report("Reading "+e.name+" · "+Math.floor(100*at/total)+"%");}));
+      }
+    });
     await verify();
     ensure(items.length,"No readable objects.");
     const incomplete=warning(absent);

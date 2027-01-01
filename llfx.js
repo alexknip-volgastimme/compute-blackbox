@@ -660,13 +660,42 @@ async function requireSplitMerge(link) {
 }
 
 // Revision 1 of capability page 3. Older pedals can reject the optional page.
-export async function smartGateSupported(link) {
+export async function editorExtensions(link) {
   try {
     const page=await storageRequest(link,9,3,[],1);
-    return page.length===2 && page[0]===1 && !!(page[1]&2);
+    return page.length===2 && page[0]===1 ? page[1] : 0;
   } catch (error) {
     if (![1,2,3,5,19].includes(error.pedalStatus)) throw error;
-    return false;
+    return 0;
+  }
+}
+
+export const smartGateSupported=async link=>!!(await editorExtensions(link)&2);
+
+export async function withMaintenanceMute(link,supported,action) {
+  if (!supported) return action(()=>{});
+  const header=transaction();
+  const request=end=>exchange(link,header(69,end),[],1);
+  let completed=false;
+  try {
+    await request(0);
+    const started=Date.now();
+    let touched=started;
+    const checkpoint=()=>{
+      const now=Date.now();
+      // Stop after a suspended tab or an unresponsive request. The pedal
+      // may already have expired this lease and returned to audible output.
+      if (now-touched>=3500 || now-started>=599000) throw Error("Maintenance mute timed out. Retry the operation.");
+      touched=now;
+    };
+    const result=await action(checkpoint);
+    completed=true;
+    return result;
+  } finally {
+    // Also end after a lost BEGIN acknowledgement. On disconnect the
+    // pedal releases the lease independently of this message.
+    try { await request(1); }
+    catch(error) { if (completed) throw error; }
   }
 }
 

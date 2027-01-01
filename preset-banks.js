@@ -108,7 +108,7 @@ export async function importPositions(link,row,name,positions) {
   if(!bytes.length) return change(link,1,row,enc.encode(name));
   return importBankRows(link,bytes,[...command(7,row),...le32(crc32(bytes)),...enc.encode(name)]);
 }
-export function bankControls($,transact,modules,catalog=()=>[]) {
+export function bankControls($,transact,modules,catalog=()=>[],maintenanceMute=()=>false) {
   const panel=$("banks");
   if(!panel) return ()=>{};
   const select=$("bank-list");
@@ -149,7 +149,14 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     });
   };
   $("bank-export").onclick=()=>transact(async link=>{
-    const row=current,doc=await makeLLB(row.name,await exportPositions(link,row));
+    const row=current;
+    const read=checkpoint=>exportPositions(link,row,checkpoint);
+    let positions;
+    if(row.count && maintenanceMute()) {
+      const {withMaintenanceMute}=await import("./llfx.js?v=lib6-1");
+      positions=await withMaintenanceMute(link,true,read);
+    } else positions=await read();
+    const doc=await makeLLB(row.name,positions);
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:"application/json"}));
     a.download=row.name.replace(/[^\w -]/g,"_")+".llb";a.click();

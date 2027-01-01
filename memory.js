@@ -250,11 +250,11 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
       const cancel=$("cancel");
       let stopped=false;
       cancel.onclick=()=>{stopped=true;};
-      cancel.hidden=!["used","unused","with","download","pack"].includes(action);
+      cancel.hidden=!["delete","used","unused","with","download","pack"].includes(action);
       let result;
       try {
         result=await execute(link,action,items,{device,report,ask,save,update:upgrade,send,cache,valid,
-          checkpoint:()=>{if(stopped || !valid())throw Error("Read cancelled.");},
+          checkpoint:()=>{if(stopped || !valid())throw Error("Operation cancelled.");},
           conflicts,bankName,filter,usage:visible()?usage:null});
       } finally {cancel.hidden=true;cancel.onclick=null;}
       if(action==="delete")selection();
