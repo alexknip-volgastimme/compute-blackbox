@@ -15,6 +15,7 @@ export const rollbackVersion = "0.9.4";
 // These public links select a named version, never an old build of it.
 const linked = ["0.9.6",rollbackVersion];
 const testing = [
+  release("0.9.9b", "9523e7a02d79f5587438599c1baf367a0dcb89ba0c671107018dd7d02589f584"),
 ];
 export const installerVersion = requested =>
   linked.includes(requested) || [...builds,...testing].some(entry=>entry.version===requested)
