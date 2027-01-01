@@ -2,6 +2,22 @@
   "format": 1,
   "modules": [
     {
+      "id": 1112561204,
+      "version": 2,
+      "origin": "COMPUTE",
+      "addedAt": "2027-01-01T21:12:13.119Z",
+      "name": "BASS PEG V4",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "pedal-effects-v1/BASS-PEG-V4.llfx",
+      "sha256": "ef085b595bca3c9295aece9ea6ca67c2ec70a99a2f78235fe6edfdf5b4d21ee7",
+      "packageBytes": 21816,
+      "stateBytes": 356,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.9"
+    },
+    {
       "id": 1129337427,
       "version": 6,
       "name": "COMPUTRESSOR",
