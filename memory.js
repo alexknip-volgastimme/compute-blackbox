@@ -241,8 +241,8 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
   }
   async function addMenu() {
     const choice=await choose("Add to Memory",action=>{
-      action("From Library",()=>"library");
       action("From Computer",()=>"files");
+      action("From Library",()=>"library");
       if(usage.transaction)action("New Preset Bank",()=>"bank").disabled=document.getElementById("bank-new").disabled;
     });
     if(choice==="library")library({});
