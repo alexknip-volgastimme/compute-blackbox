@@ -91,6 +91,10 @@ export async function exportPositions(link,row,checkpoint=()=>{}) {
 }
 export async function importPositions(link,row,name,positions) {
   if(!row.wide && positions.some(p=>p?.length===1248)) throw Error("LLP6 requires COMPUTE 0.9.0.");
+  if (!link.demo && positions.some(p=>p && (p[429]>25 || (p[430]&7)>4 || (p[431]&7)>4))) {
+    const {smartGateSupported}=await import("./llfx.js?v=lib6-1");
+    if (!await smartGateSupported?.(link)) throw Error("Bank requires extended Smart Gate support.");
+  }
   const stride=row.wide?1248:736;
   const bytes=new Uint8Array(positions.filter(Boolean).length*(stride+1));
   let at=0;

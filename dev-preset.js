@@ -36,8 +36,8 @@ function validateSpec(spec) {
     fail("Invalid preset settings");
   if(spec.gate!==undefined) {
     keys(spec.gate,["enabled","threshold","attack","release"]);
-    if(typeof (spec.gate.enabled??false)!=="boolean"||!integer(spec.gate.threshold??0,0,25)||
-       !integer(spec.gate.attack??0,0,4)||!integer(spec.gate.release??0,0,4)) fail("Invalid gate");
+    if(typeof (spec.gate.enabled??false)!=="boolean"||!integer(spec.gate.threshold??0,0,73)||
+       !integer(spec.gate.attack??0,0,7)||!integer(spec.gate.release??0,0,7)) fail("Invalid gate");
   }
   for(const entry of spec.chain) {
     keys(entry,["id","version","values","scenes"]);
@@ -80,7 +80,7 @@ function snapshot(entry,image) {
 }
 export function compileDevPreset(spec,images) {
   validateSpec(spec);
-  const large=spec.chain.some(e=>images.get(e.id)?.[4]&32);
+  const large=spec.gate?.threshold>25 || spec.gate?.attack>4 || spec.gate?.release>4 || spec.chain.some(e=>images.get(e.id)?.[4]&32);
   const bytes=new Uint8Array(large?1260:712), v=new DataView(bytes.buffer);
   bytes.set([76,76,80,large?54:52]); v.setUint32(4,bytes.length,true);
   const masks=[0,0,0,0];
