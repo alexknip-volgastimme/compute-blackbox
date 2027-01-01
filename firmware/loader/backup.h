@@ -76,6 +76,33 @@ static int backup_check(uint32_t a, uint8_t *p)
     return 1;
 }
 
+#if FACTORY_015
+// #56. CRC32 of complete relocated sectors (including the erased tail).
+// The source table is checked against physical Flash before the pin is written.
+// SHA-256, RF calibration and the live Factory image are checked by the host.
+static int previous_ota(uint32_t *source, int fresh)
+{
+    static const uint32_t loader[]={0x2087a77d,0x32260650,0xded6a177,0x0be34ff1,0x3c0bd357};
+    uint8_t *r=actual+0xf00;
+    uint32_t len=ota_rd32(r+44);
+    if (!ota_memeq((uint8_t *)(source+0xb2),(const uint8_t *)loader,sizeof loader) ||
+        source[0xb8]!=0xa16aa68f || source[0xb9]!=loader[1] ||
+        !pending(r) || len<=4 || len>0xf00) return 0;
+    // Pin the entire V20 request and erased slack, excluding its CRC and
+    // normalizing only vmLen. The stored CRC covers the actual length.
+    ota_wr32(r+44,0);
+    if (stock_crc(0,r+2,254)!=0x795d2bf2) return 0;
+    if (!fresh) return 1; // An interrupted erase can leave just the request.
+    if (ota_rd32(actual)!=0x55aaaa55 || !erased(actual+len,0xf00-len)) return 0;
+    for (unsigned i=4;i<len;) {
+        unsigned n=ota_rd32(actual+i)>>20;
+        if (!n || i+4+n>len || (ota_crc16(actual+i+4,n,0)&255)!=actual[i]) return 0;
+        i+=4+n;
+    }
+    return 1;
+}
+#endif
+
 static int backup_session(void)
 {
     uint8_t tag[64];
@@ -115,7 +142,14 @@ static int backup_session(void)
         (meta[24] && (vm==0xa4000 || !stock_geometry())) ||
         ota_rd32(meta+28)!=stock_crc(0,meta,28)) return -4;
     if (ldr_fread(BACKUP_TAG,actual,64)) return -3;
+#if FACTORY_015
+    // A torn pin precedes every erase. Recheck the whole source in that
+    // case, normalizing only the pin bytes in the last service sector.
+    for (unsigned i=0;i<32;i++) tag[i+32]=(uint8_t)~tag[i];
+    int fresh=!ota_memeq(actual,tag,64);
+#else
     int fresh=erased(actual,64);
+#endif
     if (fresh && (meta[24]&1) && !user_directory_present(source_format)) return -4;
     uint32_t source[256];
     if (receive(ST_META+sizeof meta+32,(uint8_t*)source,sizeof source)) return -3;
@@ -123,7 +157,21 @@ static int backup_session(void)
     for (unsigned i=0;i<32;i++) tag[i+32]=(uint8_t)~tag[i];
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
 #if COMPUTE_SERVICE_V3
+#if FACTORY_015
+        if (fresh) {
+            if (ldr_fread(a,actual,ST_BLOCK)) return -4;
+            if (a==0xbc000) for (unsigned j=0xd00;j<0xd40;j++) actual[j]=255;
+            if (stock_crc(0,actual,ST_BLOCK)!=source[a/ST_BLOCK]) return -4;
+        }
+#else
         if (fresh && (ldr_fread(a,actual,ST_BLOCK) || stock_crc(0,actual,ST_BLOCK)!=source[a/ST_BLOCK])) return -4;
+#endif
+#if FACTORY_015
+        if (a==0xb7000 && source[0xb2]==0x2087a77d) {
+            if (!fresh && ldr_fread(a,actual,ST_BLOCK)) return -4;
+            if ((fresh || pending(actual+0xf00)) && !previous_ota(source,fresh)) return -4;
+        } else {
+#endif
         if (fresh && meta[24] && lib4_vm(a) && ota_rd32(actual)==0x55aaaa55) {
 #if FROM_V20
             if (a==0xa4000 || ldr_fread(ST_SAVED,target,ST_BLOCK) ||
@@ -137,6 +185,9 @@ static int backup_session(void)
         if (backup_range(a) && (ldr_fread(a,actual,ST_BLOCK) ||
             pending(actual+0xf00) || ((a==0xe7000 || a==0xe8000) &&
             ota_rd32(actual)==0x55aaaa55))) return -4;
+#if FACTORY_015
+        }
+#endif
         if (backup_range(a) ? receive(a,target,ST_BLOCK) : ldr_fread(a,target,ST_BLOCK)) return -3;
         if (!backup_check(a,target)) return -4;
         if (a>=LDR_APP_LO && (a==LDR_APP_LO || a-LDR_APP_LO<end)) {

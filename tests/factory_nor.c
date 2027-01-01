@@ -40,6 +40,8 @@ int main(int argc,char **argv)
     memcpy(result,nor,sizeof nor);
     // Pin, invalidation, first erase, body, last page, header, retirement and cleanup.
     unsigned total=calls, cuts=0;
+    unsigned erases[256];
+    memcpy(erases,first_erase,sizeof erases);
     // Reject even correctly transported but malformed directory/journal data
     // and a wrong physical slot before committing the transaction pin.
     const unsigned damaged[]={0xbf000+3068,0xc0000+3380,0xa1000+12,0x9af14,ST_META+27};
@@ -55,9 +57,31 @@ int main(int argc,char **argv)
             if (!pass) assert(attempt(0)<0 && !calls && !memcmp(nor,seed,sizeof nor));
         }
     }
+    if (pending(seed+0xb7f00)) {
+        // Recompute the host sector table so the device's own checks run.
+        const unsigned bad[]={0xb2000,0xb3020,0xb6fff,0xb7000,0xb7011,0xb7eff,
+                              0xb7f00,0xb7f2c,0xb7f48,0xb7fff,0xb8100,0xb9200};
+        for (unsigned j=0;j<sizeof bad/sizeof *bad;j++) {
+            memcpy(nor,seed,sizeof nor);
+            unsigned a=bad[j], off=a&~4095u;
+            uint8_t *entry=host+ST_META+1088+(off>>12)*4;
+            nor[a]^=1;
+            ota_wr32(entry,stock_crc(0,nor+off,4096));
+            assert(attempt(0)<0 && !calls);
+            ota_wr32(entry,stock_crc(0,seed+off,4096));
+        }
+        // Cut exactly after B6 erase and before B7 (including the old request).
+        memcpy(nor,seed,sizeof nor);
+        assert(attempt(first_erase[0xb6])==-99);
+        memset(nor+0xb6000,255,4096);
+        assert(erased(nor+0xb2000,5*4096) && !memcmp(nor+0xb7000,seed+0xb7000,4096));
+        assert(!attempt(0) && !memcmp(nor,result,sizeof nor));
+    }
     for (unsigned i=1;i<=total;i++) {
-        if (i>4 && i<total-23 && i!=total/2 &&
-            i!=first_erase[0xa1]+1 && i!=first_erase[0xbf]+1 && i!=first_erase[0xc0]+1) continue;
+        int residue=0;
+        for (unsigned j=0xb2;j<=0xb9;j++) if (i==erases[j]) residue=1;
+        if (!residue && i>4 && i<total-23 && i!=total/2 &&
+            i!=erases[0xa1]+1 && i!=erases[0xbf]+1 && i!=erases[0xc0]+1) continue;
         ++cuts;
         memcpy(nor,seed,sizeof nor);
         assert(attempt(i)==-99);

@@ -15,8 +15,9 @@ globalThis.fetch=async p=>new Response(read("web/"+p));
 const build=await loadBuild(process.argv[3]??"0.8.8");
 const EB=0xeb6014;
 const pinned=id=>serviceImage(read("web/"+servicePaths[id]),id);
+assert.equal(currentService(lib6Factory),"ota-COMPUTE-Factory_015");
 for (const id of Object.keys(revisionPaths)) {
-  assert.equal(currentService(serviceRole(id)),id);
+  if (id!==lib6Factory) assert.equal(currentService(serviceRole(id)),id);
   if (id!==lib6Factory) assert.notEqual(serviceRole(id),id);
   assert.equal(modernHint({text:id}),modernHint({text:serviceRole(id)}));
   await pinned(id);
@@ -103,7 +104,7 @@ for (const role of [nativeFactory,lib5Factory,lib6Factory,layoutFactory]) {
     await assert.rejects(restartArea(raw));
   }
 }
-const service=await pinned(lib6Factory),raw=fixture(service);
+const service=await pinned(currentService(lib6Factory)),raw=fixture(service);
 const source=await archive(raw);
 for (const chip of [0x856014,0xef4014,0xc84014,0xc22014,EB,0xb36014]) {
   const src=await archive(raw,chip);
@@ -156,12 +157,75 @@ live.set(pin.map(v=>255-v),0xbcd20);
 assert((await resume(live)).resume);
 live[0xff040]^=1;
 await assert.rejects(resume(live),/Protected/);
+// A torn 014 pin predates the package receipt. Only the exact original
+// source (apart from the compatible tag bits) may reach confirmation.
+const oldWriter=await pinned(lib6Factory),oldStage=fixture(oldWriter);
+const oldBackup=await archive(oldStage);
+const oldPlan=await migrationPlan(oldBackup,oldBackup,oldWriter,build,true);
+oldStage.set(oldPlan.transfer.slice(0x100420,0x100424),0xbcd00);
+assert((await migrationPlan(oldBackup,await archive(oldStage),oldWriter,build,true)).resume);
+oldStage[0x4104]^=1;
+await assert.rejects(migrationPlan(oldBackup,await archive(oldStage),oldWriter,build,true),/pin/);
 const dir="build/nor-test/";
 mkdirSync(dir,{recursive:true});
 writeFileSync(dir+"staged",raw);
 writeFileSync(dir+"transfer",transfer);
 execFileSync("cc",["-O2","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","-DCOMPUTE_SERVICE_V3=1",
-  "-DCOMPUTE_SERVICE_V4=1","-DCOMPUTE_SERVICE_LIB6=1","-DCOMPUTE_MODERN=1","-DFROM_V20=1",
+  "-DCOMPUTE_SERVICE_V4=1","-DCOMPUTE_SERVICE_LIB6=1","-DCOMPUTE_MODERN=1","-DFROM_V20=1","-DFACTORY_015=1",
   "tests/factory_nor.c","-o",dir+"factory"],{stdio:"inherit"});
 execFileSync(dir+"factory",[dir+"staged",dir+"transfer"],{stdio:"inherit"});
 console.log("PASS service pins, geometry, #27 fragments, VM boundaries, corruption and factory resume");
+
+// #56. Independent source checks and recovery from a verified staged backup.
+const {issue56}=await import("./issue56.mjs");
+for (const length of [173,631,0xf00]) {
+  const prior=await issue56(fixture(service,130),v20,length);
+  const backup=await archive(prior);
+  const plan=await migrationPlan(backup,backup,service,build,true);
+  assert(plan.target.subarray(0xb2000,0xbd000).every(v=>v===255));
+  if (length!==631) continue;
+  const mutate=async change=>{
+    const bad=prior.slice();
+    change(bad);
+    await assert.rejects(migrationSource(await archive(bad),service,true));
+  };
+  for (const offset of [0xb1000,0xb2000,0xb2004,0xb201f,0xb2021,0xb4015,0xb6fff,0xb7000,
+    0xb7010,0xb7eff,0xb7f00,0xb7f58,0xb7f70,0xb8000,0xb8020,0xb9000,0xba030,0xbcf00,0xbd011])
+    await mutate(b=>b[offset]^=1);
+  for (const a of [8,40,44,72]) await mutate(b=>{
+    b[0xb7f00+a]^=1;
+    set16(b,0xb7f00,crc16(b.subarray(0xb7f02,0xb7f50)));
+  });
+  const active=prior.slice(),tag=plan.transfer.slice(0x100420,0x100440);
+  const retry=async (bytes,original=backup,pkg=build,writer=service)=>
+    migrationPlan(original,await archive(bytes),writer,pkg,true);
+  active.set(tag.subarray(0,4),0xbcd00);
+  await assert.rejects(retry(active),/pin/);
+  assert((await migrationPlan(backup,await archive(active),service,build,true,true,build.sha256)).resume);
+  active.set(tag,0xbcd00);
+  assert((await retry(active)).resume);
+  active.set(tag.map(v=>255-v),0xbcd20);
+  for (let a=0xb2000;a<=0xba000;a+=4096) {
+    active.fill(255,0xb2000,a);
+    assert.deepEqual((await retry(active)).transfer,plan.transfer);
+    if (a===0xb7000) {
+      assert.deepEqual(active.slice(a,a+4096),prior.slice(a,a+4096));
+      const wrong=prior.slice(); wrong[0xc0020]^=1;
+      await assert.rejects(retry(active,await archive(wrong)),/pin/);
+      await assert.rejects(retry(active,backup,await loadBuild("0.8.9")),/pin/);
+      await assert.rejects(retry(active,backup,build,await pinned(lib6Factory)));
+      for (const i of [0x100,0xb3000,0xb8001,0xbcd01,0xbd010,0xbe004,0xdf020,0xff040]) {
+        const damaged=active.slice(); damaged[i]^=1;
+        await assert.rejects(retry(damaged));
+      }
+    }
+    if (a<0xba000) {
+      active.fill(255,a,a+2031);
+      assert((await retry(active)).resume);
+    }
+  }
+  writeFileSync(dir+"issue56",prior);
+  writeFileSync(dir+"issue56-transfer",plan.transfer);
+  execFileSync(dir+"factory",[dir+"issue56",dir+"issue56-transfer"],{stdio:"inherit"});
+}
+console.log("PASS #56 full payload, journals, tamper rejection and erase boundaries");

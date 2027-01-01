@@ -9,12 +9,13 @@ import { webcrypto } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
-import { defaultVersion } from "../web/catalog.js";
-import { verifyPackage } from "../web/pxpkg.js";
+import { defaultVersion, loadBuild } from "../web/catalog.js";
+import { makeBackup, parseBackup, checkRefresh, clear } from "../web/storage.js";
+import { verifyPackage, ufwEntries } from "../web/pxpkg.js";
 import { readFirmwareInfo } from "../web/firmware-info.js";
-import { selectedLink } from "../web/stock-midi.js";
-import { installUnified, servicePaths, modernHint } from "../web/stock.js";
-import { migrationServices, serviceImage } from "../web/stock-plan.js";
+import { selectedLink, pinnedUpdater } from "../web/stock-midi.js";
+import { installUnified, servicePaths, modernHint, factorySource } from "../web/stock.js";
+import { lib6Writers, migrationServices, serviceImage, lib6Identity } from "../web/stock-plan.js";
 
 globalThis.crypto ??= webcrypto;                             // Node 18 has no global; the page's browser does
 
@@ -24,7 +25,7 @@ const USAGE = `usage: node tools/flash.mjs --dry-run [--package FILE] [--manifes
        node tools/flash.mjs --rescue --confirm-flash [--timeout SECONDS] [--package FILE] [--manifest FILE]
        node tools/flash.mjs --confirm-flash --clean-install --backup-dir DIR [--manifest FILE]
   --clean-install  erase the module library, LLP presets, IRs, NAM captures and Micro Presets
-  --backup-dir DIR existing private folder for the device safety copy and Resume
+  --backup-dir DIR existing private folder for migration, the device safety copy and Resume
   --dry-run        find the pedal and check the package; write nothing
   --confirm-flash  really write the package to the pedal (required: there is no default)
   --package FILE   the .fwsc to write (default: the manifest's package for the pedal's model)
@@ -66,23 +67,60 @@ function parse(argv) {
 function manifestPackages(manifestPath) {
   let man;
   try { man = JSON.parse(readFileSync(manifestPath, "utf8")); } catch (e) { throw refuse(`cannot read the manifest ${manifestPath}: ${e.message}`); }
-  return man.packages || [];
+  if (!Array.isArray(man.packages) || !man.packages.length || man.version==="0.9.5")
+    throw refuse("Empty or withdrawn firmware manifest.");
+  return man.packages.map(entry=>({...entry,version:man.version,build:man.build,llfxAbi:man.llfxAbi}));
 }
 
-function manifestEntry(manifestPath, { file, model, protocolId }) {
-  const packages = manifestPackages(manifestPath);
-  const exact = !file && protocolId && packages.find(p => p.model === model && p.protocolId === protocolId);
-  const entry = exact || packages.find(p => file ? p.file === file : p.model === model);
-  if (!entry) throw refuse(file ? `${file} is not listed in ${manifestPath}: refusing an unlisted package` : `${manifestPath} has no package for ${model}`);
-  return entry;
+function manifestEntry(manifestPath, {file,model,profile}) {
+  const matches=manifestPackages(manifestPath).filter(entry=>{
+    if (file) return entry.file===basename(file);
+    if (entry.model!==model) return false;
+    return !profile || (entry.profile??"Legacy")===profile;
+  });
+  if (matches.length!==1) throw refuse(file ? "Unlisted or ambiguous package: "+file :
+    "Expected one compatible package for "+model+" "+(profile??""));
+  return matches[0];
 }
 
-async function loadPackage(manifestPath, { file, model, protocolId }) {
-  const entry = manifestEntry(manifestPath, { file: file && basename(file), model, protocolId });
-  const path = file || resolve(dirname(manifestPath), entry.file);
-  let bytes;
-  try { bytes = new Uint8Array(readFileSync(path)); } catch (e) { throw refuse(`cannot read the package ${path}: ${e.message}`); }
-  try { return { ...(await verifyPackage(bytes, entry)), path, profile:entry.profile, sha256:entry.sha256, displayLabel:entry.file }; } catch (e) { throw refuse(`${basename(path)}: ${e.message}`); }
+export async function loadPackage(manifestPath, selection) {
+  const entry=manifestEntry(manifestPath,selection);
+  const path=selection.file || resolve(dirname(manifestPath),entry.file);
+  try {
+    const bytes=new Uint8Array(readFileSync(path));
+    const verified=await verifyPackage(bytes,entry);
+    const {profile,version,build,llfxAbi,appStart,protocolId,sha256}=entry;
+    if (verified.layout==="LIB6" && (!version || !/^[a-f0-9]{12,40}$/.test(build) || !["1.4","1.5","1.6"].includes(llfxAbi)))
+      throw Error("Incomplete LIB6 manifest identity");
+    if (verified.layout==="LIB6") {
+      const app=ufwEntries(verified.image).find(e=>e.type===0);
+      const info=lib6Identity(verified.image.subarray(app.off,app.off+app.len));
+      if (info.version!==version || info.build!==build || info.abi!==llfxAbi || info.profile!==profile)
+        throw Error("LIB6 manifest differs from application identity.");
+    }
+    return {...verified,path,profile,version,build,llfxAbi,appStart,protocolId,sha256,displayLabel:entry.file};
+  } catch (e) { throw refuse(basename(path)+": "+e.message); }
+}
+
+const profileOf=modern=>modern?"Modern":"Legacy";
+function nativePackage(args,modern) {
+  return loadPackage(args.manifest,{model:"BlackBox",profile:profileOf(modern)});
+}
+
+// A stock MIDI identity cannot choose the package. Verify available files
+// before staging and require one exact match once nativeStart is known.
+export async function factoryBuild(args,given) {
+  const pairs=given ? [given] : await Promise.all(manifestPackages(args.manifest)
+    .filter(p=>p.model==="BlackBox").map(p=>loadPackage(args.manifest,{file:resolve(dirname(args.manifest),p.file)})));
+  if (!pairs.length || !["LIB4","LIB5","LIB6"].includes(pairs[0].layout) ||
+      pairs.some(p=>p.layout!==pairs[0].layout) || new Set(pairs.map(p=>p.profile)).size!==pairs.length)
+    throw refuse("Choose an unambiguous native COMPUTE release.");
+  const {layout,version,build,llfxAbi}=pairs[0];
+  return {layout,version,build,llfxAbi,packageFor(modern) {
+    const pkg=pairs.find(p=>p.product==="BlackBox_"+((layout==="LIB6"?976:974)+Number(modern)));
+    if (!pkg) throw refuse("No package for the physical "+profileOf(modern)+" profile. Return to stock.");
+    return pkg;
+  }};
 }
 
 // the one pedal on the bus, or an error that says why not. Each MIDI input is asked alone (read-only identity query).
@@ -93,7 +131,8 @@ async function scan(access, timing) {
     if (input.state === "disconnected") continue;
     const probe = new Updater({ inputs: new Map([[input.name, input]]), outputs }, null, timing);
     const d = await probe.identify();
-    if (d && (MODELS.includes(d.id.model) || IS_OTA(d.id))) found.push(d);
+    if (d && (MODELS.includes(d.id.model) || IS_OTA(d.id)))
+      found.push({...d,input,output:[...outputs.values()].find(port=>port.id===d.outputId)});
   }
   return { found, seen: new Updater(access, null, timing).seen() };
 }
@@ -109,6 +148,7 @@ function backupFolder(folder) {
   function handle(name) {
     const path=resolve(folder,name);
     return {
+      name,
       async getFile() {
         const [bytes,details]=await Promise.all([readFile(path),stat(path)]);
         return new File([bytes],name,{lastModified:details.mtimeMs});
@@ -133,14 +173,36 @@ function backupFolder(folder) {
 }
 
 async function liveLayout(device) {
-  if (!["BlackBox_974","BlackBox_975"].includes(device.id.text)) return null;
+  if (!/^BlackBox_97[4567]$/.test(device.id.text)) return null;
   const link=await selectedLink(device);
-  try { return (await readFirmwareInfo(link,undefined,true))?.layout ?? null; }
-  finally { link.close(); }
+  try {
+    const info=await readFirmwareInfo(link,undefined,true);
+    if (info && info.profile!==profileOf(modernHint(device.id))) throw refuse("Conflicting hardware profile.");
+    if (/97[67]$/.test(device.id.text) && info?.layout!=="LIB6") throw refuse("Cannot confirm LIB6 firmware identity.");
+    device.firmwareInfo=info;
+    return info?.layout??null;
+  } finally { link.close(); }
 }
 
 function needsClean(layout,pkg) {
-  return pkg.layout==="LIB5" ? layout!=="LIB5" : layout==="LIB5";
+  return ["LIB5","LIB6"].some(generation=>(layout===generation)!==(pkg.layout===generation));
+}
+
+async function cleanBackup(dev,folder,say) {
+  const link=await selectedLink(dev);
+  try {
+    await checkRefresh(link);
+    const blob=await makeBackup(link,say);
+    const file=await folder.getFileHandle("COMPUTE-"+crypto.randomUUID()+".compute-backup");
+    const writer=await file.createWritable();
+    try { await writer.write(new Uint8Array(await blob.arrayBuffer())); await writer.close(); }
+    catch (error) { await writer.abort().catch(()=>{}); throw error; }
+    const saved=await file.getFile();
+    if (!Buffer.from(await blob.arrayBuffer()).equals(Buffer.from(await saved.arrayBuffer())))
+      throw refuse("Library backup readback failed.");
+    await parseBackup(saved);
+    say("Verified "+file.name);
+  } finally { link.close(); }
 }
 
 const WHY = {
@@ -157,65 +219,65 @@ const describe = (p) => `${basename(p.path)}: ${p.product}, SHA-256 ${p.sha256.s
 // The states reached are the page's: the running firmware's MIDI port, and an OpenPocket update loader left half-done.
 async function rescue(args, given, access, t, say) {
   const pkgs = {};
-  if (given) pkgs[given.model] = given;
+  if (given) pkgs[given.protocolId ?? given.model] = given;
   else for (const entry of manifestPackages(args.manifest)) {
     if (!MODELS.includes(entry.model)) continue;
-    const pkg = await loadPackage(args.manifest, {model: entry.model, protocolId: entry.protocolId});
-    pkgs[entry.protocolId ?? entry.model] = pkg;
+    const pkg = await loadPackage(args.manifest, {file:resolve(dirname(args.manifest),entry.file)});
+    const key=entry.protocolId??entry.model;
+    if (pkgs[key]) throw refuse("Ambiguous rescue package for "+key);
+    pkgs[key]=pkg;
   }
-  const pick = (model, protocolId) => pkgs[protocolId] ?? pkgs[model];
+  const pick = (model, protocolId) => {
+    const pkg=pkgs[protocolId] ?? pkgs[model];
+    return pkg && m6SourceOK({text:protocolId},pkg.product) ? pkg : null;
+  };
   if (!Object.keys(pkgs).length) throw refuse(`${args.manifest} lists no package for ${MODELS.join(" or ")}`);
   if (!given) for (const p of Object.values(pkgs)) say(`package ${describe(p)}`);
-  const secs = (ms) => Math.ceil(ms / 1000);
-  say(`rescue: waiting up to ${args.timeout} s for the pedal to answer; plug it in over USB or let it restart. Ctrl-C stops.`);
-  const end = Date.now() + args.timeout * 1000;
-
-  if (args.dryRun) {                                         // read-only: wait until one pedal answers, then check the model
-    for (;;) {
-      const { found } = await scan(access, t);
-      if (found.length > 1) throw refuse(`${found.length} pedals answered. Connect only one.`);
-      if (found.length) {
-        const dev = found[0];
-        say(`pedal answered: ${dev.id.text} on "${dev.name}"`);
-        if (NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
-        const want = pick(dev.id.model, dev.id.text);
-        if (IS_OTA(dev.id)) {
-          if (!given) throw refuse(`the pedal is in update mode (${dev.id.text}), which does not tell its model: add --package FILE to finish the update. Nothing was sent.`);
-          if (!matchingLoader(dev.id, given.product)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes an OpenPocket update. Nothing was sent.`);
-          say(`it is in update mode (${dev.id.text}); a real rescue would finish the update with ${given.product}.`);
-        } else if (want && !m6SourceOK(dev.id, want.product)) throw refuse("Install M5 DMA16 before M6 on this pedal.");
-        else if (!want) throw refuse(`wrong model: the pedal is a ${dev.id.text}, no package given for it. Nothing was sent.`);
-        say(`dry run ok: a rescue would install ${want ? want.product : given.product} on ${dev.id.text}. Nothing was written.`);
+  say("Rescue: waiting for a single compatible pedal. Ctrl-C stops.");
+  const end=Date.now()+args.timeout*1000;
+  let previous=given,route,sourceId;
+  do {
+    const {found}=await scan(access,t);
+    if (found.length>1) throw refuse("Multiple pedals answered. Connect only one.");
+    if (found.length) {
+      const dev=found[0], loader=IS_OTA(dev.id);
+      if (route && (route.inputId!==dev.inputId || route.outputId!==dev.outputId))
+        throw refuse("USB MIDI route changed. Reconnect and verify the pedal before retrying rescue.");
+      if (!loader) {
+        if (sourceId && sourceId!==dev.id.text) throw refuse("Pedal identity changed during rescue. Verify the device before retrying.");
+        sourceId=dev.id.text;
+      }
+      route=dev;
+      const pkg=loader ? previous : pick(dev.id.model,dev.id.text);
+      if (!pkg || (loader && !matchingLoader(dev.id,pkg.product)))
+        throw refuse("Rescue requires the original matching package and OTA loader.");
+      if (!loader && !pkg.layout && NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
+      if (!loader && pkg.layout) {
+        const layout=await liveLayout(dev);
+        if (needsClean(layout,pkg) || layout==="LIB6" && dev.firmwareInfo.abi!==pkg.llfxAbi)
+          throw refuse("Rescue cannot migrate storage or change LIB6 ABI. Use the installer with a backup.");
+      }
+      if (args.dryRun) {
+        say("dry run ok: rescue "+dev.id.text+" → "+pkg.product+". Nothing was written.");
         return 0;
       }
-      if (Date.now() >= end) throw Object.assign(new Error(`no pedal answered in ${args.timeout} s`), { code: "timeout" });
-      await new Promise((r) => setTimeout(r, t.rescuePoll));
+      previous=pkg;
+      const updater=pinnedUpdater(new Updater(access,null,t),dev);
+      const step=(name,n)=>{ if (!n || n%250===0) say(name+" "+(n??"")); };
+      try {
+        if (loader) {
+          if (!await updater.resume(pkg.image,pkg.product,step)) throw refuse("Loader disconnected.");
+        } else await updater.installOn(await updater.find(),pkg.image,pkg.product,step);
+        say("done: the pedal reports "+pkg.product);
+        return 0;
+      } catch (error) {
+        if (!["lost","stopped","noloader"].includes(error.code)) throw error;
+        say("Interrupted. Waiting for the same package and USB MIDI route.");
+      }
     }
-  }
-
-  let lastLeft = 0;
-  const step = (s, n) => {
-    if (s === "start") say(`pedal answered: ${n}: stopping its sound processing and installing; do not unplug the pedal`);
-    else if (s === "verify" || s === "write") { if (n % 250 === 0) say(`  ${s}: ${n} requests`); }
-    else say(`  ${s}`);
-  };
-  const onEvent = (kind, x) => {
-    if (kind === "retry") say(`  the pedal went away before the update was complete (${x.message}); waiting for it again`);
-    else if (lastLeft - x >= 5000 || lastLeft === 0) { lastLeft = x; say(`  still waiting for the pedal: ${secs(x)} s left`); }
-  };
-  let reported;
-  try {
-    reported = await new Updater(access, null, t).rescueWithin(pick,
-      step, { timeoutMs: Math.max(0, end - Date.now()), onEvent, loader: given ? { image: given.image, product: given.product } : null });
-  } catch (e) {
-    if (e.code === "pkg") throw refuse(`wrong model: the pedal is a ${e.detail}, the package is ${Object.values(pkgs).map((p) => p.product).join(", ")}. Nothing was sent.`);
-    throw e;
-  }
-  if (reported === null) throw Object.assign(new Error(`no pedal answered in ${args.timeout} s. A pedal that never answers the MIDI identity query (a crash before USB is up, or the chip's boot loader WL80UBOOT) cannot be reached this way. A pedal left in update mode by an interrupted install is only finished when --package names its file`), { code: "timeout" });
-  const want = Object.values(pkgs).map((p) => p.product);
-  if (!want.includes(reported)) throw new Error(`the pedal reports ${reported}, expected ${want.join(" or ")}`);
-  say(`done: the pedal reports ${reported}.`);
-  return 0;
+    await new Promise(resolve=>setTimeout(resolve,t.rescuePoll));
+  } while (Date.now()<end);
+  throw Object.assign(new Error("No matching USB MIDI pedal answered within "+args.timeout+" s."),{code:"timeout"});
 }
 
 // main(argv, { access, say, timing }): the exit code. access defaults to the real USB MIDI ports.
@@ -229,7 +291,7 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
 
     // the package first, when named: a damaged one never reaches the pedal, not even a query
     let pkg = args.package ? await loadPackage(args.manifest, { file: args.package }) : null;
-    if (pkg) say(`package ${describe(pkg)}`);
+    if (pkg && args.rescue) say(`package ${describe(pkg)}`);
 
     if (!access) {
       const midi = await import("@julusian/midi").then((m) => m.default || m, () => { throw refuse("the MIDI library is not installed: run `npm ci --prefix tools` once (README.md)."); });
@@ -239,33 +301,69 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
     const t = { ...TIMING, ...timing };
     if (args.rescue) return await rescue(args, pkg, access, t, say);
     const dev = await detect(access, t);
-    dev.input=[...access.inputs.values()].find(port=>port.id===dev.inputId);
-    dev.output=[...access.outputs.values()].find(port=>port.id===dev.outputId);
     say(`pedal: ${dev.id.text} on "${dev.name}"`);
     const service=migrationServices.includes(dev.id.text);
-    if (IS_OTA(dev.id) && !(args.clean && service)) throw refuse(`the pedal is in update mode (${dev.id.text}), not running firmware. Power-cycle it, then try again; the installer page can also finish an interrupted update.`);
-
-    if (!pkg) {
-      const protocolId=/^BlackBox_97[67]$/.test(dev.id.text) ? dev.id.text :
-        modernHint(dev.id) ? "BlackBox_975" : "BlackBox_974";
-      pkg=await loadPackage(args.manifest,{model:"BlackBox",protocolId});
-      say(`package ${describe(pkg)}`);
+    if (IS_OTA(dev.id) && !(service && args.backupDir))
+      throw refuse("Use --backup-dir for migration Resume or --rescue with the original --package for an OTA loader.");
+    const factory=factorySource(dev.id);
+    const modern=modernHint(dev.id);
+    if (factory && args.clean) pkg=await factoryBuild(args,pkg);
+    else {
+      pkg??=await nativePackage(args,modern);
+      if (pkg.profile && pkg.profile!==profileOf(modern)) throw refuse("Package does not match the hardware profile.");
+      say("package "+describe(pkg));
     }
     const layout=await liveLayout(dev);
-    if (!args.clean && needsClean(layout,pkg)) throw refuse("Switching the LIB storage generation requires --clean-install --backup-dir DIR. This deletes all user data.");
-    if (args.clean) {
-      if (!["LIB4","LIB5"].includes(pkg.layout)) throw refuse("Choose a native COMPUTE release for Clean Install.");
-      const folder=await stat(args.backupDir);
-      if (!folder.isDirectory()) throw refuse("--backup-dir must be an existing folder.");
-      if (args.dryRun) { say("Dry run checked the clean installation inputs. Flash was unchanged."); return 0; }
-      const result=await installUnified(new Updater(access,null,{...t,perRequest:0}),dev,pkg,backupFolder(args.backupDir),
-        (value,label)=>{ if (value===null || value===1 || value>=96) say(label); },true,say,{
-          serviceFor:async id=>serviceImage(await readFile(resolve(ROOT,"web",servicePaths[id])),id),
-          buildFor:(_,modern)=>loadPackage(args.manifest,{model:"BlackBox",protocolId:modern ? "BlackBox_975" : "BlackBox_974"}),
-          confirmClean:async (_,warning)=>{ say(warning); return true; }
-        });
-      say(`done: the pedal reports ${result.id.text}, verified safety copy in ${args.backupDir}`);
-      return 0;
+    const abi=dev.firmwareInfo?.abi;
+    if (abi==="1.6" && pkg.llfxAbi!=="1.6") throw refuse("Unsupported LLFX ABI downgrade.");
+    const reset6=args.clean && layout==="LIB6" && pkg.layout==="LIB6";
+    if (args.clean && pkg.layout==="LIB6" && !factory && !["LIB5","LIB6"].includes(layout))
+      throw refuse("Unsupported source for direct LIB6 installation. No firmware written.");
+    const transition=lib6Writers.includes(dev.id.text) ||
+      layout==="LIB5" && pkg.layout==="LIB6" || layout==="LIB6" && pkg.layout==="LIB5" ||
+      !reset6 && layout==="LIB6" && pkg.layout==="LIB6" && pkg.llfxAbi==="1.6" && abi!=="1.6";
+    if (factory && !args.clean && pkg.layout) throw refuse("Factory installation requires --clean-install --backup-dir DIR.");
+    if (!args.clean && !transition && needsClean(layout,pkg)) throw refuse("Storage generation mismatch. Use a supported migration.");
+    if (transition && args.clean) throw refuse("Use --backup-dir without --clean-install for a library migration.");
+    let folder;
+    if (args.clean || transition || service) {
+      if (!args.backupDir || !(await stat(args.backupDir)).isDirectory()) throw refuse("Select an existing --backup-dir for verified backup and Resume.");
+      folder=backupFolder(args.backupDir);
+      if (!["LIB4","LIB5","LIB6"].includes(pkg.layout)) throw refuse("Choose a native COMPUTE release for Clean Install.");
+      if (args.dryRun) {
+        say(factory ? "Verified factory inputs. Physical profile and transaction checks require the staged service. Nothing written." :
+          "Verified migration inputs. No backup or Flash write performed.");
+        return 0;
+      }
+    }
+    if (transition || args.clean && !reset6) {
+      // The shared browser planner uses relative catalog URLs to check
+      // source applications and pinned historical targets. Keep it offline.
+      const original=globalThis.fetch;
+      globalThis.fetch=async url=>{
+        if (!/^\.\/firmware\/[\w.+-]+\/[\w.+-]+$/.test(url) || url.includes("..")) throw Error("Invalid local firmware path");
+        return new Response(await readFile(resolve(ROOT,"web",url)));
+      };
+      try {
+        const result=await installUnified(new Updater(access,null,{...t,perRequest:0}),dev,pkg,folder,
+          (value,label)=>{ if (value===null || value===1 || value>=96) say(label); },args.clean,say,{
+            serviceFor:async id=>serviceImage(await readFile(resolve(ROOT,"web",servicePaths[id])),id),
+            buildFor:async (version,modern,revision=0)=>{
+              if (!revision && version===pkg.version) return pkg.packageFor ? pkg.packageFor(modern) : pkg;
+              if (args.package) throw refuse("Resume requires the original explicitly selected package.");
+              return loadBuild(version,modern,revision);
+            },
+            allowArchived:!args.package,
+            confirmPartial:async (_,warning)=>{
+              say(warning);
+              if (!args.package) throw refuse("Specify the original --package to confirm this incomplete Factory_014 pin.");
+              return true;
+            },
+            confirmClean:async (_,warning)=>{ say(warning); return true; }
+          });
+        say("done: "+result.id.text+", verified safety copy in "+args.backupDir);
+        return 0;
+      } finally { globalThis.fetch=original; }
     }
     if (pkg.model !== dev.id.model) throw refuse(`wrong model: the pedal is a ${dev.id.text}, the package is ${pkg.product}. Nothing was sent.`);
 
@@ -278,8 +376,22 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
       if (s === "verify" || s === "write") { if (n % 250 === 0) say(`  ${s}: ${n} requests`); }
       else say(`  ${s}`);
     };
-    const link=await selectedLink(dev);
-    const reported = await new Updater(access,null,t).installOn({...dev,link},pkg.image,pkg.product,step);
+    if (reset6) await cleanBackup(dev,folder,say);
+    const updater=pinnedUpdater(new Updater(access,null,t),dev);
+    const selected=await updater.find();
+    if (layout==="LIB6" && !reset6) {
+      try { await checkRefresh(selected.link); } catch (error) { selected.link.close(); throw error; }
+    }
+    const reported=await updater.installOn(selected,pkg.image,pkg.product,step);
+    if (layout==="LIB6") {
+      const back=await updater.find();
+      try {
+        const info=await readFirmwareInfo(back.link,undefined,true);
+        if (info?.build!==pkg.build || info.version!==pkg.version || info.profile!==pkg.profile ||
+            info.layout!==pkg.layout || info.abi!==pkg.llfxAbi) throw Error("Unexpected firmware after reboot. Reset cancelled.");
+        if (reset6) await clear(back.link,say);
+      } finally { back.link.close(); }
+    }
     if (reported !== pkg.product) throw new Error(`the pedal reports ${reported}, expected ${pkg.product}`);
     say(`done: the pedal reports ${reported}.`);
     return 0;

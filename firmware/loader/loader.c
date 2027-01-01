@@ -19,7 +19,11 @@
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
 #if COMPUTE_SERVICE_LIB6
 #if FROM_V20
+#if FACTORY_015
+#define FELUCCA_ID "ota-COMPUTE-Factory_015"
+#else
 #define FELUCCA_ID "ota-COMPUTE-Factory_014"
+#endif
 #elif !COMPUTE_BACKUP
 #if COMPUTE_MODERN
 #define FELUCCA_ID "ota-COMPUTE-Stock6_004"

@@ -10,7 +10,7 @@ import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
 import {readLibrary} from "../web/lib6.js";
-import {lib6Factory} from "../web/stock-plan.js?v=backup-089-pono";
+import {lib6Factory,currentService} from "../web/stock-plan.js?v=factory-015";
 
 const root = new URL("../web/", import.meta.url);
 // A background tab can defer short JavaScript timers while MIDI still arrives.
@@ -284,6 +284,9 @@ assert.equal(el("mode-label").hidden,true);
 for (const current of [await loadBuild(rollback),await loadBuild(previousVersion),await loadBuild(previousVersion,true),
     await loadBuild(defaultBuild,true),await loadBuild(defaultBuild)]) {
   const isModern=current.profile==="Modern", stock=isModern?23:20;
+  // Optional replay of the exact images from tests/lib6_factory.mjs.
+  const guest56=process.argv[2]==="--issue56" && !isModern && current.version===defaultBuild;
+  const guestFile=name=>readFile("build/lib6-factory-legacy-eb6014-"+current.version+"--issue56/"+name);
   window.location.search="?version="+current.version;
   await (await import(new URL(entry+"&factory="+current.file,root))).ready;
   assert.equal(el("version-control").hidden,current.version===rollback);
@@ -363,7 +366,7 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
     if (frame.length===10 && frame[7]===0x40) return send(frame);
     const data=unpack7(frame.slice(1,-1)), h=data.slice(6,13), page=h[5]+256*h[6];
     let payload;
-    if (h[0]===9 && h[5]===0) payload=identified.id.text===lib6Factory ? [16,0,0,0,0,0,64] : restarted ? [16,255,1,255,255,255,255] : [0];
+    if (h[0]===9 && h[5]===0) payload=identified.id.text===currentService(lib6Factory) ? [16,0,0,0,0,0,64] : restarted ? [16,255,1,255,255,255,255] : [0];
     else if (restarted && h[0]===9 && h[5]===2) payload=[1,255];
     // QUADRAMASCHINE in the Basic Pack checks the LLFX UI 3 capability page.
     else if (restarted && h[0]===9 && page===3) payload=[1,1];
@@ -382,7 +385,7 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
       }
       payload=[];
     }
-    else if (h[0]===61 && page===65535) payload=[20,96,133,0,0,0,16,0,4];
+    else if (h[0]===61 && page===65535) payload=[20,96,guest56?235:133,0,0,0,16,0,4];
     else if (h[0]===61 && page===65534) payload=[];
     else if (h[0]===61 && page>=2048) {
       const offset=(page-2048)*4096;
@@ -414,7 +417,8 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
     raw.set(ascii.encode("ota.bin"),request+88);
     put32(request+72,stage);
     put16(request,crc16(raw.subarray(request+2,request+80)));
-    identified.id={text:lib6Factory,model:"ota-COMPUTE-Factory"};
+    if (guest56) raw.set(await guestFile("factory-stage"));
+    identified.id={text:currentService(lib6Factory),model:"ota-COMPUTE-Factory"};
     return {finished:true};
   };
   Updater.prototype.write=async (_,transfer)=>{
@@ -426,10 +430,15 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
       const pin=transfer.subarray(0x100420,0x100440);
       raw.set(pin,0xbcd00);
       raw.set(pin.map(value=>255-value),0xbcd20);
+      if (guest56) {
+        const cut=await guestFile("interrupted");
+        assert.deepEqual(raw.subarray(0xb7000),cut.subarray(0xb7000));
+        raw.set(cut);
+      }
       // A newer unrelated copy must not determine Resume's NOR geometry.
       const saved=await entries.values().next().value.getFile();
       const foreign=new Uint8Array(await saved.arrayBuffer());
-      foreign.set([20,96,235,0],8);
+      foreign.set([20,96,guest56?133:235,0],8);
       foreign.set(new Uint8Array(await crypto.subtle.digest("SHA-256",foreign.subarray(0,-32))),foreign.length-32);
       const file=new Blob([foreign]);
       file.lastModified=Date.now();
@@ -440,6 +449,10 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
     for (const [a,b] of [[isModern?0x6000:0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
       raw.set(transfer.subarray(a,b),a);
     raw.fill(255,0xba000,0xbd000);
+    if (guest56) {
+      assert.deepEqual(raw,await guestFile("resumed"));
+      console.log("PASS browser #56 Resume matches PI32 NOR after B6");
+    }
     restarted=true;
     identified.id={text:current.product,model:"BlackBox",version:976+Number(isModern)};
     identity=`COMPUTE|${current.version}|${current.profile}|LIB6|${current.llfxAbi}|${current.build}`;
@@ -605,10 +618,10 @@ for (const previous of [previousRelease,previousPublic,"0.8.1","0.8.2-dma","0.8.
   assert.equal(pkg.product,isModern ? "BlackBox_975" : "BlackBox_974");
   assert.notEqual(pkg.sha256,(isModern ? modern : current).sha256);
 }
-for (const name of [lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907","ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
+for (const name of [currentService(lib6Factory),lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907","ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled,![lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907"].includes(name));
+  assert.equal(el("resume").disabled,![currentService(lib6Factory),lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907"].includes(name));
 }
 const fallbackLinks=[
   "0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.5.2-dma2","0.5.2-dma",previousPublic,

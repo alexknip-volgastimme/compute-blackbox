@@ -196,7 +196,13 @@ fn main_run() -> Result<()> {
         // The package supplies the SPL handoff and SFC window. Check its head
         // and encrypted app directory before attributing execution to this build.
         let lo = fm1_soc::XIP_FLASH_OFFSET;
-        if image[lo..lo+0x120] != stock.flash[lo..lo+0x120]
+        // A pinned Factory transaction deliberately erases the app header.
+        // Only a RAM probe can run here, with the original physical SPL.
+        let resume = j["stock_probe"].is_string() && j["ram_service"].is_string()
+            && image[..lo] == stock.flash[..lo]
+            && image[lo..lo+4096].iter().all(|&b| b == 255)
+            && (0..32).all(|i| image[0xbcd00+i] ^ image[0xbcd20+i] == 255);
+        if (!resume && image[lo..lo+0x120] != stock.flash[lo..lo+0x120])
             || (image[..lo] != stock.flash[..lo] && j["verified_spl"] != true) {
             return Err("unverified physical SPL or app directory differs from selected FWSC".into());
         }
