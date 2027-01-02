@@ -4,6 +4,7 @@ import {startEditor} from "./editor.js?v=lib6-1";
 import {effectCapabilities} from "./llfx.js?v=editor-081";
 import {downloadModule} from "./module-library.js?v=ui-081";
 import {demoPresetControls} from "./demo-presets.js?v=preset-colors-099h";
+import {demoColors,demoDialogs} from "./demo-ui.js";
 import {demoStore} from "./demo-store.js";
 import {DemoPedal} from "./demo-pedal.js?v=lib6-1";
 
@@ -36,7 +37,7 @@ document.querySelector(".device-bar").append(reset);
 const device={...await effectCapabilities(pedal.link()),demo:true,transport:"Demo",name:"Virtual pedal",
   inputId:"compute-demo",outputId:"compute-demo",id:{text:"DEMO"}};
 const catalogUrl=new URL("./modules/catalog.json",import.meta.url);
-const editor=startEditor(()=>pedal.link(),undefined,undefined,catalogUrl);
+const editor=startEditor(()=>pedal.link(),undefined,undefined,catalogUrl,{dialogs:demoDialogs,paintColors:demoColors()});
 const views={sound:"live-editor",library:"module-library",memory:"memory-view",settings:"settings"};
 function show(name) {
   document.body.classList.remove("inspecting");
@@ -75,7 +76,9 @@ if(!storage?.loaded) {
 if(storage) {
   pedal.onChange=storage.save;
   reset.disabled=false;
-  reset.onclick=()=>{if(confirm("Reset Demo and erase all virtual banks, effects and settings?"))storage.reset();};
+  reset.onclick=async()=>{
+    if(await demoDialogs.confirm("Erase all virtual banks, effects and settings?","Reset demo","Reset"))storage.reset();
+  };
 }
 
 // Master EQ is panel-only on 0.9.4. Match the panel's three preference slots.

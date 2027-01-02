@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {edit,editorEdit,le32,presetNumber,readPreset,storageRequest,writePreset} from "./llfx.js?v=lib6-1";
 import {makeLLB,parseLLB,readBanks,exportPositions} from "./preset-banks.js?v=lib6-1";
+import {demoDialogs} from "./demo-ui.js";
 import {presetColor} from "./preset-colors.js";
 import {presetFile} from "./lib6.js";
 import {crc16} from "./pxpkg.js";
@@ -434,8 +435,8 @@ export function managePresets($,transact,readState,saveFile) {
     });
   };
   backup.onclick=()=>saveFile(JSON.stringify(journal.document),journal.name.replace(/[^\w -]/g,"_")+"-before-apply.llb");
-  keep.onclick=()=>{
-    if (!confirm("Keep the current bank and clear its recovery backup?")) return;
+  keep.onclick=async()=>{
+    if (!await demoDialogs.confirm("Keep the current bank and clear its recovery backup?","Preset recovery","Keep current bank")) return;
     localStorage.removeItem(key);
     dialog.close();
   };

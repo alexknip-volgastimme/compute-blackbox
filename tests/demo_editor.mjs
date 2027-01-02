@@ -118,6 +118,10 @@ const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHIN
   assert.deepEqual(presetColorWords,words);
   const names=firmware.match(/preset_colors\[PRESET_COLORS\]=\{([^}]+)\}/)[1].match(/"[^"]+"/g).map(JSON.parse);
   assert.deepEqual(presetColorNames,names);
+  const sceneColors=[words[10],words[6],words[9],words[15]];
+  for (const [scene,word] of sceneColors.entries())
+    await editorEdit(link,pedal.rev,edit.sceneColor,[scene,word&255,word>>8]);
+  assert.deepEqual((await liveState(link)).sceneColors,sceneColors);
   for (let i=0;i<16;++i) {
     await editorEdit(link,pedal.rev,edit.saveAs,[i+1,i,65+i]);
     await editorEdit(link,pedal.rev,edit.presetColor,[i^8]);
@@ -136,7 +140,7 @@ const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHIN
     assert.equal(presetColor(file.slice(8,-4)),i);
     await writePreset(link,20+i,pedal.bank,file);
   }
-  const sceneColors=(await liveState(link)).sceneColors, banks=await readBanks(link);
+  const banks=await readBanks(link);
   const rows=await exportPositions(link,banks[0]);
   const bank=await makeLLB("ALL COLORS",rows);
   assert.equal(bank.bank.colorHigh.length,16);

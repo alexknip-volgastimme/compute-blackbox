@@ -10,10 +10,13 @@ async function checked(response) {
     "TONE3000 request failed ("+response.status+").");
   return response;
 }
-async function authorize(format,signal) {
+async function authorize(format,signal,dialogs) {
   const client=document.querySelector('meta[name="tone3000-client-id"]').content.trim();
   if(!client) throw Error("Set the COMPUTE publishable client ID in editor.html to enable TONE3000.");
-  if(!signedIn && !confirm("Sign in to TONE3000 to import community amp captures and cabinet impulses into COMPUTE.")) return;
+  if(!signedIn) {
+    const message="Sign in to TONE3000 to import community amp captures and cabinet impulses into COMPUTE.";
+    if (!(dialogs ? await dialogs.confirm(message,"TONE3000","Sign in") : confirm(message))) return;
+  }
   const {availWidth,availHeight,availLeft=0,availTop=0}=window.screen;
   const width=Math.min(1000,availWidth), height=Math.min(800,availHeight);
   const left=Math.round(Math.max(availLeft,Math.min(window.screenX+(window.outerWidth-width)/2,availLeft+availWidth-width)));
@@ -87,12 +90,12 @@ function sourceURL(raw) {
   return url.href;
 }
 
-export async function selectTone(format,destination,signal,{cacheFiles=true}={}) {
+export async function selectTone(format,destination,signal,{cacheFiles=true,dialogs}={}) {
   if (navigator.onLine===false) throw Error("TONE3000 requires an internet connection.");
   if(busy) return;
   busy=true;
   try {
-    const auth=await authorize(format,signal);
+    const auth=await authorize(format,signal,dialogs);
     if(!auth) return;
     async function get(url) {
       if(new URL(url).origin!==origin) throw Error("Unexpected TONE3000 API origin.");

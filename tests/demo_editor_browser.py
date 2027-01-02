@@ -43,6 +43,66 @@ def check_dsp_limit(page):
     expect(limit).to_have_value("73")
 
 
+def check_scene_colors(browser):
+    page = browser.new_page(viewport={"width":1280, "height":900}, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
+    page.route("**/*", lambda route: serve(route) if route.request.url.startswith(ORIGIN+"/") else route.abort())
+    page.goto(ORIGIN+"/demo.html")
+    scenes = page.locator("#live-scenes button")
+    popup = page.locator("#demo-colors")
+    status = page.locator("#live-status")
+    chip = page.locator("#demo-preset-color")
+    expect(status).to_contain_text("Clean Space")
+    expect(chip).to_have_attribute("title", "Preset color · Yellow")
+    expect(popup).to_be_hidden()
+    scenes.nth(1).click()
+    expect(scenes.nth(1)).to_have_attribute("aria-pressed","true")
+    expect(popup).to_be_hidden()
+    scenes.nth(1).click()
+    expect(popup.locator("button:visible")).to_have_count(16)
+    page.keyboard.press("Escape")
+    expect(popup).to_be_hidden()
+    expect(status).not_to_contain_text("*")
+    values = []
+    for i, color in enumerate(["Mint","Pink","Silver","Coral"]):
+        if i==2:
+            page.set_viewport_size({"width":320,"height":800})
+        scene = scenes.nth(i)
+        scene.tap()
+        expect(scene).to_have_attribute("aria-pressed","true")
+        scene.tap()
+        expect(popup.locator("button:visible")).to_have_count(16)
+        assert popup.locator("button").evaluate_all("bs=>new Set(bs.map(b=>b.offsetTop)).size")==2
+        swatch = popup.get_by_role("button", name=color, exact=True)
+        values.append(swatch.evaluate("b=>getComputedStyle(b).backgroundColor"))
+        swatch.tap()
+        expect(popup).to_be_hidden()
+        expect(scene).to_have_css("background-color",values[i])
+        expect(status).to_contain_text("*")
+    expect(chip).to_have_attribute("title","Preset color · Yellow")
+    page.locator("#live-presets").select_option("1")
+    question = page.locator("#demo-question")
+    expect(question).to_contain_text("Discard unsaved changes")
+    question.get_by_text("Cancel").tap()
+    expect(page.locator("#live-presets")).to_have_value("0")
+    page.locator("#live-save").tap()
+    expect(status).not_to_contain_text("*")
+    page.locator("#live-presets").select_option("1")
+    expect(status).to_contain_text("Drive")
+    page.locator("#live-presets").select_option("0")
+    expect(status).to_contain_text("Clean Space")
+    for i, value in enumerate(values):
+        expect(scenes.nth(i)).to_have_css("border-bottom-color",value)
+    page.goto(ORIGIN+"/editor.html")
+    expect(page.locator("#demo-preset-color")).to_have_count(0)
+    expect(page.locator("#preset-color")).not_to_have_attribute("hidden","")
+    assert not errors, errors
+    page.close()
+    print("PASS scene and preset colors, two rows of eight, dismiss, dirty guard, save and recall")
+
+
 def check_preset_management(browser):
     page = browser.new_page(viewport={"width": 1280, "height": 900}, has_touch=True)
     errors = []
@@ -56,7 +116,7 @@ def check_preset_management(browser):
     names = page.locator("#live-preset-list")
     expect(name).to_have_value("Clean Space")
     expect(page.locator("#live-rename")).to_have_count(0)
-    order = ["#banks summary", "#open-manage-presets", "#live-name", "#preset-swatches",
+    order = ["#banks summary", "#open-manage-presets", "#live-name",
              "#live-preset-list", "#preset-save", "#live-export", "#preset-search"]
     positions = [page.locator(selector).bounding_box()["y"] for selector in order]
     assert all(a < b for a,b in zip(positions, positions[1:]))
@@ -208,6 +268,7 @@ def check_preset_management(browser):
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        check_scene_colors(browser)
         check_preset_management(browser)
         page = browser.new_page(has_touch=True, viewport={"width": 1280, "height": 900})
         errors, external = [], []
@@ -285,22 +346,32 @@ def run():
         expect(page.get_by_text("Additional effect latency may apply.")).to_have_count(1)
         check_dsp_limit(page)
         actions = page.locator("#preset-actions > summary")
-        swatches = page.locator("#preset-swatches input")
-        expect(swatches).to_have_count(16)
-        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 8
+        chip = page.locator("#demo-preset-color")
+        colors = page.locator("#demo-colors")
+        expect(chip).to_be_visible()
+        expect(page.locator("#preset-swatches")).to_be_hidden()
         page.set_viewport_size({"width":390, "height":900})
         expect(page.locator("#preset-actions")).not_to_have_attribute("open", "")
         actions.click()
-        expect(swatches.first).to_be_visible()
-        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 8
         page.set_viewport_size({"width":320, "height":900})
-        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 4
-        coral = page.get_by_role("radio", name="Coral")
-        coral.check()
-        expect(coral).to_be_checked()
+        chip.tap()
+        swatches = colors.locator("div button")
+        expect(swatches).to_have_count(16)
+        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetTop)).size") == 2
+        assert colors.evaluate("el=>el.getBoundingClientRect().right<=innerWidth")
+        colors.get_by_role("button", name="Coral").tap()
+        expect(chip).to_have_attribute("title", "Preset color · Coral")
+        expect(colors).to_be_hidden()
         page.locator("#live-copy").click()
         expect(page.locator("#save-as-color")).to_have_value("15")
-        expect(page.locator("#save-as-color option")).to_have_count(16)
+        page.locator("#save-as-dialog .demo-color-chip").tap()
+        page.keyboard.press("Escape")
+        expect(page.locator("#save-as-dialog")).to_be_visible()
+        expect(colors).to_be_hidden()
+        page.locator("#save-as-dialog .demo-color-chip").tap()
+        colors.get_by_role("button", name="Mint").tap()
+        expect(page.locator("#save-as-color")).to_have_value("10")
+        expect(chip).to_have_attribute("title", "Preset color · Coral")
         page.locator("#save-as-cancel").click()
         actions.click()
         page.set_viewport_size({"width":1280, "height":900})
@@ -324,8 +395,8 @@ def run():
         expect(page.locator(".tile.on .tl").nth(1)).to_have_text("JVM AMP")
         page.locator("#sound-undo").click()
         expect(page.locator(".tile.on .tl").nth(2)).to_have_text("CABINET")
-        page.once("dialog",lambda d:d.accept())
         page.get_by_role("button",name="Reset demo").click()
+        page.locator("#demo-question button[type=submit]").click()
         page.wait_for_load_state()
         expect(page.locator(".tile.on")).to_have_count(3)
         page.reload()
@@ -415,8 +486,8 @@ def run():
         expect(setup).to_contain_text("FOOT SOURCE")
         expect(setup).to_contain_text("FOOT CC")
         expect(setup.get_by_role("button",name="Learn")).to_be_disabled()
-        page.once("dialog",lambda d:d.accept())
         page.get_by_role("button",name="Reset demo").click()
+        page.locator("#demo-question button[type=submit]").click()
         page.wait_for_load_state()
         expect(page.locator(".tile.on")).to_have_count(3)
         page.locator(".empty-range").first.click()
@@ -454,8 +525,8 @@ def run():
             expect(page.locator('#block [aria-label="GLIDE"]:visible')).to_have_count(int(mode))
             expect(page.locator('#block [aria-label="VOICE A"]')).to_have_attribute("aria-valuetext",interval)
             expect(page.locator('#block [aria-label="VOICE B"]')).to_have_attribute("aria-valuetext","OFF")
-        page.once("dialog",lambda d:d.accept())
         page.get_by_role("button",name="Reset demo").click()
+        page.locator("#demo-question button[type=submit]").click()
         page.wait_for_load_state()
         expect(page.locator(".tile.on")).to_have_count(3)
         page.locator(".empty-range").first.click()
@@ -507,8 +578,8 @@ def run():
         page.set_viewport_size({"width":1280,"height":900})
         merge.click()
         expect(page.get_by_role("slider",name="VOL A",exact=True)).to_have_value("51")
-        page.once("dialog",lambda d:d.accept())
         page.get_by_text("Remove parallel", exact=True).click()
+        page.locator("#demo-question button[type=submit]").click()
         expect(page.locator(".junction")).to_have_count(0)
         page.locator('[data-slot="0"] .tsel').click()
         comp=page.get_by_role("slider",name="COMP",exact=True)
@@ -563,10 +634,10 @@ def run():
         expect(page.locator("#live-status")).not_to_contain_text("*")
         # Exercise the actual popup, callback, import dialog, converter and demo storage
         # using a synthetic API response, not real TONE3000 credentials or models.
-        page.on("dialog", lambda message: message.accept())
         page.get_by_text("+ ADD FX",exact=True).first.click()
         expect(page.locator("#add-nam")).to_be_visible()
         page.locator("#add-nam").click()
+        page.locator("#demo-question button[type=submit]").click()
         expect(page.locator("#tone-import h3")).to_have_text("Demo A")
         page.get_by_role("button",name="Import to demo").click()
         expect(page.locator(".tile.on").filter(has_text="NAM Demo A")).to_have_count(1)
@@ -585,6 +656,7 @@ def run():
         assert page.evaluate("caches.keys().then(keys=>!keys.includes('compute-tone3000-files-v1'))")
         assert page.evaluate("hardwareCalls")==0 and not errors and not external,(errors,external)
         page.get_by_role("button",name="Reset demo").click()
+        page.locator("#demo-question button[type=submit]").click()
         page.wait_for_load_state()
         expect(page.locator("#state")).to_have_text("DEMO · Virtual pedal connected")
         expect(page.locator(".tile.on").filter(has_text="OPTO COMP")).to_have_count(0)

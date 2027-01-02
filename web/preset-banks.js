@@ -134,38 +134,44 @@ export async function importPositions(link,row,name,positions) {
   if(!bytes.length) return change(link,1,row,enc.encode(name));
   return importBankRows(link,bytes,[...command(7,row),...le32(crc32(bytes)),...enc.encode(name)]);
 }
-export function bankControls($,transact,modules,catalog=()=>[],maintenanceMute=()=>false) {
+export function bankControls($,transact,modules,catalog=()=>[],maintenanceMute=()=>false,dialogs) {
   const panel=$("banks");
   if(!panel) return ()=>{};
   const select=$("bank-list");
   let banks=[],current,key=null;
-  function nameFor(value,except) {
+  const ask=dialogs?.confirm ?? (message=>window.confirm(message));
+  function nameFor(value,except,action) {
+    const available=name=>!banks.some(b=>b!==except && b.name.toUpperCase()===name.toUpperCase());
+    if (dialogs) return dialogs.name(action==="Create"?"New bank":action+" bank",action,value,31,text=>{
+      if (!validName(text.trim())) return "Use 1–31 printable ASCII characters.";
+      if (!available(text.trim())) return "A bank with this name already exists.";
+    }).then(name=>name?.trim());
     for(;;) {
       const name=prompt("Bank name · up to 31 printable ASCII characters",value);
       if(name===null) return;
       value=name.trim();
-      if(validName(value) && !banks.some(b=>b!==except && b.name.toUpperCase()===value.toUpperCase())) return value;
+      if(validName(value) && available(value)) return value;
       alert("Choose a different name using printable ASCII characters.");
     }
   }
-  const dirty=b=>!b.dirty || !b.policy || confirm("Discard unsaved changes and switch banks?");
-  select.onchange=()=>{
+  const dirty=b=>!b.dirty || !b.policy || ask("Discard unsaved changes and switch banks?","Switch bank","Discard and switch");
+  select.onchange=async()=>{
     const row=banks[Number(select.value)];
     select.value=current.index;
-    if(row===current || !dirty(current)) return;
+    if(row===current || !await dirty(current)) return;
     transact(link=>selectBank(link,row));
   };
-  $("bank-new").onclick=()=>{
-    const name=nameFor("New bank");
+  $("bank-new").onclick=async()=>{
+    const name=await nameFor("New bank",null,"Create");
     if(name) transact(link=>change(link,1,banks.find(b=>!b.uid),enc.encode(name)));
   };
-  $("bank-rename").onclick=()=>{
-    const name=nameFor(current.name,current);
+  $("bank-rename").onclick=async()=>{
+    const name=await nameFor(current.name,current,"Rename");
     if(name && name!==current.name) transact(link=>renameBank(link,current,name));
   };
-  $("bank-delete").onclick=()=>{
+  $("bank-delete").onclick=async()=>{
     const old=current;
-    if(!confirm("Delete "+old.name+" and "+old.count+" saved presets? This cannot be undone.") || !dirty(old)) return;
+    if(!await ask("Delete "+old.name+" and "+old.count+" saved presets? This cannot be undone.","Delete bank","Delete") || !await dirty(old)) return;
     transact(async link=>{
       await selectBank(link,banks[0]);
       const next=await readBanks(link);
@@ -204,8 +210,8 @@ export function bankControls($,transact,modules,catalog=()=>[],maintenanceMute=(
       const ir=bank.irSlots.length ? await installedEffects(link,true,12) : [];
       for(const slot of bank.irSlots) if(!available(ir,slot)) missing.push("CAB IR · slot "+slot);
       const message=missing.length ? "Missing resources\n"+missing.join("\n") : "";
-      if(message && !confirm(message+"\nImport anyway? Their parameters will be kept.")) return;
-      const name=nameFor(bank.name);
+      if(message && !await ask(message+"\nImport anyway? Their parameters will be kept.","Import bank","Import anyway")) return;
+      const name=await nameFor(bank.name,null,"Import");
       if(name) {
         await importPositions(link,banks.find(b=>!b.uid),name,bank.positions);
         return "Imported "+name+". "+message;
