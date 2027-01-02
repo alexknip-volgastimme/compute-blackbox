@@ -18,7 +18,17 @@ document.addEventListener("keydown",event=>{
     toggle.focus();
   }
 });
-globalThis.matchMedia?.("(max-width:700px)").addEventListener("change",closeTools);
+const mobile=globalThis.matchMedia?.("(max-width:700px)");
+if (mobile) {
+  const install=document.getElementById("install-web-app");
+  const footer=install.parentElement;
+  function placeInstall() {
+    closeTools();
+    (mobile.matches ? tools : footer).append(install);
+  }
+  placeInstall();
+  mobile.addEventListener("change",placeInstall);
+}
 
 if(new URLSearchParams(location.search).get("demo")==="1")
   await import("./demo-page.js?v=lib6-1");

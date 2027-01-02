@@ -298,9 +298,10 @@ footer {padding:10px 0}
  #tools-toggle[aria-expanded=false]+nav {display:none}
  .appbar>#editor-tools {position:absolute;z-index:5;right:0;top:50px;flex-direction:column;align-items:stretch;gap:0;
    background:var(--surface);border:1px solid var(--line);box-shadow:0 6px 16px #0009}
- #editor-tools a {display:flex;align-items:center;min-height:44px;padding:0 14px}
- #editor-tools a+a {border-top:1px solid var(--line)}
- #editor-tools a:hover {background:var(--steel)}
+ #editor-tools #install-web-app {border:0;background:transparent}
+ #editor-tools a,#editor-tools #install-web-app {display:flex;align-items:center;min-height:44px;padding:0 14px}
+ #editor-tools a+a,#editor-tools #install-web-app {border-top:1px solid var(--line)}
+ #editor-tools a:hover,#editor-tools #install-web-app:hover {background:var(--steel)}
  .tabs {order:3;flex-basis:100%}
  #editor-view .tabs :is(button,a) {flex:1;justify-content:center;min-height:40px;padding:4px}
  #live-controls,#settings {grid-template-columns:minmax(0,1fr)}
