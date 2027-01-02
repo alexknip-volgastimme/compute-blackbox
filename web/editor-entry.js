@@ -18,7 +18,7 @@ document.addEventListener("keydown",event=>{
     toggle.focus();
   }
 });
-matchMedia("(max-width:700px)").addEventListener("change",closeTools);
+globalThis.matchMedia?.("(max-width:700px)").addEventListener("change",closeTools);
 
 if(new URLSearchParams(location.search).get("demo")==="1")
   await import("./demo-page.js?v=lib6-1");
