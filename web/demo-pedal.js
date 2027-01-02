@@ -3,6 +3,7 @@
 // Uses the same LLFX file validation and editor messages as the real client.
 import {describeModule} from "./llfx-description.js?v=tempo-1";
 export {describeModule};
+import {presetColor,presetColorWords,setPresetColor} from "./preset-colors.js";
 import {midiDefaults} from "./midi-defaults.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {presetFile,checkPreset,upgradeLLP,validMicroBank} from "./lib6.js";
@@ -32,7 +33,7 @@ function pack(bytes,p,n) {
   }
 }
 const matches=(values,ref,mask,value)=>!ref || (mask ? !!(value&(1<<values[ref-1])) : values[ref-1]===value);
-const palette=[0xffe0,0xfd20,0x07ff,0x2dff,0x87e0,0xa11f,0xf81f,0xfca0];
+const legacyPalette=[0xffe0,0xfd20,0x07ff,0x2dff,0x87e0,0xa11f,0xf81f,0xfca0];
 
 function controlValues(module,instance) {
   const values=instance.values.slice(), seq=module.layout?.sequence;
@@ -57,7 +58,7 @@ import {categoryName} from "./module-library.js?v=ui-081";
 import {auto,before,checkMix,defaults,insert,insertion,room,transfer,validateRoute} from "./split-merge.js?v=editor-081";
 function fresh(name="Demo") {
   return {name,maps:Array(8).fill(null),color:0,scene:0,parallel:0,pre:0,mid:1,end:2,mode:1,mix:defaults(1),manual:0,balance:50,latency:0,limit:85,bpm:120,overclock:0,usbSend:0,usbReturn:0,gate:[0,0,0,0],
-    slots:Array(16).fill(null),sceneColors:[palette[0],palette[1],palette[2],palette[3]]};
+    slots:Array(16).fill(null),sceneColors:legacyPalette.slice(0,4)};
 }
 function instance(m) {return {id:m.id,values:m.params.map(p=>p.value),enabled:[true,true,true,true]};}
 
@@ -178,16 +179,16 @@ export class DemoPedal {
     v.setUint16(34,w.slots.reduce((mask,x,i)=>x && (x.opaque || !this.modules.has(x.id))?mask|(1<<i):mask,0),true);
     b.set(fixed(w.name,17),36);w.slots.forEach((m,i)=>v.setUint32(53+i*4,m?.id||0,true));
     b.set([w.bpm,this.midiBpm|(this.midiClock<<1)|(this.midiThru<<3)|(this.latencyOverride<<4)|128,w.bpm],117);
-    if (index===8 || index===12 || index===14) {
+    if (index===8 || index===12 || index===14 || index===15) {
       b[18]|=128; b[19]|=w.pre<<3; b[23]|=w.mid<<3; b[24]|=w.end<<3; b[52]=w.balance;
-      if (index===14) b[17]|=(w.usbSend<<2)|(w.usbReturn<<4);
+      if (index>=14) b[17]|=(w.usbSend<<2)|(w.usbReturn<<4);
       if (index>=12) {
         b[18]|=64|(w.mode<<1)|(w.manual<<3);
         b.set([this.free,...w.mix.slice(0,3)],12);
         b[52]=w.mix[3];
       }
     }
-    b.set([w.color,w.overclock,this.longTapMute,this.sceneCc|(this.dirty?128:0)],128);
+    b.set([index===15 ? w.color : w.color&7,w.overclock,this.longTapMute,this.sceneCc|(this.dirty?128:0)],128);
     return b;
   }
   directory(cursor,extended,ir=false) {
@@ -311,7 +312,7 @@ export class DemoPedal {
         if(data.length!==2 || i>2 || data[1]>2)throw Error("Invalid USB routes");
         w.usbSend=i;w.usbReturn=data[1];break;
       case edit.overclock: w.overclock=i;break;
-      case edit.presetColor: w.color=i;break;
+      case edit.presetColor: if(i>=presetColorWords.length) throw Error("Invalid preset color.");w.color=i;break;
       case edit.sceneColor: w.sceneColors[i]=get16(data,1);break;
       case edit.copyCustom: {
         const seq=m?.layout?.sequence;if(!seq||seq.pattern<0)break;
@@ -364,7 +365,7 @@ export class DemoPedal {
       Object.assign(p,{parallel,mode:mode||3,pre:raw[426]>>3,mid:mode||code?raw[430]>>3:1,end:mode||code?raw[431]>>3:2,
         manual:mode?raw[424]>>4&1:Number(b!==50),mix:mode?[code|((raw[424]&32)<<2),...raw.slice(1245)]:[100-b,100,b,100]});
     }
-    Object.assign(p,{raw,scene:raw[424]&3,bpm:raw[435]<=1?120:raw[435],color:raw[434]>>3&7,overclock:raw[434]>>6,
+    Object.assign(p,{raw,scene:raw[424]&3,bpm:raw[435]<=1?120:raw[435],color:presetColor(raw),overclock:raw[434]>>6,
       usbSend:raw[432]&16?2:raw[434]&1,usbReturn:raw[432]&32?1:(raw[435]<=1?raw[435]:raw[434]&2)?2:0,
       limit:raw[427],latency:raw[426]&7,gate:[raw[428],raw[429],raw[430]&7,raw[431]&7],
       sceneColors:p.sceneColors.map((_,j)=>get16(raw,436+2*j)),slots:p.slots.map((_,k)=>this.decodeSlot(raw,k))});
@@ -381,7 +382,8 @@ export class DemoPedal {
     const raw=p.raw?.slice()??new Uint8Array(1248),name=fixed(p.name,16);
     raw[424]=p.scene;raw[427]=p.limit;raw[435]=p.bpm;
     raw[432]=(raw[432]&~48)|(p.usbSend===2?16:0)|(p.usbReturn===1?32:0);
-    raw[434]=(raw[434]&4)|(p.usbSend===1?1:0)|(p.usbReturn===2?2:0)|(p.color<<3)|(p.overclock<<6);
+    raw[434]=(raw[434]&4)|(p.usbSend===1?1:0)|(p.usbReturn===2?2:0)|(p.overclock<<6);
+    setPresetColor(raw,p.color);
     raw[426]=p.latency;raw.set(p.gate,428);
     p.sceneColors.forEach((v,i)=>raw.set(u16(v),436+i*2));
     if(p.raw && !p.routeEdited) {
@@ -533,8 +535,12 @@ export class DemoPedal {
     } else if(action===6 && b) {
       const row=b.presets.map((x,k)=>x&&[k,x]).filter(Boolean)[data[10]];
       if(!row)throw Error("Missing preset.");
-      const [slot,preset]=row,off=get16(data,11);
-      if(!off)this.readRow=Uint8Array.of(slot,...this.storedPreset(preset));
+      const [slot,preset]=row,offset=get16(data,11),off=offset&0x7fff;
+      if(!off) {
+        const raw=this.storedPreset(preset);
+        if(!(offset&0x8000)) setPresetColor(raw,preset.color&7);
+        this.readRow=Uint8Array.of(slot,...raw);
+      }
       const part=this.readRow.slice(off,off+128);
       if(off+128>=this.readRow.length)this.readRow=null;
       return part;
@@ -553,7 +559,9 @@ export class DemoPedal {
       case 33: case 45: {
         if(get32(data)!==this.bank || !this.presets[index])return Uint8Array.of(5);
         const off=get16(data,4);
-        result=presetFile(this.storedPreset(this.presets[index])).subarray(off,off+128);break;
+        const preset=this.presets[index],raw=this.storedPreset(preset);
+        if(data[6]!==1) setPresetColor(raw,preset.color&7);
+        result=presetFile(raw).subarray(off,off+128);break;
       }
       case 52: {
         if(get32(data,1)!==this.bank || this.transfer?.pos!==index)return Uint8Array.of(5);
@@ -574,14 +582,17 @@ export class DemoPedal {
       case 51:
         if(this.transfer?.pos!==index)return Uint8Array.of(5);
         this.setMicro(this.transfer.bytes);this.transfer=null;break;
-      case 9: result=index===3?[1,1]:index===2?[1,255]:[16,255,1,255,255,255,58];break;
+      case 9: result=index===3?[1,65]:index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
         if(index>=9 && index<=11 || index===13)result=[...this.globalCc.slice(0,8),0,0,0,...w.maps.flatMap(m=>m ? [m[1]===256?129:1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8)),...(index===13 ? this.globalCc.slice(8):[])];
         else if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
         else result=data.length&&get32(data)===this.rev?empty:this.state(index);
         break;
       case 37:
-        if(index===40)result=[...palette.flatMap(u16),...this.presets.map(p=>p?.color||0)];
+        if(index===40 || index===41) {
+          const palette=index===40 ? legacyPalette : presetColorWords;
+          result=[...palette.flatMap(u16),...this.presets.map(p=>(p?.color||0)&(palette.length-1))];
+        }
         else if(index>=256) {let first=index-256;const rows=[];while(first<40&&rows.length<6){const p=this.presets[first];if(p)rows.push([first,...fixed(p.name,17)]);first++;}result=[first,...rows.flat()];}
         else result=this.presets.slice(index,index+6).flatMap(p=>[p?1:0,...fixed(p?.name||"",17)]);
         break;

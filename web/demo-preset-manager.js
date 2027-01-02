@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {edit,editorEdit,le32,presetNumber,readPreset,storageRequest,writePreset} from "./llfx.js?v=lib6-1";
 import {makeLLB,parseLLB,readBanks,exportPositions} from "./preset-banks.js?v=lib6-1";
+import {presetColor} from "./preset-colors.js";
 import {presetFile} from "./lib6.js";
 import {crc16} from "./pxpkg.js";
 
@@ -24,7 +25,7 @@ export async function renameSavedPreset(link,readState,expected,slot,name,{fromT
   };
   await check();
   // On LIB6 read the last played scene along with the portable sound.
-  const file=await readPreset(link,slot+1,expected.bank,45);
+  const file=await readPreset(link,slot+1,expected.bank,45,link.demo);
   const oldName=presetName(file.subarray(8,-4));
   if (name!==oldName) {
     file.set(renameRecord(file.subarray(8,-4),name),8);
@@ -265,7 +266,7 @@ export function managePresets($,transact,readState,saveFile) {
           buttons();
           updateTargets();
         },ondblclick:()=>editName(slot)});
-      if (row) name.style.color=palette[row.record[434]>>3&7]??"";
+      if (row) name.style.color=palette[presetColor(row.record)]??"";
       const item=element("li",{className:"manage-preset-slot"},pick,name);
       item.dataset.slot=slot;
       if (row && row.origin===snapshot.state.active) item.setAttribute("aria-current","true");

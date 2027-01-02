@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {firmwareVersion} from "./firmware-version.js?v=1";
 import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {effectCapabilities,editorExtensions} from "./llfx.js?v=editor-081";
+import {effectCapabilities,editorExtensions,presetColorExtension} from "./llfx.js?v=editor-081";
 
 export const minimumFirmware="0.8.0-alpha";
 const [minMajor,minMinor,minPatch]=firmwareVersion(minimumFirmware);
@@ -29,5 +29,5 @@ export async function identifyEditor(selected,link) {
   const extensions=layout==="LIB6" ? await editorExtensions(link) : 0;
   if ((extensions&40)===40) throw Error("Storage needs recovery. Open Installer and reconnect via USB.");
   selected.otaPending=(extensions&24)===24;
-  Object.assign(selected,caps,{firmwareInfo:info,smartGate:!!(extensions&2),maintenanceMute:!!(extensions&4)});
+  Object.assign(selected,caps,{firmwareInfo:info,smartGate:!!(extensions&2),maintenanceMute:!!(extensions&4),extendedColors:!!(extensions&presetColorExtension)});
 }

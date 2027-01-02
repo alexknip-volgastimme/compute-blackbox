@@ -284,6 +284,26 @@ def run():
             "PRESET","AUTO SAFE","1.8 ms","3.1 ms","5.8 ms"]
         expect(page.get_by_text("Additional effect latency may apply.")).to_have_count(1)
         check_dsp_limit(page)
+        actions = page.locator("#preset-actions > summary")
+        swatches = page.locator("#preset-swatches input")
+        expect(swatches).to_have_count(16)
+        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 8
+        page.set_viewport_size({"width":390, "height":900})
+        expect(page.locator("#preset-actions")).not_to_have_attribute("open", "")
+        actions.click()
+        expect(swatches.first).to_be_visible()
+        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 8
+        page.set_viewport_size({"width":320, "height":900})
+        assert swatches.evaluate_all("els=>new Set(els.map(e=>e.offsetLeft)).size") == 4
+        coral = page.get_by_role("radio", name="Coral")
+        coral.check()
+        expect(coral).to_be_checked()
+        page.locator("#live-copy").click()
+        expect(page.locator("#save-as-color")).to_have_value("15")
+        expect(page.locator("#save-as-color option")).to_have_count(16)
+        page.locator("#save-as-cancel").click()
+        actions.click()
+        page.set_viewport_size({"width":1280, "height":900})
         def add_amp():
             page.locator(".empty-range").first.click()
             page.locator(".add-result").filter(has_text="JVM AMP").first.click()

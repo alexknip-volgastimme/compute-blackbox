@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {presetColor,presetColorNames,presetColorWords,setPresetColor} from "../web/preset-colors.js";
+import {makeLLB,parseLLB,readBanks,exportPositions,importPositions,selectBank} from "../web/preset-banks.js";
 import {controlCache,controlKey,controlRecord} from "../web/control-cache.js";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {liveState,effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,microList,microRequest,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
+import {liveState,effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,microList,microRequest,editorNames,editorColors,readPreset,writePreset,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
 
 import {localModule} from "../web/nam.js";
 import {encodeCab} from "../web/cab-wav.js";
 
 import {applyPresetBank,planPresetWrites,readPresetBank,renameRecord,renameSavedPreset} from "../web/demo-preset-manager.js";
-import {makeLLB,parseLLB} from "../web/preset-banks.js";
 import {presetFile} from "../web/lib6.js";
-import {writePreset} from "../web/llfx.js?v=lib6-1";
 
 {
   const pedal=new DemoPedal(), link=pedal.link();
@@ -27,6 +27,7 @@ import {writePreset} from "../web/llfx.js?v=lib6-1";
   raw[416]=raw[420]=1;
   raw.set([7,161,0,68,1,73,13,13,48,0,45,138],424); // Scene, routing, Gate, USB, color.
   raw.set([103,95,111],1245);
+  setPresetColor(raw,15);
   const record=renameRecord(raw,"Original");
   const save=async (slot,bytes)=>writePreset(link,slot+1,(await read(link)).bank,presetFile(bytes));
   await save(0,record);
@@ -38,6 +39,7 @@ import {writePreset} from "../web/llfx.js?v=lib6-1";
   const afterRename=await snapshot();
   assert.deepEqual(afterRename.positions[0],renamed);
   assert.equal(afterRename.state.bpm,150);
+  assert.equal(afterRename.state.color,15);
   assert(afterRename.state.dirty);
   await editorEdit(link,(await read(link)).rev,edit.load,[0]);
 
@@ -108,6 +110,47 @@ const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHIN
     assert.equal((await liveState(device,null,version==="0.9.6",version)).usbReturn,undefined);
   const saved=await liveState(device,null,true,"0.9.7");
   assert.deepEqual([saved.usbSend,saved.usbReturn],[2,2]);
+}
+{
+  const pedal=new DemoPedal(), link=pedal.link();
+  const firmware=await readFile(new URL("../firmware/core/m7_store.h",import.meta.url),"utf8");
+  const words=firmware.match(/preset_palette\[PRESET_COLORS\]=\{([^}]+)\}/)[1].match(/0x[0-9a-f]+/g).map(Number);
+  assert.deepEqual(presetColorWords,words);
+  const names=firmware.match(/preset_colors\[PRESET_COLORS\]=\{([^}]+)\}/)[1].match(/"[^"]+"/g).map(JSON.parse);
+  assert.deepEqual(presetColorNames,names);
+  for (let i=0;i<16;++i) {
+    await editorEdit(link,pedal.rev,edit.saveAs,[i+1,i,65+i]);
+    await editorEdit(link,pedal.rev,edit.presetColor,[i^8]);
+    await editorEdit(link,pedal.rev,edit.presetColor,[i]);
+    await editorEdit(link,pedal.rev,edit.save,[i+1]);
+  }
+  const extended=await editorColors(link,pedal.rev), fallback=await editorColors(link,pedal.rev,false);
+  assert.equal(extended.palette.length,16);
+  assert.deepEqual([...extended.slots.slice(1,17)],Array.from({length:16},(_,i)=>i));
+  assert.deepEqual([...fallback.slots.slice(1,17)],Array.from({length:16},(_,i)=>i&7));
+  for (let i=0;i<16;++i) {
+    await editorEdit(link,pedal.rev,edit.load,[i+1]);
+    assert.equal((await liveState(link)).color,i);
+    assert.equal((await liveState(link,null,true,"0.9.9g",false)).color,i&7);
+    const file=await readPreset(link,i+2,pedal.bank,33,true);
+    assert.equal(presetColor(file.slice(8,-4)),i);
+    await writePreset(link,20+i,pedal.bank,file);
+  }
+  const sceneColors=(await liveState(link)).sceneColors, banks=await readBanks(link);
+  const rows=await exportPositions(link,banks[0]);
+  const bank=await makeLLB("ALL COLORS",rows);
+  assert.equal(bank.bank.colorHigh.length,16);
+  const decoded=await parseLLB(bank);
+  assert.deepEqual(decoded.positions,rows);
+  await importPositions(link,banks[1],decoded.name,decoded.positions);
+  await selectBank(link,(await readBanks(link))[1]);
+  for (let i=0;i<16;++i) {
+    await editorEdit(link,pedal.rev,edit.load,[19+i]);
+    const state=await liveState(link);
+    assert.equal(state.color,i);
+    assert.deepEqual(state.sceneColors,sceneColors);
+  }
+  console.log("PASS 16 demo colors, old wire fallback, LLP transfer, LLB and bank recall");
 }
 const pedal=new DemoPedal(), link=pedal.link();
 const caps=await effectCapabilities(link);
