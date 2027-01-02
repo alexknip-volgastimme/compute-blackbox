@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 16 16" role="img" aria-label="COMPUTE">
-  <rect width="16" height="16" rx="3" fill="#ffcf00"/>
-  <path fill="#000000" transform="translate(5 2) scale(2)" d="M1 0h2v1H1zM0 1h1v4h2v1H0z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 192 192" role="img" aria-label="COMPUTE">
+  <rect width="192" height="192" rx="36" fill="#ffcf00"/>
+  <path fill="#000000" shape-rendering="crispEdges" d="M85 30h44v22H85zM63 52h22v88h44v22H63z"/>
 </svg>
