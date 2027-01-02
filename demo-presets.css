@@ -27,7 +27,7 @@
 #editor-view .preset-title-name {display:inline;text-align:left;overflow-wrap:anywhere;min-height:32px;
   padding:0 3px;border-color:transparent;background:transparent;font:inherit;color:inherit}
 #editor-view .preset-title-name:hover {background:var(--surface);border-color:var(--line)}
-.preset-title-name::after {content:"✎";margin-inline-start:.35em;color:var(--dim);font:500 .9rem var(--control-font)}
+.preset-title-name::after {content:"✎";margin-inline-start:.35em;color:var(--dim);font:normal .9rem system-ui,sans-serif}
 #editor-view input.preset-inline,#manage-presets input.preset-inline {
   width:18ch;min-width:0;font:normal 1.28rem/1.12 var(--compute-font)
 }
