@@ -267,12 +267,12 @@
     },
     {
       "id": 1196181844,
-      "version": 12,
+      "version": 13,
       "name": "GLITSCHMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "ad677e5a4aa0da9c7761b31d83e46f551489fe0aa95fb822a121949cde69fee4",
+      "sha256": "6e62af2426b1b565c029ac0ca9e257b21de6446f2e7c79f33a7e909c501846bf",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.8.8"

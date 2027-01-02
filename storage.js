@@ -467,7 +467,7 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="9d5ebf6b7218022cc9287d597c19eb78de8387a88b489b46ab45a320486bc5a8";
+const basicManifestSHA256="9a024e69913253c99621590cb107e6e41979805303012791cb66207c8cb8c9f7";
 export async function basicFiles(version,abi) {
   // Installer calls supply the target ABI. A version alone selects an offline archive.
   const legacy=abi ? abi!=="1.6" : version!==undefined;
