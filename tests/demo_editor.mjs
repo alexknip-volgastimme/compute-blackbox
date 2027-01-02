@@ -8,6 +8,76 @@ import {liveState,effectCapabilities,editorState,editorSlot,editorDefinition,edi
 import {localModule} from "../web/nam.js";
 import {encodeCab} from "../web/cab-wav.js";
 
+import {applyPresetBank,planPresetWrites,readPresetBank,renameRecord,renameSavedPreset} from "../web/demo-preset-manager.js";
+import {makeLLB,parseLLB} from "../web/preset-banks.js";
+import {presetFile} from "../web/lib6.js";
+import {writePreset} from "../web/llfx.js?v=lib6-1";
+
+{
+  const pedal=new DemoPedal(), link=pedal.link();
+  const read=l=>liveState(l);
+  const snapshot=()=>readPresetBank(link,read);
+  const raw=pedal.encode(pedal.working);
+  raw.set([0x51,0x52,0x53,0x54],32); // Unknown LLFX.
+  raw.set([91,0,90,52],52); // Wide opaque snapshot.
+  raw[491]=173;
+  raw.set([2,62,0,250],0);
+  raw.set([3,5,16,96],1212);
+  raw[1244]=1;
+  raw[416]=raw[420]=1;
+  raw.set([7,161,0,68,1,73,13,13,48,0,45,138],424); // Scene, routing, Gate, USB, color.
+  raw.set([103,95,111],1245);
+  const record=renameRecord(raw,"Original");
+  const save=async (slot,bytes)=>writePreset(link,slot+1,(await read(link)).bank,presetFile(bytes));
+  await save(0,record);
+  await editorEdit(link,(await read(link)).rev,edit.load,[0]);
+  const working=await read(link);
+  await editorEdit(link,working.rev,edit.bpm,[150]);
+  await renameSavedPreset(link,read,await read(link),0,"Renamed",{fromTitle:true});
+  const renamed=renameRecord(record,"Renamed");
+  const afterRename=await snapshot();
+  assert.deepEqual(afterRename.positions[0],renamed);
+  assert.equal(afterRename.state.bpm,150);
+  assert(afterRename.state.dirty);
+  await editorEdit(link,(await read(link)).rev,edit.load,[0]);
+
+  const holes=await snapshot();
+  const move=holes.positions.slice();
+  move[39]=move[0];move[0]=null;
+  await applyPresetBank(link,read,holes,move,39,{relocated:true});
+  assert.equal((await read(link)).active,39);
+  assert.deepEqual((await snapshot()).positions,move);
+
+  const full=move.map((row,i)=>row??renameRecord(record,"Preset "+i));
+  await applyPresetBank(link,read,await snapshot(),full,39);
+  const savedFull=await snapshot();
+  assert.equal(savedFull.positions.filter(Boolean).length,40);
+  assert.deepEqual(savedFull.positions,full);
+  assert.deepEqual(planPresetWrites(savedFull.row,full,full),[]);
+  Object.defineProperty(pedal,"free",{value:0});
+  const reordered=full.slice();
+  [reordered[0],reordered[39]]=[full[39],full[0]];
+  assert.deepEqual(planPresetWrites({...savedFull.row,free:0},full,reordered),[0,39]);
+  await applyPresetBank(link,read,savedFull,reordered,0,{relocated:true});
+  assert.equal((await read(link)).active,0);
+  assert.deepEqual((await snapshot()).positions,reordered);
+
+  const sparse=reordered.map((row,i)=>[0,3,7].includes(i)?row:null);
+  await applyPresetBank(link,read,await snapshot(),sparse,0);
+  const freeLimit=await snapshot();
+  const tooLarge=sparse.slice();
+  tooLarge[8]=sparse[7];
+  await assert.rejects(applyPresetBank(link,read,freeLimit,tooLarge,0),/Not enough free memory/);
+  assert.deepEqual((await snapshot()).positions,sparse);
+  const compacted=Array.from({length:40},(_,i)=>sparse.filter(Boolean)[i]??null);
+  await applyPresetBank(link,read,freeLimit,compacted,0);
+  assert.deepEqual((await snapshot()).positions,compacted);
+  const backup=await makeLLB("DEFAULT",reordered);
+  assert.deepEqual((await parseLLB(backup)).positions,reordered);
+
+  console.log("PASS all 40 slots, opaque LLP6 bytes, active relocation, zero-space swap and compact");
+}
+
 const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
 const archive=new URL("../../archive/llfx/legacy/",root);

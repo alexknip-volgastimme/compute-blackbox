@@ -3,6 +3,7 @@
 import {startEditor} from "./editor.js?v=lib6-1";
 import {effectCapabilities} from "./llfx.js?v=editor-081";
 import {downloadModule} from "./module-library.js?v=ui-081";
+import {demoPresetControls} from "./demo-presets.js";
 import {demoStore} from "./demo-store.js";
 import {DemoPedal} from "./demo-pedal.js?v=lib6-1";
 
@@ -105,4 +106,5 @@ function renderEQ() {
 picker.onchange=()=>{pedal.eq.selected=+picker.value;renderEQ();storage?.save();};
 eq.append(title,picker,fields);$("settings").append(eq);renderEQ();
 $("state").textContent="DEMO · Virtual pedal connected";
+demoPresetControls(pedal,editor,device);
 editor.update(device,false);

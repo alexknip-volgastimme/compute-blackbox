@@ -43,9 +43,138 @@ def check_dsp_limit(page):
     expect(limit).to_have_value("73")
 
 
+def check_preset_management(browser):
+    page = browser.new_page(viewport={"width": 1280, "height": 900}, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", lambda route: serve(route) if route.request.url.startswith(ORIGIN+"/") else route.abort())
+    page.goto(ORIGIN+"/demo.html")
+    expect(page.locator("#live-status")).to_contain_text("Clean Space")
+
+    # Renaming another row does not recall it or discard the live sound.
+    bpm = page.locator("#live-bpm")
+    bpm.fill("147")
+    bpm.press("Tab")
+    expect(page.locator("#live-status")).to_contain_text("*")
+    names = page.locator("#live-preset-list")
+    other = names.get_by_role("button").nth(1)
+    other.dblclick()
+    textbox = page.get_by_role("textbox", name="Preset name")
+    textbox.fill("Cancelled")
+    textbox.press("Escape")
+    expect(names.get_by_text("Cancelled")).to_have_count(0)
+    other.dblclick()
+    textbox.fill("Alternate")
+    textbox.press("Enter")
+    expect(names.get_by_text("01 · Alternate")).to_be_visible()
+    expect(page.locator("#live-status")).to_contain_text("Preset 00*")
+    expect(bpm).to_have_value("147")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Rename current preset").tap()
+    textbox.fill("Main")
+    page.get_by_role("button", name="Save preset name").tap()
+    expect(page.locator("#live-status")).to_contain_text("Main")
+    expect(page.locator("#live-status")).to_contain_text("*")
+    expect(bpm).to_have_value("147")
+    manage = page.locator("#open-manage-presets")
+    dialog = page.locator("#manage-presets")
+    slots = dialog.locator(".manage-preset-slot")
+    target = dialog.get_by_role("combobox", name="Move to slot")
+    apply = dialog.get_by_role("button", name="Apply", exact=True)
+    cancel = dialog.get_by_role("button", name="Cancel", exact=True)
+    manage.tap()
+    expect(slots).to_have_count(40)
+    slots.nth(0).get_by_role("checkbox").check()
+    target.select_option("39")
+    apply.tap()
+    expect(dialog.get_by_role("status")).to_contain_text("Save or discard")
+    cancel.tap()
+    expect(names.get_by_text("00 · Main")).to_have_count(1)
+    page.locator("#live-save").tap()
+    expect(page.locator("#live-status")).not_to_contain_text("*")
+
+    # Touch-only destination, rename, duplicate and multi-delete. Cancel
+    # discards all operations before a second session applies changes.
+    manage.tap()
+    expect(slots).to_have_count(40)
+    slots.nth(1).get_by_role("checkbox").check()
+    dialog.get_by_role("button", name="Rename", exact=True).tap()
+    textbox.fill("Local only")
+    textbox.press("Enter")
+    expect(slots.nth(1)).to_contain_text("Local only")
+    dialog.get_by_role("button", name="Duplicate", exact=True).tap()
+    expect(slots.filter(has_text="Local only")).to_have_count(2)
+    slots.nth(1).get_by_role("checkbox").check()
+    dialog.get_by_role("button", name="Delete selected").tap()
+    expect(slots.filter(has_text="Local only")).to_have_count(0)
+    cancel.tap()
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.locator("#live-scenes").get_by_role("button", name="C", exact=True).click()
+    expect(page.locator("#live-scenes").get_by_role("button", name="C", exact=True)).to_have_attribute("aria-pressed", "true")
+    manage.click()
+    expect(slots.nth(1)).to_contain_text("Alternate")
+    first = slots.nth(0).get_by_role("button")
+    first.drag_to(slots.nth(1), target_position={"x": 150, "y": 12})
+    expect(slots.nth(0)).to_contain_text("Alternate")
+    expect(slots.nth(1)).to_contain_text("Main")
+    slots.nth(1).get_by_role("checkbox").check()
+    target.select_option("39")
+    expect(slots.nth(39)).to_contain_text("Main")
+    dialog.get_by_role("button", name="Compact").click()
+    occupied = slots.filter(has_not_text="Empty")
+    expect(occupied.last).to_contain_text("Main")
+    moved_slot = occupied.last.get_attribute("data-slot")
+    apply.click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#live-status")).to_contain_text(f"Preset {int(moved_slot):02d} · Main")
+    expect(page.locator("#live-scenes").get_by_role("button", name="C", exact=True)).to_have_attribute("aria-pressed", "true")
+
+    # Simulate a lost acknowledgement after a real demo write. Reopen
+    # the manager and use its format-checked .llb to recover in place.
+    page.evaluate("""async () => {
+        const {DemoPedal} = await import('./demo-pedal.js?v=lib6-1');
+        const exchange = DemoPedal.prototype.exchange;
+        DemoPedal.prototype.exchange = function(header,data) {
+            const reply = exchange.call(this,header,data);
+            if (header[0]===52 && !window.interruptedBankWrite) {
+                window.interruptedBankWrite=true;
+                throw Error('Connection interrupted');
+            }
+            return reply;
+        };
+    }""")
+    manage.click()
+    expect(slots.nth(0)).to_contain_text("Alternate")
+    slots.nth(0).get_by_role("checkbox").check()
+    target.select_option("39")
+    apply.click()
+    expect(dialog.get_by_role("status")).to_contain_text("Connection interrupted")
+    cancel.click()
+    manage.click()
+    expect(dialog.get_by_role("status")).to_contain_text("may be incomplete")
+    with page.expect_download() as downloaded:
+        dialog.get_by_role("button", name="Download original .llb").click()
+    saved = json.loads(Path(downloaded.value.path()).read_text())
+    assert saved["bank"]["record"] == "LLP6-1248" and len(saved["bank"]["positions"]) == 40
+    dialog.get_by_role("button", name="Restore original bank").click()
+    expect(dialog).to_be_hidden()
+    expect(names.get_by_text("00 · Alternate")).to_be_visible()
+    assert not errors, errors
+    page.goto(ORIGIN+"/editor.html")
+    expect(page.locator("#live-rename")).to_be_attached()
+    expect(page.locator("#gate-export")).to_be_attached()
+    expect(page.locator("#open-manage-presets")).to_have_count(0)
+    expect(page.locator('link[href*="demo-presets.css"]')).to_have_count(0)
+    page.close()
+    print("PASS demo-only preset rename, desktop drag, touch management, dirty guard, apply/cancel and interrupted-write recovery")
+
+
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        check_preset_management(browser)
         page = browser.new_page(has_touch=True, viewport={"width": 1280, "height": 900})
         errors, external = [], []
         tone_id = 0

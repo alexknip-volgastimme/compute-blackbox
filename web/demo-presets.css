@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.demo-legacy-preset-control {display:none!important}
+#editor-view #live-preset-list button {font:normal 1.28rem/1.12 var(--compute-font)}
+.presets>.demo-preset-select {display:none}
+#live-preset-list {list-style:none;padding:0;margin:7px 0;max-height:18rem;overflow:auto;border:1px solid var(--line);background:var(--bg)}
+#live-preset-list:empty {display:none}
+#live-preset-list li:nth-child(4n+5) {border-top:1px solid var(--line)}
+#editor-view #live-preset-list li>button {width:100%;text-align:left;border:0;padding:2px 8px;min-height:28px}
+#editor-view #live-preset-list li>button:hover {background:var(--surface)}
+#editor-view #live-preset-list [aria-current]>button {color:var(--bg)!important;background:var(--ink)}
+#live-preset-list :focus-visible {outline-offset:-2px}
+#editor-view #open-manage-presets {width:100%}
+#editor-view .preset-title-name {display:inline;text-align:left;overflow-wrap:anywhere;min-height:32px;
+  padding:0 3px;border-color:transparent;background:transparent;font:inherit;color:inherit}
+#editor-view .preset-title-name:hover {background:var(--surface);border-color:var(--line)}
+.preset-title-name::after {content:"✎";margin-inline-start:.35em;color:var(--dim);font:500 .9rem var(--control-font)}
+.preset-inline {display:inline-flex;align-items:center;gap:3px;max-width:100%;vertical-align:middle}
+#editor-view .preset-inline input,.preset-inline input {width:14ch;min-width:0;font:inherit}
+#live-preset-list .preset-inline {width:100%;padding:2px}
+#live-preset-list .preset-inline input {flex:1}
+#manage-presets {box-sizing:border-box;width:min(34rem,calc(100% - 20px));max-height:calc(100dvh - 20px)}
+#manage-presets[open] {display:flex;flex-direction:column;gap:10px}
+#manage-presets header {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#manage-preset-bank {color:var(--dim);overflow-wrap:anywhere}
+#manage-preset-status {margin:0;color:var(--dim);font-size:.875rem;overflow-wrap:anywhere}
+#manage-preset-status:empty {display:none}
+#manage-preset-controls {display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0;margin:0;padding:0;border:0}
+#manage-presets :is(button,select) {font-size:.875rem}
+#manage-presets :is(button,select,input):disabled {opacity:.55}
+#manage-preset-controls .row {gap:5px}
+#manage-preset-slots {list-style:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;
+  max-height:53dvh;min-height:3rem;border:1px solid var(--line);background:var(--bg)}
+.manage-preset-slot {display:flex;align-items:center;padding:0 6px;gap:6px;border-bottom:1px solid var(--line)}
+.manage-preset-slot[aria-current] {border-left:3px solid var(--ink);padding-left:3px}
+#manage-preset-slots .manage-preset-name {flex:1;text-align:left;border:0;background:transparent;overflow-wrap:anywhere;
+  min-width:0;font:normal 1.32rem/1.1 var(--compute-font);cursor:grab}
+#manage-preset-slots .manage-preset-name:disabled {cursor:default;color:var(--dim)}
+#manage-preset-slots .manage-preset-name.dragging {opacity:.4}
+#manage-preset-slots .drop-target {outline:2px solid var(--ink);outline-offset:-2px;background:var(--steel)}
+#manage-presets footer {justify-content:flex-end}
+#manage-preset-apply:enabled {background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+@media (max-width:700px) {
+  .presets>.demo-preset-select {display:block}
+  #live-preset-list {display:none}
+  #editor-view :is(#open-manage-presets,.preset-title-name,.preset-inline button) {min-height:44px}
+  #manage-presets :is(button,select) {min-height:44px}
+  #manage-preset-slots input {width:34px;min-height:44px}
+  #manage-presets {padding:12px}
+}
