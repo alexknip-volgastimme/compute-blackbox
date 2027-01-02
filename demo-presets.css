@@ -14,10 +14,10 @@
 #banks details[open] summary::before {transform:rotate(90deg)}
 #editor-view #open-manage-presets:hover,#banks summary:hover {color:var(--ink)}
 .presets>label[for="live-name"] {margin:0}
-.presets>.preset-name {display:block;margin:4px 0}
+.presets>.preset-name {display:flex;gap:6px;margin:4px 0}
 #editor-view #live-name,#editor-view #live-preset-list button {font:normal 1.28rem/1.12 var(--compute-font)}
 .presets>.demo-preset-select {display:none}
-#live-preset-list {list-style:none;padding:0;margin:7px 0;height:clamp(7.25rem,calc(100dvh - 38.75rem),38rem);overflow:auto;border:1px solid var(--line);background:var(--bg)}
+#live-preset-list {list-style:none;padding:0;margin:7px 0;height:clamp(7.25rem,calc(100dvh - 36.5rem),38rem);overflow:auto;border:1px solid var(--line);background:var(--bg)}
 #live-preset-list:empty {display:none}
 #live-preset-list li:nth-child(4n+5) {border-top:1px solid var(--line)}
 #editor-view #live-preset-list li>button {width:100%;text-align:left;border:0;padding:2px 8px;min-height:28px}
@@ -59,7 +59,7 @@
   #preset-actions .preset-buttons,#preset-actions .preset-files {margin:6px 0;padding-top:6px}
 }
 @media (min-width:701px) and (max-width:920px) {
-  #live-preset-list {height:clamp(7.25rem,calc(100dvh - 41rem),38rem)}
+  #live-preset-list {height:clamp(7.25rem,calc(100dvh - 38.75rem),38rem)}
 }
 @media (max-width:700px) {
   .presets>.demo-preset-select {display:block}
@@ -70,4 +70,35 @@
   #manage-presets :is(button,select) {min-height:44px}
   #manage-preset-slots input[type=checkbox] {width:34px;min-height:44px}
   #manage-presets {padding:12px}
+}
+
+/* The same picker edits the working preset, Save As draft and individual scenes. */
+#editor-view .demo-color-chip {width:34px;flex:none;padding:4px;background:var(--swatch);background-clip:content-box}
+#editor-view #live-scenes button {
+  color:var(--scene);background:var(--bg);border:1px solid var(--line);border-bottom:3px solid var(--scene)
+}
+#editor-view #live-scenes button[aria-pressed=true] {
+  color:var(--scene-text);border-color:var(--scene);background:var(--scene)
+}
+#editor-view #live-scenes button:enabled:hover {border-color:var(--paper)}
+#demo-colors {
+  position:fixed;z-index:10;box-sizing:border-box;width:min(306px,calc(100vw - 12px));padding:10px;
+  background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 20px #000b;color:var(--ink)
+}
+#demo-colors>span {display:block;margin-bottom:8px;font:1.35rem var(--compute-font)}
+#demo-colors>div {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#demo-colors>div button {border:0;background:var(--swatch);padding:0;min-height:32px;cursor:pointer}
+#demo-colors>div button[aria-pressed=true] {outline:2px solid var(--paper);outline-offset:1px}
+#demo-colors>div button:is(:hover,:focus-visible) {outline:2px solid var(--paper);outline-offset:1px}
+#demo-question {box-sizing:border-box;width:min(25rem,calc(100vw - 24px));color:var(--ink)}
+#demo-question h2 {border-bottom:1px solid var(--line);padding-bottom:8px}
+#demo-question p {color:var(--dim);font-size:.94rem;white-space:pre-line;overflow-wrap:anywhere;margin:12px 0}
+#demo-question p.error {color:#ff8585}
+#demo-question input {min-width:0;flex:1}
+#demo-question footer {justify-content:flex-end;margin-top:16px;font-size:1rem}
+#demo-question button[type=submit] {background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (max-width:700px), (pointer:coarse) {
+  #editor-view .demo-color-chip,#editor-view #live-scenes button {width:42px;min-height:42px}
+  #demo-colors {width:min(380px,calc(100vw - 12px))}
+  #demo-colors>div button,#demo-question :is(input,button) {min-height:42px}
 }

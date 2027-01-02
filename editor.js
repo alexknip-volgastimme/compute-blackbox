@@ -117,7 +117,8 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 const baseLatency={8:"0.8 ms",16:"1.1 ms",32:"1.8 ms",64:"3.1 ms",128:"5.8 ms"};
 
-export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
+export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl,{dialogs,paintColors}={}) {
+  const ask=dialogs?.confirm ?? (message=>window.confirm(message));
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let community=false, catalogRevision=0, communityFailed=false;
   let officialRows=[], communityRows=[];
@@ -270,7 +271,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     showHistory();
   }
-  function runHistory(action) {
+  async function runHistory(action) {
     if (locked || dragSlot || gesture || !selectedDevice) return;
     if (working || draining) {
       // Ctrl+Z may arrive before the Remove acknowledgement, especially over BLE.
@@ -284,7 +285,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const direction=action==="toggle" ? item?.direction : action;
     if (!item || item.direction!==direction || !matches(item.expected,state)) return;
     if (direction==="undo" && item.restore?.scenes.length &&
-        !confirm("Restoring this block will briefly switch scenes on the pedal. Continue?")) return;
+        !await ask("Restoring this block will briefly switch scenes on the pedal. Continue?","Undo removal","Restore")) return;
     transact(async link=>{
       const valid=()=>selectedDevice===device && step===item && !locked;
       const expected=await replay(link,item,direction,readState,valid);
@@ -1130,8 +1131,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const back=h("button",{className:"close-effect",textContent:"← Chain",onclick:()=>{
         document.body.classList.remove("inspecting");
       }});
-      const remove=h("button",{textContent:"Remove parallel",onclick:()=>{
-        if (confirm("Return to Serial? All effects will be kept in A then B order."))
+      const remove=h("button",{textContent:"Remove parallel",onclick:async()=>{
+        if (await ask("Return to Serial? All effects will be kept in A then B order.","Remove parallel","Return to Serial"))
           transact(link=>trackedEdit(link,s.rev,edit.route,[0]));
       }});
       block.style.setProperty("--c","var(--acc)");
@@ -1483,7 +1484,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const long=cab && !!selected.params[selected.longIR]?.value;
           const picked=await selectTone(cab?"ir":"nam",cab ?
             "Replace IR slot "+slot+" · "+(long?"Long (8192 taps)":"Short (512 taps)")+" · shared across presets" :
-            "Install the capture and load it in NAM slot "+(i+1),undefined,{cacheFiles:!device.demo});
+            "Install the capture and load it in NAM slot "+(i+1),undefined,{cacheFiles:!device.demo,dialogs});
           if(!picked) return;
           const bytes=cab ? await prepareCab(picked.file,slot,long) : await localModule([picked.file]);
           if(selectedDevice!==device || working || locked) throw Error("Pedal connection changed. Select the tone again.");
@@ -1640,8 +1641,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         for (const key of ["Rename","Delete","Replace"]) buttons[key].disabled=selectedId()<128;
       }
       const request=(link,op,data=[],id=selectedId())=>microRequest(link,i,s.rev,op,Math.max(0,id),data);
-      function inputName(initial) {
-        const name=window.prompt("Micro Preset name (1–15 characters)",initial);
+      async function inputName(initial,rename) {
+        const name=dialogs ? await dialogs.name(rename?"Rename Micro Preset":"Save Micro Preset",rename?"Rename":"Save",initial,15,
+          value=>/^[ -~]{1,15}$/.test(value) ? "" : "Use 1–15 printable ASCII characters.") : window.prompt("Micro Preset name (1–15 characters)",initial);
         if (name===null) return null;
         if (!/^[ -~]{1,15}$/.test(name)) throw Error("Use 1–15 printable ASCII characters.");
         const data=new Uint8Array(16);
@@ -1662,12 +1664,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const label of ["Load","Save as","Replace","Rename","Delete","Import","Export"]) {
         const button=h("button",{type:"button",textContent:label}); buttons[label]=button; actions.append(button);
 
-        button.onclick=()=>{
+        button.onclick=async()=>{
           if(label==="Import") {importFile.click();return;}
-          if(label==="Delete" && !window.confirm("Delete this user Micro Preset?")) return;
+          if(label==="Delete" && !await ask("Delete this user Micro Preset?","Micro Preset","Delete")) return;
           let data=[];
           if(label==="Rename" || label==="Save as") {
-            try {data=inputName(label==="Rename"?pick.selectedOptions[0].textContent:"");}
+            try {data=await inputName(label==="Rename"?pick.selectedOptions[0].textContent:"",label==="Rename");}
             catch(e) {status(e.message,true);return;}
             if(!data) return;
           }
@@ -1816,6 +1818,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     for(const [i,button] of [...$("live-scenes").children].entries()) {
       button.disabled=s.active===255;button.setAttribute("aria-pressed",String(i===s.scene));
     }
+    paintColors?.(s,(i,word)=>word===undefined ? send(edit.scene,[i]) :
+      send(edit.sceneColor,[i,word&255,word>>8]));
     $("live-gate").checked=!!s.gate[0];
     const listening=selectedDevice.smartGate && s.gateListening;
     $("gate-learn").disabled=$("live-threshold").disabled=!!listening;
@@ -1961,7 +1965,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
   }
   const syncBanks=bankControls($,transact,()=>installed,()=>[...officialRows,...communityRows],
-                               ()=>selectedDevice?.maintenanceMute);
+                               ()=>selectedDevice?.maintenanceMute,dialogs);
   async function sync(link,device,fast=false) {
     // Idle cache writes do not advance the editor revision. Piggyback on
     // the slow poll while Memory is visible, keeping event reads compact.
@@ -2183,10 +2187,16 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     };
     sizeBank(); mobile.addEventListener("change",sizeBank);
   }
-  $("live-presets").onchange=()=>{
+  $("live-presets").onchange=async()=>{
     controls();
     if (state && names[dest()]!=null && dest()!==state.active) {
-      if (!state.dirty || confirm("Discard unsaved changes and load this preset?")) send(edit.load,[dest()]);
+      const message="Discard unsaved changes and load this preset?";
+      if (state.dirty && dialogs) {
+        const slot=dest(), rev=state.rev;
+        $("live-presets").value=String(state.active);
+        controls();
+        if (await dialogs.confirm(message,"Load preset","Discard and load")) send(edit.load,[slot],rev);
+      } else if (!state.dirty || confirm(message)) send(edit.load,[dest()]);
       else {$("live-presets").value=String(state.active); controls();}
     }
   };
@@ -2494,7 +2504,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("add-status").textContent="";
     addControls();
     try {
-      const picked=await selectTone("nam",slot>=auto ? "Install the capture and add NAM" : "Install the capture and add NAM to slot "+(addedSlot(s,slot)+1),chooser.signal,{cacheFiles:!device.demo});
+      const picked=await selectTone("nam",slot>=auto ? "Install the capture and add NAM" : "Install the capture and add NAM to slot "+(addedSlot(s,slot)+1),chooser.signal,{cacheFiles:!device.demo,dialogs});
       if (!picked || !dialog.open || addState!==s) return;
       const bytes=await localModule([picked.file]);
       if (!dialog.open || addState!==s) return;
@@ -2613,7 +2623,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         if ((await readState(link)).rev!==s.rev) throw new Error("Chain or library changed. Select the slot again.");
         if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
-        if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
+        if (existing && !await ask("Replace the installed copy of "+existing.name+"?","Installed effect","Replace")) throw new Error("Installation cancelled");
         await sendModule(link,bytes,1,false,true);
         current=await readState(link);
         if (current.active!==s.active || current.bank!==s.bank || !sameRoute(current,s) ||
@@ -2875,7 +2885,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       throw new Error("Invalid .llir file.");
     const slot=bundled ? selectedSlot : new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(6,true);
     const previous=impulses.find(item=>item.id===slot);
-    if (previous && !confirm("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR."))
+    if (previous && !await ask("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR.","Replace impulse","Replace"))
       return "IR installation cancelled.";
     await sendImpulse(link,bytes,bundled ? slot : undefined);
     return "IR installed in slot "+slot+". Select it in CAB IR.";

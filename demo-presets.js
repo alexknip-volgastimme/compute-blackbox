@@ -9,7 +9,7 @@ const readState=link=>liveState(link);
 function mount() {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="./demo-presets.css?v=2";
+  style.href="./demo-presets.css?v=3";
   document.head.append(style);
   $("library-status").insertAdjacentHTML("beforebegin",`  <dialog id="manage-presets" aria-labelledby="manage-preset-title">
     <header><h2 id="manage-preset-title">Manage presets</h2><span id="manage-preset-bank"></span></header>
@@ -43,12 +43,10 @@ function mount() {
     '<button type="button" id="open-manage-presets" aria-haspopup="dialog" aria-controls="manage-presets">Manage presets</button>');
   const nameLabel=document.querySelector('label[for="live-name"]');
   $("live-rename").remove();
-  label.before(nameLabel,$("live-name").closest(".preset-name"),$("preset-color"));
+  label.before(nameLabel,$("live-name").closest(".preset-name"));
   $("preset-actions").querySelector("summary").textContent="Preset actions";
   $("preset-actions").after($("preset-search").closest("label"));
-  for (const control of [$("preset-color").querySelector("legend"),$("gate-export")])
-    control.classList.add("demo-legacy-preset-control");
-  $("preset-color").setAttribute("aria-label","Preset color");
+  $("gate-export").classList.add("demo-legacy-preset-control");
 }
 
 export function demoPresetControls(pedal,editor,device) {
