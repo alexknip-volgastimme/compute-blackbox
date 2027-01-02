@@ -426,7 +426,10 @@ def lib6_fixture(data, llp6=False):
         else:
             struct.pack_into("<4sIBBQBBB",page,0,b'BNK6',1,g,len(records),g+2,entries[0][0],entries[0][0],1)
         for i,(slot,preset) in enumerate(records):
-            struct.pack_into("<BHIB",page,(16 if llp6 else 24)+i*8,slot,body_size,crc32(preset),(preset[424]&3)|((preset[434]>>3)&7)<<2)
+            appearance = (preset[424]&3) | ((preset[434]>>3)&7)<<2 | (preset[432]&64)>>1
+            preset = bytearray(preset)
+            preset[432] &= ~64
+            struct.pack_into("<BHIB",page,(16 if llp6 else 24)+i*8,slot,body_size,crc32(preset),appearance)
             names=(40 if llp6 else 64)+16*i
             page[names:names+16]=preset[53:416:24]
             page[head+i*body_size:head+(i+1)*body_size]=preset

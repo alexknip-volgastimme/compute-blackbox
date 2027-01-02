@@ -74,13 +74,13 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         reply[7]=FX_OK;
         reply[n++]=1; // extension revision
 #if COMPUTE_LIB6
-        reply[n++]=1|2|4
+        reply[n++]=1|2|4|64
 #if OTA_RECOVERY
             |8|(ota_hold ? 16 : 0)|(ota_hold && !store_supported ? 32 : 0)
 #endif
-            ; // UI 3 references, Smart Gate, maintenance mute, OTA status
+            ; // UI 3 references, Smart Gate, maintenance mute, OTA status, 16 colors
 #else
-        reply[n++]=1|2;
+        reply[n++]=1|2|64;
 #endif
         return n;
     }

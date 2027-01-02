@@ -1004,6 +1004,89 @@ static int resume_model(void)
     return 0;
 }
 
+static void color_roundtrip(void)
+{
+    llp_empty_defaults(&llp_edit);
+    llp_edit.scene_color[1]=0x1234;
+    llp_active=LLP_TEMP;
+    for (unsigned color=0;color<PRESET_COLORS;++color) {
+        uint8_t save_as[]={color,color,'A'+color};
+        assert(!editor_action(ED_SAVE_AS,save_as,sizeof save_as));
+        uint8_t edit[]={color^8};
+        assert(!editor_action(ED_PRESET_COLOR,edit,sizeof edit));
+        assert(preset_color(&llp_edit)==(color^8));
+        edit[0]=color;
+        assert(!editor_action(ED_PRESET_COLOR,edit,sizeof edit) && !llp_save(color,0));
+    }
+    assert(park_preset_audio()!=-2);
+    reboot();
+    for (unsigned color=0;color<PRESET_COLORS;++color) {
+        assert(!llp_apply(color));
+        assert(preset_color(&llp_edit)==color && llp_edit.scene_color[1]==0x1234);
+        assert(llp_groups[color/8].color[color%8]==color);
+    }
+
+    uint8_t cmd[20]={ED_BANK,1,0,0,0,0,0,BANK_READ};
+    ota_wr32(cmd+9,editor_revision());
+    ota_wr32(cmd+13,library.bank[0].uid);
+    for (unsigned i=0;i<PRESET_COLORS;++i) {
+        cmd[17]=i;
+        for (unsigned extended=0;extended<2;++extended) {
+            uint8_t bank_row[BANK_RECORD];
+            for (unsigned off=0;off<BANK_RECORD;off+=128) {
+                unsigned n=0;
+                cmd[18]=off;cmd[19]=(off>>8)|(extended ? 128 : 0);
+                assert(!bank_exchange(cmd,sizeof cmd,bank_row+off,&n));
+                assert(n==(off+128>BANK_RECORD ? BANK_RECORD-off : 128));
+            }
+            LlpPreset p;
+            memcpy(&p,bank_row+1,sizeof p);
+            unsigned slot=bank_row[0];
+            assert(slot<PRESET_COLORS && preset_color(&p)==(slot&(extended ? 15 : 7)));
+            assert(p.scene_color[1]==0x1234 && p.slot[0].name_char=='A'+slot);
+            if (extended) memcpy(fx_transfer+i*BANK_RECORD,bank_row,sizeof bank_row);
+        }
+    }
+    assert(park_preset_audio()!=-2);
+    assert(!bank_edit(BANK_IMPORT,1,(const uint8_t *)"COLORS",6,PRESET_COLORS));
+    assert(park_preset_audio()!=-2);
+    reboot();
+    assert(!bank_switch(1));
+    assert(park_preset_audio()!=-2);
+    for (unsigned color=0;color<PRESET_COLORS;++color) {
+        assert(!llp_cache(color) && preset_color(&llp_bank)==color);
+        assert(llp_bank.scene_color[1]==0x1234);
+    }
+
+    // Extract the same LLP through the old and opted-in wire requests.
+    uint8_t req[14]={LLP_READ,1,0,0,0,15}, bytes[LLP_FILE_MAX];
+    ota_wr32(req+7,llp_generation);
+    for (unsigned extended=0;extended<2;++extended) {
+        req[13]=extended;
+        for (unsigned off=0;off<sizeof bytes;off+=LLP_CHUNK) {
+            unsigned n=0;
+            req[11]=off;req[12]=off>>8;
+            assert(!llp_exchange(req,13+extended,bytes+off,&n));
+            assert(n==(off+LLP_CHUNK>sizeof bytes ? sizeof bytes-off : LLP_CHUNK));
+        }
+        LlpPreset p;
+        assert(!llp_decode(bytes,sizeof bytes,&p) && preset_color(&p)==(extended ? 15 : 7));
+        assert(p.scene_color[1]==0x1234);
+        if (extended) assert(!llp_import(16,llp_generation,&p));
+    }
+    assert(park_preset_audio()!=-2);
+    assert(!llp_cache(16) && preset_color(&llp_bank)==15);
+    LlpWorking work={.origin=16,.dirty=1,.bank=llp_sound_epoch(),.preset=llp_bank};
+    assert(!llp_work_write(&work) && preset_color(&work.preset)==15);
+    assert(park_preset_audio()!=-2);
+    reboot();
+    assert(!llp_work_mount(&work) && work.magic && work.origin==16 && work.dirty);
+    assert(preset_color(&work.preset)==15 && work.preset.scene_color[1]==0x1234);
+    FILE *fixture=fopen("build/host/preset-colors.nor","wb");
+    assert(fixture && fwrite(nor,1,sizeof nor,fixture)==sizeof nor && !fclose(fixture));
+    puts("PASS 16 preset colors, Save/Save As, recall, bank and LLP transfer, working row and remount");
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -1103,5 +1186,9 @@ int main(int argc,char **argv)
     boundaries(p);
     maintenance_reads(p);
     competing_clients(p);
+    assert(park_preset_audio()!=-2);
+    provision();
+    fx_live=(FxSetup){0};
+    color_roundtrip();
     puts("PASS");
 }

@@ -77,7 +77,8 @@ static __attribute__((noinline)) unsigned llp_work_export(const uint8_t *p,unsig
 {
     unsigned offset=fx_u16(p+5);
     int meta=p[0]==STORAGE_WORK_INFO;
-    if (meta ? n!=7 || offset : n!=11 || offset>=LLP_FILE_MAX) return FX_FORMAT;
+    int extended=n==12 && p[11]==1;
+    if (meta ? n!=7 || offset : (n!=11 && !extended) || offset>=LLP_FILE_MAX) return FX_FORMAT;
     if (!keep_last_state && llp_active!=LLP_TEMP) return meta ? FX_OK : FX_ORDER;
     LlpWorking work;
     llp_capture_work(&work);
@@ -94,6 +95,7 @@ static __attribute__((noinline)) unsigned llp_work_export(const uint8_t *p,unsig
         unsigned length=llp_file_bytes(&work.preset,1);
         if (length<LLP4_FILE_BYTES) length=LLP4_FILE_BYTES;
         if (offset>=length) return FX_FORMAT;
+        if (!extended) work.preset.color_hi=0;
         llp_encode(file,length,&work.preset);
         *size=length-offset<LLP_CHUNK ? length-offset : LLP_CHUNK;
         memcpy(out,file+offset,*size);
@@ -168,7 +170,8 @@ static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p,
         *size=7+LLP_GROUPS;
         return FX_OK;
     }
-    if ((p[0]!=LLP_READ && p[0]!=STORAGE_PRESET) || n!=13 || slot>=LLP_SLOTS || !llp_exists(slot) ||
+    int extended=n==14 && p[13]==1;
+    if ((p[0]!=LLP_READ && p[0]!=STORAGE_PRESET) || (n!=13 && !extended) || slot>=LLP_SLOTS || !llp_exists(slot) ||
         fx_u32(p+7)!=llp_generation) return FX_ORDER;
     unsigned offset=fx_u16(p+11);
     if (offset>=LLP_FILE_MAX) return FX_BOUNDS;
@@ -183,6 +186,7 @@ static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p,
         if (rc) return rc;
     }
     LlpPreset preset=LLP_VALUE(slot);
+    if (!extended) preset.color_hi=0;
     if (p[0]==STORAGE_PRESET) preset.scene=llp_scene_pending && (int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
     unsigned file_size=llp_file_bytes(&preset,p[0]==STORAGE_PRESET);
     if (offset>=file_size) return FX_BOUNDS;

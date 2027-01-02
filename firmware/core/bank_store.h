@@ -35,17 +35,20 @@ static unsigned bank_record(unsigned page,const BankHeader *h,unsigned i,LlpPres
 {
     if (i>=h->count) return FX_DAMAGED;
     if (store_read(store_addr(page)+sizeof *h+i*sizeof *p,p,sizeof *p)) return FX_IO;
-    return fx_crc32((const uint8_t *)p,sizeof *p)==fx_u32(h->item[i].crc) && llp_valid(p) ? FX_OK : FX_DAMAGED;
+    if (fx_crc32((const uint8_t *)p,sizeof *p)!=fx_u32(h->item[i].crc) || p->color_hi || !llp_valid(p))
+        return FX_DAMAGED;
+    p->color_hi=(h->item[i].appearance>>5)&1;
+    return FX_OK;
 }
 
-static void bank_describe(BankHeader *h,unsigned i,unsigned slot,const LlpPreset *p)
+static void bank_describe(BankHeader *h,unsigned i,unsigned slot,const LlpPreset *p,unsigned color)
 {
     uint16_t len=sizeof *p;
     uint32_t crc=fx_crc32((const uint8_t *)p,len);
     h->item[i].slot=slot;
     memcpy(h->item[i].length,&len,2);
     memcpy(h->item[i].crc,&crc,4);
-    h->item[i].appearance=p->scene|(preset_color(p)<<2);
+    h->item[i].appearance=p->scene|(color<<2);
     for (unsigned j=0;j<FX_SLOTS;++j) h->names[i][j]=p->slot[j].name_char;
 }
 
@@ -54,7 +57,7 @@ static void bank_show(const BankHeader *h,unsigned i)
     unsigned slot=h->item[i].slot,j=slot%8;
     LlpGroup *g=llp_groups+slot/8;
     g->used|=1u<<j;
-    g->color[j]=(h->item[i].appearance>>2)&7;
+    g->color[j]=(h->item[i].appearance>>2)&15;
     BankCursor *c=journal.cursor+bank_active;
     g->scene[j]=c->uid==h->uid && (c->valid[slot/8]&(1u<<j)) ?
         (c->scenes[slot/4]>>(2*(slot%4)))&3 : h->item[i].appearance&3;
@@ -200,16 +203,16 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         if (i==omit) continue;
         LlpPreset data;
         unsigned slot=before.item[i].slot;
-        const LlpPreset *p=replacement;
         if (!src && !replacement) {
             memcpy(&data,fx_transfer+BANK_RECORD*(h->group*BANK_ROWS+i)+1,sizeof data);
-            p=&data;
         } else if (i!=change) {
             if (bank_record(src,&before,i,&data)) return FX_DAMAGED;
             data.scene=llp_last_scene(slot);
-            p=&data;
-        }
-        bank_describe(h,n++,slot,p);
+        } else data=*replacement;
+        unsigned color=preset_color(&data);
+        data.color_hi=0;
+        const LlpPreset *p=&data;
+        bank_describe(h,n++,slot,p,color);
         for (unsigned k=0;k<sizeof *p;) {
             unsigned len=256-(offset%256);
             if (len>sizeof *p-k) len=sizeof *p-k;

@@ -204,7 +204,8 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
         // Negative keys cannot alias a live slot. Recheck revision and UID
         // above on every fragment, including after a pedal-side recall.
         static uint32_t cached_rev;
-        unsigned index=p[17],off=fx_u16(p+18),slot=0;
+        unsigned index=p[17],offset=fx_u16(p+18),off=offset&0x7fff,slot=0;
+        // The high offset bit requests the full color in the record body.
         if (off>=BANK_RECORD || index>=bank_counts[b]) return FX_BOUNDS;
         int key=-2-(int)(b*LLP_SLOTS+index);
         if (!off || llp_cached!=key || cached_rev!=rev) {
@@ -218,8 +219,11 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
             cached_rev=rev;
         }
         *size=BANK_RECORD-off>128 ? 128 : BANK_RECORD-off;
+        unsigned color_hi=llp_bank.color_hi;
+        if (!(offset&0x8000)) llp_bank.color_hi=0;
         if (!off) {out[0]=slot; memcpy(out+1,&llp_bank,*size-1);}
         else memcpy(out,(const uint8_t *)&llp_bank+off-1,*size);
+        llp_bank.color_hi=color_hi;
         return FX_OK;
     }
     unsigned rows=0;

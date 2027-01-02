@@ -28,11 +28,9 @@ typedef struct {
     uint8_t parallel:1, mix_code:7, latency:3, pre:5, limit;
     // All eight attack/release codes fit exactly in the existing fields.
     uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
-    // Former channel byte: low nibble MIDI channel, bit 7 opts out of
-    // long-tap mute. All previously valid records have bits 4..7 clear.
-    // LLP6 includes usb_extra. Older portable formats clear the two
-    // bits and keep extra routes only in their bank preference journal.
-    uint8_t channel:4, usb_extra:2, channel_reserved:1, long_tap_unmuted:1;
+    // LLP files and RAM keep the fourth color bit here. NOR records
+    // store it in their metadata so older firmware can read the bodies.
+    uint8_t channel:4, usb_extra:2, color_hi:1, long_tap_unmuted:1;
     uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];
     uint8_t extra[FX_SLOTS][LLP_SNAPSHOT_BYTES-FX_CONTROL_BYTES];
@@ -42,20 +40,29 @@ typedef struct {
 } LlpPreset;
 
 #include "../hardware/panel_palette.h"
-// RGB565 values from the original COMPUTE category palette (284b146).
-enum { PANEL_AMBER=0xfe00, PANEL_ORANGE=0xfb20, PANEL_CYAN=0x47ff, PANEL_BLUE=0x7d5f,
-       PANEL_GREEN=0x8fe0, PANEL_PURPLE=0xc31f, PANEL_PINK=0xf8b2 };
-static const uint16_t preset_palette[]={0xffe0,COMPUTE_ORANGE,COMPUTE_CYAN,PANEL_BLUE,
-                                        PANEL_GREEN,PANEL_PURPLE,PANEL_PINK,PANEL_AMBER};
-static const char *const preset_colors[]={"Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"};
+// The scene defaults retain the original COMPUTE colors.
+enum { PANEL_AMBER=0xfe00, PANEL_ORANGE=0xfb20, PANEL_CYAN=0x47ff,
+       PANEL_GREEN=0x8fe0, PANEL_PURPLE=0xc31f, PRESET_COLORS=16 };
+static const uint16_t preset_palette[PRESET_COLORS]={
+    0xffe0,0xfd20,0x07ff,0x7d5f,0x8fe0,0xc31f,0xf8b2,0xf9c7,
+    0xffff,0xad97,0xb7f9,0x064c,0x04f3,0x435f,0xd63f,0xfc6e
+};
+static const char *const preset_colors[PRESET_COLORS]={
+    "Yellow","Orange","Cyan","Sky Blue","Lime","Purple","Pink","Red",
+    "White","Silver","Mint","Emerald","Teal","Royal Blue","Lavender","Coral"
+};
 enum { OC_OFF, OC_AUTO, OC_ON };
 static unsigned preset_clock_mode(const LlpPreset *p) { return p->usb_flags >> 6; }
 static void set_preset_clock_mode(LlpPreset *p,unsigned mode)
 {
     p->usb_flags=(p->usb_flags & 63) | (mode<<6);
 }
-static unsigned preset_color(const LlpPreset *p) {return (p->usb_flags>>3)&7;}
-static void set_preset_color(LlpPreset *p,unsigned color) {p->usb_flags=(p->usb_flags&~0x38u)|(color<<3);}
+static unsigned preset_color(const LlpPreset *p) {return ((p->usb_flags>>3)&7) | (p->color_hi<<3);}
+static void set_preset_color(LlpPreset *p,unsigned color)
+{
+    p->usb_flags=(p->usb_flags&~0x38u)|((color&7)<<3);
+    p->color_hi=color>>3;
+}
 static const uint16_t default_scene_colors[]={PANEL_CYAN,PANEL_ORANGE,PANEL_GREEN,PANEL_PURPLE};
 enum { LLP1_PRESET_BYTES=436, LLP1_BANK_BYTES=20+LLP_PER_GROUP*LLP1_PRESET_BYTES };
 typedef struct {
@@ -202,7 +209,7 @@ static int llp_valid(const LlpPreset *p)
         ((p->route_mode || p->mix_code) ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
                      : (p->pre || p->mid || p->end)) || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS ||
-        p->channel_reserved || p->scene_cc > 127 ||
+        p->scene_cc > 127 ||
         (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
@@ -277,7 +284,7 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
     if (b->selected >= LLP_SLOTS ||
         !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
     for (unsigned i=0; i<LLP_PER_GROUP; ++i)
-        if ((b->used & (1u<<i)) && (b->preset[i].usb_extra || !llp_valid(&b->preset[i]))) return FX_FORMAT;
+        if ((b->used & (1u<<i)) && (b->preset[i].usb_extra || b->preset[i].color_hi || !llp_valid(&b->preset[i]))) return FX_FORMAT;
     *next = (size+15)&~15u;
     for (unsigned off=*next; off+sizeof(LlpCursor)<=STORE_PAYLOAD; off+=sizeof(LlpCursor)) {
         LlpCursor c;
@@ -291,6 +298,7 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
             for (unsigned i=0;i<LLP_PER_GROUP;++i) {
                 b->preset[i].long_tap_unmuted=(c.slot_scene>>i)&1;
                 b->preset[i].usb_extra=(c.slot_scene>>(8+2*i))&3;
+                b->preset[i].color_hi=(c.slot_scene>>(24+i))&1;
             }
             continue;
         }
@@ -401,9 +409,10 @@ static unsigned llp_checkpoint(LlpBank *b)
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
         prefs|=b->preset[i].long_tap_unmuted<<i;
         prefs|=b->preset[i].usb_extra<<(8+2*i);
+        prefs|=(uint32_t)b->preset[i].color_hi<<(24+i);
         b->preset[i].usb_extra=0;
         b->preset[i].long_tap_unmuted=0;
-        meta.colors|=preset_color(&b->preset[i])<<(3*i);
+        meta.colors|=(preset_color(&b->preset[i])&7)<<(3*i);
         meta.clocks|=preset_clock_mode(&b->preset[i])<<(2*i);
         set_preset_color(&b->preset[i],0);
         set_preset_clock_mode(&b->preset[i],OC_OFF);
@@ -461,7 +470,7 @@ static unsigned llp_checkpoint(LlpBank *b)
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
         b->preset[i].long_tap_unmuted=(prefs>>i)&1;
         b->preset[i].usb_extra=(prefs>>(8+2*i))&3;
-        set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
+        set_preset_color(&b->preset[i],((meta.colors>>(3*i))&7) | (((prefs>>(24+i))&1)<<3));
         set_preset_clock_mode(&b->preset[i],(meta.clocks>>(2*i))&3);
     }
     if (failed) {llp_ready=0; return FX_IO;}

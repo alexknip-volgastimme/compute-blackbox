@@ -114,9 +114,9 @@ static void llp_panel_turn(int step, int shifted)
         return;
     }
     if (llp_field==LLP_SAVE_AS && llp_editing==AS_OPTIONS) {copy_action=wrapped(copy_action,step,3); return;}
-    if (llp_field==LLP_SAVE_AS && llp_editing==AS_COLOR) {draft_color=wrapped(draft_color,step,8); return;}
+    if (llp_field==LLP_SAVE_AS && llp_editing==AS_COLOR) {draft_color=wrapped(draft_color,step,PRESET_COLORS); return;}
     if (llp_editing && llp_field==LLP_OVERCLOCK) {llp_value=wrapped(llp_value,step,3); return;}
-    if (llp_editing && llp_field==LLP_COLOR) {llp_value=wrapped(llp_value,step,8); return;}
+    if (llp_editing && llp_field==LLP_COLOR) {llp_value=wrapped(llp_value,step,PRESET_COLORS); return;}
     if (llp_editing && (llp_field==LLP_LONG_TAP_MUTE || llp_field==LLP_MIDI_BPM)) {llp_value^=1; return;}
     if (llp_editing && llp_field==LLP_BPM) {
         int value=(int)llp_value+step*(shifted?10:1);

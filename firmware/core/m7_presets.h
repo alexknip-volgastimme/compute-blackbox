@@ -383,7 +383,7 @@ static unsigned preset_resume(int mode,unsigned result)
 static unsigned store_working_preset(unsigned slot,int create,const uint8_t *name,unsigned n,unsigned color)
 {
     if (name) {
-        if (slot==(unsigned)llp_active || n>FX_SLOTS || color>=8) return FX_BOUNDS;
+        if (slot==(unsigned)llp_active || n>FX_SLOTS || color>=PRESET_COLORS) return FX_BOUNDS;
         for (unsigned i=0;i<n;++i) if (name[i]<32 || name[i]>126) return FX_FORMAT;
     }
     int previous=store_supported ? park_preset_audio() : -2;

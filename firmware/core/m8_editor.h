@@ -78,7 +78,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_LEARN && n==3) return midi_arm(a,v[1],v[2]);
     if (op==ED_LATENCY_OVERRIDE && n==1) return set_latency_override(a);
     if (op==ED_OVERCLOCK && n==1 && a<=OC_ON) {set_preset_clock_mode(&llp_edit,a); return FX_OK;}
-    if (op==ED_PRESET_COLOR && n==1 && a<8) {set_preset_color(&llp_edit,a); return FX_OK;}
+    if (op==ED_PRESET_COLOR && n==1 && a<PRESET_COLORS) {set_preset_color(&llp_edit,a); return FX_OK;}
     if (op==ED_SAVE_AS && n>=2 && n<=2+FX_SLOTS)
         return store_working_preset(a,0,v+2,n-2,v[1]);
     if (op==ED_EMPTY && n==1 && a<LLP_SLOTS) return llp_load(a,1);
@@ -262,7 +262,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
 #endif
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12 || index==14)) {
+    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12 || index==14 || index==15)) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
             return FX_OK;
         memcpy(out,&rev,4);
@@ -289,7 +289,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         out[119]=master_bpm;
         memcpy(out+120,llp_edit.scene_color,sizeof llp_edit.scene_color);
         *size=120+sizeof llp_edit.scene_color;
-        if (index) out[(*size)++]=preset_color(&llp_edit);
+        if (index) out[(*size)++]=preset_color(&llp_edit)&(index==15 ? 15 : 7);
         if (index>=2) out[(*size)++]=preset_clock_mode(&llp_edit);
         if (index>=3) out[(*size)++]=!llp_edit.long_tap_unmuted;
 #if COMPUTE_BLE
@@ -304,9 +304,9 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
             if (index>=12) {
                 // Page 14 extends page 12 in the unused high bits of scene.
-                if (index==14) out[17]|=(send_gated<<2) | (usb_return<<4);
+                if (index>=14) out[17]|=(send_gated<<2) | (usb_return<<4);
                 unsigned b=out[52];
-                if (index==14 && gate_listening) out[18]|=32;
+                if (index>=14 && gate_listening) out[18]|=32;
                 out[18]|=64 | ((fx_live.mode ? fx_live.mode : ROUTE_STEREO)<<1) |
                     ((fx_live.mode ? fx_live.manual : b!=50)<<3);
                 // Free bytes are a whole number of 3840-byte LIB6 pages.
@@ -371,13 +371,17 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         out[0]=i;
         return FX_OK;
     }
-    if (p[0]==ED_NAMES && n==11 && index==LLP_SLOTS) {
-        memcpy(out,preset_palette,sizeof preset_palette);
-        *size=sizeof preset_palette;
-        for (unsigned i=0;i<LLP_GROUPS;++i) {
-            memcpy(out+*size,llp_groups[i].color,LLP_PER_GROUP);
-            *size+=LLP_PER_GROUP;
+    if (p[0]==ED_NAMES && n==11 && (index==LLP_SLOTS || index==LLP_SLOTS+1)) {
+        int extended=index==LLP_SLOTS+1;
+        *size=extended ? sizeof preset_palette : 16;
+        memcpy(out,preset_palette,*size);
+        if (!extended) {
+            uint16_t amber=PANEL_AMBER;
+            memcpy(out+14,&amber,2);
         }
+        for (unsigned g=0;g<LLP_GROUPS;++g)
+            for (unsigned i=0;i<LLP_PER_GROUP;++i)
+                out[(*size)++]=llp_groups[g].color[i]&(extended ? 15 : 7);
         return FX_OK;
     }
     if (p[0]==ED_NAMES && n==11 && index<LLP_SLOTS) {

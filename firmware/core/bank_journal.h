@@ -78,10 +78,13 @@ static unsigned llp_work_mount(LlpWorking *latest)
         if (llp_read(work_address(i),&w,sizeof w)) return FX_IO;
         if (w.magic!=UINT32_MAX || w.crc!=UINT32_MAX) work_row=i+1;
         if (w.magic!=LLP_WORK_MAGIC || w.crc!=bank_crc(&w,sizeof w) ||
-            w.origin>LLP_SLOTS || w.dirty>1 || !llp_valid(&w.preset) || w.sequence<=work_sequence) continue;
+            w.origin>LLP_SLOTS || w.dirty>1 || w.preset.color_hi || !llp_valid(&w.preset) || w.sequence<=work_sequence) continue;
         work_sequence=w.sequence;
-        if (w.uid==library.bank[bank_active].uid) *latest=w;
-        else latest->magic=0;
+        if (w.uid==library.bank[bank_active].uid) {
+            w.preset.color_hi=w.reserved[0]&1;
+            w.reserved[0]=0;
+            *latest=w;
+        } else latest->magic=0;
     }
     return FX_OK;
 }
@@ -150,10 +153,18 @@ static unsigned llp_work_write(LlpWorking *w)
     w->magic=LLP_WORK_MAGIC;
     w->uid=library.bank[bank_active].uid;
     w->sequence=++work_sequence;
+    w->reserved[0]=w->preset.color_hi;
+    w->preset.color_hi=0;
     w->crc=bank_crc(w,sizeof *w);
-    if (!journal.serial || work_row==WORK_ROWS) return journal_rotate(w);
-    if (journal_put(work_address(work_row++),w,sizeof *w)) { journal_good=0; return FX_IO; }
-    return FX_OK;
+    unsigned rc;
+    if (!journal.serial || work_row==WORK_ROWS) rc=journal_rotate(w);
+    else {
+        rc=journal_put(work_address(work_row++),w,sizeof *w);
+        if (rc) journal_good=0;
+    }
+    w->preset.color_hi=w->reserved[0];
+    w->reserved[0]=0;
+    return rc;
 }
 
 static unsigned bank_select(unsigned slot,unsigned scene)

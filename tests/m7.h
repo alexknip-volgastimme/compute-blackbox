@@ -180,7 +180,7 @@ static void test_full_bank(const uint8_t *bytes)
     assert(preset_clock_mode(&file)==OC_OFF);
     for (unsigned slot=0; slot<40; ++slot) {
         set_preset_clock_mode(&file,slot%3);
-        set_preset_color(&file,slot%8);
+        set_preset_color(&file,slot%PRESET_COLORS);
         file.slot[0].parameter[0] = slot+1;
         file.scene = slot%4;
         assert(!llp_import(slot,llp_generation,&file));
@@ -207,8 +207,8 @@ static void test_full_bank(const uint8_t *bytes)
         assert(llp_edit.scene==(slot+1)%4);
         llp_midi(0x7f1eb20b); llp_midi(0x001eb20b);
         assert(llp_edit.scene==slot%4);
-        assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%8);
-        assert(llp_groups[slot/8].color[slot%8]==slot%8);
+        assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%PRESET_COLORS);
+        assert(llp_groups[slot/8].color[slot%8]==slot%PRESET_COLORS);
         assert(preset_clock_mode(&llp_edit)==slot%3);
         if (slot%3!=OC_AUTO) assert(clock_domain==(slot%3==OC_ON ? 396u : 360u));
         const uint8_t *raw=nor+llp_address(slot/8,llp_groups[slot/8].side);
@@ -320,8 +320,11 @@ static void test_full_bank(const uint8_t *bytes)
     assert(!editor_exchange(request,7,reply,&n) && n==131 && reply[130]==!llp_edit.long_tap_unmuted);
     request[0]=ED_NAMES; request[5]=LLP_SLOTS;
     memcpy(request+7,&(uint32_t){editor_revision()},4);
-    assert(!editor_exchange(request,11,reply,&n) && n==56 && !memcmp(reply,preset_palette,16));
+    assert(!editor_exchange(request,11,reply,&n) && n==56 && !memcmp(reply,preset_palette,14) && fx_u16(reply+14)==PANEL_AMBER);
     for (unsigned i=0;i<40;++i) assert(reply[16+i]==i%8);
+    request[5]=LLP_SLOTS+1;
+    assert(!editor_exchange(request,11,reply,&n) && n==72 && !memcmp(reply,preset_palette,32));
+    for (unsigned i=0;i<40;++i) assert(reply[32+i]==i%PRESET_COLORS);
     assert(opens==before_open && mutations==before_write);
 
     request[0]=CP_STATE; request[5]=0;

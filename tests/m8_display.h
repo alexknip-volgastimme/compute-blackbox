@@ -776,24 +776,24 @@ static void test_preset_review(void)
     // Confirming Save As commits the complete working sound to a different slot.
     LlpPreset source_record=saved_sound, stored_source=llp_bank.preset[preset%8];
     assert(!llp_scene((llp_edit.scene+1)%4));
-    uint8_t pick=2;
+    uint8_t pick=15;
     assert(!editor_action(ED_PRESET_COLOR,&pick,1) && sound_changed());
     llp_panel_open(); llp_field=LLP_SAVE_AS; panel_push(); llp_value=destination;
-    panel_push(); assert(draft_color==2);
+    panel_push(); assert(draft_color==15);
     panel_turn(1); panel_push(); assert(editing_copy_name());
     memcpy(name_draft,"Stage 2",8); name_done();
     panel_turn(-1); panel_push(); assert(llp_editing==AS_COLOR);
     panel_turn(1); panel_push();
     LlpPreset expected=llp_edit;
     llp_capture(&expected);
-    set_preset_color(&expected,3);
+    set_preset_color(&expected,0);
     for (unsigned i=0;i<FX_SLOTS;++i) expected.slot[i].name_char=i<7 ? "Stage 2"[i] : 0;
     panel_push(); assert(page==CONFIRM_VIEW && !confirm_choice);
     panel_turn(1);
     int storage=store_supported; store_supported=0;
-    assert(confirm_push()==FX_IO && llp_active==(int)preset && preset_color(&llp_edit)==2);
+    assert(confirm_push()==FX_IO && llp_active==(int)preset && preset_color(&llp_edit)==15);
     store_supported=storage;
-    assert(page==LLP_VIEW && llp_editing==AS_OPTIONS && draft_color==3 && !strcmp(name_draft,"Stage 2"));
+    assert(page==LLP_VIEW && llp_editing==AS_OPTIONS && draft_color==0 && !strcmp(name_draft,"Stage 2"));
     panel_push(); panel_turn(1); panel_push();
     assert(llp_active==(int)destination && !memcmp(&expected,&llp_edit,sizeof expected) && !sound_changed());
     // LAST USED commits only the outgoing scene, never the edited sound.
