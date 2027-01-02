@@ -15,7 +15,7 @@ import {selectTone} from "./tone3000.js?v=demo-tone-1";
 import {startMemory,readUsage} from "./memory.js?v=lib6-1";
 import {bankControls} from "./preset-banks.js?v=lib6-1";
 import {planPacking} from "./packing.js";
-import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=3";
+import {stamp,matches,historyShortcut,historyStep,removedStep,replay} from "./sound-history.js?v=4";
 const sameRoute=(a,b)=>["parallel","pre","mid","end","balance","mode","manual"].every(key=>a[key]===b[key]) && String(a.mix)===String(b.mix);
 const confirmedMix=(s,bytes)=>bytes.length===9 ? {...s,mix:bytes.slice(4,8),manual:bytes[8]} : {...s,balance:bytes[4]};
 const fetchDevPreset=async (...args)=>(await import("./dev-preset.js?v=editor-081")).fetchDevPreset(...args);
@@ -607,7 +607,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if (device!==selectedDevice) return;
       const link=await session(device);
       try {
-        if (device===selectedDevice) await action(link);
+        if (device===selectedDevice) return await action(link);
       } finally { link.close(); }
     },skipBusy);
   }
@@ -617,6 +617,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     busyNodes.clear();
     probeAfter.clear();
     lastReadout.clear();
+    if ($("cabinet-dialog").open) $("cabinet-dialog").close();
     if ($("add-dialog").open) $("add-dialog").close();
     if ($("import-dialog").open) $("import-dialog").close();
     $("preset-swatches").replaceChildren();
@@ -2094,6 +2095,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           return;
         }
         report(typeof message==="string" ? message : "");
+        return true;
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
         step=null;
@@ -2310,7 +2312,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),thresholdCodes[$("live-threshold").value],Number($("live-attack").value),Number($("live-release").value)]);
 
-  let addState,replacing=false,addingNam=false;
+  let addState,replacing=false,addingNam=false,cabOnly=false;
+  const isCab=row=>categoryName(row?.category)==="Cab";
+  const addCatalog=()=>cabOnly ? [...officialRows,...communityRows] : online;
   const addSource=()=>$("add-source").value;
   let limits=[];
   function availableForAdd(row) {
@@ -2333,12 +2337,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       button.setAttribute('aria-pressed',String(button.dataset.source===source));
     }
     const rows=source==="installed" ? installedRows(false) :
-      online.filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
+      addCatalog().filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
     if (source==="installed" && !replacing && addState &&
         !addState.parallel && addState.ids.filter(Boolean).length<=14)
       rows.push(["SPLIT","split","Parallel"]);
     const query=$("add-search").value.trim().toLowerCase();
-    const visible=rows.filter(([name,,category])=>(name+" "+category).toLowerCase().includes(query));
+    const visible=rows.filter(([name,,category])=>(!cabOnly || category==="Cab") && (name+" "+category).toLowerCase().includes(query));
     const module=$("add-module");
     options(module,visible);
     // An unmatched value clears the selection instead of accepting the
@@ -2364,9 +2368,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   function addControls() {
     const ready=!!state && !!selectedDevice && !locked && !working && !addingNam;
     $("add-apply").disabled=!ready || (addSource()==="local" ? !$("add-file").files[0] : !$("add-module").value);
-    $("add-nam").hidden=replacing;
+    $("add-nam").hidden=replacing || cabOnly;
     $("add-nam").disabled=!ready;
-    $("add-position").disabled=addingNam;
+    $("add-position").disabled=addingNam || cabOnly;
     $("add-cancel").disabled=addingNam && working;
     for (const button of $("add-results").querySelectorAll(".add-uninstall"))
       button.disabled=!ready || !canWriteLibrary(selectedDevice) || libraryRevision===null;
@@ -2413,7 +2417,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     sourceOptions($("add-module").value);
   }
-  async function openAdd(s,first,replace=false,preferred) {
+  async function openAdd(s,first,replace=false,preferred,cabSource) {
     if (addingNam) return;
     try {
       limits=[];
@@ -2423,9 +2427,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     } catch (e) {status(e.message,true);return;}
 
     replacing=replace;
+    cabOnly=!!cabSource;
     $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
     for (const opt of $("add-source").options)
-      opt.disabled=opt.value!=="installed" && (replace || !canWriteLibrary(selectedDevice));
+      opt.disabled=opt.value!=="installed" && (replace || !canWriteLibrary(selectedDevice) || (cabOnly && opt.value==="local"));
     const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id ? [["Slot "+(i+1),i]] : []);
     if (!free.length || (!replace && !room(s))) {status("Chain full.");return;}
     if (!replace)
@@ -2438,11 +2443,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (!replace && s.mix) {
       const parts=s.parallel ? routeSections : ["chain"];
       parts.forEach((name,i)=>free.push(["Auto · "+name,auto+i]));
-      if (first===undefined || first===insert+3) first=auto+(s.parallel ? 3 : 0);
+      if (!cabOnly && (first===undefined || first===insert+3)) first=auto+(s.parallel ? 3 : 0);
     }
     addState=s;
-    options($("add-position"),free,first ?? free[0][1]);
-    $("add-source").value="installed";
+    options($("add-position"),cabOnly ? [["After AMP",first]] : free,first ?? free[0][1]);
+    $("add-source").value=cabSource || "installed";
     $("add-search").value="";
     $("add-file").value="";
     $("add-status").textContent="";
@@ -2503,7 +2508,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const current=await readState(link);
         checkSlot(current);
         await editorEdit(link,current.rev,edit.add,[...le32(entry.id),...le32(entry.generation),slot]);
-        focusSlot=slot>=auto ? await inserted(link,s) : addedSlot(s,slot); junction=null; samples.clear();
+        focusSlot=slot>=auto ? await inserted(link,s,slot-auto) : addedSlot(s,slot); junction=null; samples.clear();
         dialog.close();
         $("tab-sound").click();
         if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
@@ -2516,53 +2521,110 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       addControls();
     }
   };
-  async function inserted(link,s) {
-    const {ids}=await readState(link);
-    const old=s.ids.filter(Boolean);
+  async function inserted(link,s,part) {
+    const after=await readState(link), {ids}=after;
+    const inPart=(state,i)=>!state.parallel || routeSection(state,i)===part;
+    const old=s.ids.filter((id,i)=>id && inPart(s,i));
     let at=0, last=0;
-    for (let i=0;i<ids.length;i++) if (ids[i]) {
+    for (let i=0;i<ids.length;i++) if (ids[i] && inPart(after,i)) {
       if (ids[i]!==old[at++]) return i;
       last=i;
     }
     return last;
   }
   const addedSlot=(s,slot)=>slot<16 ? slot : insertion(s,slot).slot;
-  $("add-apply").onclick=()=>{
+  // Only the acknowledged Add FX gesture can reach this prompt. The selected
+  // block's descriptor carries the NAM flag, including user captures.
+  function offerCabinet(s,amp,device) {
+    const row=rows.find(r=>r.i===amp)?.schema;
+    if (!row || (row.features&4) || !room(s)) return;
+    if (categoryName(row.category || installed.find(e=>e.id===s.ids[amp])?.category)!=="Amp" ||
+        s.ids.some(id=>id && isCab(installed.find(e=>e.id===id) || publishedModule(id)))) return;
+    const dialog=$("cabinet-dialog");
+    dialog.returnValue="";
+    dialog.onclose=()=>{
+      if (dialog.returnValue!=="yes" || selectedDevice!==device || !matches(stamp(s),state)) return;
+      const choices=installed.filter(e=>isCab(e) && !e.damaged && !e.incompatible);
+      const next=amp+1, part=routeSection(s,amp);
+      const to=s.parallel && routeSection(s,next)!==part ? insert+part :
+        next===16 || s.ids[next] ? before+next : next;
+      if (choices.length===1) return transact(link=>addCabinet(link,s,choices[0],to));
+      if (!choices.length && !canWriteLibrary(device)) return status("Connect over USB to install a cabinet.",true);
+      openAdd(s,to,false,undefined,choices.length ? "installed" : "github");
+    };
+    dialog.showModal();
+  }
+  async function addCabinet(link,s,effect,to) {
+    const device=selectedDevice, snapshot=link.snapshot?.();
+    // Serial slot 16 has no 'before next' destination. Use the existing
+    // move command after adding to a gap, keeping both edits in one step.
+    const tail=to===before+16;
+    const {slot,from=slot}=tail ? {slot:15,from:s.ids.lastIndexOf(0)} : insertion(s,to);
+    const data=[...le32(effect.id),...le32(effect.generation),tail ? from : to];
+    await editorEdit(link,s.rev,edit.add,data);
+    let after=await readState(link);
+    if (device!==selectedDevice || after.ids[tail ? from : slot]!==effect.id ||
+        s.active!==after.active || s.bank!==after.bank || s.library!==after.library || s.scene!==after.scene)
+      throw Error("Pedal changed. Check the chain.");
+    if (tail) {
+      await editorEdit(link,after.rev,edit.move,[from,slot]);
+      after=await readState(link);
+    }
+    const item={before:stamp(s),undo:[edit.remove,[from]],redo:[edit.add,data]};
+    if (snapshot) item.demo={undo:snapshot,redo:link.snapshot()};
+    else {
+      if (from!==slot) item.moveBack=[slot,from];
+      if (tail) item.moveAfter=[from,slot];
+      if (!sameRoute(s,after)) item.route=s.mix ? mixBytes(s) : [1,s.pre,s.mid,s.end,s.balance];
+    }
+    remember(item,after);
+    focusSlot=slot; junction=null; samples.clear();
+  }
+  $("add-apply").onclick=async()=>{
     if (working || locked || !selectedDevice || !state || addingNam) return;
     const slot=Number($("add-position").value), source=addSource(), s=addState;
     const op=replacing ? edit.replace : edit.add;
     const selection=$("add-module").value, files=Array.from($("add-file").files);
-    const remote=online.find(row=>row.file===selection);
+    const remote=addCatalog().find(row=>row.file===selection);
+    const cabinet=cabOnly,device=selectedDevice;
+    let added;
     $("add-dialog").close();
-    transact(async link=>{
+    const success=await transact(async link=>{
       if (selection==="split" && source==="installed" && !replacing) {
         const at=slot>=auto ? s.ids.indexOf(0) : slot>=before ? slot-before : slot;
         await trackedEdit(link,s.rev,edit.route,splitAt(s,at));
         return;
       }
-      let rev=s.rev;
+      let current=s;
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
         const {id}=source==="local" ? checkModule(bytes) : remote;
-        if ((await readState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
+        if ((await readState(link)).rev!==s.rev) throw new Error("Chain or library changed. Select the slot again.");
         if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
         await sendModule(link,bytes,1,false,true);
-        const current=await readState(link);
+        current=await readState(link);
         if (current.active!==s.active || current.bank!==s.bank || !sameRoute(current,s) ||
             current.scene!==s.scene || current.ids.some((id,i)=>id!==s.ids[i])) throw new Error("Installed only. Chain changed.");
-        rev=current.rev;
         effect=(await installedEffects(link)).find(e=>e.id===id);
       }
       if (!effect) throw new Error("Module missing from the pedal library");
       if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
+      if (cabinet) {
+        if (!isCab(effect)) throw Error("Select a cabinet.");
+        return addCabinet(link,current,effect,slot);
+      }
       const command=source==="installed" ? trackedEdit : editorEdit;
-      await command(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
-      focusSlot=slot>=auto ? await inserted(link,s) : addedSlot(s,slot); junction=null; samples.clear();
+      await command(link,current.rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
+      focusSlot=slot>=auto ? await inserted(link,s,slot-auto) : addedSlot(s,slot); junction=null; samples.clear();
+      if (op===edit.add) added={slot:focusSlot,id:effect.id};
       $("tab-sound").click();
     });
+    if (success && added && selectedDevice===device && state?.ids[added.slot]===added.id &&
+        state.active===s.active && state.bank===s.bank && state.scene===s.scene)
+      offerCabinet(state,added.slot,device);
   };
   function packageRow(row,saved) {
     const indicator=h("small",{});
