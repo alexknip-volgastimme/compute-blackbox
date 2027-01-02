@@ -127,6 +127,7 @@ def run(pw, folder):
     row.get_by_role("button", name="Install", exact=True).click()
     row.get_by_role("button", name="Add", exact=True).click()
     page.locator("#add-apply").click()
+    page.locator("#cabinet-dialog").get_by_role("button", name="No", exact=True).click()
     page.locator("article.sel .tsel").click()
     expect(page.locator("#block h2")).to_have_text("ROCKMAN AMP")
     expect(page.locator("#block .choice select option:checked")).to_have_text(["DIST", "ON"])

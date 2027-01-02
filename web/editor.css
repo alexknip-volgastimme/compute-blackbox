@@ -186,6 +186,8 @@ button,summary {cursor:pointer}
 dialog {width:min(36rem,94vw);max-height:90dvh;padding:18px;border:1px solid var(--acc);background:var(--panel)}
 dialog label {display:flex;align-items:center;gap:8px;margin:10px 0}
 #add-search {flex:1;min-width:0}
+#cabinet-dialog {width:fit-content}
+#cabinet-dialog .row {justify-content:center;margin-top:12px}
 #add-dialog h2 {border-bottom:1px solid var(--line);padding-bottom:8px}
 #add-dialog .row:last-child {justify-content:flex-end}
 #add-nam {margin-inline-end:auto}

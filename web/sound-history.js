@@ -128,8 +128,18 @@ export async function replay(link,item,direction,read,valid) {
     return stamp(await read(link));
   }
   const [op,data]=item[direction];
-  await editorEdit(link,current.rev,op,data);
-  let result=await read(link);
+  let result=current;
+  async function send(command,bytes) {
+    if (!valid()) throw changed();
+    await editorEdit(link,result.rev,command,bytes);
+    result=await read(link);
+  }
+  // An insertion can borrow an empty position from another lane. Put
+  // the new block back in that gap before removing it, then restore edges.
+  if (direction==="undo" && item.moveBack) await send(edit.move,item.moveBack);
+  await send(op,data);
+  if (direction==="undo" && item.route) await send(edit.route,item.route);
+  if (direction==="redo" && item.moveAfter) await send(edit.move,item.moveAfter);
   if (direction==="undo" && item.restore) {
     const i=item.slot;
     if (!valid() || result.ids[i]!==new DataView(Uint8Array.from(data).buffer).getUint32(0,true) ||

@@ -27,7 +27,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=maintenance-mute-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=maintenance-mute-1",
+    "./editor.js?v=lib6-1": "./editor.js?v=cabinet-1",
     "./firmware-version.js?v=1": "./firmware-version.js?v=compat-2",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=compat-2",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
@@ -63,7 +63,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
-<link rel="stylesheet" href="editor.css?v=dsp-limit-disabled-1">
+<link rel="stylesheet" href="editor.css?v=cabinet-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 <script defer src="install-web-app.js?v=1"></script>
 <script defer src="editor-offline.js"></script>
@@ -255,6 +255,12 @@ if (new URLSearchParams(location.search).get("demo")==="1")
       <img id="tone-avatar" width="32" alt="" hidden><a target="_blank" rel="noopener noreferrer"></a>
       <p></p><label>Model <select></select></label>
       <output></output><div class="row"><button value="import">Import to pedal</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="cabinet-dialog" aria-labelledby="cabinet-title">
+    <form method="dialog">
+      <h2 id="cabinet-title">Add cabinet?</h2>
+      <div class="row"><button value="yes">Yes</button><button value="no">No</button></div>
     </form>
   </dialog>
   <dialog id="add-dialog" aria-labelledby="add-heading">

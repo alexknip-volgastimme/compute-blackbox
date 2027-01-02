@@ -41,7 +41,7 @@ def incremental():
                 struct.pack_into("<III", data, 0, rev, 1, library)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
-                struct.pack_into("<II", data, 53, *slots)
+                struct.pack_into("<"+"I"*len(slots), data, 53, *slots)
         elif op == 5:
             data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
                             for n, name in effects.items())
@@ -317,6 +317,25 @@ def incremental():
         expect(selection).to_have_value("")
         expect(apply).to_be_disabled()
         page.locator("#add-cancel").click()
+        # No firmware-specific capability. Only this local add opens a prompt.
+        effects.update({104:b"Opaque\0AMP",105:b"Speaker\0CAB"})
+        slots.extend([0,0])
+        rev += 1
+        library += 1
+        page.locator("#tab-library").click()
+        inventory.select_option("installed")
+        expect(page.locator(".package-row").filter(has_text="Opaque")).to_be_visible(timeout=10000)
+        page.locator("#tab-sound").click()
+        page.get_by_text("+ ADD FX", exact=True).click()
+        expect(results.filter(has_text="Opaque")).to_be_visible()
+        results.filter(has_text="Opaque").click()
+        apply.click()
+        prompt = page.locator("#cabinet-dialog")
+        expect(prompt).to_be_visible()
+        prompt.get_by_text("Yes",exact=True).click()
+        expect(page.get_by_role("button", name="Remove Speaker from slot 4")).to_be_visible()
+        expect(prompt).to_be_hidden()
+        assert slots == [101,101,104,105]
         assert not errors, errors
         print("PASS USB gestures, Add/Replace selection, Cancel/Escape, local files, Library Add and picker uninstall")
         browser.close()
