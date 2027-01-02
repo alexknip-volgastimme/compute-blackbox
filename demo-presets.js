@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Only the virtual-pedal entry point mounts these controls.
 import {edit,editorColors,editorEdit,liveState} from "./llfx.js?v=editor-081";
-import {inlinePresetName,managePresets,nameBytes,renameSavedPreset} from "./demo-preset-manager.js";
+import {bindPresetName,inlinePresetName,managePresets,nameBytes,renameSavedPreset} from "./demo-preset-manager.js";
 
 const $=id=>document.getElementById(id);
 const readState=link=>liveState(link);
@@ -9,7 +9,7 @@ const readState=link=>liveState(link);
 function mount() {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="./demo-presets.css?v=1";
+  style.href="./demo-presets.css?v=2";
   document.head.append(style);
   $("library-status").insertAdjacentHTML("beforebegin",`  <dialog id="manage-presets" aria-labelledby="manage-preset-title">
     <header><h2 id="manage-preset-title">Manage presets</h2><span id="manage-preset-bank"></span></header>
@@ -38,13 +38,15 @@ function mount() {
 `);
   const select=$("live-presets"), label=select.closest("label");
   label.classList.add("demo-preset-select");
-  label.insertAdjacentHTML("afterend",`
-    <ul id="live-preset-list" aria-label="Presets in current bank"></ul>
-    <button type="button" id="open-manage-presets">Manage presets</button>
-  `);
+  label.insertAdjacentHTML("afterend",'<ul id="live-preset-list" aria-label="Presets in current bank"></ul>');
+  $("banks").insertAdjacentHTML("beforeend",
+    '<button type="button" id="open-manage-presets" aria-haspopup="dialog" aria-controls="manage-presets">Manage presets</button>');
+  const nameLabel=document.querySelector('label[for="live-name"]');
+  $("live-rename").remove();
+  label.before(nameLabel,$("live-name").closest(".preset-name"),$("preset-color"));
   $("preset-actions").querySelector("summary").textContent="Preset actions";
-  for (const control of [document.querySelector('label[for="live-name"]'),
-    $("live-name").closest(".preset-name"),$("preset-color").querySelector("legend"),$("gate-export")])
+  $("preset-actions").after($("preset-search").closest("label"));
+  for (const control of [$("preset-color").querySelector("legend"),$("gate-export")])
     control.classList.add("demo-legacy-preset-control");
   $("preset-color").setAttribute("aria-label","Preset color");
 }
@@ -87,6 +89,7 @@ export function demoPresetControls(pedal,editor,device) {
   }
   const manager=managePresets($,transact,readState,saveFile);
   manager.opener.onclick=async()=>{
+    clearTimeout(recall);
     const link=pedal.link();
     try {
       const colors=await editorColors(link,pedal.rev);
@@ -95,17 +98,21 @@ export function demoPresetControls(pedal,editor,device) {
       report(error.message,true);
     } finally { link.close(); }
   };
-  function editName(button,slot,name,fromTitle) {
+  function rename(slot,fromTitle) {
     clearTimeout(recall);
     const bank=pedal.bank;
-    inlinePresetName(button,name,newName=>transact(async link=>{
+    return newName=>transact(async link=>{
       const state=await readState(link);
       if (state.bank!==bank || (fromTitle && state.active!==slot))
         throw Error("Preset changed. Open its name again.");
       if (slot>=40) await editorEdit(link,state.rev,edit.name,nameBytes(newName));
       else await renameSavedPreset(link,readState,state,slot,newName,{fromTitle});
-    }));
+    });
   }
+  const nameField=$("live-name");
+  bindPresetName(nameField,()=>({
+    name:nameField.value,commit:rename(pedal.active,true),close:()=>nameField.blur()
+  }));
   function paintTitle() {
     if (heading.querySelector(".preset-inline,.preset-title-name")) return;
     const [prefix,...parts]=heading.textContent.split(" · ");
@@ -113,7 +120,7 @@ export function demoPresetControls(pedal,editor,device) {
     const slot=pedal.active, name=pedal.working.name;
     const label=slot<40 ? "Rename current preset" : "Rename working preset";
     const button=Object.assign(document.createElement("button"),{type:"button",className:"preset-title-name",
-      textContent:name||"Untitled",title:label,ariaLabel:label,onclick:()=>editName(button,slot,name,true)});
+      textContent:name||"Untitled",title:label,ariaLabel:label,onclick:()=>inlinePresetName(button,name,rename(slot,true))});
     const suffix=slot===255 ? parts : parts.slice(1);
     heading.replaceChildren(prefix+" · ",button,suffix.length ? " · "+suffix.join(" · ") : "");
   }
@@ -148,20 +155,15 @@ export function demoPresetControls(pedal,editor,device) {
       button.style.color=opt.style.color;
       if (saved) {
         button.title="Double-click or press F2 to rename";
-        button.ondblclick=()=>editName(button,slot,saved.name,false);
+        button.ondblclick=()=>inlinePresetName(button,saved.name,rename(slot,false));
         button.onkeydown=e=>{
-          if (e.key==="F2") {e.preventDefault();editName(button,slot,saved.name,false);}
+          if (e.key==="F2") {e.preventDefault();button.ondblclick();}
         };
       }
       button.onclick=e=>{
         clearTimeout(recall);
         if (!saved || !e.detail) pick(slot);
-        else if (e.detail===1) {
-          select.value=String(slot);
-          markSelected();
-          $("live-export").disabled=false;
-          recall=setTimeout(()=>pick(slot),400);
-        }
+        else if (e.detail===1) recall=setTimeout(()=>pick(slot),400);
       };
       const row=document.createElement("li");
       row.append(button);
