@@ -63,7 +63,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
 </script>
 <title>COMPUTE — Sound Editor &amp; LLFX Library</title>
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
-<link rel="stylesheet" href="editor.css?v=cabinet-1">
+<link rel="stylesheet" href="editor.css?v=mobile-tools-1">
 <link rel="stylesheet" href="copilot.css?v=letters-1">
 <script defer src="install-web-app.js?v=1"></script>
 <script defer src="editor-offline.js"></script>
@@ -71,7 +71,8 @@ if (new URLSearchParams(location.search).get("demo")==="1")
 <body><main class="wrap" id="editor-view">
   <header class="appbar"><div><h1 class="compute-mark"><img src="./icons/compute-wordmark.svg" width="108" height="24" alt="COMPUTE"></h1><span>Editor</span></div>
   <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">Library</button><button id="tab-memory" aria-pressed="false" aria-controls="memory-view">Memory</button><a href="#copilot">Copilot</a><button id="tab-settings" aria-pressed="false">Settings</button></nav>
-    <nav><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor</a><a href="index.html">Firmware installer</a></nav>
+    <button id="tools-toggle" type="button" aria-label="Other tools" aria-controls="editor-tools" aria-expanded="false"></button>
+    <nav id="editor-tools" aria-label="Other tools"><a href="chocolate.html" target="_blank" rel="noopener">Chocolate Editor</a><a href="index.html">Firmware installer</a></nav>
   </header>
   <section class="card" id="nomidi" hidden>
     <p id="transport-help" class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
@@ -413,4 +414,4 @@ if (new URLSearchParams(location.search).get("demo")==="1")
 
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=lib6-1"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=mobile-tools-1"></script></body></html>
