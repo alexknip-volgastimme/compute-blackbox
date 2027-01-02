@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {crc16,enc,logicalImage,productOf,sha256hex,ufwEntries} from "./pxpkg.js";
+import {firmwareVersion} from "./firmware-version.js?v=1";
 import {verifiedArchive} from "./recovery.js?v=editor-081";
 import {crc32} from "./stock-assets.js?v=native-5";
 
@@ -544,12 +545,19 @@ export async function checkNativeBackup(bytes,loadBuild) {
   }
   const {version,build}=lib6Identity(raw);
   const known=oldLib6Apps.find(row=>row[0]===version && row[1]===build);
-  if (known && await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3])
+  if (known) {
+    require(await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3],
+      "The running application does not match a verified recovery package. No changes were made.");
     return version;
-  if (["0.9.9","0.9.9-alpha","0.9.7","0.9.6","0.9.5-fix","0.9.4","0.9.3","0.9.1","0.9.0"].includes(version)) {
-    const {image}=await loadBuild(version,start===0x6000);
+  }
+  // The catalog verifies the manifest and package. Never trust a version
+  // string alone or require a new allow-list entry for every development build.
+  if (firmwareVersion(version)) {
+    const pkg=await loadBuild(version,start===0x6000);
+    const {image}=pkg;
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
-    if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
+    if(pkg.version===version && pkg.build===build && pkg.profile===(start===0x6000?"Modern":"Legacy") &&
+        app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
       return version;
   }
   // Archived builds. These hashes cover the physical application range.

@@ -32,4 +32,4 @@ if (mobile) {
 
 if(new URLSearchParams(location.search).get("demo")==="1")
   await import("./demo-page.js?v=lib6-1");
-else await import("./editor-page.js?v=lib6-1");
+else await import("./editor-page.js?v=ota-1");
