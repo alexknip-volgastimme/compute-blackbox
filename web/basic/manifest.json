@@ -577,6 +577,18 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.8.8"
+    },
+    {
+      "id": 1313817649,
+      "version": 2,
+      "name": "NATURAL OVERDRIVE",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "natural-overdrive.llfx",
+      "sha256": "4dec06883994758726b20078a519c1faefec82660db9effb193b7ff91b18227f",
+      "origin": "COMPUTE",
+      "uiVersion": 4,
+      "minFirmware": "0.9.0"
     }
   ]
 }

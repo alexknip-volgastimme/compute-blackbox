@@ -1,0 +1,15 @@
+{
+  "version": 4,
+  "primary": ["DRIVE", "SPECTRUM", "VOLUME", "DRY MIX", "MOD"],
+  "controls": {
+    "DRIVE": {"widget":"knob"}, "SPECTRUM": {"widget":"knob"},
+    "VOLUME": {"widget":"knob"}, "DRY MIX": {"widget":"knob"},
+    "MOD": {"widget":"segmented"}
+  },
+  "editor": {
+    "columns": 1,
+    "blocks": [
+      {"title":"NATURAL OVERDRIVE", "accent":"#6AC78D", "rows":[["DRIVE","SPECTRUM","VOLUME","DRY MIX"],["MOD"]]}
+    ]
+  }
+}

@@ -14,25 +14,27 @@ import {crc32} from "../web/stock-assets.js";
 const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
 globalThis.fetch=async path=>new Response(await bytes(path));
-const kit=await basicFiles();
+const currentPack=await basicFiles();
 const previous=await basicFiles("0.8.7-switching");
-assert(previous.every(e=>e.bytes[6]<5) && kit.some(e=>e.bytes[6]===5));
+assert(previous.every(e=>e.bytes[6]<5) && currentPack.some(e=>e.bytes[6]===5));
 const rollback=await basicFiles("0.5.2-dma3");
 assert.deepEqual(rollback.map(e=>e.id),previous.map(e=>e.id));
 assert.equal(rollback.filter((e,i)=>e.version<previous[i].version).length,9);
 assert.equal(previous.length,48);
-assert.deepEqual(kit.map(e=>e.id),previous.map(e=>e.id));
-assert.equal(kit.length,48);
-for (const [id,name,version] of [[1179405635,"FLÜRESCENT MICRO",6],[0x4e45424c,"NEBELMASCHINE",19]]) {
-  const module=kit.find(m=>m.id===id);
+assert.deepEqual(currentPack.map(e=>e.id),[...previous.map(e=>e.id),0x4e4f4431]);
+assert.equal(currentPack.length,49);
+for (const [id,name,version] of [[0x4e4f4431,"NATURAL OVERDRIVE",2],[1179405635,"FLÜRESCENT MICRO",6],[0x4e45424c,"NEBELMASCHINE",19]]) {
+  const module=currentPack.find(m=>m.id===id);
   assert.equal(module.name,name);
   assert.equal(module.version,version);
 }
-assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
+assert.deepEqual(currentPack.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
 for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","JVM DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
-  "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
-for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
+  "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","MIC PRE","REVERB"]) assert(currentPack.some(e=>e.name===name));
+for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!currentPack.some(e=>e.name===name));
 const six=process.argv.includes("--lib6");
+const kit=six ? currentPack : await basicFiles("0.8.9","1.5");
+if (!six) assert.deepEqual(kit.map(e=>e.sha256),previous.map(e=>e.sha256));
 const model=spawn(process.env.CAPTURE_089 || (six ? "build/host/lib6-store" : "build/host/unified-store"),["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);

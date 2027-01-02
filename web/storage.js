@@ -467,9 +467,10 @@ export async function restore(link,b,status) {
     await request(link,57);
   }
 }
-const basicManifestSHA256="66690bce3a1efec52fd16c84891735be277420a6df871a5e319c130c1f12b790";
+const basicManifestSHA256="fb808d75f75b3e1596254f26c1eab2abe6507db3e6d5a8935a354eb259fbac16";
 export async function basicFiles(version,abi) {
-  const legacy=abi ? !["1.5","1.6"].includes(abi) : version!==undefined && version!=="0.8.8";
+  // Installer calls supply the target ABI. A version alone selects an offline archive.
+  const legacy=abi ? abi!=="1.6" : version!==undefined;
   const digest=legacy ? "ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076" : basicManifestSHA256;
   const dir=new URL(legacy ? "./compat/abi14/" : "./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);

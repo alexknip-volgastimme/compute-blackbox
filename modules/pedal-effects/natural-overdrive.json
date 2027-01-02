@@ -1,0 +1,21 @@
+{
+  "id": "0x4e4f4431",
+  "version": 2,
+  "name": "NATURAL OVERDRIVE",
+  "lcd_name": "NATURAL OD",
+  "developer": "Alex Knip",
+  "category": "DRV",
+  "description": "Full-bass ODR-1. MOD pairs a 500K drive pot with silicon feedback and a level-matched germanium shunt. DRY MIX adds the original stereo signal.",
+  "license": "GPL-3.0-only",
+  "audio_headroom": true,
+  "abi_minor": 6,
+  "latency_frames": 0,
+  "state_bytes": 196,
+  "parameters": [
+    {"name": "DRIVE",    "bits": 8, "min": 0, "max": 100, "step": 1, "default": 50},
+    {"name": "SPECTRUM", "bits": 8, "min": 0, "max": 100, "step": 1, "default": 50},
+    {"name": "VOLUME",   "bits": 8, "min": 0, "max": 100, "step": 1, "default": 50},
+    {"name": "DRY MIX",  "bits": 8, "min": 0, "max": 100, "step": 1, "default": 0},
+    {"name": "MOD",      "bits": 8, "min": 0, "max": 1, "step": 1, "default": 0, "choices": ["OFF", "ON"]}
+  ]
+}
