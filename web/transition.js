@@ -4,7 +4,7 @@
 import {sha256hex} from "./pxpkg.js";
 import {makeLLB} from "./preset-banks.js";
 import {readLibrary} from "./lib6.js";
-import {transitionPlan} from "./stock-plan.js?v=factory-015";
+import {transitionPlan} from "./stock-plan.js?v=ota-1";
 import {verifiedArchive} from "./recovery.js?v=editor-081";
 const json=value=>new TextEncoder().encode(JSON.stringify(value));
 function base64(bytes) {

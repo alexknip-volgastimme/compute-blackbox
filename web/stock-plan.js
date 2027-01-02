@@ -545,8 +545,11 @@ export async function checkNativeBackup(bytes,loadBuild) {
   }
   const {version,build}=lib6Identity(raw);
   const known=oldLib6Apps.find(row=>row[0]===version && row[1]===build);
-  if (known && await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3])
+  if (known) {
+    require(await sha256hex(raw.subarray(start,end))===known[start===0x4000?2:3],
+      "The running application does not match a verified recovery package. No changes were made.");
     return version;
+  }
   // The catalog verifies the manifest and package. Never trust a version
   // string alone or require a new allow-list entry for every development build.
   if (firmwareVersion(version)) {

@@ -44,12 +44,15 @@ def check_sustained_restart(firmware, folder, report):
     # The amp flag samples PA9, not the Master ramp. Legacy takes one
     # StartPair for foreground DSP, then clears silent_banks. Both profiles
     # must write two silent banks and drain one transfer before starting
-    # the 10 ms PA9 timer. Foreground checks it on the next 1 ms tick.
+    # the 10 ms PA9 timer. Foreground checks it as transfers progress.
     blocks_ms = RATE // 1000 // 16
     validated = detached + int(profile == "Legacy") + 2 + 1
     first_enable = validated + 10 * blocks_ms
     amp_on = next(i for i, b in enumerate(new) if b["amp"])
-    poll_budget = blocks_ms if profile == "Legacy" else 2
+    # Modern reopens I2S. compute.c timestamps store_audio_restarted on
+    # return to foreground, after wait_silent, then polls the PA9 timer.
+    # Allow up to 2 ms total scheduling jitter. Keep the 44 ms PCM guard.
+    poll_budget = blocks_ms if profile == "Legacy" else 2 * blocks_ms
     assert first_enable <= amp_on <= first_enable + poll_budget, (profile, amp_on)
     assert new[-1]["end"] >= report["frames"] >= 7 * RATE
     for i, block in enumerate(new):
