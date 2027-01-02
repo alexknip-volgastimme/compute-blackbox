@@ -164,44 +164,53 @@ function element(tag,props,...children) {
   return node;
 }
 
-// Keep the editor in place while the input has focus. Touch users can use
-// the checkmark if the software keyboard does not send an Enter event.
-export function inlinePresetName(trigger,name,commit) {
-  const input=element("input",{value:name,maxLength:16,autocomplete:"off",spellcheck:false,
-    enterKeyHint:"done",ariaLabel:"Preset name"});
-  const save=element("button",{type:"button",textContent:"✓",ariaLabel:"Save preset name"});
-  const editor=element("span",{className:"preset-inline"},input,save);
-  function close(focus) {
-    if (!editor.isConnected) return;
-    editor.replaceWith(trigger);
-    if (focus) trigger.focus({preventScroll:true});
-  }
-  function finish() {
-    if (!validName(input.value)) {
-      input.setCustomValidity("Use up to 16 printable ASCII characters.");
-      input.reportValidity();
-      return;
-    }
-    const value=input.value;
-    close(true);
-    if (value!==name) commit(value);
-  }
-  editor.onfocusout=e=>{if (!editor.contains(e.relatedTarget)) close(false);};
+// Use the same keyboard and touch behavior for the sidebar and inline names.
+export function bindPresetName(input,start) {
+  input.enterKeyHint="done";
+  input.spellcheck=false;
+  let edit;
+  input.onfocus=()=>{edit=start();};
   input.oninput=()=>input.setCustomValidity("");
-  editor.onkeydown=e=>{
-    if (e.isComposing) return;
-    if (e.key==="Escape" || (e.key==="Enter" && e.target===input)) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key==="Escape") close(true);
-      else finish();
+  function finish(save,focus) {
+    if (!edit) return;
+    const {name,commit,close}=edit;
+    const value=input.value;
+    if (save && !validName(value)) {
+      if (focus) {
+        input.setCustomValidity("Use up to 16 printable ASCII characters.");
+        input.reportValidity();
+        return;
+      }
+      save=false;
     }
+    // Replacing a focused input can itself dispatch blur.
+    edit=null;
+    input.setCustomValidity("");
+    if (!save) input.value=name;
+    close(focus);
+    if (save && value!==name) commit(value);
+  }
+  input.onblur=()=>finish(true,false);
+  input.onkeydown=e=>{
+    if (e.isComposing || !["Enter","Escape"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finish(e.key==="Enter",true);
   };
-  save.onclick=finish;
-  trigger.replaceWith(editor);
+  return ()=>finish(false,false);
+}
+
+export function inlinePresetName(trigger,name,commit) {
+  const input=element("input",{className:"preset-inline",value:name,maxLength:16,autocomplete:"off",
+    ariaLabel:"Preset name"});
+  const cancel=bindPresetName(input,()=>({name,commit,close(focus) {
+    input.replaceWith(trigger);
+    if (focus) trigger.focus({preventScroll:true});
+  }}));
+  trigger.replaceWith(input);
   input.focus({preventScroll:true});
   input.select();
-  return ()=>close(false);
+  return cancel;
 }
 
 export function managePresets($,transact,readState,saveFile) {
@@ -313,9 +322,13 @@ export function managePresets($,transact,readState,saveFile) {
   function editName(slot) {
     closeName?.();
     const entry=draft[slot];
-    closeName=inlinePresetName(list.children[slot].querySelector("button"),presetName(entry.record),name=>{
+    const item=list.children[slot], button=item.querySelector("button");
+    closeName=inlinePresetName(button,presetName(entry.record),name=>{
       entry.record=renameRecord(entry.record,name);
-      render(slot);
+      button.textContent=label(slot);
+      item.querySelector("input").ariaLabel="Select "+label(slot);
+      updateTargets();
+      buttons();
     });
   }
   rename.onclick=()=>editName(position());

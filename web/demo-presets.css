@@ -1,23 +1,38 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 .demo-legacy-preset-control {display:none!important}
-#editor-view #live-preset-list button {font:normal 1.28rem/1.12 var(--compute-font)}
+#banks {margin-bottom:8px}
+#banks details {margin:6px 0 0}
+#editor-view #open-manage-presets,#banks summary {
+  display:flex;align-items:center;gap:6px;width:100%;min-height:24px;
+  padding:0;border:0;background:transparent;color:var(--dim);
+  font:normal .94rem/1.45 var(--control-font);text-align:left;list-style:none
+}
+#banks summary::-webkit-details-marker {display:none}
+#editor-view #open-manage-presets::before,#banks summary::before {
+  content:"";border:5px solid transparent;border-left:7px solid currentColor;border-right:0
+}
+#banks details[open] summary::before {transform:rotate(90deg)}
+#editor-view #open-manage-presets:hover,#banks summary:hover {color:var(--ink)}
+.presets>label[for="live-name"] {margin:0}
+.presets>.preset-name {display:block;margin:4px 0}
+#editor-view #live-name,#editor-view #live-preset-list button {font:normal 1.28rem/1.12 var(--compute-font)}
 .presets>.demo-preset-select {display:none}
-#live-preset-list {list-style:none;padding:0;margin:7px 0;max-height:18rem;overflow:auto;border:1px solid var(--line);background:var(--bg)}
+#live-preset-list {list-style:none;padding:0;margin:7px 0;height:clamp(7.25rem,calc(100dvh - 38.75rem),38rem);overflow:auto;border:1px solid var(--line);background:var(--bg)}
 #live-preset-list:empty {display:none}
 #live-preset-list li:nth-child(4n+5) {border-top:1px solid var(--line)}
 #editor-view #live-preset-list li>button {width:100%;text-align:left;border:0;padding:2px 8px;min-height:28px}
-#editor-view #live-preset-list li>button:hover {background:var(--surface)}
+#editor-view #live-preset-list li:not([aria-current])>button:hover {background:var(--surface)}
 #editor-view #live-preset-list [aria-current]>button {color:var(--bg)!important;background:var(--ink)}
 #live-preset-list :focus-visible {outline-offset:-2px}
-#editor-view #open-manage-presets {width:100%}
 #editor-view .preset-title-name {display:inline;text-align:left;overflow-wrap:anywhere;min-height:32px;
   padding:0 3px;border-color:transparent;background:transparent;font:inherit;color:inherit}
 #editor-view .preset-title-name:hover {background:var(--surface);border-color:var(--line)}
 .preset-title-name::after {content:"✎";margin-inline-start:.35em;color:var(--dim);font:500 .9rem var(--control-font)}
-.preset-inline {display:inline-flex;align-items:center;gap:3px;max-width:100%;vertical-align:middle}
-#editor-view .preset-inline input,.preset-inline input {width:14ch;min-width:0;font:inherit}
-#live-preset-list .preset-inline {width:100%;padding:2px}
-#live-preset-list .preset-inline input {flex:1}
+#editor-view input.preset-inline,#manage-presets input.preset-inline {
+  width:18ch;min-width:0;font:normal 1.28rem/1.12 var(--compute-font)
+}
+#editor-view #live-preset-list .preset-inline {display:block;width:100%;min-height:28px;padding:1px 7px}
+#manage-preset-slots .preset-inline {flex:1}
 #manage-presets {box-sizing:border-box;width:min(34rem,calc(100% - 20px));max-height:calc(100dvh - 20px)}
 #manage-presets[open] {display:flex;flex-direction:column;gap:10px}
 #manage-presets header {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -40,11 +55,19 @@
 #manage-presets footer {justify-content:flex-end}
 #manage-preset-apply:enabled {background:var(--ink);color:var(--bg);border-color:var(--ink)}
 
+@media (min-width:701px) and (max-height:740px), (min-width:701px) and (max-width:920px) {
+  #preset-actions .preset-buttons,#preset-actions .preset-files {margin:6px 0;padding-top:6px}
+}
+@media (min-width:701px) and (max-width:920px) {
+  #live-preset-list {height:clamp(7.25rem,calc(100dvh - 41rem),38rem)}
+}
 @media (max-width:700px) {
   .presets>.demo-preset-select {display:block}
   #live-preset-list {display:none}
-  #editor-view :is(#open-manage-presets,.preset-title-name,.preset-inline button) {min-height:44px}
+  #banks {margin-bottom:4px}
+  #editor-view #open-manage-presets,#banks summary {min-height:40px}
+  #editor-view :is(.preset-title-name,#live-name,#live-presets,#preset-search) {min-height:40px}
   #manage-presets :is(button,select) {min-height:44px}
-  #manage-preset-slots input {width:34px;min-height:44px}
+  #manage-preset-slots input[type=checkbox] {width:34px;min-height:44px}
   #manage-presets {padding:12px}
 }
