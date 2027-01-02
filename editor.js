@@ -1365,6 +1365,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         bindSlider(slider,k,()=>positions[slider.value],render);
         return h("div",{className:"prm",confirmValue},h("span",{},p.name),slider,display);
       }
+      // A one-to-one percentage scale can use the regular editable number field.
+      // Keep the LLFX labels intact for pedal display and stored preset compatibility.
+      if (style===4 && !p.promoted && p.choices?.length &&
+          p.choices.every((label,j)=>label===(p.min+j*p.step)+"%"))
+        p={...p,choices:undefined,percent:true};
       const numericChoices=!(nam && !k) && p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)?(?: ?(?:ms|s|Hz|kHz|ct|ST|dBFS|dB|%))?)$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
@@ -1423,7 +1428,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
       slider.setAttribute("aria-label",p.name);
       value.setAttribute("aria-label",p.name+" value");
-      bindSlider(slider,k,()=>Number(slider.value),()=>{value.value=slider.value;});
+      const showUnit=()=>{if (p.percent) slider.setAttribute("aria-valuetext",slider.value+"%");};
+      showUnit();
+      bindSlider(slider,k,()=>Number(slider.value),()=>{value.value=slider.value;showUnit();});
       let draftScene=null;
       value.oninput=()=>{if (draftScene===null) draftScene=s.scene;};
       value.onchange=()=>{
@@ -1435,10 +1442,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         }
         const n=Number(value.value);
         slider.value=n;
+        showUnit();
         send(edit.param,[i,k,n&255,n>>8],s.rev);
       };
       value.onblur=()=>{draftScene=null;value.value=slider.value;};
-      const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
+      const confirmValue=n=>{slider.value=n;showUnit();if (draftScene===null) value.value=n;};
       return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : p.percent ? " (%)" : "")),slider,value);
     });
     // Both quick edit acknowledgments and external updates (MIDI, recall)
