@@ -209,6 +209,30 @@ def max_frame(proc,dsp_active):
         assert dsp_active(s)
 
 
+def frozen_history(proc):
+    # Wrap the recorder and trigger partway through a group crossing a page.
+    p, before = params(), State()
+    p[latch], p[grain] = 1, 22
+    n = 512*48
+    rng = random.Random(13)
+    data = [rng.randrange(-24000,24000)*256 for _ in range(2*(n+32+40))]
+    feed(proc,before,p,data,8)
+    p[18], p[up] = 1, 1
+    for damage in (0,12):
+        p[destroy] = damage
+        a, b = State.from_buffer_copy(before), State.from_buffer_copy(before)
+        frozen = feed(proc,a,p,[0,0]*(2*n),8)
+        # New audio and DMA size must not affect a held capture.
+        assert frozen == feed(proc,b,p,[5432100,-1234567]*(2*n),16)
+        first, second = frozen[:2*n], frozen[2*n:]
+        assert (first == second) == (damage == 0)
+        if not damage:
+            # Even in a full-length freeze the final 32 ms are exact PCM16.
+            recent = 2*32*48
+            assert first[-recent:] == data[-recent:]
+            assert first[-recent-8:-recent] != data[-recent-8:-recent]
+
+
 def clean_timing(proc,dsp):
     # Source tones differ by channel. Compare the same captured input under
     # different clock and Random settings, including their common suffix.
@@ -381,7 +405,7 @@ if __name__ == "__main__":
         text = (68+24*package[32]+int.from_bytes(package[64:68],"little")+15)&~15
         native = translate(package[text:text+code_size], int.from_bytes(package[30:32],"little"),
                            work,size,76).process
-        assert size <= 48*1024
+        assert size <= 40272
         timing(dsp)
         for proc in (native,dsp.llfx_process):
             switches(proc)
@@ -390,6 +414,7 @@ if __name__ == "__main__":
             output_level(proc)
             independent_levels(proc)
             max_frame(proc,dsp.is_active)
+            frozen_history(proc)
             clean_timing(proc,dsp)
             auto(proc)
             chaos_and_tempo(proc)

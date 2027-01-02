@@ -1,5 +1,10 @@
 # COMPUTE changelog
 
+## GLITSCHMASCHINE v13
+
+- Each instance reserves 40,272 bytes, saving 8,208 bytes over v12. The 512 ms stereo window, controls and preset format are unchanged.
+- The most recent 32 ms stay in PCM16. Longer grains can sound different because they use compressed audio sooner.
+
 ## GLITSCHMASCHINE v12
 
 - Set WET and DRY independently in dB. WET starts at 0 dB and DRY is muted. VOLUME still controls the sum. For the former 50% MIX, set both levels to −6 dB.

@@ -5,18 +5,18 @@
 
 enum { MODE, LATCH, SYNC, GRAIN, FRAME, RANDOM, SHAPE, DENSITY,
        DEGRADE, DESTROY, CHAOS, MUTE, WET, VOLUME, CLICKS, DRY };
-// Keep the full PCM16 prefix. One extra group of eight four-frame
-// cells protects both interpolation neighbours across the 512 ms wrap.
-enum { NEAR = 2560, HISTORY = 512*48, PAGE = 16, POINTS = HISTORY/4+8,
+// The default 32 ms grain fits entirely in PCM16. Eight extra four-frame
+// cells protect both interpolation neighbours across the 512 ms wrap.
+enum { NEAR = 32*48, HISTORY = 512*48, PAGE = 16, POINTS = HISTORY/4+8,
        BANK = NEAR*2, WORDS = (BANK + POINTS/8*9 + PAGE-1)/PAGE*PAGE,
-       GROUPS = (WORDS/PAGE + 31)/32, ROOTS = (GROUPS+31)/32 };
+       GROUPS = (WORDS/PAGE + 31)/32 };
 #define INLINE static inline __attribute__((always_inline))
 
 typedef struct { int sum, alternating, magnitude; } Band;
 
 typedef struct {
     int16_t live[WORDS], frozen[WORDS];
-    uint32_t root[ROOTS], pages[GROUPS];
+    uint32_t root, pages[GROUPS];
     unsigned head, anchor, pcm_head, pcm_anchor, active, binding;
     unsigned boundary, fade_left, fade_length;
     int last_wet[2];
@@ -32,7 +32,10 @@ typedef struct {
     LlfxLevels levels;
 } Machine;
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "requires 48 kHz");
-_Static_assert(sizeof(Machine) <= 48480, "LLFX state too small");
+_Static_assert(GROUPS <= 32, "page groups must fit in the root bitmap");
+_Static_assert(PAGE >= 9 && POINTS % 8 == 0, "compressed group spans at most two pages");
+_Static_assert(BANK % PAGE == 0 && PAGE % 2 == 0, "PCM pages hold complete stereo pairs");
+_Static_assert(sizeof(Machine) <= 40272, "LLFX state too small");
 
 INLINE unsigned noise(uint32_t *state)
 {
@@ -119,29 +122,22 @@ INLINE unsigned packed(int l, int r) { return pack8(l) | (pack8(r) << 8); }
 INLINE unsigned saved(const Machine *s, unsigned word)
 {
     unsigned page = word / PAGE, group = page / 32;
-    return (s->root[group / 32] & (1u << (group % 32))) &&
-           (s->pages[group] & (1u << (page % 32)));
+    // Stale page bits only count if their group belongs to this capture.
+    return ((s->root >> group) & (s->pages[group] >> (page % 32))) & 1u;
 }
 
 // Shared by the two recorder formats and destructive playback.
 static __attribute__((noinline)) void preserve(Machine *s, unsigned word)
 {
-    if (saved(s,word)) return;
-    unsigned page = word / PAGE, group = page / 32, flag = 1u << (group % 32);
-    if (!(s->root[group / 32] & flag)) {
-        s->root[group / 32] |= flag;
+    unsigned page = word / PAGE, group = page / 32, flag = 1u << group;
+    if (!(s->root & flag)) {
+        s->root |= flag;
         s->pages[group] = 0;
-    }
+    } else if (s->pages[group] & (1u << (page % 32))) return;
     s->pages[group] |= 1u << (page % 32);
     unsigned first = page * PAGE;
     const int16_t *src = s->live + first;
     for (unsigned i = 0; i < PAGE; ++i) s->frozen[first+i] = src[i];
-}
-
-INLINE void store_live(Machine *s, unsigned word, int value)
-{
-    if (s->active) preserve(s,word);
-    s->live[word] = value;
 }
 
 INLINE int load_frozen(const Machine *s, unsigned word)
@@ -167,8 +163,14 @@ INLINE void write_point(Machine *s, unsigned point, const Band bands[2])
     unsigned group = BANK + (point >> 3)*9, bit = point & 7;
     unsigned flags = (uint16_t)s->live[group+8];
     flags = (flags & ~(0x101u << bit)) | ((left_high | (right_high << 8)) << bit);
-    store_live(s,group+bit,l | (r << 8));
-    store_live(s,group+8,flags);
+    // A group of eight pairs plus flags touches at most two pages.
+    // Save both ends on entry, including captures midway through a group.
+    if (s->active && (!bit || point == (s->anchor >> 2))) {
+        preserve(s,group+bit);
+        preserve(s,group+8);
+    }
+    s->live[group+bit] = l | (r << 8);
+    s->live[group+8] = flags;
 }
 
 INLINE void record(Machine *s, int l, int r)
@@ -232,7 +234,7 @@ INLINE void capture(Machine *s)
 {
     s->anchor = s->head;
     s->pcm_anchor = s->pcm_head;
-    for (unsigned i=0; i<ROOTS; ++i) s->root[i] = 0;
+    s->root = 0;
     s->active = 1;
     s->grain_error = .5f;
     s->count = s->length;

@@ -3,13 +3,13 @@
   "id": "0x474C4954",
   "foot_midi": true,
   "snapshot_bytes": 32,
-  "version": 12,
+  "version": 13,
   "name": "GLITSCHMASCHINE",
   "category": "SFX",
   "abi_minor": 5,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 48480,
+  "state_bytes": 40272,
   "latency_frames": 0,
   "parameters": [
     {
