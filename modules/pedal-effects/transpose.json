@@ -1,13 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x54524e53",
-  "version": 3,
+  "version": 4,
   "name": "TRANSPOSE",
   "category": "PIT",
   "abi_minor": 5,
   "raw_input": true,
   "state_bytes": 16812,
-  "latency_frames": 576,
+  "latency_frames": 360,
   "parameters": [
     {
       "name": "SHIFT",
