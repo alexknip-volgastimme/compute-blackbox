@@ -215,6 +215,9 @@ static int test_retained_bypass_state(const char *path)
         sync_tail_commit(&off);
         fx_live=off;
         assert(!sync_tails.ringing && inst->value[LLFX_RESET]==SYNC_SCRUB);
+        assert(probe_saved_bytes(inst,0)==(keep ? LLFX_RETAINED_STATE_BYTES : 0));
+        assert(probe_saved_bytes(inst,1)==bytes); // audible tail or old route
+        assert(inst->state[bytes-1]==0x5a); // sizing is read-only
         fm1_irq_off();
         sync_prepare(&on);
         fm1_irq_on();
@@ -325,6 +328,7 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--dma-reentry")) return test_dma_reentry(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--dma-return")) return test_dma_return(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--dma-scene")) return test_dma_scene(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--resident-scenes")) return test_resident_scenes(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--dma-walk")) return test_dma_walk(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--latency-override")) return test_latency_override(argv[2]);
     if (argc==2 && !strcmp(argv[1],"--hold-display")) return test_hold_display();
@@ -481,7 +485,16 @@ int main(int argc, char **argv)
             dma_admission=saved;
         }
         run_periods(48);
+        // No new pair means no safe handoff. Bound the wait and retain
+        // the route, then consume a real pair before the successful edit.
+        unsigned old_pairs=dma.stats->transfers, old_mask=fx_live.enabled;
+        no_events=1;
+        assert(fx_toggle(1)==FX_AUDIO_BUSY && irqs && running);
+        assert(fx_live.enabled==old_mask && dma.stats->transfers==old_pairs);
+        no_events=0;
+        next_event=clock_ticks+period;
         assert(!fx_toggle(1));
+        assert(dma.stats->transfers!=old_pairs && !dma.pending[RX] && !dma.pending[TX]);
         run_periods(48);
         FxInstance *dry=fx_live.slot[0], *returning=fx_live.slot[1];
         // An edited dry control has reached ALNK but foreground has not

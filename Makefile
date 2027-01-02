@@ -264,6 +264,8 @@ m7-test: wet-test build/modules/pedal-effects/fluerescent-micro.llfx
 	build/host/wet --spillover build/modules/KENTAUR.llfx
 	build/host/wet --dma-return build/modules/KENTAUR.llfx
 	build/host/wet --dma-scene build/modules/KENTAUR.llfx
+	build/host/wet --resident-scenes build/modules/KENTAUR.llfx
+	build/host/wet --retained-bypass web/modules/pedal-effects-v1/optical-vibe.llfx
 	build/host/wet --dma-walk build/modules/KENTAUR.llfx
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
 	build/host/wet --parallel-usb build/modules/KENTAUR.llfx

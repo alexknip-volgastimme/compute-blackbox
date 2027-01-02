@@ -31,6 +31,34 @@ static int test_dma_walk(const char *file)
     return 0;
 }
 
+static int test_resident_scenes(const char *file)
+{
+    // Same switch patterns as the eight-slot hardware case. These are
+    // inexpensive register-model instances, not measurements of those LLFX.
+    unsigned n=read_file(file,fx_transfer,sizeof fx_transfer);
+    for (unsigned i=0;i<8;i++) assert(!fx_install(fx_transfer,n,i,0));
+    assert(!set_latency(-1,80));
+    llp_active=LLP_TEMP;
+    unsigned masks[]={0x9a,0xdb,0xdc,0xfc};
+    FxSetup first=fx_live;
+    first.enabled=masks[0];
+    assert(!fx_publish_route(&first,DMA_HOLD));
+    llp_edit.scene=0;
+    for (unsigned i=0;i<4;i++) llp_edit.enabled[i]=masks[i];
+    run_periods(48);
+    unsigned trials=dma_admission.attempts,opened=opens;
+    for (unsigned i=0;i<4;i++) for (unsigned j=0;j<4;j++) if (i!=j) {
+        assert(!llp_scene(i) && fx_live.enabled==masks[i]);
+        run_periods(48);
+        assert(!llp_scene(j) && fx_live.enabled==masks[j]);
+        assert(!memcmp(first.slot,fx_live.slot,sizeof first.slot));
+        assert(opens==opened && trials==dma_admission.attempts && running);
+        mode_is(8);
+    }
+    puts("PASS 12 directed resident transitions without DMA restart, trial or eviction");
+    return 0;
+}
+
 static int test_dma_scene(const char *file)
 {
     assert(!cold_short_margin(15,3334,3994));
@@ -77,6 +105,7 @@ static int test_dma_scene(const char *file)
             run_periods(48);
             worst_pair(r->demand+DMA48_32,r->window+DMA48_32,12537+34*step,15973);
             assert(plan_graph_for(&target,LOAD_GATE,-1,80,32,DMA_HOLD).mode==DMA48_32);
+            assert(plan_graph_for(&target,LOAD_GATE,-1,80,32,DMA_TOGGLE).mode==DMA48_32);
             assert(plan_graph_for(&target,LOAD_GATE,-1,80,32,DMA_USER_ENABLE).mode==DMA48_32);
             assert(!(direct ? fx_toggle(8) : llp_scene(0)) && fx_live.enabled==309);
             run_periods(48);
@@ -86,6 +115,14 @@ static int test_dma_scene(const char *file)
         }
         assert(!(direct ? fx_toggle(8) : llp_scene(1)));
         run_periods(48);
+        // Replanning below the current edit floor must keep the original
+        // MIDI retry guard even when the target is otherwise a live return.
+        GraphTiming before_cc=*r;
+        r->faults=0xf8;
+        r->retry=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+        assert(fx_publish_route(&target,DMA_TOGGLE)==FX_MODE && fx_live.enabled==53);
+        assert(dma_admission.attempts==trials && opens==opened);
+        *r=before_cc;
         // Quarantine an actual missed re-entry even with a clean history.
         r->entry_late=b32;
         r->qualified|=b64;

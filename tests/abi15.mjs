@@ -32,6 +32,7 @@ function abi15File(name,hash) {
 const abiOnly={
   GLITSCHMASCHINE:abi15File("glitschmaschine.llfx","be5a2e26bf1ae751753ebad011bbd310bb7bc0fb7d09f981d911e2ef8ffa3d5f"),
   PLATFORM:abi15File("PLATFORM-v1.llfx","0c707cf53a21826657a98d39df59aac84aee44d0951066ded278749c2ff66a71"),
+  TRANSPOSE:abi15File("transpose.llfx","260209024924d623651c951eab1022c33b9152cadcca2e94e5ee54eefbe59b86"),
   "FLÜRESCENT MICRO":abi15File("fluerescent-micro.llfx","ad848ed759d9dc29757ff991b253426bc653e7e3d06b0b261964160480d91605"),
   CABINET:abi15File("CABINET.llfx","b185db38c6f9e3e153241743af194d138c6a008a38074377c3c2ae8faf0d481d"),
   SCHWARZLOCH:"archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx",
@@ -113,7 +114,7 @@ for (const row of previous) {
     assert.deepEqual(restored.slots[0].enabled,slot.enabled);
     assert.deepEqual(restored.maps[0],p.maps[0]);
   }
-  if (row.name==="PLATFORM") {
+  if (row.name==="PLATFORM" || row.name==="TRANSPOSE") {
     assert.deepEqual(describeModule(image).params,describeModule(b).params);
     assert.equal(describeModule(image).schema,describeModule(b).schema);
   }

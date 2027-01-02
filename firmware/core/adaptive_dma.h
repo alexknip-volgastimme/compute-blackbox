@@ -386,25 +386,28 @@ static int self_contained_slots(const FxSetup *graph,unsigned enabled)
 }
 #endif
 #endif
-// A scene that only turns on one resident slot has exactly the same
-// admission evidence as a direct enable. Keep HOLD in the event log.
-static __attribute__((section(".xip_cold"))) int single_enable(const FxSetup *graph,int transition)
+// Price the complete target, irrespective of how many switches changed
+// or whether the request came from a scene, the editor or a MIDI mapping.
+// HOLD can also be the retirement step of a replacement.
+static __attribute__((noinline,section(".xip_cold"))) int resident_enable(const FxSetup *graph,int transition)
 {
 #if COMPUTE_M7
-    if (transition==DMA_HOLD && !(fx_live.enabled & ~graph->enabled) &&
-        __builtin_popcount(fx_live.enabled ^ graph->enabled)==1 &&
-        graph->parallel==fx_live.parallel && !memcmp(graph->slot,fx_live.slot,sizeof fx_live.slot))
-        return 1;
+    return (transition==DMA_HOLD || transition==DMA_TOGGLE || transition==DMA_USER_ENABLE) &&
+        (graph->enabled & ~fx_live.enabled) && !graph->retire &&
+        graph->parallel==fx_live.parallel && !memcmp(graph->slot,fx_live.slot,sizeof fx_live.slot);
 #else
     (void)graph;
-#endif
     return transition==DMA_USER_ENABLE;
+#endif
 }
 
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int transition)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
-    int user_enable=single_enable(graph,transition);
+#if COMPUTE_M7
+    int mapped=transition==DMA_TOGGLE;
+    int user_enable=resident_enable(graph,transition);
+#endif
     if (transition==DMA_USER_ENABLE) transition=DMA_TOGGLE;
 #if COMPUTE_M7
     if (latency_override==LATENCY_SAFE && minimum_frames<16) minimum_frames=16;
@@ -1010,7 +1013,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     }
     // Bound a repeated CC stream to one failed sweep per two settle
     // intervals. Panel, editor and scene retries use the normal cooldown.
-    if (d.mode<0 && transition==DMA_TOGGLE && !user_enable && active_mode>=0 && record && record->retry &&
+    if (d.mode<0 && mapped && active_mode>=0 && record && record->retry &&
         !record->retry_ram && !(d.probe_modes & ~(record->budget|record->faults)) &&
         fm1_ticks()-record->retry<2*TOPOLOGY_SETTLE_TICKS) {
         d.probe_modes=0;
@@ -1381,6 +1384,32 @@ static __attribute__((section(".xip_cold"))) inline int dma_clean_pressure(int m
         dma_meter.peak<modes[mode].period_ticks && dma_meter.have_gap && dma_meter.gap;
 }
 #endif
+#if COMPUTE_M7
+// Enter and return with IRQs masked. Let ALNK finish the old pair before
+// spending the publication time. A split RX/TX interrupt is not a boundary.
+// Never clear hardware pending bits or synthesize an acknowledgement here.
+static __attribute__((noinline,section(".xip_cold"))) int await_edit_boundary(void)
+{
+    const volatile AudioStats *s=dma.stats;
+    unsigned start=fm1_ticks(), limit=3*dma.mode->period_ticks;
+    unsigned prior=s->transfers;
+    for (;;) {
+        fm1_irq_on();
+        while (s->transfers==prior && fm1_ticks()-start<limit) {}
+        fm1_irq_off();
+        if (fm1_ticks()-start>=limit) return 0;
+        prior=s->transfers;
+        if (dma.pending[RX] || dma.pending[TX]) continue;
+#if COMPUTE_FAST_ALNK
+        // A higher-priority service may have delayed foreground after
+        // the callback. CON2 has the two unacknowledged channel bits.
+        if (alnk_pair_pending()) continue;
+#endif
+        return 1;
+    }
+}
+#endif
+
 // Route storage and all referenced instances are prepared before publication.
 
 static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition, unsigned additional_floor)
@@ -1400,9 +1429,10 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     int pressure = transition == DMA_PRESSURE;
 #if COMPUTE_M7
     int edit=transition==DMA_USER_ENABLE || transition==DMA_TOGGLE || hold_dma;
+    int origin_edit=transition;
     int released=edit && (fx_live.enabled & ~next->enabled);
     int enabling=edit && (next->enabled & ~fx_live.enabled);
-    int user_enable=single_enable(next,transition);
+    int user_enable=resident_enable(next,transition);
 #endif
     unsigned floor = 0;
     if (fixed<0 && active_mode>=0 && transition!=DMA_EDIT && transition!=DMA_RECHECK && transition!=DMA_RECOVER)
@@ -1465,9 +1495,12 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     // checking reset tags so a concurrent retirement cannot be missed.
     unsigned scrub=sync.active & sync_tails.ringing;
     __asm__ volatile("" ::: "memory");
-    unsigned resident=0, listeners=0, updates=0, candidates=0;
+    unsigned resident=0, listeners=0, updates=0, candidates=0, contacts=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=next->slot[i];
+        FxInstance *old=fx_live.slot[i];
+        if (old && (old->contacts&1) && (old!=inst || (next->enabled & (1u<<i))))
+            contacts|=1u<<i;
         if (!inst) continue;
         unsigned active=next->enabled&(1u<<i);
         if (fx_exchange(inst->image)) {
@@ -1539,8 +1572,8 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     if (d.mode<0 && !d.hard_refusal && (transition==DMA_TOPOLOGY || enabling) && fixed<0 && floor>8 &&
         !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) && !tuning && !nam && !cab &&
         !candidates && !wet.owner && !wet_requested(next) && !sync_tail_plan(next)) {
-        DmaDecision trial=plan_graph_for(next,services,fixed,limit,additional_floor,
-                                       user_enable ? DMA_USER_ENABLE : transition);
+        // Removing the temporary floor must not bypass MIDI retry throttling.
+        DmaDecision trial=plan_graph_for(next,services,fixed,limit,additional_floor,origin_edit);
         if (trial.probe_modes & ~d.probe_modes) {
             // Prefer a clean exact return, otherwise try the current
             // period or larger first. Keep smaller legal sizes available
@@ -1711,6 +1744,25 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     if (!restart && next!=&fx_live && scrub) {
         sync_prepare(next);
         if (services!=requested_services()) goto services_changed;
+    }
+    if (!restart && edit && !reordered && next->enabled!=fx_live.enabled && trial_size(previous)) {
+        // A tail can fall silent during the wait and acquire SYNC_SCRUB.
+        // Scrub only those just retired and acquire a fresh boundary.
+        for (;;) {
+            unsigned rejoining=sync.active & sync_tails.ringing;
+            if (!await_edit_boundary()) {
+                fm1_irq_on();
+                adaptive_notice("DMA pair timeout");
+#if DMA_EVIDENCE
+                dma_record(&d.event,&d.key,transition,origin,request,-1,floor,d.probe_modes,0,0,source);
+                dma_last()->status=FX_AUDIO_BUSY;
+#endif
+                return FX_AUDIO_BUSY;
+            }
+            if (services!=requested_services()) goto services_changed;
+            if (!(rejoining & ~sync_tails.ringing)) break;
+            sync_prepare(next);
+        }
     }
 #endif
     unsigned old_services = adaptive_services;
@@ -1907,11 +1959,8 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     else if (!(services & LOAD_REAMP) && (next->enabled!=fx_live.enabled || transition==DMA_TOPOLOGY)) scene_arm=1;
     if (reordered || next->enabled!=fx_live.enabled) {
         ++fx_foot_epoch;
-        for (unsigned i=0;i<FX_SLOTS;++i) {
-            FxInstance *old=fx_live.slot[i];
-            if (old && (old->contacts&1) && (old!=next->slot[i] || (next->enabled & (1u<<i))))
-                fx_contact(old,1,0,0);
-        }
+        for (;contacts;contacts&=contacts-1)
+            fx_contact(fx_live.slot[__builtin_ctz(contacts)],1,0,0);
     }
     for (;updates;updates&=updates-1) {
         unsigned i=__builtin_ctz(updates);

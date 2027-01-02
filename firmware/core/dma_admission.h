@@ -115,6 +115,23 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
 enum { PROBE_COPY_BYTES=sizeof fx_instances+sizeof wet_banks };
 _Static_assert(PROBE_COPY_BYTES<=MICRO_START,"recall backup overlaps micro cache");
 
+// sync_prepare consumes SCRUB before any trial dispatch. A detached
+// synchronous instance then has only its opt-in control prefix. Preserve
+// the tag in saved[] and restore zeros in place of expired history.
+static unsigned probe_saved_bytes(const FxInstance *inst,int playing)
+{
+    unsigned n=fx_state_bytes(inst->image);
+    if (!playing && inst->value[LLFX_RESET]==SYNC_SCRUB &&
+        !inst->image[35] && !nam_effect(inst))
+        n=fx_retained_state_bytes(inst->image);
+    unsigned skip=0;
+#if FX_HARDWARE_FFT
+    skip=wet_fft_reserved_prefix(inst->state);
+#endif
+    while (n>skip && !inst->state[n-1]) --n;
+    return n;
+}
+
 static unsigned __attribute__((noinline,minsize))
 probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
             GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending,
@@ -191,17 +208,12 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
     // Existing histories are opaque. Preserve only touched instances and
     // elide their trailing zero bytes (notably newly loaded bypassed LLFX).
     unsigned lengths[FX_BANKS],bytes=0;
+    // Never elide the old route or a still audible tail, even on a retry.
+    unsigned playing=sync_active(&fx_live) | sync_tails.ringing;
     for (uint32_t mask=old&touched;mask;mask&=mask-1) {
         unsigned i=__builtin_ctz(mask);
-        FxInstance *inst=fx_instances+i;
-        unsigned n=fx_state_bytes(inst->image);
-        unsigned skip=0;
-#if FX_HARDWARE_FFT
-        skip=wet_fft_reserved_prefix(inst->state);
-#endif
-        while (n>skip && !inst->state[n-1]) --n;
-        lengths[i]=n;
-        bytes+=n;
+        lengths[i]=probe_saved_bytes(fx_instances+i,playing&(1u<<i));
+        bytes+=lengths[i];
     }
     uint8_t *backup=bytes ? fx_find_room(next,bytes,1,1) : NULL;
     if (bytes && !backup) backup=fx_find_room(next,bytes,0,1);

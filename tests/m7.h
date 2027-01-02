@@ -782,8 +782,20 @@ static int test_presets(unsigned k)
     no_events=1;
     for (unsigned block=0; block<LLP_QUIET_FRAMES/8+16; ++block) {
         for (unsigned j=0; j<16; ++j) signal[j]=block&1 ? 30000+(int)j : -30000-(int)j;
-        if (block==LLP_QUIET_FRAMES/8) assert(!llp_scene(3));
-        if (block==LLP_QUIET_FRAMES/8+1) assert(!llp_scene(2));
+        if (block==LLP_QUIET_FRAMES/8 || block==LLP_QUIET_FRAMES/8+1) {
+            // Manual transfers don't advance ALNK. Let the old route
+            // finish one silent pair at each edit without seeding an echo.
+            int level=irq_input_level;
+            unsigned pairs=dma.stats->transfers;
+            irq_input_level=0;
+            next_event=clock_ticks+period;
+            no_events=0;
+            assert(!llp_scene(block==LLP_QUIET_FRAMES/8 ? 3 : 2));
+            no_events=1;
+            irq_input_level=level;
+            assert(dma.stats->transfers==pairs+1);
+            run_job();
+        }
         m3_transfer(&unity,signal,output,16);
         run_job();
         if (block>=LLP_QUIET_FRAMES/8) assert(!memcmp(signal,output,sizeof signal));

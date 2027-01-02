@@ -41,6 +41,11 @@ static inline __attribute__((always_inline)) unsigned alnk_banks(void)
 }
 
 #if COMPUTE_M7
+static inline unsigned alnk_pair_pending(void)
+{
+    return *(volatile uint8_t *)0x12e08u & 0x30u;
+}
+
 static void alnk_clear_pending_pair(void)
 {
     // ALNK0 CON2: the SDK acknowledges each pending channel with its low
