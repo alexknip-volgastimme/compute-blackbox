@@ -276,10 +276,19 @@ export class DemoPedal {
         w.scene=i;
         if(this.panel[2] && this.presets[this.active]){this.presets[this.active].scene=i;this.bank++;}
         this.change(false);return;
-      case edit.name: w.name=text(data);break;
-      case edit.load: if(!this.presets[i])throw Error("Empty preset.");this.working=copy(this.presets[i]);if(!this.panel[2])this.working.scene=0;this.active=i;this.dirty=false;this.change(false);return;
-      case edit.save: this.presets[i]=copy(w);this.bank++;this.dirty=false;this.change(false);return;
-      case edit.saveAs: w.color=data[1];w.name=text(data.subarray(2));this.active=i;this.presets[i]=copy(w);this.bank++;this.dirty=false;this.change(false);return;
+      case edit.name: {
+        const saved=this.presets[this.active];
+        w.name=text(data);
+        if (saved && w.name===saved.name) {
+          const left=this.encode(w), right=this.encode(saved);
+          this.dirty=!left.every((byte,j)=>j===424 ? (byte&252)===(right[j]&252) : byte===right[j]);
+          this.change(false);return;
+        }
+        break;
+      }
+      case edit.load: if(!this.presets[i])throw Error("Empty preset.");this.banks[this.currentBank].last=i;this.working=copy(this.presets[i]);if(!this.panel[2])this.working.scene=0;this.active=i;this.dirty=false;this.change(false);return;
+      case edit.save: this.presets[i]=copy(w);delete this.presets[i].storedRecord;this.bank++;this.dirty=false;this.change(false);return;
+      case edit.saveAs: w.color=data[1];w.name=text(data.subarray(2));this.active=i;this.presets[i]=copy(w);delete this.presets[i].storedRecord;this.bank++;this.dirty=false;this.change(false);return;
       case edit.temp: this.working=fresh("Untitled");this.active=254;this.dirty=false;this.change(false);return;
       case edit.empty: case edit.create: this.working=fresh("Untitled");this.active=i;this.presets[i]=copy(this.working);this.bank++;this.dirty=false;this.change(false);return;
       case edit.latency: w.latency=i;w.limit=data[1];break;
@@ -483,6 +492,12 @@ export class DemoPedal {
     this.setMicro(records.length?bytes:null);
     return empty;
   }
+  storedPreset(preset) {
+    if (!preset.storedRecord) return this.encode(preset);
+    const record=preset.storedRecord.slice();
+    record[424]=(record[424]&252)|preset.scene;
+    return record;
+  }
   bankMessage(data) {
     const [action,index]=data,b=this.banks[index];
     const rows=b?.presets.filter(Boolean).length??0;
@@ -497,7 +512,8 @@ export class DemoPedal {
         if(crc32(bytes)!==get32(data,10) || bytes.length%1249 || this.transfer.pos!==bytes.length || this.free<Math.ceil(bytes.length/3747)) throw Error("Bank does not fit.");
         this.transfer=null;
         for(let i=0;i<bytes.length;i+=1249) {
-          presets[bytes[i]]=this.decode(bytes.slice(i+1,i+1249));
+          const storedRecord=bytes.slice(i+1,i+1249);
+          presets[bytes[i]]=Object.assign(this.decode(storedRecord),{storedRecord});
         }
       }
       this.banks[index]={uid:this.nextUid++,name,presets,last:presets.findIndex(Boolean)};
@@ -509,11 +525,16 @@ export class DemoPedal {
       this.presets=b.presets;
       const at=b.presets[b.last] ? b.last : b.presets.findIndex(Boolean);
       this.active=at<0?254:at;this.working=at<0?fresh("Untitled"):copy(b.presets[at]);this.dirty=false;
+    } else if(action===5 && index===this.currentBank) {
+      const slot=data[10];
+      if (!this.presets[slot] || slot===this.active) throw Error("Cannot delete the active or an empty slot.");
+      this.presets[slot]=null;
+      this.bank++;this.change(false);return empty;
     } else if(action===6 && b) {
       const row=b.presets.map((x,k)=>x&&[k,x]).filter(Boolean)[data[10]];
       if(!row)throw Error("Missing preset.");
       const [slot,preset]=row,off=get16(data,11);
-      if(!off)this.readRow=Uint8Array.of(slot,...this.encode(preset));
+      if(!off)this.readRow=Uint8Array.of(slot,...this.storedPreset(preset));
       const part=this.readRow.slice(off,off+128);
       if(off+128>=this.readRow.length)this.readRow=null;
       return part;
@@ -529,17 +550,19 @@ export class DemoPedal {
         this.presets.forEach((p,k)=>{if(p)mask[k>>3]|=1<<(k%8);});
         result=[...u32(this.bank),40,...mask,this.active<40?this.active:255,w.scene];break;
       }
-      case 33: {
+      case 33: case 45: {
         if(get32(data)!==this.bank || !this.presets[index])return Uint8Array.of(5);
         const off=get16(data,4);
-        result=presetFile(this.encode(this.presets[index])).subarray(off,off+128);break;
+        result=presetFile(this.storedPreset(this.presets[index])).subarray(off,off+128);break;
       }
       case 52: {
         if(get32(data,1)!==this.bank || this.transfer?.pos!==index)return Uint8Array.of(5);
         this.ensureRoom(data[0]);
-        const preset=this.decode(upgradeLLP(this.transfer.bytes).slice(8,-4));
+        const storedRecord=upgradeLLP(this.transfer.bytes).slice(8,-4);
+        const preset=Object.assign(this.decode(storedRecord),{storedRecord});
         this.transfer=null;this.presets[data[0]]=preset;
-        if(this.active===data[0]) {this.working=copy(preset);this.dirty=false;}
+        if(this.active===data[0]) this.dirty=!this.encode(this.working).every((byte,j)=>
+          j===424 ? (byte&252)===(storedRecord[j]&252) : byte===storedRecord[j]);
         this.bank++;this.change(false);break;
       }
       case 44: {
