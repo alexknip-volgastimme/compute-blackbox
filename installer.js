@@ -3,15 +3,15 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory, extractPresets} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=ota-1";
-import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-74669a0fffc3";
+import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-e1a4f3f27446";
 import * as midi from "./stock-midi.js?v=ota-1";
 import { Updater, IS_OTA, IS_OPENPOCKET, matchingLoader, m6SourceOK } from "./pxota.js?v=ota-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,installerChoices,installerVersion,installerChannel,recoveryVersions} from "./catalog.js?v=dist-fdbc3a6c0033";
+import {loadBuild,installerChoices,installerVersion,installerChannel,recoveryVersions} from "./catalog.js?v=dist-ceb941f8600a";
 import * as ota from "./ota-recovery.js?v=ota-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-fdbc3a6c0033";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-ceb941f8600a";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
