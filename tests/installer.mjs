@@ -379,7 +379,11 @@ sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
     // QUADRAMASCHINE in the Basic Pack checks the LLFX UI 3 capability page.
     else if (restarted && h[0]===9 && page===3) payload=[1,1];
     else if (restarted && h[0]===43) payload=[0,0,0,0,1,0,0,0,144,...ascii.encode(current.version+" "+current.build),0];
-    else if (restarted && h[0]===5) payload=data[13]===2 ? [1,0,0,0,148,147,0] : [];
+    else if (restarted && h[0]===5) {
+      // The trailing checksum of a catalog request can also equal 2.
+      const request=data.slice(13,-1);
+      payload=request.length===1 && request[0]===2 ? [1,0,0,0,148,147,0] : [];
+    }
     else if (restarted && h[0]===12) payload=[];
     else if (restarted && h[0]===32) payload=[1,0,0,0,40,0,0,0,0,0,255,0];
     else if (restarted && [1,2,4,48].includes(h[0])) {

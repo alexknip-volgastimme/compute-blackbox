@@ -30,6 +30,7 @@ function abi15File(name,hash) {
   return file;
 }
 const abiOnly={
+  PLATFORM:abi15File("PLATFORM-v1.llfx","0c707cf53a21826657a98d39df59aac84aee44d0951066ded278749c2ff66a71"),
   "FLÜRESCENT MICRO":abi15File("fluerescent-micro.llfx","ad848ed759d9dc29757ff991b253426bc653e7e3d06b0b261964160480d91605"),
   CABINET:abi15File("CABINET.llfx","b185db38c6f9e3e153241743af194d138c6a008a38074377c3c2ae8faf0d481d"),
   SCHWARZLOCH:"archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx",
@@ -89,6 +90,10 @@ for (const row of previous) {
     assert.deepEqual(restored.slots[0].values,slot.values);
     assert.deepEqual(restored.slots[0].enabled,slot.enabled);
     assert.deepEqual(restored.maps[0],p.maps[0]);
+  }
+  if (row.name==="PLATFORM") {
+    assert.deepEqual(describeModule(image).params,describeModule(b).params);
+    assert.equal(describeModule(image).schema,describeModule(b).schema);
   }
   if (row.name==="MIC PRE") {
     assert.equal(image[6],b[6]);

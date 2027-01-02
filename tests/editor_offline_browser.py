@@ -130,13 +130,19 @@ def run(pw, folder):
     page.locator("#cabinet-dialog").get_by_role("button", name="No", exact=True).click()
     page.locator("article.sel .tsel").click()
     expect(page.locator("#block h2")).to_have_text("ROCKMAN AMP")
-    expect(page.locator("#block .choice select option:checked")).to_have_text(["DIST", "ON"])
+    expect(page.locator("#block .choice select option:checked")).to_have_text(["CLN1", "ON"])
     expect(page.locator("#block .instance-scene")).to_have_text("SCENE A · ON")
     assert page.locator("#block .prm input[type=range]").evaluate_all(
-        "sliders=>sliders.map(s=>s.value)") == ["50", "50", "100", "30"]
+        "sliders=>sliders.map(s=>s.value)") == ["50", "50", "50", "30"]
     chorus = page.get_by_role("slider", name="CHORUS")
-    expect(chorus).to_have_attribute("aria-valuetext", "100%")
+    expect(chorus).to_have_attribute("aria-valuetext", "50%")
+    number = page.get_by_role("spinbutton", name="CHORUS value")
+    expect(number).to_have_value("50")
+    number.fill("62")
+    number.press("Enter")
+    expect(chorus).to_have_value("62")
     chorus.fill("37")
+    expect(number).to_have_value("37")
     expect(chorus).to_have_attribute("aria-valuetext", "37%")
     mode = page.locator('#block select[aria-label="MODE"]')
     expect(mode.locator("option")).to_have_text(["DIST", "EDGE", "CLN1", "CLN2"])
@@ -145,8 +151,9 @@ def run(pw, folder):
     page.locator("#block summary").filter(has_text="Micro Preset").click()
     expect(page.locator('#block select[aria-label="Micro Preset"] option:checked')).to_have_text("Factory Default")
     page.locator("#block").get_by_role("button", name="Load", exact=True).click()
-    expect(mode).to_have_value("0")
-    expect(chorus).to_have_attribute("aria-valuetext", "100%")
+    expect(mode).to_have_value("2")
+    expect(number).to_have_value("50")
+    expect(chorus).to_have_attribute("aria-valuetext", "50%")
     page.locator("#block .close-effect").click()
     page.locator("#tab-memory").click()
     bank = page.locator("#memory-map button").filter(has_text="DEFAULT")
@@ -156,6 +163,7 @@ def run(pw, folder):
         page.get_by_text("Export with effects", exact=True).click()
     assert pack.value.path().stat().st_size > 1000
     page.keyboard.press("Escape")
+    page.get_by_role("button", name="Other tools").click()
     with page.expect_popup() as popup:
         page.locator('a[href="chocolate.html"]').click()
     controller = popup.value
