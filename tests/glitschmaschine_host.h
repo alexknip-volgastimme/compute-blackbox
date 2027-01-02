@@ -13,13 +13,22 @@ static int test_glitschmaschine_host(char **paths)
     mode_is(8);
     FxInstance *inst = fx_live.slot[0];
     assert(inst->category==LLFX_CAT_SFX && llfx_categories[inst->category].color==0xeaca);
-    const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1};
+    const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1,57};
     unsigned foot_source=fixture_control_index(inst,"FOOT SOURCE");
     unsigned foot_cc=fixture_control_index(inst,"FOOT CC");
     assert(foot_source==sizeof fields && foot_cc==sizeof fields+1);
+    assert(fixture_control_index(inst,"WET")==12 && fixture_control_index(inst,"DRY")==15);
+    assert(fx_get(inst,12)==61 && fx_get(inst,15)==0);
+    static const uint8_t levels[][2]={{49,59},{59,49},{60,45}};
+    MicroRecord row;
+    for (unsigned i=0;i<3;i++) {
+        assert(!micro_row(inst,i,&row) && !micro_apply(inst,&row));
+        assert(fx_get(inst,12)==levels[i][0] && fx_get(inst,15)==levels[i][1]);
+    }
     char display[18];
     for (unsigned sync=0;sync<=18;++sync) {
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,2,sync,0},4));
+        assert(fx_view_control(inst,4).max==(sync ? 29 : 23));
         for (unsigned k=3;k<=4;++k) for (unsigned v=0;v<(k==3?24:30);++v) {
             const char *raw=fx_choice(inst->image,k,v);
             const char *split=strchr(raw,' ');
@@ -85,11 +94,33 @@ static int test_glitschmaschine_host(char **paths)
     assert(!strcmp(fx_panel_choice(inst,3,fx_get(inst,3),display),"1/1D"));
     assert(llp_packed(&llp_edit.slot[0]) && llfx_master_bpm(inst->value) == 73);
     for (unsigned i=0; i<sizeof fields; ++i) assert(fx_get(inst,i) == fields[i]);
-    // A snapshot encoded with the previously published P4 descriptor.
+    // Published v10/v11 N4 snapshot. MIX 50 must not turn into a dB index.
+    LlpPreset previous=llp_edit;
+    memset(previous.extra[0],0,sizeof previous.extra[0]);
+    previous.slot[0].count=17;
+    previous.slot[0].reserved[0]='N';
+    const uint8_t values[16]={1,1,3,23,20,72,36,24,15,92,54,1,50,112,0xbd,2};
+    memcpy(previous.slot[0].parameter,values,sizeof values);
+    llp_restore_controls(inst,&previous,0);
+    assert(fx_get(inst,2)==3 && fx_get(inst,4)==20 && fx_get(inst,12)==61 && fx_get(inst,15)==0);
+    assert(fx_get(inst,13)==112 && fx_get(inst,14)==1);
+    assert(fx_get(inst,foot_source)==2 && fx_get(inst,foot_cc)==87);
+    row=(MicroRecord){.id=0x474c4954,.count=17,.schema=0x24116bb3};
+    memcpy(row.values,values,sizeof values);
+    fx_put(inst->image,inst->value,12,23);
+    assert(!micro_apply(inst,&row) && fx_get(inst,12)==61 && fx_get(inst,15)==0);
+    fx_put(inst->image,inst->value,2,0);
+    assert(fx_display_value(inst,4)==20 && !strcmp(fx_panel_choice(inst,4,20,display),"464 ms"));
+    fx_put(inst->image,inst->value,4,29);
+    assert(fx_display_value(inst,4)==0);
+    // P4 predates native Sync. The legacy layout preserves the binary
+    // clock value and both grain coordinates. Re-select the division on upgrade.
     LlpPreset legacy=llp_edit;
     static const uint8_t old_controls[]={0x00, 0x01, 0x01, 0x11, 0x07, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00, 0x64, 0x64, 0x00, 0x00};
-    static const uint16_t migrated[]={0, 1, 6, 17, 7, 0, 0, 40, 0, 0, 0, 0, 100, 100, 0};
+    static const uint16_t migrated[]={0, 1, 1, 17, 7, 0, 0, 40, 0, 0, 0, 0, 61, 100, 0, 0};
     memcpy(legacy.slot[0].parameter,old_controls,sizeof old_controls);
+    memset(legacy.extra[0],0,sizeof legacy.extra[0]);
+    legacy.slot[0].count=15;
     legacy.slot[0].reserved[0]='P';
     int previous_mode=store_pause_audio();
     assert(previous_mode>=0 && !llp_write(1,legacy.scene,&legacy) && store_resume_audio(previous_mode));
@@ -98,7 +129,7 @@ static int test_glitschmaschine_host(char **paths)
     for (unsigned k=0;k<sizeof migrated/sizeof migrated[0]; ++k)
         assert(fx_get(inst,k)==migrated[k]);
     assert(!fx_get(inst,foot_source) && !fx_get(inst,foot_cc));
-    assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
+    assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='Y');
     assert(!llp_apply(1) && !llp_apply(0));
     inst=fx_live.slot[0];
     assert(fx_live.enabled == 1 && !llp_scene(1) && !fx_live.enabled);

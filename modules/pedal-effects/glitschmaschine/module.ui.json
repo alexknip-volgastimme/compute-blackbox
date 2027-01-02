@@ -4,7 +4,7 @@
     "GRAIN",
     "FRAME",
     "RANDOM",
-    "MIX",
+    "WET",
     {
       "title": "TEXTURE",
       "fields": [
@@ -24,6 +24,7 @@
     {
       "title": "OUTPUT",
       "fields": [
+        "DRY",
         "VOLUME"
       ],
       "panel": "inline"
@@ -34,7 +35,8 @@
       "widget": "slider"
     },
     "FRAME": {
-      "widget": "slider"
+      "widget": "slider",
+      "limit": [["SYNC", 0], 23]
     },
     "VOLUME": {
       "widget": "slider"

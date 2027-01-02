@@ -30,6 +30,7 @@ function abi15File(name,hash) {
   return file;
 }
 const abiOnly={
+  GLITSCHMASCHINE:abi15File("glitschmaschine.llfx","be5a2e26bf1ae751753ebad011bbd310bb7bc0fb7d09f981d911e2ef8ffa3d5f"),
   PLATFORM:abi15File("PLATFORM-v1.llfx","0c707cf53a21826657a98d39df59aac84aee44d0951066ded278749c2ff66a71"),
   "FLÜRESCENT MICRO":abi15File("fluerescent-micro.llfx","ad848ed759d9dc29757ff991b253426bc653e7e3d06b0b261964160480d91605"),
   CABINET:abi15File("CABINET.llfx","b185db38c6f9e3e153241743af194d138c6a008a38074377c3c2ae8faf0d481d"),
@@ -46,6 +47,27 @@ for (const row of previous) {
   images.set(row.name,image);
   const file=abiOnly[row.name] ?? active;
   const b=file===active ? image : read(file);
+  if (row.name==="GLITSCHMASCHINE") {
+    const next=describeModule(image);
+    assert.deepEqual([next.params[12].name,next.params[15].name],["WET","DRY"]);
+    for (const source of [prior,b]) {
+      const pedal=new DemoPedal();
+      pedal.seed([pedal.install(source)]);
+      const slot=pedal.working.slots[0];
+      slot.values=[1,1,3,23,20,72,36,24,15,92,54,1,50,112,1,2,87];
+      pedal.install(image);
+      assert.deepEqual(slot.values,[1,1,3,23,20,72,36,24,15,92,54,1,61,112,1,0,2,87]);
+      slot.values[12]=49;
+      slot.values[15]=55;
+      assert.deepEqual(pedal.decode(pedal.encode(pedal.working)).slots[0].values,slot.values);
+    }
+    files.push(active);
+    expected.push(String(next.schema));
+    for (const p of next.params) {
+      expected.push(...p.choices);
+      labels+=p.choices.length;
+    }
+  }
   if (row.name==="SCHWARZLOCH") {
     const next=describeModule(image);
     assert.equal(next.params[9].name,"LOW CUT");

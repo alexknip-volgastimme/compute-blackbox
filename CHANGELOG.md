@@ -1,5 +1,11 @@
 # COMPUTE changelog
 
+## GLITSCHMASCHINE v12
+
+- Set WET and DRY independently in dB. WET starts at 0 dB and DRY is muted. VOLUME still controls the sum. For the former 50% MIX, set both levels to −6 dB.
+- Free FRAME runs from 1 to 512 ms. The stereo recorder uses a 512 ms window. Longer grains repeat a shorter fragment on the selected rhythm. Each instance now reserves 48,480 bytes, saving 15,552 bytes.
+- Old presets use the new default balance. Check free FRAME settings of 512 ms and above, MIDI mappings to MIX or FOOT SOURCE, and divisions saved before native Sync. Back up presets before saving in the new format.
+
 ## 0.9.9-alpha
 
 - See up to eight effects at once in the two-row CHAIN view. Longer serial chains scroll a row at a time.

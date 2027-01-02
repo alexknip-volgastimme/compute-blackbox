@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Loop-point and wrapping read-phase design adapted from Emilie Gillet's
 // Clouds LoopingSamplePlayer (2014, MIT). See LICENSES/Clouds-MIT.txt.
-#include "llfx.h"
+#include "levels.h"
 
 enum { MODE, LATCH, SYNC, GRAIN, FRAME, RANDOM, SHAPE, DENSITY,
-       DEGRADE, DESTROY, CHAOS, MUTE, MIX, VOLUME, CLICKS };
-// The 800 ms window covers every MS grain. The recent 53 ms is PCM16;
-// the rest uses the same four-frame stereo cells as v2.
-enum { NEAR = 2560, HISTORY = 38400, PAGE = 16, POINTS = HISTORY/4+8,
+       DEGRADE, DESTROY, CHAOS, MUTE, WET, VOLUME, CLICKS, DRY };
+// Keep the full PCM16 prefix. One extra group of eight four-frame
+// cells protects both interpolation neighbours across the 512 ms wrap.
+enum { NEAR = 2560, HISTORY = 512*48, PAGE = 16, POINTS = HISTORY/4+8,
        BANK = NEAR*2, WORDS = (BANK + POINTS/8*9 + PAGE-1)/PAGE*PAGE,
        GROUPS = (WORDS/PAGE + 31)/32, ROOTS = (GROUPS+31)/32 };
 #define INLINE static inline __attribute__((always_inline))
@@ -29,9 +29,10 @@ typedef struct {
     int held[2];
     unsigned hold, frame_left, shape;
     float grain_error, frame_error, frame_period, shape_gain;
+    LlfxLevels levels;
 } Machine;
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "requires 48 kHz");
-_Static_assert(sizeof(Machine) <= 64032, "LLFX state too small");
+_Static_assert(sizeof(Machine) <= 48480, "LLFX state too small");
 
 INLINE unsigned noise(uint32_t *state)
 {
@@ -49,6 +50,9 @@ INLINE unsigned grain_ticks(unsigned index)
 
 INLINE unsigned free_period(unsigned index,unsigned frame)
 {
+    // Slots 16..23 keep their Sync ratios and fill the last 128 ms
+    // of the free scale. A Sync-only GRID slot displays the free minimum.
+    if (frame && index >= 16) return index < 24 ? (index+9)*16*48 : 48;
     unsigned samples=index<2 ? 6u<<index : (index&1 ? 36u : 24u)<<((index-2)/2);
     return samples<<(frame ? 3 : 0);
 }
@@ -58,10 +62,10 @@ INLINE unsigned frame_index(unsigned index)
     return index<24 ? index : index==29 ? 6 : index-24;
 }
 
-INLINE float grid_frames(const uint8_t *p)
+INLINE float grid_frames(const uint8_t *port)
 {
-    float grid=llfx_sync_frames(p,0.f);
-    unsigned index=p[FRAME];
+    float grid=llfx_sync_frames(port,0.f);
+    unsigned index=llfx_parameter_data(port)[FRAME];
     if (index<24) return grid;
     return grid*(index==24 || index==25 || index==27 ? .25f : .5f);
 }
@@ -119,9 +123,10 @@ INLINE unsigned saved(const Machine *s, unsigned word)
            (s->pages[group] & (1u << (page % 32)));
 }
 
-INLINE void preserve(Machine *s, unsigned word)
+// Shared by the two recorder formats and destructive playback.
+static __attribute__((noinline)) void preserve(Machine *s, unsigned word)
 {
-    if (saved(s, word)) return;
+    if (saved(s,word)) return;
     unsigned page = word / PAGE, group = page / 32, flag = 1u << (group % 32);
     if (!(s->root[group / 32] & flag)) {
         s->root[group / 32] |= flag;
@@ -173,7 +178,10 @@ INLINE void record(Machine *s, int l, int r)
     l = l >= LLFX_FS ? LLFX_FS-1 : l < -LLFX_FS ? -LLFX_FS : l;
     r = r >= LLFX_FS ? LLFX_FS-1 : r < -LLFX_FS ? -LLFX_FS : r;
     unsigned pos=s->pcm_head, m=s->head;
-    if (s->active) preserve(s,2*pos);
+    // Sequential writes only enter a new page at its first pair, except
+    // for the capture sample itself, which can fall anywhere in a page.
+    if (s->active && (!(pos % (PAGE/2)) || pos == s->pcm_anchor))
+        preserve(s,2*pos);
     s->live[2*pos] = l >> 8;
     s->live[2*pos+1] = r >> 8;
     for (unsigned ch=0; ch<2; ++ch) {
@@ -325,13 +333,14 @@ INLINE float output_gain(unsigned value)
     return gain;
 }
 
-void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
+void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frames)
 {
     Machine *s = state;
-    float grid = grid_frames(p);
+    const uint8_t *p = llfx_parameter_data(port);
+    float grid = grid_frames(port);
     unsigned binding = p[LATCH] ? 1 + p[LATCH]*2 + p[MODE] : 1;
     unsigned foot = LLFX_FOOT_UP;
-    uint8_t presses = llfx_foot_presses(p,foot);
+    uint8_t presses = llfx_foot_presses(port,foot);
     unsigned was_active = s->active;
     unsigned changed = binding != s->binding;
     unsigned rebound = changed && s->binding;
@@ -348,12 +357,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     unsigned trigger = 0;
     if (p[LATCH]) {
         unsigned on = p[MODE] ? s->active ^ (events & 1u) :
-                                llfx_foot_held(p,foot);
-        if ((rebound || s->cancel!=p[LLFX_HOLD_CANCEL]) && p[MODE]) on=0;
+                                llfx_foot_held(port,foot);
+        if ((rebound || s->cancel!=port[LLFX_HOLD_CANCEL]) && p[MODE]) on=0;
         trigger = on && (!s->active || events);
         if (!on) s->active = 0;
     } else {
-        float frame = grid ? grid : (float)free_period(frame_index(p[FRAME]),1);
+        float frame = grid ? grid : (float)free_period(p[FRAME],1);
         if (frame != s->frame_period) {
             // Keep the elapsed fraction when tempo or Frame changes mid-frame.
             s->frame_error = .5f;
@@ -362,11 +371,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->frame_period = frame;
         }
     }
-    s->cancel=p[LLFX_HOLD_CANCEL];
-    s->presses[0] = llfx_foot_presses(p,0);
-    s->presses[1] = llfx_foot_presses(p,1);
+    s->cancel=port[LLFX_HOLD_CANCEL];
+    s->presses[0] = llfx_foot_presses(port,0);
+    s->presses[1] = llfx_foot_presses(port,1);
     if (s->active && s->shape != p[SHAPE]) set_shape(s,p[SHAPE]);
-    float wet_gain = p[MIX]*.01f, volume = output_gain(p[VOLUME]);
+    llfx_levels_set(&s->levels, p[DRY], p[WET]);
+    float volume = output_gain(p[VOLUME]);
+    unsigned latch_mute = p[LATCH] && p[MODE] && p[MUTE];
     unsigned hold_length = 1 + p[DEGRADE]*p[DEGRADE]/300;
     unsigned crush = (p[DEGRADE]*21 + 99)/100;
     int mask = -(int)(1u << crush);
@@ -394,7 +405,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         was_active = s->active;
         // Clicks On (zero in legacy presets) keeps the original hard splice.
         // Smooth only source transitions, before the intentional bitcrusher.
-        if (p[CLICKS]&1u) {
+        if (p[CLICKS]) {
             if (seam) {
                 unsigned n = s->span/8;
                 s->fade_length = s->fade_left = n < 2 ? 2 : n > 48 ? 48 : n;
@@ -418,9 +429,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             }
             --s->hold; wet[0] = s->held[0]; wet[1] = s->held[1];
         } else s->hold = 0;
-        unsigned muted = s->active && p[LATCH] && p[MODE] && p[MUTE];
+        llfx_levels_tick(&s->levels);
+        float dry = latch_mute && s->active ? 0.f : s->levels.dry;
         for (unsigned ch = 0; ch < 2; ++ch) {
-            float out = volume * (muted ? wet_gain*wet[ch] : pcm[ch] + wet_gain*(wet[ch]-pcm[ch]));
+            float out = volume * (dry*pcm[ch] + s->levels.wet*wet[ch]);
             pcm[ch] = llfx_audio_sample(out);
         }
     }

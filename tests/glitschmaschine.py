@@ -17,8 +17,9 @@ src = Path("modules/pedal-effects/glitschmaschine")
 spec = json.loads((src / "module.json").read_text())
 size = spec["state_bytes"]
 State = ct.c_uint8 * size
-Params = ct.c_uint8 * 44
-mode, latch, sync, grain, frame, randomize, shape, density, degrade, destroy, chaos, mute, mix, volume, clicks = range(15)
+Params = ct.c_uint8 * 76
+mode, latch, sync, grain, frame, randomize, shape, density, degrade, destroy, chaos, mute, wet, volume, clicks, dry = range(16)
+unity = 61
 down, up = 20, 19
 
 
@@ -30,17 +31,21 @@ def params():
 
 
 def snapshot(p):
-    div=p[sync]
+    # Host events stay in the original port. The wide controls start at byte 44.
+    p = Params.from_buffer_copy(p)
+    p[44:60] = p[:16]
+    p[:16] = [0]*16
+    div=p[44+sync]
     period=0
     if div:
         kind, exponent=divmod(div-1,6)
         period=11520000/p[17]/2**exponent*(1,2/3,1.5)[kind]
     struct.pack_into("<ff",p,24,period,48000/period if period else 0)
+    return p
 
 
 def call(proc,s,p,pcm):
-    snapshot(p)
-    return render(proc,s,p,pcm)
+    return render(proc,s,snapshot(p),pcm)
 
 
 def feed(proc, s, p, pcm, block=16):
@@ -61,7 +66,8 @@ def switches(proc):
     assert call(proc,s,p,[7,-31]*16) == (data[-12:]*3)[:32]
     p[18] = 0
     assert call(proc,s,p,data) == data
-    p[mode], p[mute], p[mix] = 1, 1, 0
+    p[mode], p[mute], p[wet], p[dry] = 1, 1, 0, unity
+    feed(proc,s,p,data*4)
     assert call(proc,s,p,data) == data
     p[up] = 0  # wrapped press counter
     assert call(proc,s,p,data) == [0]*32
@@ -87,7 +93,8 @@ def sound(proc):
     p[18], p[degrade] = 0, 100
     crushed = call(proc,s,p,[5000000,-5000000]*8 + [0,0]*8)
     assert crushed == [4194304,-6291456]*16
-    p[mix] = 0
+    p[wet], p[dry] = 0, unity
+    feed(proc,s,p,[0,0]*64)
     assert call(proc,s,p,[17,-31]*16) == [17,-31]*16
     p[volume] = 0
     assert call(proc,s,p,[17,-31]*16) == [0]*32
@@ -104,9 +111,11 @@ def auto(proc):
         at = (i//48)*48 - 96 + i%48
         expected = words[2*at:2*at+2] if at >= 0 else [0,0]
         assert out[2*i:2*i+2] == expected, i
-    p[mix] = 0
+    p[wet], p[dry] = 0, unity
+    feed(proc,s,p,[0,0]*64)
     assert feed(proc,s,p,words) == words  # Latch Mute is ignored in Auto
-    p[density], p[mix] = 0, 100
+    p[density], p[wet], p[dry] = 0, unity, 0
+    feed(proc,s,p,[0,0]*64)
     assert feed(proc,s,p,words)[96:] == words[96:]
 
 
@@ -150,13 +159,54 @@ def compressed_transients(proc):
 
 def output_level(proc):
     p, s = params(), State()
-    p[density] = p[mix] = 0
+    p[density] = p[wet] = 0
+    p[dry] = unity
     for value in (0, 25, 87, 99, 100, *range(101,113)):
         p[volume] = value
         gain = value/100 if value<=100 else 10**((value-100)/20)
         pcm = [400000,-320000,-8388608,8388607]*4
         expected = [max(-(8<<23),min((8<<23)-1,int(x*gain))) for x in pcm]
         assert max(abs(a-b) for a,b in zip(call(proc,s,p,pcm),expected)) <= 1
+
+
+def independent_levels(proc):
+    p = params()
+    assert (p[wet],p[dry],p[volume]) == (unity,0,100)
+    p[latch], p[grain] = 1, 0
+    frozen, live = [1048576,-524288], [-262144,786432]
+    def gain(v):
+        return 10**((v-unity)/20) if v else 0
+    for w,d in [(0,0),(0,61),(61,0),(61,61),(49,55),(67,62),(1,1)]:
+        s = State()
+        p[wet],p[dry],p[18] = w,d,0
+        call(proc,s,p,frozen*8)
+        p[18] = 1
+        expected = [int(a*gain(w)+b*gain(d)) for a,b in zip(frozen,live)]
+        result = call(proc,s,p,live*8)
+        assert max(abs(a-b) for a,b in zip(result,expected*8)) <= 2, (w,d,result)
+    p,s = params(),State()
+    hot = [2<<23, -(3<<23)]
+    assert call(proc,s,p,hot*8) == hot*8
+    p[dry] = unity
+    ramp = feed(proc,s,p,hot*65,8)
+    assert ramp == [int(x*(1+min(i,64)/64)) for i in range(1,66) for x in hot]
+
+
+def max_frame(proc,dsp_active):
+    # Exercise every upper detent and the oldest compressed sample.
+    p = params()
+    p[density],p[grain] = 100,22
+    for index, ms in enumerate(range(400,513,16),16):
+        p[frame] = index
+        s = State()
+        live = [1081344,-2064384]*8  # exact levels in both history formats
+        data = live*(ms*48//8)
+        assert feed(proc,s,p,data) == data
+        assert not dsp_active(s)
+        # A 512 ms grain reaches before the start of the recording
+        # on all but the last detent.
+        assert call(proc,s,p,[0,0]*8) == (live if ms==512 else [0]*16)
+        assert dsp_active(s)
 
 
 def clean_timing(proc,dsp):
@@ -183,8 +233,8 @@ def clean_timing(proc,dsp):
     for ch in (0,1):
         assert snr(data[-len(bpm):][ch::2],bpm[ch::2]) > 36
     long = take(3,23,0)
-    tile = long[:72000]  # 3 seconds = four 750 ms tiles
-    assert len(long)==288000 and long==tile*4 and tile[-len(bpm):]==bpm
+    tile = long[:36000]  # 3 seconds = eight 375 ms tiles
+    assert len(long)==288000 and long==tile*8 and tile[-len(bpm):]==bpm
     for ch in (0,1):
         assert snr(data[-len(tile):][ch::2],tile[ch::2]) > 36
 
@@ -241,20 +291,20 @@ def timing(dsp):
         for bpm in (30,73,120,173,250):
             for is_frame in (0,1):
                 assert abs(dsp.duration(i,bpm,is_frame) - 48000*240*float(fraction)/bpm) < .04
-    for i, index in enumerate([0,1,2,3,4,6], 24):
+    for i in range(24,30):
         field = spec["parameters"][frame]
-        assert float(field["choices"][i])*48 == dsp.duration(index,0,1)
+        assert float(field["choices"][i])*48 == dsp.duration(i,0,1) == 48
         assert field["sync_choices"][i] == ("GRID/4" if i in (24,25,27) else "GRID/2")
+    assert max(map(float,spec["parameters"][frame]["choices"])) == 512
     # Check the actual repeat scheduler, with Random using only named divisions.
     p, s = params(), State()
     p[grain], p[randomize], p[sync], p[latch], p[17] = 11, 100, 3, 1, 173
-    snapshot(p)
     choices = {int(n*48000*240/173+d) for n,_ in notes for d in (0,1)}
-    lengths = {dsp.advance(s,p) for _ in range(1000)}
+    lengths = {dsp.advance(s,snapshot(p)) for _ in range(1000)}
     assert lengths <= choices and len(lengths) >= 22
     p[grain], p[randomize] = 0, 0
     s = State()
-    total = sum(dsp.advance(s,p) for _ in range(8192))
+    total = sum(dsp.advance(s,snapshot(p)) for _ in range(8192))
     assert abs(total - 8192*48000*240*float(notes[0][0])/173) < 2
 
 
@@ -263,7 +313,7 @@ def long_capture(proc):
     # ring wrap while entirely different live input is being recorded.
     p, s = params(), State()
     p[latch], p[sync], p[grain], p[17] = 1, 3, 23, 30
-    snapshot(p)
+    p = snapshot(p)
     block = (ct.c_int32 * 32)()
     def run(n, l, r, held=False):
         for _ in range(n//16):
@@ -273,11 +323,12 @@ def long_capture(proc):
             if held:
                 yield block[0],block[1]
     for _ in run(48000,7000000,7000000): pass  # outside the capture
-    for _ in run(18000,1500000,-2500000): pass
-    for _ in run(18000,-4500000,5500000): pass
+    # One 375 ms tile contains 1125 blocks, split on a block boundary.
+    for _ in run(9008,1500000,-2500000): pass
+    for _ in run(8992,-4500000,5500000): pass
     p[18],p[up]=1, 1
     for i,(l,r) in enumerate(run(576000*2,0,0,True)):
-        if i % 2250 < 1125: assert l > 1400000 and r < -2300000
+        if i % 1125 < 563: assert l > 1400000 and r < -2300000
         else: assert l < -4200000 and r > 5100000
 
 
@@ -302,7 +353,7 @@ def splice_switch(proc):
         assert released[96:]==live[96:]
     # Latch Mute still cuts Dry immediately with the smoother enabled.
     p,s=params(),State()
-    p[latch],p[mode],p[mix],p[mute],p[clicks]=1,1,0,1,1
+    p[latch],p[mode],p[wet],p[dry],p[mute],p[clicks]=1,1,0,unity,1,1
     assert call(proc,s,p,live[:16])==live[:16]
     p[up]=1
     assert call(proc,s,p,live[:16])==[0]*16
@@ -320,23 +371,25 @@ if __name__ == "__main__":
                            'unsigned current_length(Machine *s){return s->length;}\n'
                            'unsigned is_active(Machine *s){return s->active;}\n'
                            'float duration(unsigned i,unsigned bpm,unsigned f){return bpm ? 15000.f*grain_ticks(i)/bpm : (float)free_period(i,f);}\n'
-                           'unsigned advance(Machine *s,const uint8_t *p){repeat(s,p,grid_frames(p));return s->length;}\n')
+                           'unsigned advance(Machine *s,const uint8_t *p){repeat(s,llfx_parameter_data(p),grid_frames(p));return s->length;}\n')
         subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-O2", "-shared", "-fPIC",
-                        "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-Isdk/llfx",
+                        "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_SNAPSHOT_BYTES=32", "-Isdk/llfx",
                         "-I",src,wrapper,"-o",work/"host.so"],check=True)
         dsp = ct.CDLL(str(work/"host.so"))
         dsp.duration.restype = ct.c_float
         code_size = int.from_bytes(package[28:30],"little")
         text = (68+24*package[32]+int.from_bytes(package[64:68],"little")+15)&~15
         native = translate(package[text:text+code_size], int.from_bytes(package[30:32],"little"),
-                           work,size,44).process
-        assert size <= 64*1024
+                           work,size,76).process
+        assert size <= 48*1024
         timing(dsp)
         for proc in (native,dsp.llfx_process):
             switches(proc)
             splice_switch(proc)
             sound(proc)
             output_level(proc)
+            independent_levels(proc)
+            max_frame(proc,dsp.is_active)
             clean_timing(proc,dsp)
             auto(proc)
             chaos_and_tempo(proc)

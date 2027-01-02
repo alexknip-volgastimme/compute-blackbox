@@ -421,14 +421,15 @@ sequence-host-test: pitschmaschine
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test
 glitschmaschine: build/modules/pedal-effects/glitschmaschine.llfx
-build/modules/pedal-effects/glitschmaschine.llfx: $(GLITSCH_SRC)/module.json $(GLITSCH_SRC)/glitschmaschine.c sdk/llfx/build.py sdk/llfx/llfx.h $(GLITSCH_SRC)/module.ui.json
+build/modules/pedal-effects/glitschmaschine.llfx: $(GLITSCH_SRC)/module.json $(GLITSCH_SRC)/glitschmaschine.c sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h $(GLITSCH_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(GLITSCH_SRC)/glitschmaschine.c $@
 glitschmaschine-test: glitschmaschine
 	python3 tests/glitschmaschine.py
 
 .PHONY: glitschmaschine-host-test
 glitschmaschine-host-test: m8-test glitschmaschine cab-ir
-	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DTEST_AMP_CHAIN=1 -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -DLLFX_HEADROOM=1 -c $(GLITSCH_SRC)/glitschmaschine.c -o build/host/glitschmaschine.o
+	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DTEST_AMP_CHAIN=1 -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) build/host/glitschmaschine.o modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
 	build/host/glitschmaschine build/modules/pedal-effects/glitschmaschine.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.

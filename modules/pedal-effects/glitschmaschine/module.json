@@ -2,13 +2,14 @@
   "audio_headroom": true,
   "id": "0x474C4954",
   "foot_midi": true,
-  "version": 11,
+  "snapshot_bytes": 32,
+  "version": 12,
   "name": "GLITSCHMASCHINE",
   "category": "SFX",
   "abi_minor": 5,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 64032,
+  "state_bytes": 48480,
   "latency_frames": 0,
   "parameters": [
     {
@@ -125,20 +126,20 @@
         "192",
         "256",
         "384",
+        "400",
+        "416",
+        "432",
+        "448",
+        "464",
+        "480",
+        "496",
         "512",
-        "768",
-        "1024",
-        "1536",
-        "2048",
-        "3072",
-        "4096",
-        "6144",
         "1",
-        "2",
-        "4",
-        "6",
-        "8",
-        "16"
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
       ],
       "sync_choices": [
         "1/128T",
@@ -234,10 +235,11 @@
       ]
     },
     {
-      "name": "MIX",
+      "name": "WET",
       "min": 0,
-      "max": 100,
-      "default": 100,
+      "max": 67,
+      "default": 61,
+      "unit": "wet_db",
       "step": 1,
       "bits": 8
     },
@@ -370,17 +372,63 @@
       "max": 1,
       "default": 0,
       "step": 1,
-      "bits": 1,
+      "bits": 8,
       "choices": [
         "On",
         "Off"
       ]
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 0,
+      "unit": "dry_db",
+      "step": 1,
+      "bits": 8
     }
   ],
   "micro_presets": [
-    {"name": "Subtle", "values": [0, 0, 0, 14, 15, 12, 0, 20, 0, 0, 0, 0, 25, 100, 0]},
-    {"name": "Random Freeze", "values": [1, 0, 0, 14, 15, 75, 0, 68, 0, 0, 38, 0, 75, 100, 0]},
-    {"name": "Destroy", "values": [0, 0, 0, 14, 15, 85, 0, 90, 74, 90, 85, 0, 85, 100, 0]}
+    {"name": "Subtle", "values": [0, 0, 0, 14, 15, 12, 0, 20, 0, 0, 0, 0, 49, 100, 0, 59]},
+    {"name": "Random Freeze", "values": [1, 0, 0, 14, 15, 75, 0, 68, 0, 0, 38, 0, 59, 100, 0, 49]},
+    {"name": "Destroy", "values": [0, 0, 0, 14, 15, 85, 0, 90, 74, 90, 85, 0, 60, 100, 0, 45]}
   ],
-  "metadata": {"visible": {"LATCH MUTE": [["MODE", 1], ["HOLD", 1]]}}
+  "metadata": {
+    "visible": {"LATCH MUTE": [["MODE", 1], ["HOLD", 1]]},
+    "stable": {
+      "MODE": [0,8], "HOLD": [8,8], "SYNC": [16,8], "GRAIN": [24,8],
+      "FRAME": [32,8], "RANDOM": [40,8], "SHAPE": [48,8], "DENSITY": [56,8],
+      "DEGRADE": [64,8], "DESTROY": [72,8], "CHAOS": [80,8], "LATCH MUTE": [88,8],
+      "VOLUME": [104,8], "CLICKS": [112,1], "WET": [128,8], "DRY": [136,8]
+    },
+    "legacy": [
+      {
+        "tag": "N", "count": 17, "schema": "0x24116bb3",
+        "fields": {
+          "MODE": [0,8], "HOLD": [8,8], "SYNC": [16,8], "GRAIN": [24,8],
+          "FRAME": [32,8], "RANDOM": [40,8], "SHAPE": [48,8], "DENSITY": [56,8],
+          "DEGRADE": [64,8], "DESTROY": [72,8], "CHAOS": [80,8], "LATCH MUTE": [88,8],
+          "VOLUME": [104,8], "CLICKS": [112,1], "FOOT SOURCE": [113,2], "FOOT CC": [115,7]
+        }
+      },
+      {
+        "tag": "N", "count": 15, "schema": "0x31aff4ab",
+        "fields": {
+          "MODE": [0,8], "HOLD": [8,8], "SYNC": [16,8], "GRAIN": [24,8],
+          "FRAME": [32,8], "RANDOM": [40,8], "SHAPE": [48,8], "DENSITY": [56,8],
+          "DEGRADE": [64,8], "DESTROY": [72,8], "CHAOS": [80,8], "LATCH MUTE": [88,8],
+          "VOLUME": [104,8], "CLICKS": [112,1]
+        }
+      },
+      {
+        "tag": "P", "count": 15, "schema": "0x11d85e65",
+        "fields": {
+          "MODE": [0,8], "HOLD": [8,8], "SYNC": [16,8], "GRAIN": [24,8],
+          "FRAME": [32,8], "RANDOM": [40,8], "SHAPE": [48,8], "DENSITY": [56,8],
+          "DEGRADE": [64,8], "DESTROY": [72,8], "CHAOS": [80,8], "LATCH MUTE": [88,8],
+          "VOLUME": [104,8], "CLICKS": [112,1]
+        }
+      }
+    ]
+  }
 }
