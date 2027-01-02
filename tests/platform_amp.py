@@ -80,6 +80,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert .02 < harmonics(40, .24, oversample)[0] < .035
         assert .20 < harmonics(70, .24, oversample)[0] < .35
         assert .35 < harmonics(100, .24, oversample)[0] < .49
+        # At full drive the PA switch should preserve sustained RMS level.
+        hot = knobs.copy()
+        hot[0], hot[10] = 100, oversample
+        bypass = render(wave, hot)[2400:]
+        hot[8] = 1
+        power = render(wave, hot)[2400:]
+        assert abs(10 * math.log10(sum(v*v for v in bypass) / sum(v*v for v in power))) < .5
         # A chord peak alone missed the loss of crunch on a quiet note.
         # Check both 60 mV attacks and the much quieter sustain with PA off.
         assert .065 < harmonics(70, .06, oversample)[0] < .10

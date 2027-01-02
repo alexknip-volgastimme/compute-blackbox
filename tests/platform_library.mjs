@@ -16,7 +16,7 @@ const base=live ? "https://alexknip-volgastimme.github.io/compute-blackbox/modul
 const row=(await moduleCatalog(new URL("catalog.json",base))).find(m=>m.id===0x504c5446);
 assert.equal(row.category,"Amp");
 assert.equal(row.panelButton,"AMP");
-assert.equal(row.version,2);
+assert.equal(row.version,3);
 const bytes=await downloadModule(row);
 assert.deepEqual(bytes,new Uint8Array(await readFile(new URL("pedal-effects-v1/PLATFORM-v1.llfx",local))));
 const link=new DemoPedal().link();
@@ -68,4 +68,4 @@ await send(edit.enable,[0,0]);
 await send(edit.load,[0]);
 assert.deepEqual((await state()).masks.slice(0,2),[1,0]);
 assert.deepEqual(await read(),knobs);
-console.log("PASS PLATFORM v2 library, install, MORE, preset, scenes, micro preset",row.sha256);
+console.log("PASS PLATFORM v3 library, install, MORE, preset, scenes, micro preset",row.sha256);

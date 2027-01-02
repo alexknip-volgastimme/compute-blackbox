@@ -99,6 +99,12 @@ INLINE void configure(Platform *s, unsigned tone_changed)
         s->push=90.f*knee*knee;
         s->mix=knee>.10f ? 1.f : 10.f*knee;
         level*=1.f+.55f*tap*tap+.12f*boost;
+        // Match the driven PA level at neutral feedback controls. Apply
+        // the trim after the amp so pick dynamics and clipping stay intact.
+        if (!p[PA]) {
+            float cut=.57f*g*g+1.2f*upper;
+            level*=1.f-(cut<.317f ? cut : .317f);
+        }
     }
     float trim=p[TONESTACK]==FENDER ? 12.f : p[TONESTACK]==MARSHALL ? 2.24f : 1.f;
     s->drive=trim*d;
