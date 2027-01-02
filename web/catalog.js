@@ -16,12 +16,13 @@ export const rollbackVersion = "0.9.4";
 // These public links select a named version, never an old build of it.
 const linked = ["0.9.6",rollbackVersion];
 const testing = [
+  release("0.9.9e", "73c5a7305f1cd727c508a64198b29bfabb0d7267d8466824475a43f8fc530482"),
   release("0.9.9d", "225ac63d166dc90e921b2224c09a3aed63aa24bc571458c6b68399ab6518c56e"),
   release("0.9.9c", "82c0f8d136eb7c772e5b4794d938baddbd8e744e9f6e3a73524b2b164ead3874"),
   release("0.9.9b", "9523e7a02d79f5587438599c1baf367a0dcb89ba0c671107018dd7d02589f584"),
 ];
 // Offer the current development build and preselect the recommended stable pair.
-export const installerChoices = Object.freeze({current:"0.9.9d",previous:recommendedVersion});
+export const installerChoices = Object.freeze({current:"0.9.9e",previous:recommendedVersion});
 export const installerVersion = requested =>
   linked.includes(requested) || [...builds,...testing].some(entry=>entry.version===requested)
     ? requested : defaultVersion;
