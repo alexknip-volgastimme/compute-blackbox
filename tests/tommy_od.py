@@ -1,4 +1,4 @@
-"""Tommy OD v3. Exercise the packaged PI32 entry with the published layout."""
+"""Tommy OD. Exercise the packaged PI32 entry with the published layout."""
 
 import hashlib
 import math
@@ -35,18 +35,34 @@ def digest(process, State, clip):
 with tempfile.TemporaryDirectory() as work:
     process, State = module(package, Path(work) / "model", True)
 
-    assert (
-        digest(process, State, 0)
-        == "31eb94c43994306ec9668778d4df69ce8efe5c044d6176601c3a553ba6a4c7d7"
-    )
-    assert (
-        digest(process, State, 2)
-        == "f81a59657e1f2b2bc13e17deb0a8281d56c868a9164a289536d543e75a46246f"
-    )
-    assert (
-        digest(process, State, 1)
-        == "99c7340dac325e822e08437f45252afa7d79435807ca984d72270210aaae7d71"
-    )
+    header = package.read_bytes()
+    version = struct.unpack_from("<I", header, 16)[0]
+    if version >= 5:
+        assert struct.unpack_from("<H", header, 68 + 3 * 24 + 16)[0] == 50
+        from gain_staging import FS, db, rms, stimulus
+
+        # On the nominal probe the factory references measure -20.87 dBFS
+        # (Natural Overdrive) and -22.47 dBFS (Blues Driver), both RMS.
+        signal = stimulus()
+        state = State()
+        controls = Params(50, 50, 70, 50, 0, 0, 0)
+        output = []
+        for i in range(0, len(signal), 32):
+            output.extend(call(process, state, controls, signal[i:i + 32]))
+        assert abs(db(rms(output) / FS) - (-21.7)) < 0.1
+        expected = (
+            "ff4873aced9604bd2f8ef395411ab8865ea86e0203767b92ecfe342f19fdfe4c",
+            "812817360c0b66a32b74aa994b0d8cafdf93d8f03b13feefdfa1333e091abbbe",
+            "74d49b89470b7f718659bd276fd29f99adfa8d0cebc86340010eec3aac6db523",
+        )
+    else:
+        expected = (
+            "31eb94c43994306ec9668778d4df69ce8efe5c044d6176601c3a553ba6a4c7d7",
+            "99c7340dac325e822e08437f45252afa7d79435807ca984d72270210aaae7d71",
+            "f81a59657e1f2b2bc13e17deb0a8281d56c868a9164a289536d543e75a46246f",
+        )
+    for clip, reference in enumerate(expected):
+        assert digest(process, State, clip) == reference
 
     def render(
         size=8,

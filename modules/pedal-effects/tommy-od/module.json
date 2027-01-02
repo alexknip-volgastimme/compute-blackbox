@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x544f4431",
-  "version": 4,
+  "version": 5,
   "name": "Tommy OD",
   "category": "DRV",
   "abi_minor": 4,
@@ -37,7 +37,7 @@
       "bits": 8,
       "min": 0,
       "max": 100,
-      "default": 25,
+      "default": 50,
       "step": 1
     },
     {

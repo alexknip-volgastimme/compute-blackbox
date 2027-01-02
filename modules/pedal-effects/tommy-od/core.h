@@ -111,7 +111,8 @@ TINLINE void configure(Coef *c, REAL rg,REAL rb,REAL tau,REAL vol,int clip,int f
     REAL g=1.f/rg+c->rc+c->share*c->tone_k;
     c->zin=1.f/g;
     c->drive=ZERO+1.f/3.3f;
-    c->level=vol*LEVEL;
+    // Match Natural Overdrive and Blues Driver at Volume 50 (-7.5 dB wet).
+    c->level=vol*(LEVEL*0.4216965f);
     c->forward=DELAY_US/(2.f*DT2);
     c->coupling=1.f-c->tone_k;
 #if !defined(VECTOR) && !defined(TOMMY_V1)
