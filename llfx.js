@@ -1,3 +1,4 @@
+import {presetColorFlag} from "./preset-colors.js";
 import {firmwareVersion} from "./firmware-version.js?v=1";
 import {checkMix,validateRoute,supported} from "./split-merge.js?v=editor-081";
 import {crc32 as norCRC} from "./stock-assets.js?v=native-5";
@@ -623,11 +624,11 @@ function presetBase(slot, generation) {
   return bytes;
 }
 
-export async function readPreset(link, slot, generation, op=33) {
+export async function readPreset(link, slot, generation, op=33, extendedColors=false) {
   const base = presetBase(slot, generation);
   let file;
   for (let offset = 0; !file || offset < file.length; offset += 128) {
-    const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
+    const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8, ...(extendedColors ? [1] : [])]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
       if (![448,456,584,712,748,1260].includes(size)) throw new Error("Invalid LLP size");
@@ -670,6 +671,8 @@ export async function editorExtensions(link) {
   }
 }
 
+export const presetColorExtension=64;
+export const presetColorsSupported=async link=>!!(await editorExtensions(link)&presetColorExtension);
 export const smartGateSupported=async link=>!!(await editorExtensions(link)&2);
 
 export async function withMaintenanceMute(link,supported,action) {
@@ -704,11 +707,15 @@ async function nativePreset(link,file) {
       !await smartGateSupported(link))
     throw Error("Extended Smart Gate settings require newer firmware. Use Export for older gate.");
   const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
-  if(link.demo || (await readFirmwareInfo(link))?.abi==="1.6") {
-    const {upgradeLLP}=await import("./lib6.js");
-    return upgradeLLP(file);
+  const wide=link.demo || (await readFirmwareInfo(link))?.abi==="1.6";
+  if (!wide && file.length===1260) throw Error("LLP6 requires COMPUTE 0.9.0.");
+  const extended=!!(file[440]&presetColorFlag);
+  if (wide || extended) {
+    const {upgradeLLP,olderPalettePreset}=await import("./lib6.js");
+    const validated=upgradeLLP(file);
+    if (wide) file=validated;
+    if (extended && !link.demo && !await presetColorsSupported(link)) file=olderPalettePreset(file);
   }
-  if(file.length===1260) throw Error("LLP6 requires COMPUTE 0.9.0.");
   return file;
 }
 export async function writePreset(link, slot, generation, file) {
@@ -785,10 +792,10 @@ export async function midiState(link,rev,page=9) {
 
 // Sound Editor always requests the current route and panel state. Backup
 // helpers share the decoder but still need older pages before an upgrade.
-export function liveState(link,previous,extended=link.demo,version) {
+export function liveState(link,previous,extended=link.demo,version,extendedColors=link.demo) {
   const [major,minor,patch]=firmwareVersion(version)??[];
   const usb=link.demo || major>0 || minor>9 || (minor===9 && patch>=7);
-  return editorState(link,true,true,true,true,previous,true,true,usb ? 14 : extended ? 12 : true);
+  return editorState(link,true,true,true,true,previous,true,true,extendedColors ? 15 : usb ? 14 : extended ? 12 : true);
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
@@ -801,7 +808,7 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
     if (splitMerge>=12 && (b[18]&16)) route.dmaCache=true;
     Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
-    if (splitMerge===14) {
+    if (splitMerge>=14) {
       route.gateListening=!!(b[18]&32);
       route.usbSend=(b[17]>>2)&3;
       route.usbReturn=b[17]>>4;
@@ -969,15 +976,16 @@ export async function editorNames(link,rev) {
   }
   return slots;
 }
-export async function editorColors(link,rev) {
-  const bytes=await exchange(link,transaction()(37,40),le32(rev));
-  if (bytes.length!==56) throw new Error("Incomplete preset colors");
+export async function editorColors(link,rev,extended=link.demo) {
+  const count=extended ? 16 : 8;
+  const bytes=await exchange(link,transaction()(37,extended ? 41 : 40),le32(rev));
+  if (bytes.length!==2*count+40 || bytes.subarray(2*count).some(i=>i>=count))
+    throw new Error("Invalid preset colors");
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  const palette=Array.from({length:8},(_,i)=>{
-    const rgb=view.getUint16(i*2,true);
-    return `rgb(${Math.round((rgb>>11)*255/31)},${Math.round(((rgb>>5)&63)*255/63)},${Math.round((rgb&31)*255/31)})`;
-  });
-  return {palette,slots:bytes.slice(16)};
+  const cssColor=rgb=>`rgb(${Math.round((rgb>>11)*255/31)},${Math.round(((rgb>>5)&63)*255/63)},${Math.round((rgb&31)*255/31)})`;
+  const palette=Array.from({length:count},(_,i)=>cssColor(view.getUint16(i*2,true)));
+  const accents=extended ? [...palette.slice(0,7),cssColor(0xfe00)] : palette;
+  return {palette,accents,slots:bytes.slice(2*count)};
 }
 export function editorEdit(link,rev,op,values) {
   return exchange(link,transaction()(38,op),[...le32(rev),...values]);
@@ -1018,10 +1026,11 @@ export function importBankRows(link,bytes,metadata) {
 export function storageRequest(link,op,index=0,data=[],attempts=3) {
   return exchange(link,transaction()(op,index),data,attempts);
 }
-export async function workingPreset(link,meta) {
+export async function workingPreset(link,meta,extendedColors=false) {
+  const key=[...meta.subarray(2),...(extendedColors ? [1] : [])];
   let file=new Uint8Array(712);
   for (let offset=0;offset<file.length;offset+=128) {
-    const data=await storageRequest(link,55,offset,meta.subarray(2));
+    const data=await storageRequest(link,55,offset,key);
     if (!offset && data.length===128) {
       const n=new DataView(data.buffer,data.byteOffset).getUint32(4,true);
       if(![712,748,1260].includes(n)) throw Error("Invalid working preset size.");

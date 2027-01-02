@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest,le32,importBankRows,installedEffects} from "./llfx.js?v=lib6-1";
+import {storageRequest,le32,importBankRows,installedEffects,presetColorsSupported} from "./llfx.js?v=lib6-1";
+import {presetColorFlag} from "./preset-colors.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {sha256hex} from "./pxpkg.js";
 import {checkPreset,expandPreset} from "./lib6.js";
@@ -30,9 +31,20 @@ export function irSlots(positions) {
 export async function makeLLB(name,positions) {
   if(!validName(name) || positions.length!==40) throw Error("Invalid bank.");
   const wide=positions.some(p=>p?.length===1248);
+  const colorHigh=[];
+  const records=positions.map((p,i)=>{
+    if(!p) return null;
+    const bytes=wide ? expandPreset(p) : checkPreset(p);
+    if(!(bytes[432]&presetColorFlag)) return btoa(String.fromCharCode(...bytes));
+    colorHigh.push(i);
+    const fallback=bytes.slice();
+    fallback[432]&=~presetColorFlag;
+    return btoa(String.fromCharCode(...fallback));
+  });
   const bank={format:"LLB",version:wide?2:1,record:wide?"LLP6-1248":"LLP5-736",name,
-    positions:positions.map(p=>p ? btoa(String.fromCharCode(...(wide?expandPreset(p):checkPreset(p)))) : null),
+    positions:records,
     dependencies:dependencies(positions),irSlots:irSlots(positions)};
+  if(colorHigh.length) bank.colorHigh=colorHigh;
   return {bank,sha256:await hash(bank)};
 }
 export async function parseLLB({bank,sha256}) {
@@ -46,6 +58,12 @@ export async function parseLLB({bank,sha256}) {
     if(row.length!==(bank.version===2?1248:736)) throw Error("Truncated bank record.");
     return checkPreset(row);
   });
+  if(bank.colorHigh!==undefined) {
+    if(!Array.isArray(bank.colorHigh) || new Set(bank.colorHigh).size!==bank.colorHigh.length ||
+       bank.colorHigh.some(i=>!Number.isInteger(i) || i<0 || i>=40 || !positions[i]))
+      throw Error("Invalid bank colors.");
+    for(const i of bank.colorHigh) positions[i][432]|=presetColorFlag;
+  }
   const ids=dependencies(positions);
   if(JSON.stringify(ids)!==JSON.stringify(bank.dependencies)) throw Error("Invalid dependency list.");
   const slots=irSlots(positions);
@@ -76,11 +94,12 @@ export const restoreCursor=(link,row,slot)=>change(link,8,row,[slot]);
 export const selectBank=(link,row)=>change(link,4,row,[1]);
 export async function exportPositions(link,row,checkpoint=()=>{}) {
   const positions=Array(40).fill(null);
+  const colorFlag=row.count && await presetColorsSupported(link) ? 128 : 0;
   for(let i=0;i<row.count;++i) {
     const bytes=new Uint8Array(row.wide?1249:737);
     for(let off=0;off<bytes.length;off+=128) {
       checkpoint();
-      const part=await change(link,6,row,[i,off&255,off>>8]);
+      const part=await change(link,6,row,[i,off&255,(off>>8)|colorFlag]);
       if(part.length!==Math.min(128,bytes.length-off)) throw Error("Incomplete bank read.");
       bytes.set(part,off);
     }
@@ -98,7 +117,14 @@ export async function importPositions(link,row,name,positions) {
   const stride=row.wide?1248:736;
   const bytes=new Uint8Array(positions.filter(Boolean).length*(stride+1));
   let at=0;
-  positions.forEach((p,i)=>{if(p) {bytes[at++]=i;bytes.set(row.wide?expandPreset(p):checkPreset(p),at);at+=stride;}});
+  const fallback=positions.some(p=>p?.[432]&presetColorFlag) && !await presetColorsSupported(link);
+  positions.forEach((p,i)=>{
+    if(!p) return;
+    bytes[at++]=i;
+    bytes.set(row.wide ? expandPreset(p) : checkPreset(p),at);
+    if(fallback) bytes[at+432]&=~presetColorFlag;
+    at+=stride;
+  });
   if (!row.wide && !link.demo && positions.some(p=>p && (p[424]&12))) {
     const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
     if ((await readFirmwareInfo(link))?.abi!=="1.5") throw Error("This bank contains Split/Merge controls requiring COMPUTE 0.8.8.");

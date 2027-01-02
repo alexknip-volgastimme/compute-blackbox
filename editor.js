@@ -5,6 +5,7 @@ import {auto,mixBytes,sections as routeSections,insert,before,destination,insert
 import {isHexAccent} from "./module-ui.js?v=ui-081";
 import {editorGrid,editorControl,gridLearn,matrixFields} from "./editor-layout.js";
 import {controlCache} from "./control-cache.js?v=editor-081";
+import {presetColorNames,legacyColorNames} from "./preset-colors.js";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 import {gateThresholds,gateAttacks,gateReleases,olderGatePreset} from "./lib6.js";
@@ -123,7 +124,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const publishedModule=id=>(isCommunityId(id) ? communityRows : officialRows).find(row=>row.id===id);
   const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
   const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
-  const readState=(link,prev)=>readLive(link,prev,supports15(),selectedDevice?.firmwareInfo?.version);
+  const extendedColors=()=>!!(selectedDevice?.demo || selectedDevice?.extendedColors);
+  const readState=(link,prev)=>readLive(link,prev,supports15(),selectedDevice?.firmwareInfo?.version,extendedColors());
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   let midi=null, midiKey="", midiRevision=null, globalMidiKey="";
@@ -394,9 +396,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (eventStream===stream && !$("settings").hidden) showSync(stream);
   }
   let bankColors=null, saveTarget=null;
-  const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
+  const colorNames=()=>bankColors.palette.length===16 ? presetColorNames : legacyColorNames;
   function colorOptions(select,selected) {
-    options(select,colorNames.map((label,i)=>[label,i]),selected);
+    options(select,colorNames().map((label,i)=>[label,i]),selected);
     select.style.color=bankColors.palette[selected];
     for (const option of select.options) {
       option.style.color=bankColors.palette[Number(option.value)];
@@ -1527,7 +1529,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       setup.classList.add("instance-setup");
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
-    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette,matrix);
+    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.accents,matrix);
     const learnTargets=[];
     if(grid) ordered.push(grid);
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
@@ -1776,7 +1778,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     if (bankColors) {
       const swatches=$("preset-swatches");
-      if (!swatches.childElementCount) swatches.replaceChildren(...colorNames.map((name,i)=>{
+      if (swatches.childElementCount!==bankColors.palette.length) swatches.replaceChildren(...colorNames().map((name,i)=>{
         const input=h("input",{type:"radio",name:"preset-color",value:String(i),title:name});
         input.setAttribute("aria-label",name);
         return input;
@@ -2051,7 +2053,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return loadDetail(link,device,state);
     }
     const bank=bankRevision!==s.bank ? await editorNames(link,s.rev) : names;
-    const colors=bankRevision!==s.bank ? await editorColors(link,s.rev) : bankColors;
+    const colors=bankRevision!==s.bank ? await editorColors(link,s.rev,extendedColors()) : bankColors;
     if (irRevision!==s.library) {
       const entries=await installedEffects(link,true,12);
       if (device!==selectedDevice) return;
@@ -2237,7 +2239,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *(\.|$)/i.test(filename)) filename="_"+filename;
     if (!filename) filename="COMPUTE-"+presetNumber(slot);
     transact(async link=>{
-      const file=await readPreset(link,slot+1,gen);
+      const file=await readPreset(link,slot+1,gen,33,extendedColors());
       if (olderGate) saveFile(olderGatePreset(file),filename+"-older-gate.llp");
       else saveFile(file,filename+".llp");
     });

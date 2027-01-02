@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Only the virtual-pedal entry point mounts these controls.
 import {edit,editorColors,editorEdit,liveState} from "./llfx.js?v=editor-081";
-import {bindPresetName,inlinePresetName,managePresets,nameBytes,renameSavedPreset} from "./demo-preset-manager.js";
+import {bindPresetName,inlinePresetName,managePresets,nameBytes,renameSavedPreset} from "./demo-preset-manager.js?v=preset-colors-099h";
 
 const $=id=>document.getElementById(id);
 const readState=link=>liveState(link);

@@ -7,6 +7,7 @@ import {readDirectory,physical,checkVm,resourceLabel} from "./unified.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {crc16} from "./pxpkg.js";
 import {midiDefaults} from "./midi-defaults.js";
+import {presetColor,presetColorFlag} from "./preset-colors.js";
 import {planPacking} from "./packing.js";
 
 const range=(lo,end)=>Array.from({length:end-lo},(_,i)=>lo+i);
@@ -32,7 +33,7 @@ const newest=(a,b)=>!a || ((b.tick-a.tick)|0)>0 ? b : a;
 export function checkPreset(p) {
   const wide=p?.length===1248, stride=wide?48:16, tail=wide?1212:700;
   check((wide || p?.length===736) && p[424]<64 && (p[426]&7)<=5 && p[427]>=50 && p[427]<=90 &&
-    !(p[432]&64) && p[433]<128 && p[428]<=1);
+    p[433]<128 && p[428]<=1);
   // Keep the offline migration / LLB validator in sync with llp_valid.
   const mix=p[425]>>1,parallel=p[425]&1,pre=p[426]>>3,mid=p[430]>>3,end=p[431]>>3;
   const mode=p[424]>>2&3;
@@ -95,7 +96,7 @@ function legacyGroup(raw,g,side) {
     if(sum(row)!==get(row,12)) continue;
     const pos=get(row,8), tick=get(row,4), j=(pos>>>2)%8;
     if(at===3584 && get(row,0)===0x3150544c && tick===result.tick)
-      result.rows.forEach((p,k)=>p[432]=(p[432]&15)|((pos>>k&1)<<7)|((pos>>(8+2*k)&3)<<4));
+      result.rows.forEach((p,k)=>p[432]=(p[432]&15)|((pos>>k&1)<<7)|((pos>>(8+2*k)&3)<<4)|((pos>>>(24+k)&1)<<6));
     if(get(row,0)===0x31525543 && (pos>>>5)===g && result.rows[j] && ((tick-result.tick)|0)>0) {
       result.tick=tick; result.selected=pos>>>2; result.rows[j][424]=result.rows[j][424]&252|pos&3;
     }
@@ -120,7 +121,7 @@ function read5(raw,store) {
     const row=sec(raw,s).subarray(i*len,(i+1)*len);
     if(get(row,0)!==(len===756 ? 0x32574c4c : 0x31574c4c) || sum(row)!==get(row,len-4)) continue;
     const p=new Uint8Array(736);
-    p.set(row.subarray(16,-4));p[432]|=(row[14]&3)<<4;
+    p.set(row.subarray(16,-4));p[432]|=(row[14]&7)<<4;
     check(row[12]<=40 && row[13]<=1);
     work=newest(work,{tick:get(row,4),epoch:get(row,8),origin:row[12],dirty:row[13],preset:checkPreset(p)});
   }
@@ -138,7 +139,7 @@ function write5(raw,bank,work) {
     rows.forEach((p,i)=>{
       if(!p) return;
       set(body,8,get(body,8)|(1<<i));
-      prefs|=(p[432]>>7)<<i | ((p[432]>>4)&3)<<(8+2*i);
+      prefs|=(p[432]>>7)<<i | ((p[432]>>4)&3)<<(8+2*i) | (p[432]>>6&1)<<(24+i);
       colors|=(p[434]>>3&7)<<(3*i); clocks|=(p[434]>>6)<<(2*i);
       const data=p.slice();data[432]&=15;data[434]&=7;
       body.set(data,16+736*i);
@@ -151,8 +152,8 @@ function write5(raw,bank,work) {
   if(work) {
     const row=sec(raw,161).subarray(0,756); row.fill(0);
     set(row,0,0x32574c4c);set(row,4,1);set(row,8,seq===1 ? 0 : seq);
-    row[12]=work.origin;row[13]=work.dirty;row[14]=work.preset[432]>>4&3;
-    row.set(work.preset,16);row[448]&=~48;set(row,752,sum(row));
+    row[12]=work.origin;row[13]=work.dirty;row[14]=work.preset[432]>>4&7;
+    row.set(work.preset,16);row[448]&=~112;set(row,752,sum(row));
   }
 }
 // Normalize only the individual slot extensions. The prefix contains
@@ -175,6 +176,14 @@ export function presetFile(p) {
   set(a,a.length-4,sum(a));
   return a;
 }
+// The caller has already checked the source LLP. Keep its format and CRC valid.
+export function olderPalettePreset(file) {
+  if(!(file[440]&presetColorFlag)) return file;
+  const fallback=file.slice();
+  fallback[440]&=~presetColorFlag;
+  set(fallback,fallback.length-4,sum(fallback));
+  return fallback;
+}
 // Table index is the persisted code, independent of slider order.
 export const gateThresholds=[null,...range(0,25).map(i=>-84+3*i),
   ...range(-84,-11).filter(db=>db%3)];
@@ -194,7 +203,7 @@ export function olderGatePreset(file) {
   p[429]=nearest(gateThresholds,p[429],25);
   p[430]=(p[430]&248)|nearest(gateAttacks,p[430]&7,4);
   p[431]=(p[431]&248)|nearest(gateReleases,p[431]&7,4);
-  return presetFile(p);
+  return olderPalettePreset(presetFile(p));
 }
 
 export function upgradeLLP(file) {
@@ -235,10 +244,11 @@ function write6(raw,dir,allocate,banks,active,work,wide) {
       }
       group.forEach(([slot,p],k)=>{
         const h=(wide?16:24)+k*8;
-        page[h]=slot;view(page).setUint16(h+1,size,true); set(page,h+3,crc32(p));
-        page[h+7]=(p[424]&3)|(p[434]>>3&7)<<2;
+        const data=page.subarray(head+size*k,head+size*(k+1));
+        data.set(p);data[432]&=~presetColorFlag;
+        page[h]=slot;view(page).setUint16(h+1,size,true);set(page,h+3,crc32(data));
+        page[h+7]=(p[424]&3)|(presetColor(p)<<2);
         for(let j=0;j<16;++j) page[(wide?40:64)+16*k+j]=p[53+24*j];
-        page.set(p,head+size*k);
       });
       set(page,head-8,crc32(page.subarray(head,256)));seal(page.subarray(0,head));
     }
@@ -248,7 +258,8 @@ function write6(raw,dir,allocate,banks,active,work,wide) {
   if(work) {
     const row=sec(raw,161).subarray(wide?1280:1536,wide?2552:2296); row.fill(0);
     set(row,0,wide?0x37574c4c:0x36574c4c);set(row,4,1);set(row,8,tick);set(row,12,active);
-    row[16]=work.origin;row[17]=work.dirty;row.set(work.preset,20);seal(row);
+    row[16]=work.origin;row[17]=work.dirty;row[18]=(work.preset[432]&presetColorFlag)>>6;
+    row.set(work.preset,20);row[452]&=~presetColorFlag;seal(row);
   }
 }
 function read6(raw,store) {
@@ -302,10 +313,11 @@ function read6(raw,store) {
     tick=Math.max(tick,gen);
     for(let i=0;i<p[index+1];++i) {
       const a=(wide?16:24)+8*i,slot=p[a],data=p.slice(head+i*size,head+(i+1)*size);
-      check(slot<40 && !b.positions[slot] && half(p,a+1)===size && get(p,a+3)===crc32(data),"Preset checksum or position conflict.");
+      check(slot<40 && !b.positions[slot] && half(p,a+1)===size && get(p,a+3)===crc32(data) && !(data[432]&presetColorFlag),"Preset checksum or position conflict.");
       const j=16+20*b.index;
       if(snapshot && get(snapshot,j)===b.uid && gen<=get(snapshot,8) && (snapshot[j+15+(slot>>3)]>>(slot%8)&1))
         data[424]=data[424]&252|snapshot[j+5+(slot>>2)]>>(slot%4*2)&3;
+      data[432]|=(p[a+7]&0x20)<<1;
       b.positions[slot]=checkPreset(data); b.times[slot]=gen;
     }
     if(p[selected+1]<40 && gen>cursor[b.index]) {
@@ -331,7 +343,10 @@ function read6(raw,store) {
       const a=wide?1280+i*1280:1536+i*768,row=side.subarray(a,a+size+24);
       if(get(row,0)!==(wide?0x37574c4c:0x36574c4c) || !sealed(row) || get(row,8)!==selectedTick || get(row,12)!==active) continue;
       check(row[16]<=40 && row[17]<=1);
-      work={tick:get(row,4),origin:row[16],dirty:row[17],preset:checkPreset(row.slice(20,-4))};
+      const data=row.slice(20,-4);
+      check(!(data[432]&presetColorFlag));
+      data[432]|=(row[18]&1)<<6;
+      work={tick:get(row,4),origin:row[16],dirty:row[17],preset:checkPreset(data)};
     }
   }
   for(const b of banks) {

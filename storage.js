@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {midiPage,midiState,transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=editor-081";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber, presetColorsSupported} from "./llfx.js?v=editor-081";
 import {downloadModule,checkModule} from "./module-library.js?v=ui-081";
 import {crc16,sha256hex} from "./pxpkg.js";
 
@@ -8,7 +8,8 @@ import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {readUsage} from "./memory.js?v=editor-081";
 import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,restoreCursor,selectBank} from "./preset-banks.js";
 import {planPacking} from "./packing.js";
-import {pages6,expandPreset,presetFile,upgradeLLP,validMicroBank} from "./lib6.js";
+import {pages6,expandPreset,presetFile,upgradeLLP,validMicroBank,olderPalettePreset} from "./lib6.js";
+import {presetColorFlag} from "./preset-colors.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {freePages,planPacked} from "./lib5-space.js";
 
@@ -99,9 +100,10 @@ export async function makeBackup(link,status) {
     const version=e.kind==="micro" && word(bytes,0)===0x3255504d ? 2 : e.version;
     files.push(await entry(e.kind,e.id,version,bytes));
   }
+  const extendedColors=await presetColorsSupported(link);
   for (const slot of bank.occupied) {
     status("Reading preset "+presetNumber(slot-1));
-    const bytes=await readPreset(link,slot,bank.generation,45);
+    const bytes=await readPreset(link,slot,bank.generation,45,extendedColors);
     checkExport(bytes);
     files.push(await entry("preset",slot,bytes.length===1260 ? 6 : bytes.length===748 ? 5 : bytes.length===712 ? 4 : 3,bytes));
   }
@@ -109,7 +111,7 @@ export async function makeBackup(link,status) {
     const meta=await request(link,54);
     if (meta.length) {
       if (meta.length!==6 || meta[0]>40 || meta[1]>1) throw Error("Invalid working preset");
-      const bytes=await workingPreset(link,meta);
+      const bytes=await workingPreset(link,meta,extendedColors);
       checkExport(bytes);
       if (String(await request(link,54))!==String(meta)) throw Error("Working preset changed during backup. Retry.");
       files.push({...await entry("working",0,bytes.length===1260 ? 6 : bytes.length===748 ? 5 : 4,bytes),origin:meta[0],dirty:meta[1]});
@@ -334,6 +336,7 @@ export function planUpgrade(source,automatic=false) {
 }
 export async function verifyRestore(link,expected,status) {
   status("Reading back restored data");
+  const extendedColors=await presetColorsSupported(link);
   const actual=await parseBackup(await makeBackup(link,status));
   const fail=what=>{throw Error("Restore verification failed for "+what+". Keep the original backup.");};
   for(const key of ["prefs","activeBank","active","scene","liveFsw","recallScene"])
@@ -345,12 +348,13 @@ export async function verifyRestore(link,expected,status) {
     if(row?.name!==bank.name || bank.selected!==undefined && bank.selected!==row.selected) fail(bank.name);
     bank.positions.forEach((p,i)=>{
       const got=row.positions[i];
-      if(!!got!==!!p || p?.some((v,j)=>got[j]!==v)) fail(bank.name+" / "+i);
+      if(!!got!==!!p || p?.some((v,j)=>got[j]!==(!extendedColors && j===432 ? v&~presetColorFlag : v))) fail(bank.name+" / "+i);
     });
   }
   for(const f of expected.files) {
     const match=actual.files.find(g=>g.kind===f.kind && g.id===f.id);
-    if(!match || match.bytes.length!==f.bytes.length || match.bytes.some((x,i)=>x!==f.bytes[i]) ||
+    const bytes=!extendedColors && (f.kind==="preset" || f.kind==="working") ? olderPalettePreset(f.bytes) : f.bytes;
+    if(!match || match.bytes.length!==bytes.length || match.bytes.some((x,i)=>x!==bytes[i]) ||
        f.origin!==match.origin || f.dirty!==match.dirty) fail(f.kind+" "+f.id);
   }
 }

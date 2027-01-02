@@ -698,3 +698,7 @@ footer {padding:10px 0}
 #block .ui4 :is(h4,summary,th) {font-weight:600}
 #block .ui4 :is(.ui4-control,.choice,.prm,.ui4-fader)>span {font-weight:400}
 #block .ui4 output {font-weight:500}
+
+@media (max-width:360px) {
+ #preset-swatches {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
