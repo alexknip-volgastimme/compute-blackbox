@@ -87,6 +87,8 @@ Choose **USB → Connect** in Sound Editor. For wireless editing, set the pedal 
 
 Chrome on Android supports Web Bluetooth. First pairing can time out. On iPhone or iPad, [Bluefy](https://apps.apple.com/app/id1492822055) and the [beacio](https://beacio.com/) Safari extension are experimental options. [Bluetooth setup and diagnostics](docs/BLE-FIRST-CONNECTION.md)
 
+An independent open-source Android app, [COMPUTE Mobile](https://github.com/cciffi369/compute-mobile) (GPL-3.0, [APK releases](https://github.com/cciffi369/compute-mobile/releases/latest)), wraps the web editor protocol in Capacitor with a mobile-first UI for Scenes, Tone editing, presets, and advanced settings over BLE. Connect inside the app rather than through Android Bluetooth Settings.
+
 ## Play it on the pedal
 
 Keep the amp and cabinet on for a whole song. Start clean in **A**, add chorus in **B**, switch to drive in **C** and bring in delay for the solo in **D**. The four scenes in a preset share routing and knob settings. Each scene switches effects on or off independently.
