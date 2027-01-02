@@ -39,7 +39,7 @@ Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. S
 
 [**CHORUS BBD**](modules/pedal-effects/chorus-bbd.c) reproduces the uneven sweep of a hand-built bucket-brigade chorus. As the delay gets longer, the top end softens. The original pedal runs in mono. The model adds optional stereo expansion.
 
-Hardware-based amp models cover clean, crunch and high-gain tones. [**PLATFORM**](modules/pedal-effects/platform.c) offers three tone stacks for clean sounds and the edge of breakup. [**CRUNCH 88 AMP**](modules/pedal-effects/crunch88.c) models the X88R crunch channel. [**RECTO AMP**](modules/pedal-effects/blackmesa.c) and [**PV52 AMP**](modules/pedal-effects/pv52.c) capture the high-gain character of the Mesa/Boogie Dual Rectifier and Peavey 5150 heads.
+Hardware-based amp models cover clean, crunch and high-gain tones. [**PLATFORM**](modules/pedal-effects/platform.c) offers three tone stacks for clean sounds and the edge of breakup. [**X88 CRUNCH AMP**](modules/pedal-effects/crunch88.c) models the X88R crunch channel. [**RECTO AMP**](modules/pedal-effects/blackmesa.c) and [**PV52 AMP**](modules/pedal-effects/pv52.c) capture the high-gain character of the Mesa/Boogie Dual Rectifier and Peavey 5150 heads.
 
 Circuit Profiling combines schematics with measurements of real pedals and amplifiers. The models run directly on the Black Box, with controls that respond in real time. [Circuit models](#more-circuit-models) · [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 

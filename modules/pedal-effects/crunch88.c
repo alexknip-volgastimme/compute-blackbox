@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// CRUNCH 88 AMP. Calibration from drive-profiler/crunch88.
+// X88 CRUNCH AMP. Calibrated X88R crunch channel.
 // Complete capture in converter FS. No cabinet or separate PA model.
 #include "amp-volume.h"
 #include "crunch88-core.h"
