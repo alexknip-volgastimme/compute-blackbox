@@ -988,19 +988,21 @@ static const char *bank_name(unsigned slot)
     return *name ? name : "Untitled";
 }
 
-static __attribute__((noinline,minsize)) void confirmation_view(void)
+static __attribute__((noinline,minsize,section(".xip_cold"))) void confirmation_view(void)
 {
-    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel","Preset bank"};
+    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","REPLACE FX","New preset","Remove parallel","Preset bank","Add CABINET?"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
     char info[40], *end=info;
-    if (confirm_kind==ASK_REPLACE) {
+    if (confirm_kind==ASK_REPLACE || confirm_kind==ASK_CABINET) {
+        int cab=confirm_kind==ASK_CABINET;
         line(1,slot_title(confirm_slot),MEDIUM,WHT,UI_CARD);
         cell(2,0,32,"",SMALL,YEL,BLK,DOWN_ARROW);
-        cell(2,1,208,"Replace with",MEDIUM,UI_DIM,BLK,FLAT);
-        const char *name=add_candidate(direct_choice) ? module_title(STORE_NAME(&library.entries[panel_index.modules[direct_choice]])) : "Changed";
-        line(3,name,MEDIUM,BLK,llfx_categories[add_category].color);
-        cell(4,0,120,"Cancel",MEDIUM,confirm_choice ? WHT:BLK,confirm_choice ? UI_CARD:YEL,FLAT);
-        cell(4,1,120,"Replace",MEDIUM,confirm_choice ? BLK:WHT,confirm_choice ? YEL:UI_CARD,FLAT);
+        cell(2,1,208,cab ? "Follow with" : "Replace with",MEDIUM,UI_DIM,BLK,FLAT);
+        const char *name=cab ? "CABINET" : add_candidate(direct_choice) ? module_title(STORE_NAME(&library.entries[panel_index.modules[direct_choice]])) : "Changed";
+        line(3,name,MEDIUM,BLK,llfx_categories[cab ? LLFX_CAT_CAB : add_category].color);
+        int right=cab ? !confirm_choice : confirm_choice;
+        cell(4,0,120,cab ? "Yes" : "Cancel",MEDIUM,right ? WHT:BLK,right ? UI_CARD:YEL,FLAT);
+        cell(4,1,120,cab ? "No" : "Replace",MEDIUM,right ? BLK:WHT,right ? YEL:UI_CARD,FLAT);
         line(5,"PARA select and confirm",SMALL,UI_DIM,BLK);
         return;
     }

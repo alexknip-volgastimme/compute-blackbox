@@ -847,6 +847,31 @@ static __attribute__((noinline,minsize)) void chain_panel_turn(int step)
     }
 }
 
+enum { CABINET_ID=0x4341424e };
+
+static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned cabinet_entry(uint32_t id)
+{
+    for (unsigned i=0;i<STORE_SLOTS;++i)
+        if (library.entries[i].id==id && !library.entries[i].kind &&
+            llfx_category(STORE_NAME(&library.entries[i]))==LLFX_CAT_CAB) return i;
+    return STORE_SLOTS;
+}
+
+// Only the physical CHAIN and shortcut pickers call this after admission.
+static __attribute__((noinline,minsize,section(".xip_cold"))) void offer_cabinet(void)
+{
+    FxInstance *amp=fx_live.slot[fx_selected];
+    if (!amp || amp->category!=LLFX_CAT_AMP || fx_nam(amp->image) || !chain_room()) return;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if (inst && inst->category==LLFX_CAT_CAB) return;
+        if (((llp_missing>>i)&1) && cabinet_entry(llp_edit.slot[i].id)<STORE_SLOTS) return;
+    }
+    if (!library_choice(cabinet_entry(CABINET_ID))) return;
+    if (page==CHAIN_VIEW) chain_level=CH_BLOCKS;
+    confirm_open(ASK_CABINET,fx_selected);
+}
+
 static __attribute__((noinline,minsize)) void chain_panel_push(void)
 {
     unsigned rc=FX_ORDER;
@@ -896,7 +921,10 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
             if (at>=CH_INSERT && at<CH_ITEMS) at=CH_AUTO+at-CH_INSERT;
             else if (!fx_live.parallel && at<FX_SLOTS && at==chain_gap(0,FX_SLOTS)) at=CH_AUTO;
             rc=chain_add(panel_index.modules[chain_choice],at);
-            if (!rc) chain_cursor=fx_selected;
+            if (!rc) {
+                chain_cursor=fx_selected;
+                offer_cabinet();
+            }
         }
         break;
     case CH_DEST:
@@ -1588,7 +1616,7 @@ static void direct_back(void)
     } else panel_home();
 }
 
-static __attribute__((noinline,minsize)) void direct_execute(void)
+static __attribute__((noinline,minsize,section(".xip_cold"))) void direct_execute(void)
 {
     if (direct_level==DIRECT_MICRO_NAME) {
         if (!name_draft[name_at] || name_at==14) micro_panel_save();
@@ -1630,7 +1658,7 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
             if (slot!=direct_slot || chain_present(slot)) {panel_shortcut(key); return;}
             unsigned where=assigned_slot(key)>=0 ? slot : CH_AUTO+(fx_live.parallel ? route_part(slot) : 0);
             rc=chain_add(panel_index.modules[direct_choice],where);
-            if (!rc) {panel_effect_open(fx_selected); direct_key=key;}
+            if (!rc) {panel_effect_open(fx_selected); direct_key=key; offer_cabinet();}
         } else {
             unsigned chain=fx_from_chain,key=direct_key;
             rc=chain_replace(panel_index.modules[direct_choice],direct_slot,1);
@@ -1693,7 +1721,7 @@ static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigne
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=kind==ASK_REPLACE;
+    confirm_choice=kind==ASK_REPLACE || kind==ASK_CABINET;
     confirm_foot=0;
     confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW || kind==ASK_BANK) && sound_changed();
     confirm_revision=confirmation_revision();
@@ -1768,6 +1796,30 @@ static unsigned request_preset(unsigned kind,unsigned slot)
     return perform_preset(kind,slot,page);
 }
 
+static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned confirm_cabinet(void)
+{
+    unsigned entry=cabinet_entry(CABINET_ID), next=confirm_slot+1, part=route_part(confirm_slot);
+    unsigned rc=FX_NOT_INSTALLED;
+    if (library_choice(entry) && chain_room()) {
+        if (fx_live.parallel && (next==FX_SLOTS || route_part(next)!=part))
+            rc=chain_add(entry,CH_INSERT+part);
+        else if (next<FX_SLOTS) rc=chain_add(entry,CH_BEFORE+next);
+        else {
+            // A sparse serial chain can end at physical slot 16.
+            fx_upload.id=0;
+            rc=store_read_module(entry);
+            if (rc) fade_from_silence();
+            else rc=chain_transfer(chain_gap(0,FX_SLOTS),FX_SLOTS-1,entry);
+        }
+    }
+    if (page==CHAIN_VIEW) {
+        chain_message=rc ? module_result(rc) : "Added to chain";
+        if (!rc) chain_cursor=fx_selected;
+    } else if (rc) panel_notice(module_result(rc));
+    else panel_effect_open(fx_selected);
+    return rc;
+}
+
 static __attribute__((noinline,minsize)) unsigned confirm_push(void)
 {
     if (!confirm_choice) {chain_panel_back(); return FX_OK;}
@@ -1801,6 +1853,7 @@ static __attribute__((noinline,minsize)) unsigned confirm_push(void)
         chain_message=rc ? module_result(rc) : "Serial";
         return rc;
     }
+    if (confirm_kind==ASK_CABINET) return confirm_cabinet();
     if (confirm_kind==ASK_CHAIN_REMOVE) {
         unsigned rc=chain_remove(confirm_slot);
         chain_level=CH_BLOCKS;

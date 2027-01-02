@@ -582,3 +582,91 @@ static int test_chain_screens(char **files)
     menu_frame("ui-balance");
     return 0;
 }
+
+static void pick_amp(unsigned at)
+{
+    chain_panel_open();
+    chain_cursor=at;
+    chain_library();
+    chain_choice=LLFX_CAT_AMP;
+    chain_panel_push();
+    assert(!picking_category);
+    chain_panel_push();
+    assert(fx_live.slot[fx_selected] && fx_live.slot[fx_selected]->category==LLFX_CAT_AMP);
+}
+
+static int test_cabinet_offer(char **files)
+{
+    memset(nor,0xff,sizeof nor);
+    store_supported=require_drained=1;
+    assert(!store_mount());
+    for (unsigned i=0;i<2;++i) {
+        unsigned size=read_file(files[i],fx_transfer,sizeof fx_transfer);
+        assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,size,0));
+    }
+    boot_with_presets(0);
+    assert(!llp_new());
+    pick_amp(0);
+    assert(page==CONFIRM_VIEW && confirm_kind==ASK_CABINET && confirm_choice);
+    menu_frame("ui-add-cabinet");
+    panel_turn(1);
+    assert(!confirm_choice);
+    menu_frame("ui-no-cabinet");
+    panel_push();
+    assert(page==CHAIN_VIEW && chain_level==CH_BLOCKS && chain_count()==1);
+    assert(!llp_new());
+    panel_home(); shortcut_tap(1);
+    panel_push(); panel_push(); panel_push();
+    assert(page==CONFIRM_VIEW && confirm_origin==FX_VIEW);
+    chain_panel_back();
+    assert(page==FX_VIEW && chain_count()==1);
+    assert(!llp_new());
+    pick_amp(0);
+    panel_push();
+    assert(chain_count()==2 && fx_live.slot[1]->category==LLFX_CAT_CAB);
+    assert(!fx_toggle(1) && !(fx_live.enabled&2));
+    assert(!chain_remove(0));
+    pick_amp(1);
+    assert(page!=CONFIRM_VIEW && fx_live.slot[2]->category==LLFX_CAT_CAB && !(fx_live.enabled&4));
+    for (unsigned part=1;part<=2;++part) {
+        assert(!llp_new() && !chain_route(1));
+        pick_amp(CH_INSERT+part);
+        assert(page==CONFIRM_VIEW);
+        panel_push();
+        assert(chain_count()==2 && fx_selected && route_part(fx_selected)==part);
+        assert(route_part(fx_selected-1)==part && fx_live.slot[fx_selected-1]->category==LLFX_CAT_AMP);
+        assert(fx_live.slot[fx_selected]->category==LLFX_CAT_CAB);
+    }
+    assert(!llp_new());
+    pick_amp(15);
+    assert(page==CONFIRM_VIEW);
+    panel_push();
+    assert(fx_live.slot[14]->category==LLFX_CAT_AMP && fx_live.slot[15]->category==LLFX_CAT_CAB);
+    assert(!llp_new());
+    uint8_t add[9]={0};
+    memcpy(add,&library.entries[0].id,4);
+    memcpy(add+4,&library.entries[0].generation,4);
+    assert(!editor_action(ED_ADD,add,sizeof add) && page!=CONFIRM_VIEW);
+    const uint8_t *native=fx_live.slot[0]->image;
+    read_file("web/modules/pedal-effects-v1/NAM-DUAL.llfx",fx_transfer,sizeof fx_transfer);
+    assert(fx_nam(fx_transfer));
+    fx_live.slot[0]->image=fx_transfer;
+    offer_cabinet();
+    assert(page!=CONFIRM_VIEW);
+    fx_live.slot[0]->image=native;
+    llp_missing=0xfffe;
+    offer_cabinet();
+    assert(page!=CONFIRM_VIEW);
+    llp_missing=0;
+    store_damaged[1]=1;
+    offer_cabinet();
+    assert(page!=CONFIRM_VIEW);
+    store_damaged[1]=0;
+    assert(!llp_new());
+    pick_amp(0);
+    assert(page==CONFIRM_VIEW);
+    store_damaged[1]=1;
+    assert(confirm_push()!=FX_OK && chain_count()==1 && chain_message);
+    puts("PASS panel CABINET offer, NAM, Home/No/Yes, bypass, serial, both lanes, full, missing, rejected and editor add");
+    return 0;
+}

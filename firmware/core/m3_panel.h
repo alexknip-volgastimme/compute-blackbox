@@ -65,7 +65,7 @@ static void tap_reset(void);
 static int tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, live_fsw, recall_last, pref_edit, pref_error;
-enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL, ASK_BANK };
+enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW, ASK_SERIAL, ASK_BANK, ASK_CABINET };
 enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
 static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
 static unsigned confirm_foot;

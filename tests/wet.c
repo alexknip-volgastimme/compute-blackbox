@@ -331,6 +331,7 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
     if (argc==4 && !strcmp(argv[1],"--tempo-migration")) return test_tempo_migration(argv[2],argv[3]);
     if (argc>=3 && !strcmp(argv[1],"--effect-menu")) return test_effect_menu(argc-2,argv+2);
+    if (argc==4 && !strcmp(argv[1],"--cabinet-offer")) return test_cabinet_offer(argv+2);
     if (argc==4 && !strcmp(argv[1],"--chain-screens")) return test_chain_screens(argv+2);
 #endif
 #ifdef COMPUTE_SPL2_TEST
