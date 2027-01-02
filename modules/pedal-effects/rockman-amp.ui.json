@@ -6,7 +6,7 @@
     "GAIN": {"widget":"knob"},
     "TONE": {"widget":"bipolar"},
     "CAB": {"widget":"toggle"},
-    "CHORUS": {"widget":"slider"},
+    "CHORUS": {"widget":"knob"},
     "VOLUME": {"widget":"knob"}
   }
 }
