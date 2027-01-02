@@ -72,7 +72,7 @@ assert.equal(current.files.size,49);
 assert.equal(current.owners.filter(n=>n>0 && n<=144).length,50);
 assert.equal(current.owners.filter(n=>n===255).length,29);
 const sizes=[...current.files.values()].map(({file})=>file.length);
-assert.equal(sizes.reduce((n,size)=>n+Math.ceil(size/16)*16,0),291120);
+assert.equal(sizes.reduce((n,size)=>n+Math.ceil(size/16)*16,0),291536);
 for(const s of [0,1,2,3,154,163,165,186,187,188,189,190,223,230,238,239,253,254,255])
   assert.deepEqual(initial.subarray(s*4096,s*4096+4096),target.subarray(s*4096,s*4096+4096));
 const checkC=(image)=>{

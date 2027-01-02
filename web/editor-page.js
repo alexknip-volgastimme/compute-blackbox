@@ -1,5 +1,5 @@
 import {Updater} from "./pxota.js?v=identity-1";
-import {identifyEditor} from "./editor-firmware.js?v=lib6-1";
+import {identifyEditor} from "./editor-firmware.js?v=ota-1";
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-085";
@@ -96,6 +96,7 @@ function render(){
   }
   $("devinfo").hidden=!id;
   $("pedal-version").textContent=id ? "COMPUTE "+device.firmwareInfo.version : "";
+  $("ota-warning").hidden=!device?.otaPending;
   $("firmware-details").textContent=id ? firmwareDetails(device) : "";
   if (id) {
     $("d-model").textContent="COMPUTE";

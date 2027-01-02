@@ -14,7 +14,7 @@ import {backupPlan,readSnapshot,transitionPlan,down6,currentService,checkNativeB
 import {fetchService} from "../web/stock.js";
 import {verifyTransition,recoverTransition} from "../web/transition.js";
 import {makeBackup} from "../web/storage.js";
-import {pack7,unpack7,UPGRADE,HS_QUERY,Updater,TIMING} from "../web/pxota.js?v=identity-1";
+import {pack7,unpack7,UPGRADE,HS_QUERY,Updater,TIMING} from "../web/pxota.js?v=ota-1";
 
 const read=path=>new Uint8Array(readFileSync(path));
 globalThis.fetch=async path=>new Response(readFileSync("web/"+path));

@@ -274,6 +274,17 @@ static int ldr_session(void)
 #endif
     }
     if (i+20>136) return -6;
+#if COMPUTE_LIB6
+    // The application rewrites only the first 32 bytes during staging.
+    // Bind this transfer to the loader still on Flash, including its
+    // release identity. Do this before invalidating any application byte.
+    if (ota_len>0x3d00 || ldr_fread(OTA_AREA,cur,32) || ota_rd32(cur+8)!=ota_len) return -6;
+    for (i=32;i<ota_len;) {
+        unsigned n=ota_len-i>512 ? 512 : ota_len-i;
+        if (ota_read(ota_off+i,sec,n) || ldr_fread(OTA_AREA+i,cur,n) || !ota_memeq(sec,cur,n)) return -6;
+        i+=n;
+    }
+#endif
     for (i=0;i<2;++i) {
 #if COMPUTE_LIB6
         if (ldr_fread(0xbf000u+i*4096,sec,3384)) return -5;

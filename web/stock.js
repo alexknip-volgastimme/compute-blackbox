@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {readLibrary} from "./lib6.js";
 import {saveTransition,saveManifest,recoverTransition,verifyTransition} from "./transition.js?v=factory-015";
-import {UPGRADE,Updater} from "./pxota.js?v=identity-1";
-import {loadBuild,defaultVersion,archivedBuildCount,recoveryVersions} from "./catalog.js?v=dist-bb3f9c527e11";
-import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=factory-015";
+import {UPGRADE,Updater} from "./pxota.js?v=ota-1";
+import {loadBuild,defaultVersion,archivedBuildCount,recoveryVersions} from "./catalog.js?v=dist-81d10d5ffb1d";
+import {revisionPaths,currentService,serviceRole,allRevisions,newNOR,checkNativeBackup,up6,down6,stock6,lib6Writers,transitionPlan,lib6Factory,lib5Factory,lib5Writer,lib5ModernWriter,lib5Stock,lib5ModernStock,directScratch,legacy7,modern7,layoutDiagnostics,layoutFactories,factory7,previousFactory,previousModern,previousLegacy,directOriginal,layoutPlan,layoutFactory,layoutModern,layoutLegacy,layoutServices,nativeFactory,nativeStart,modernStock,modernWriter,migrationServices,factoryServices,writerID,familyID,readerID,stockWriterID,migrationSource,factoryStage,migrationPlan,migrationStarted,unifiedID,factoryID,rollbackID,stockID,loaderID,usbID,previousUSB,previousBackup,backupID,checkStage,readSnapshot,backupPlan,targetFor,officialImage,serviceImage,stockPlan} from "./stock-plan.js?v=ota-1";
 import {factoryBank,editorURL,fetchEditor} from "./stock-assets.js?v=native-5";
 import {verifyFactorySounds} from "./stock-sounds.js?v=editor-081";
 import {sha256hex} from "./pxpkg.js";
 import {verifiedArchive,backupDevice,deviceArchive} from "./recovery.js?v=editor-081";
 import {storageRequest,editorState} from "./llfx.js?v=editor-081";
-import {checkDirectory,audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=factory-015";
+import {checkDirectory,audioBlocked,selectedLink,operationRoute,capabilities,handoff} from "./stock-midi.js?v=ota-1";
 import {LibraryError} from "./unified.js?v=editor-081";
 import {stockVersion,readFirmwareInfo} from "./firmware-info.js?v=editor-081";
-import {validPrefs} from "./storage.js?v=dist-bb3f9c527e11";
+import {validPrefs} from "./storage.js?v=dist-81d10d5ffb1d";
 
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

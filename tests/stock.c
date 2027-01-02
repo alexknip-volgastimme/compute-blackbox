@@ -175,6 +175,46 @@ static void stage_fault(unsigned operation,unsigned request) {
 }
 
 #if COMPUTE_LIB6 && !COMPUTE_BACKUP
+#if COMPUTE_DUAL
+static uint8_t test_xip[0x50000], check_buffer[8192];
+static const uint8_t *fm1_xip_ptr(unsigned off)
+{
+    assert(off==M6_APP_LO);
+    memcpy(test_xip,nor+off,M6_STORE_LO-off);
+    ldr_sfc(test_xip,M6_STORE_LO-off,0,0x980f);
+    return test_xip;
+}
+static void fm1_wdt_feed(void) {}
+#undef OTA_SCRATCH
+#define OTA_SCRATCH check_buffer
+#include "../firmware/core/m6_image.h"
+#include "../firmware/usb/ota_recovery.h"
+static void recovery_test(void)
+{
+    assert(!ota_inspect());
+    assert(!ota_session());
+    memcpy(seed,nor,sizeof nor);
+    assert(ota_inspect()==OTA_PENDING);
+    const unsigned unknown[]={0xe3d00,0xbcd00,OTA_RES+13,OTA_AREA+2000};
+    for (unsigned j=0;j<sizeof unknown/sizeof *unknown;++j) {
+        nor[unknown[j]]^=1;
+        assert(ota_inspect()==OTA_UNKNOWN);
+        nor[unknown[j]]^=1;
+    }
+    const unsigned corrupt[]={LDR_APP_LO,LDR_APP_LO+10000,M6_STORE_LO-500,M6_STORE_LO-1};
+    for (unsigned j=0;j<sizeof corrupt/sizeof *corrupt;++j) {
+        nor[corrupt[j]]^=1;
+        assert(ota_inspect()==OTA_PARTIAL);
+        nor[corrupt[j]]^=1;
+    }
+    assert(!memcmp(seed,nor,sizeof nor));
+    nor[OTA_RES]=nor[OTA_RES+1]=0;
+    assert(!ota_inspect());
+    nor[OTA_AREA+2000]^=1;
+    assert(ota_inspect()==OTA_UNKNOWN);
+    puts("PASS ordinary live, retired, unknown pin, damaged loader and torn application");
+}
+#endif
 static int ota_cut(unsigned op)
 {
     cut=op;
@@ -285,6 +325,9 @@ int main(int argc,char **argv) {
     web=!strcmp(argv[2],"midi");
     if (!web) limit=load(argv[2],host,sizeof host);
 #if COMPUTE_LIB6 && !COMPUTE_BACKUP
+#if COMPUTE_DUAL
+    if (!strcmp(argv[3],"recover")) { recovery_test(); return 0; }
+#endif
     if (!strcmp(argv[3],"retry")) { test_refresh(); return 0; }
 #endif
 #if COMPUTE_STOCK == 2

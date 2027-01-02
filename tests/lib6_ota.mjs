@@ -3,7 +3,7 @@
 import {readFileSync as file,writeFileSync as save} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import assert from "node:assert/strict";
-import {loadBuild,defaultVersion,previousVersion} from "../web/catalog.js";
+import {loadBuild,defaultVersion,previousVersion,installerChoices} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
 import {checkNativeBackup,readSnapshot,backupPlan,down6,serviceImage,revisionPaths,currentService} from "../web/stock-plan.js";
@@ -45,6 +45,13 @@ for(const modern of [0,1]) {
   const named=await loadBuild("0.9.6",modern), archived=await loadBuild("0.9.7",modern);
   const active=await loadBuild(defaultVersion,modern), second=await loadBuild(previousVersion,modern);
   const routes=[[current,cached],[cached,current],[named,archived],[archived,named]];
+  const dev=await loadBuild(installerChoices.current,modern);
+  for (const old of [active,await loadBuild("0.9.9e",modern),await loadBuild("0.9.9f",modern)]) {
+    routes.push([old,dev],[dev,old]);
+    save(base+".nor",withApplication(old,wide));
+    save(base+".image",dev.image);
+    exec(base+".nor",base+".image","recover",base+".result");
+  }
   if(active.version!==archived.version) routes.push([named,active],[second,active],[active,second]);
   for(const [from,to] of routes) {
     save(base+".nor",withApplication(from,wide));

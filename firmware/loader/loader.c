@@ -148,6 +148,9 @@ static uint32_t factory_base;
 #undef FL_RANGE_OK
 #define FL_RANGE_OK(o,n) (FL_IN(o,n,0,0xbd000u) || FL_IN(o,n,0xbf000u,0xfd000u))
 #endif
+#if COMPUTE_LIB6 && !COMPUTE_STOCK
+#define FL_UID 1
+#endif
 #include "fm1_flash.h"
 #include "libc.c"
 #include "usb.c"
@@ -209,6 +212,30 @@ static void ldr_record_clear(void)
 }
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; ldr_poll(); }
 #include "ldr_core.c"
+#if COMPUTE_LIB6 && !COMPUTE_STOCK
+#define compute_modern COMPUTE_MODERN
+#include "../usb/ota_recovery.h"
+#undef compute_modern
+// Only the idle loop answers. A timeout during erase/program can never
+// stand in for this reply. No caller-supplied address or write command.
+static void recovery_status(unsigned n)
+{
+    const uint8_t *p=ota_dec+6;
+    if (n!=14 || ota_dec[2]!=0x48 || p[0]!=9 || !ota_rd32(p+1) || ota_rd16(p+5)!=0x4f54) return;
+    uint8_t r[28]={0}, uid[16];
+    memcpy(r,p,7);
+    r[8]=ota_inspect();
+    r[9]=1;
+    if (!fl_uid_ram(uid) && ota_rd32(uid) && ota_rd32(uid)!=UINT32_MAX) {
+        uint32_t h=0x55465331;
+        for (unsigned i=0;i<16;++i) h=(h^uid[i])*16777619u;
+        ota_wr32(r+10,h);
+    }
+    ota_wr16(r+14,ota_body);
+    memcpy(r+16,BUILD_ID,sizeof BUILD_ID>12 ? 12 : sizeof BUILD_ID-1);
+    ota_send_msg(0x49,r,sizeof r);
+}
+#endif
 #if COMPUTE_STOCK
 #include "stock.c"
 #if COMPUTE_STOCK == 2
@@ -243,7 +270,11 @@ void ldr_main(void)
             fm1_core_reset();
         }
 #else
+#if COMPUTE_LIB6 && !COMPUTE_STOCK
+        recovery_status(ota_service());
+#else
         ota_service();                              /* handshake */
+#endif
 #endif
         if (usb.ota_req) {
             int rc;
@@ -260,6 +291,9 @@ void ldr_main(void)
                 continue;
             }
 #else
+#if COMPUTE_LIB6
+            if (ota_inspect()!=OTA_PENDING) continue;
+#endif
             rc = ldr_session();
 #endif
             if (rc == 0 || rc <= LDR_REFUSED) {     /* written; or (1b) the device's head refused, nothing written */

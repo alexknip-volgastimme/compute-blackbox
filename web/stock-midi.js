@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Probe responding input/output pairs regardless of labels. Writes recheck
 // the pinned pair and the full, checksummed identity via selectedLink.
-import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=identity-1";
+import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=ota-1";
 import {storageRequest,presetBank} from "./llfx.js?v=editor-081";
 import {stockVersion} from "./firmware-info.js?v=editor-081";
-import {serviceRole,stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=factory-015";
+import {serviceRole,stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=ota-1";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -242,10 +242,12 @@ export function handoff(updater,selected) {
       const ins=connected(access.inputs).filter(p=>!otherIn.has(p.id));
       const outs=connected(access.outputs).filter(p=>!otherOut.has(p.id));
       if (ins.length>1 || outs.length>1) break;
-      const dev=await probe(ins[0],outs[0]);
+      const dev=await probe(ins[0],outs[0],Math.max(1,Math.min(1000,end-Date.now())),1);
       if (dev) {
         dev.link.close();
         if (typeof expected==="function" ? expected(dev.id) : dev.id.text===expected) return describe(ins[0],outs[0],dev.id);
+        if (/^BlackBox_97[67]$/.test(dev.id.text) && dev.id.text===selected.id.text)
+          throw Error("The application returned during preparation. Reconnect to check the pending update.");
       }
       await wait(updater.t.poll);
     } while (Date.now()<end);

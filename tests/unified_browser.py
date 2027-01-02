@@ -16,7 +16,7 @@ def run(browser,modern=False):
         {value:async()=>window.midi}); window.questions=[]; window.confirm=msg=>{questions.push(msg); return true;}""")
     page.goto(ORIGIN + "/index.html?version=m12-unified-03")
     page.evaluate("""async modern => {
-      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=identity-1");
+      const {Updater,pack7,unpack7,TIMING}=await import("./pxota.js?v=ota-1");
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const raw=new Uint8Array(await (await fetch("./from20")).arrayBuffer());
       const {crc32}=await import("./stock-assets.js?v=native-5");

@@ -230,7 +230,7 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 package_profile() {
     "$cc" -target pi32v2 -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
     "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
-        -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
+        -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -include "$b/build_id.h" -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
     "$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
     "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
     "$od" -h "$b/compute.elf" > "$b/app-sections.txt"

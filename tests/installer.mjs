@@ -5,12 +5,12 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
 import { loadBuild, defaultVersion, previousVersion, installerChoices, installerVersion, installerChannel, recoveryVersions } from "../web/catalog.js";
-import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
+import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=ota-1";
 import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
 import {readLibrary} from "../web/lib6.js";
-import {lib6Factory,currentService} from "../web/stock-plan.js?v=factory-015";
+import {lib6Factory,currentService} from "../web/stock-plan.js?v=ota-1";
 
 const root = new URL("../web/", import.meta.url);
 // A background tab can defer short JavaScript timers while MIDI still arrives.
@@ -62,6 +62,8 @@ const releases=await readdir(new URL("firmware/",root));
 const published=["0.9.9","0.9.9-alpha","0.9.7","0.9.6"].filter(version=>releases.includes(version));
 const rollback="0.9.4";
 const devBuild=installerChoices.current;
+const persisted=new Map([["compute.installation-statistics","off"]]);
+globalThis.localStorage={getItem:k=>persisted.get(k)??null,setItem:(k,v)=>persisted.set(k,v),removeItem:k=>persisted.delete(k)};
 assert.equal(installerChoices.previous,defaultBuild);
 assert.notEqual(devBuild,defaultBuild);
 assert(releases.includes(devBuild));
@@ -123,6 +125,31 @@ assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
+{
+  const ota=await import("../web/ota-recovery.js");
+  const to=await loadBuild(devBuild);
+  const app={inputId:"a",outputId:"b",id:{text:to.product},
+    firmwareInfo:{...current,abi:current.llfxAbi},ota:{uid:123,state:0,flags:7}};
+  const r=ota.begin(app,to);
+  const d={inputId:"c",outputId:"d",id:{text:"ota-OpenPocket_906"}};
+  const {crc,diagnostic}=ota.loaderData(to);
+  assert(diagnostic);
+  const link={exchange:async()=>Uint8Array.of(0,1,1,123,0,0,0,crc&255,crc>>8,...new TextEncoder().encode(to.build))};
+  await assert.rejects(ota.inspectLoader(link,d,current,r),/exact original/);
+  await assert.rejects(ota.inspectLoader(link,d,{...to,sha256:"0".repeat(64)},r),/exact original/);
+  await assert.rejects(ota.inspectLoader(link,d,to,{...r,uid:321}),/identity/);
+  assert.throws(()=>ota.begin(app,to),/pending/);
+  assert(ota.inspectApp(app,to,r).cancel);
+  assert(!ota.inspectApp({...app,ota:{state:4,uid:123}},to,r).cancel);
+  const late=await ota.inspectLoader(link,d,to,r);
+  assert.deepEqual(late.loader,["c","d"]);
+  const ambiguous={...link,close(){}};
+  const writer={write(){assert.fail("ambiguous device");}};
+  ota.guard(writer,to,late,()=>{throw Error("ambiguous");});
+  await assert.rejects(writer.write({...d,link:ambiguous},to.image),/ambiguous/);
+  assert.deepEqual(ota.pending(),late);
+  persisted.delete("compute.ordinary-ota.v1");
+}
 assert.equal(current.product,"BlackBox_976");
 assert.equal(current.layout,"LIB6");
 assert.equal((await loadBuild(rollbackVersion)).layout,"LIB4");
@@ -225,7 +252,9 @@ output.send = frame => {
 };
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});
 Updater.prototype.identify = async () => identified;
-Updater.prototype.installOn = async () => {
+Updater.prototype.installOn=async({link},image,product,step)=>{
+  link.close();
+  step("reboot");
   installs++;
   identity=`COMPUTE|${current.version}|Legacy|LIB6|1.6|${current.build}`;
 };
@@ -564,7 +593,7 @@ dialog.showModal=()=>{
   dialog.onclose();
 };
 await el("clear").onclick();
-assert.deepEqual(frames.map(f=>[f[6],f[11]]),[[9,0],[9,1]]); // reconnect only
+assert.deepEqual(frames.map(f=>[f[6],f[11]]),[[9,0],[9,1],[9,3]]); // read-only capabilities
 assert.equal(el("storage-status").textContent,"Cancelled.");
 // An ordinary same-layout update uses one button and no redundant prompt.
 globalThis.confirm = () => { throw Error("Unexpected confirmation"); };
@@ -580,7 +609,7 @@ await el("install").onclick();
 assert.equal(el("msg").textContent,"Firmware installed. Basic Pack installation cancelled.");
 el("basic-modules").checked=false;
 const telemetry=[];
-globalThis.localStorage={getItem:()=>null};
+persisted.delete("compute.installation-statistics");
 globalThis.fetch=async (path,options)=>{
   if (String(path).endsWith("workers.dev/event")) {
     telemetry.push(JSON.parse(options.body));
@@ -592,23 +621,27 @@ const rebooted=identified;
 const originalFind=Updater.prototype.find;
 Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
 globalThis.confirm=()=>true;
-Updater.prototype.installOn=async()=>{throw Error("write failed");};
+Updater.prototype.installOn=async({link},image,product,step)=>{link.close();step("loader");throw Error("write failed");};
 await el("install").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
 assert.deepEqual(telemetry,[]);
-Updater.prototype.installOn=async()=>{
-  installs++;
-  identified={...rebooted,id:{...rebooted.id,text:"BlackBox_971"}};
-};
-el("basic-modules").checked=true;
+assert(el("install").disabled && !el("cancel-ota").hidden);
+const count=installs;
+Updater.prototype.installOn=async()=>{installs++;};
 await el("install").onclick();
-await new Promise(resolve=>setTimeout(resolve,10));
-assert.match(el("msg").textContent,/Could not confirm.*Basic module replacement stopped/);
+assert.equal(installs,count);
 assert.deepEqual(telemetry,[]);
 el("basic-modules").checked=false;
 identified={...rebooted,id:{text:"ota-OpenPocket_906",model:"ota-OpenPocket"}};
+await (await import(new URL(entry+"&scenario=reload",root))).ready;
 await el("connect").onclick();
-Updater.prototype.resume=async()=>{identified=rebooted;return true;};
+assert(!el("resume").disabled);
+Updater.prototype.resume=async function(image,product,step){
+  identified=rebooted;
+  (await this.waitFor(id=>id.text===product,100)).link.close();
+  step("reboot");
+  return true;
+};
 await el("resume").onclick();
 await new Promise(resolve=>setTimeout(resolve,10));
 assert.equal(telemetry.length,1);
@@ -633,7 +666,7 @@ for (const previous of [previousRelease,previousPublic,"0.8.1","0.8.2-dma","0.8.
 for (const name of [currentService(lib6Factory),lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907","ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled,![currentService(lib6Factory),lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907"].includes(name));
+  assert.equal(el("resume").disabled,![currentService(lib6Factory),lib6Factory].includes(name));
 }
 const fallbackLinks=[
   "0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.5.2-dma2","0.5.2-dma",previousPublic,
@@ -700,7 +733,9 @@ for (const modern of [false,true]) {
       assert(!el("install").disabled);
     }
     Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
-    Updater.prototype.installOn=async(_,image,product)=>{
+    Updater.prototype.installOn=async({link},image,product,step)=>{
+      link.close();
+      step("reboot");
       assert(el("version-current").disabled && el("version-previous").disabled);
       assert.equal(product,to.product);
       assert.deepEqual(image,to.image);
@@ -710,13 +745,15 @@ for (const modern of [false,true]) {
     assert.match(el("msg").textContent,/Completed · Package sent/);
     assert.equal(el("pkgver").textContent,to.label);
     assert.equal(el("d-fw").textContent,to.label);
-    Updater.prototype.installOn=async()=>{identity=info(from);};
+    Updater.prototype.installOn=async({link},image,product,step)=>{link.close();step("reboot");identity=info(from);};
     await el("install").onclick();
     assert.match(el("msg").textContent,/Could not confirm/);
     assert.equal(el("pkgver").textContent,to.label);
     el("basic-modules").checked=true;
     await el("install").onclick();
-    assert.match(el("msg").textContent,/Could not confirm.*Basic Pack installation cancelled/);
+    assert(el("install").disabled && !el("cancel-ota").hidden);
+    assert.match(el("msg").textContent,/Could not confirm/);
+    persisted.clear(); // independent simulated pedal for the next pair
     el("basic-modules").checked=false;
     Updater.prototype.find=originalFind;
   }

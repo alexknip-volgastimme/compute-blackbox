@@ -18,7 +18,7 @@ export const updateMessage="Install COMPUTE "+minimumFirmware+" or newer in the 
 export async function identifyEditor(selected,link) {
   const profile=({BlackBox_974:"Legacy",BlackBox_975:"Modern",BlackBox_976:"Legacy",BlackBox_977:"Modern"})[selected.id.text];
   const layout=/^BlackBox_97[67]$/.test(selected.id.text) ? "LIB6" : "LIB5";
-  if (!profile) throw Error(updateMessage);
+  if (!profile) throw Error(/^ota-/.test(selected.id.text) ? "Open Installer to resume the update." : updateMessage);
   const caps=await effectCapabilities(link,true);
   if (!caps.firmwareInfoAvailable) throw Error(updateMessage);
   const info=await readFirmwareInfo(link,true,true);
@@ -27,5 +27,7 @@ export async function identifyEditor(selected,link) {
   if (info.profile!==profile || info.layout!==layout || caps.slots!==16 || !caps.editor)
     throw Error("Incompatible pedal profile or editor capabilities. "+updateMessage);
   const extensions=layout==="LIB6" ? await editorExtensions(link) : 0;
+  if ((extensions&40)===40) throw Error("Storage needs recovery. Open Installer and reconnect via USB.");
+  selected.otaPending=(extensions&24)===24;
   Object.assign(selected,caps,{firmwareInfo:info,smartGate:!!(extensions&2),maintenanceMute:!!(extensions&4)});
 }

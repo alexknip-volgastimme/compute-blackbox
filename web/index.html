@@ -111,8 +111,10 @@
     <div class="row install-actions">
       <button class="go" id="install" disabled>Install COMPUTE</button>
       <button class="go" id="resume" hidden>Resume update</button>
+      <button class="alt" id="cancel-ota" hidden>Check and cancel update</button>
       <span class="note" id="install-warning">Do not disconnect USB during the update.</span>
     </div>
+    <p class="note" role="status" id="ota-state" hidden></p>
     <div id="install-progress" hidden>
       <div class="bar" id="install-progress-bar" role="progressbar" aria-label="Installation progress" aria-valuenow="0"><i id="bar"></i></div>
       <div class="steps" id="steps"></div>
@@ -242,4 +244,4 @@
     <a data-install href="https://github.com/alexknip-volgastimme/compute-blackbox">GitHub / SDK</a>
     <a href="NOTICE.txt">Licenses</a>
     <button type="button" id="install-web-app" hidden>Install web app</button></nav></footer>
-</main><script type="module" src="installer.js?v=installer-28f87694294e"></script></body></html>
+</main><script type="module" src="installer.js?v=installer-7f08921af6f4"></script></body></html>

@@ -68,6 +68,55 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
 #endif
 #if COMPUTE_NOR_DUMP
 #include "nor_dump.h"
+#if OTA_RECOVERY
+// USB only. No raw address, arbitrary data or erase primitive.
+static __attribute__((noinline)) void ota_recovery_request(const uint8_t *p,unsigned n)
+{
+    uint8_t r[16];
+    memcpy(r,p,7);
+    r[7]=FX_FORMAT;
+    if (fx_u16(p+5)==0x4f54 && n==7) {
+        r[7]=FX_OK;
+        r[8]=ota_hold;
+        r[9]=flash_ok | (store_supported<<1) | ((store_ready && llp_ready)<<2);
+        ota_wr32(r+10,ota_device);
+        ota_wr16(r+14,ota_body);
+        ota_send_msg(FX_REPLY,r,16);
+        return;
+    }
+    if (fx_u16(p+5)==0x4f43 && n==13 && ota_hold==OTA_PENDING &&
+        ota_device && fx_u32(p+7)==ota_device && fx_u16(p+11)==ota_body &&
+        store_ready && llp_ready && store_supported && !maintenance.token && !transfer_active() &&
+        !uac.alt && !uo.alt && !usb.ota_req && !usb.uboot_req && active_mode>=0) {
+        unsigned generation=usb.resets;
+        int mode=store_pause_audio();
+        r[7]=FX_AUDIO_BUSY;
+        if (mode>=0) {
+            r[7]=FX_IO;
+            ota_hold=ota_inspect();
+            if (!ota_hold) ota_hold=OTA_UNKNOWN;
+            if (ota_hold==OTA_PENDING && ota_body==fx_u16(p+11) &&
+                directory_bank>=0 && !store_read(store_addr(directory_bank),OTA_SCRATCH,sizeof library) &&
+                !memcmp(OTA_SCRATCH,&library,sizeof library) && store_valid(&library) &&
+                generation==usb.resets && usb.config && !usb.suspended &&
+                !uac.alt && !uo.alt && !usb.ota_req && !usb.uboot_req) {
+                uint8_t zero[2]={0}, back[2];
+                ota_retiring=1;
+                int error=ota_prog(OTA_RES,zero,2);
+                ota_retiring=0;
+                ota_hold=OTA_IO;
+                if (!error && !ota_fread(OTA_RES,back,2) && !ota_rd16(back)) {
+                    ota_hold=0;
+                    ota_body=0;
+                    r[7]=FX_OK;
+                }
+            }
+            if (!store_resume_audio(mode)) r[7]=FX_MODE;
+        }
+    }
+    ota_send_msg(FX_REPLY,r,8);
+}
+#endif
 #endif
 static __attribute__((noinline)) void fx_service(void)
 {
@@ -91,6 +140,13 @@ static __attribute__((noinline)) void fx_service(void)
 #endif
 #if COMPUTE_NOR_DUMP
         if (p[0]==NOR_DUMP) { nor_request(ota_dec,decoded-7); return; }
+#if OTA_RECOVERY
+        if (p[0]==FX_SLOT_COUNT && fx_u32(p+1) &&
+            (fx_u16(p+5)==0x4f54 || fx_u16(p+5)==0x4f43)) {
+            ota_recovery_request(p,decoded-7);
+            return;
+        }
+#endif
 #endif
 #if COMPUTE_LIB6
         // Release never borrows the buffer. A concurrent BLE upload must

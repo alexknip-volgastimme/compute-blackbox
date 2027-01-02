@@ -49,7 +49,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(page.locator("#stock-go")).to_be_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("""async ([isBackup,bench,src,dst,direct]) => {
-      const standard=await import("./pxota.js?v=identity-1");
+      const standard=await import("./pxota.js?v=ota-1");
       const {crc32}=await import("./stock-assets.js?v=native-5");
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;

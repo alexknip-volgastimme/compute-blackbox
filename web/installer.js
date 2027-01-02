@@ -2,15 +2,16 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory, extractPresets} from "./recovery.js?v=editor-081";
-import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=factory-015";
-import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-c1ad93368340";
-import * as midi from "./stock-midi.js?v=factory-015";
-import { Updater, IS_OTA, IS_OPENPOCKET, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
+import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=ota-1";
+import {recoveryReader,chooseBackupFolder,stockUI,installUnified,verifyUpgrade,modernHint,factorySource} from "./stock.js?v=stock-d56d1b8a113c";
+import * as midi from "./stock-midi.js?v=ota-1";
+import { Updater, IS_OTA, IS_OPENPOCKET, matchingLoader, m6SourceOK } from "./pxota.js?v=ota-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,installerChoices,installerVersion,installerChannel} from "./catalog.js?v=dist-bb3f9c527e11";
+import {loadBuild,installerChoices,installerVersion,installerChannel,recoveryVersions} from "./catalog.js?v=dist-81d10d5ffb1d";
+import * as ota from "./ota-recovery.js?v=ota-1";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-bb3f9c527e11";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-81d10d5ffb1d";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -40,6 +41,15 @@ function progress(kind, n, withBasic=false, exact) {
 }
 
 let updater, device, build, renderStock;
+let recovery={};
+const ordinary=id=>/^ota-OpenPocket_90[67]$/.test(id?.text);
+async function unique(selected) {
+  const listener=selected.input.onmidimessage;
+  try {
+    if (!await midi.uniqueTarget(updater.access,{...selected,auto:true}))
+      throw Error("Multiple MIDI routes. Connect only the original pedal.");
+  } finally { selected.input.onmidimessage=listener; }
+}
 let writing = false, probing = false, cleanRequested = false;
 
 function log(text) {
@@ -60,7 +70,7 @@ function render() {
   renderStock?.(device,writing || probing);
   const loader = id && IS_OTA(id);
   const unconfirmed=!!device?.problem;
-  $("version-current").disabled=$("version-previous").disabled=writing || probing;
+  $("version-current").disabled=$("version-previous").disabled=writing || probing || !!recovery.block;
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   $("connect").className= id || !$("stock-ports").hidden ? "alt connected" : "go";
   $("connect-note").hidden=!!id || !$("stock-ports").hidden;
@@ -94,6 +104,15 @@ function render() {
   $("resume").disabled = writing || probing || !build || !loader || !(migration(device,build) || matchingLoader(id, build?.product));
   $("resume-with-backup").hidden=clean || crossing || !migrationServices.includes(id?.text) || !build;
   $("resume-with-backup").disabled=$("resume").disabled;
+  $("ota-state").textContent=writing ? "" : recovery.message || "";
+  $("ota-state").hidden=!$("ota-state").textContent;
+  $("cancel-ota").hidden=!recovery.cancel || !id;
+  $("cancel-ota").disabled=writing || probing;
+  if (recovery.block) {
+    for (const action of ["install","clean-install","basic-modules","clear","restore"])
+      $(action).disabled=true;
+    if (!recovery.resume) $("resume").disabled=true;
+  }
   if (device) $("d-fw").textContent=installedLabel(device);
 }
 async function loadManifest() {
@@ -118,6 +137,7 @@ async function connect(manual) {
   if (probing || writing) return;
   probing = true;
   device = null;
+  recovery={};
   render();
   $("state").textContent = "Searching…";
   try {
@@ -126,17 +146,52 @@ async function connect(manual) {
       const selected=await midi.identifyStock($,updater,manual);
       if (["BlackBox_974","BlackBox_975","BlackBox_976","BlackBox_977"].includes(selected?.id.text)) {
         const link=await midi.selectedLink(selected);
-        try { selected.firmwareInfo=await readFirmwareInfo(link); }
+        try {
+          selected.firmwareInfo=await readFirmwareInfo(link);
+          if (selected.firmwareInfo?.layout==="LIB6") selected.ota=await ota.status(link);
+        }
         finally { link.close(); }
       }
       return selected;
     });
-    if (device && !device.problem) await loadManifest();
+    if (device && !device.problem) {
+      const tracked=ordinary(device.id) || /^BlackBox_97[67]$/.test(device.id.text);
+      const r=tracked ? ota.pending() : null;
+      if (r) {
+        targetVersion=r.version;
+        cleanRequested=$("basic-modules").checked=false;
+        showVersion();
+      }
+      await loadManifest();
+      if (ordinary(device.id)) {
+        await usePedal(async()=>{
+          await unique(device);
+          const link=await midi.selectedLink(device);
+          try { await ota.inspectLoader(link,device,build,r); }
+          finally { link.close(); }
+        });
+        recovery={block:true,resume:true,message:"Update loader ready. Resume COMPUTE "+r.version+" with the original package."};
+      } else if (tracked && (r || device.ota?.state)) {
+        await usePedal(async()=>{
+          await unique(device);
+          const link=await midi.selectedLink(device);
+          try {
+            device.firmwareInfo=await readFirmwareInfo(link,undefined,true);
+            device.ota=await ota.status(link);
+            if (r && !device.ota && ota.matches(device.firmwareInfo,build)) await checkRefresh(link);
+            recovery=ota.inspectApp(device,build,r);
+            recovery.block=!recovery.done;
+          } finally { link.close(); }
+        });
+      }
+    }
     $("connect").textContent=device ? "Reconnect" : "Connect";
-    $("state").textContent=device ? "Connected" : "Choose MIDI ports";
+    $("state").textContent=recovery.done ? "Completed" : recovery.resume ? "Loader ready" :
+      recovery.block ? "Check update" : device ? "Connected" : "Choose MIDI ports";
     log(device ? "Protocol ID: " + device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
-    $("state").textContent = "MIDI error";
+    recovery={block:true,message:error.message};
+    $("state").textContent = "Update unconfirmed";
     $("msg").textContent = error.message;
   } finally {
     probing = false;
@@ -144,7 +199,8 @@ async function connect(manual) {
   }
 }
 async function install(resume,withBackup=false) {
-  if (writing || probing || !device || !build || (legacyLink && !resume)) return;
+  if (writing || probing || !device || !build || (legacyLink && !resume) ||
+      (recovery.block && !(resume && recovery.resume))) return;
   const selected = device;
   const started=performance.now();
   const reset=cleanRequested;
@@ -152,9 +208,13 @@ async function install(resume,withBackup=false) {
     /^BlackBox_97[67]$/.test(selected.id.text) && selected.firmwareInfo?.abi!=="1.6";
   const migrate=relocate || migration(selected,build);
   const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
-  const withBasic=!relocate && !legacyLink && $("basic-modules").checked;
+  const withBasic=!relocate && !legacyLink && !recovery.resume && $("basic-modules").checked;
   let flashed=false, cancelled=false, recovered=false, warning, completed;
-  const firmwareProgress=(kind,n)=>progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
+  let track;
+  const firmwareProgress=(kind,n)=>{
+    track?.(kind);
+    progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
+  };
   writing = true;
   render();
   $("msg").textContent = "";
@@ -164,7 +224,7 @@ async function install(resume,withBackup=false) {
     const folder=migrate ? await chooseBackupFolder(resume,factory6(selected,build)) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles(build.version,build.llfxAbi) : null;
-      const other=await midi.conflictingTarget(updater.access,selected);
+      const other=await midi.conflictingTarget(updater.access,{...selected,auto:true});
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
       let returned;
@@ -198,10 +258,35 @@ async function install(resume,withBackup=false) {
         $("pkgver").textContent=build.displayLabel;
         if (!withBasic) progress("done");
       } else {
+        if (build.layout==="LIB6") {
+          if (!resume) {
+            const link=await midi.selectedLink(selected);
+            try {
+              const info=await readFirmwareInfo(link,undefined,true);
+              const live=await ota.status(link);
+              if (!info || info.build!==selected.firmwareInfo?.build || live?.uid!==selected.ota?.uid || live?.state)
+                throw Error("Pedal changed. Reconnect before updating.");
+            } finally { link.close(); }
+          }
+          await unique(selected);
+          const r=resume ? ota.pending() : ota.begin(selected,build);
+          track=ota.guard(pinned,build,r,unique);
+        }
         if (resume) {
           if (!matchingLoader(selected.id,build.product)) throw Error("Choose the original firmware for Resume.");
           if (!await pinned.resume(build.image,build.product,firmwareProgress)) throw Error("Update loader disconnected");
         } else await pinned.installOn(await pinned.find(),build.image,build.product,firmwareProgress);
+        if (track) {
+          const back=await pinned.find();
+          try {
+            await unique(back);
+            back.firmwareInfo=await readFirmwareInfo(back.link,undefined,true);
+            back.ota=await ota.status(back.link);
+            if (!back.ota) await checkRefresh(back.link);
+            if (!ota.inspectApp(back,build,ota.pending()).done)
+              throw Error("Could not confirm the requested firmware. Reconnect to check the update.");
+          } finally { back.link.close(); }
+        }
       }
       flashed=true;
       if(reset6) {
@@ -268,7 +353,7 @@ async function install(resume,withBackup=false) {
       "Could not verify the device or complete the transfer. Reconnect and check the pedal status." : error.message;
     $("msg").textContent = error.name==="AbortError" ?
       (flashed ? "Firmware installed. Basic Pack installation cancelled." : resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
-      (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
+      (flashed ? "Firmware installed. Basic module replacement stopped. " : track ? "Update unconfirmed. Keep power connected. " : "Update stopped. ") + details;
   } finally {
     const outcome=$("msg").textContent;
     const sent=flashed && build;
@@ -393,7 +478,7 @@ $("backup-file").onchange=event=>{
 };
 const recoveryResult = $("device-result");
 const tool = "python3 tools/device_recovery.py ";
-async function recovery(action, file) {
+async function advancedRecovery(action, file) {
   if (writing || probing) return;
   const selected = device;
   const bar = $("device-progress"), download = $("device-download");
@@ -502,16 +587,16 @@ async function recovery(action, file) {
     render();
   }
 }
-$("device-backup").onclick = ()=>recovery("backup");
-$("device-helper").onclick = ()=>recovery("helper");
-$("device-reader").onclick = ()=>recovery("reader");
-$("device-rom").onclick = ()=>recovery("rom");
+$("device-backup").onclick = ()=>advancedRecovery("backup");
+$("device-helper").onclick = ()=>advancedRecovery("helper");
+$("device-reader").onclick = ()=>advancedRecovery("reader");
+$("device-rom").onclick = ()=>advancedRecovery("rom");
 for (const action of ["restore","legacy","factory","presets"]) {
   $("device-"+action).onclick = ()=>{
     const input = $("device-file");
     input.accept = action==="factory" ? ".fwsc" : ".compute-device,.bin";
     input.value = "";
-    input.onchange = ()=>input.files[0] && recovery(action,input.files[0]);
+    input.onchange = ()=>input.files[0] && advancedRecovery(action,input.files[0]);
     recoveryResult.textContent = action==="presets" ? "Select a .compute-device archive or a raw BIN with its original SHA-256." : action==="factory" ? "Select the official FWSC. The local tool reads M-EFCS from a folder or ZIP." :
       action==="legacy" ? "Select a pre-expansion COMPUTE backup to check it locally." :
       "Select a full device backup. For stock firmware use --stock-proof with the original FWSC.";
@@ -522,6 +607,32 @@ $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = ()=>connect();
 
 $("install").onclick = () => install(false);
+$("cancel-ota").onclick=async()=>{
+  if (!device || !recovery.cancel || writing || probing ||
+      !confirm("Check the full device backup and cancel this update? Audio pauses during verification. Keep USB connected.")) return;
+  const selected=device;
+  writing=true;
+  render();
+  let message;
+  try {
+    await usePedal(async()=>{
+      await unique(selected);
+      const link=await midi.selectedLink(selected);
+      try {
+        await ota.cancel(link,selected,ota.pending(),loadBuild,recoveryVersions,(_id,size,pass,n)=>{
+          $("msg").textContent="Checking device · "+Math.floor(50*(pass+n/size))+"%";
+        },unique);
+      } finally { link.close(); }
+    });
+    message="Update cancelled. Installed firmware and user data kept.";
+  } catch (error) {
+    message="Cancellation unconfirmed. "+error.message;
+  } finally {
+    writing=false;
+    await connect();
+    $("msg").textContent=message;
+  }
+};
 $("resume").onclick = () => install(true);
 $("resume-with-backup").onclick = () => install(true,true);
 const query=new URLSearchParams(window.location.search);
@@ -562,6 +673,10 @@ for (const [channel,version] of Object.entries(installerChoices)) {
   };
 }
 showVersion();
+try {
+  const r=ota.pending();
+  if (r && !legacyLink) recovery={block:true,message:"Unfinished COMPUTE "+r.version+" update. Connect the original pedal to check progress."};
+} catch (error) { recovery={block:true,message:error.message}; }
 if (query.get("recovery")==="advanced") $("advanced-options").open=true;
 $("clean-install").onchange=()=>{
   cleanRequested=$("clean-install").checked;

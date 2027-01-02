@@ -75,7 +75,7 @@ for (const version of [defaultVersion,previousVersion,"0.8.8","0.8.3-fix"]) {
   }
 }
 // Even if WinMM reuses the same route, never switch profiles on retry.
-const {Updater: Pinned}=await import("../web/pxota.js?v=identity-1");
+const {Updater: Pinned}=await import("../web/pxota.js?v=ota-1");
 const original=Pinned.prototype.installOn;
 boot(await loadBuild(defaultVersion,false));
 let attempts=0;

@@ -218,11 +218,12 @@ export class Updater {
   // answer read requests until the device asks for finishAddr ("success"); stops when the port goes (lost)
   async serve(link, image, finishAddr, idleMs, onProgress, validateRequest) {
     let served = 0, last = Date.now();
+    const deadline=last+(finishAddr===0xE0000000 ? 125000 : 600000);
     for (;;) {
       const pkt = await link.read(1000);
+      if (Date.now()>=deadline || Date.now()-last>idleMs) return {served,finished:false};
       if (!pkt) {
         if (link.lost) return { served, finished: false, lost: true };
-        if (Date.now() - last > idleMs) return { served, finished: false };
         continue;
       }
       const r = parseRequest(pkt);
@@ -308,10 +309,10 @@ export class Updater {
     step("start", dev.id.text);
     dev.link.send(UPGRADE);
     await sleep(this.t.afterUpgrade);
-    const s1 = await this.serve(dev.link, image, 0xE0000000, this.t.step1Idle, (n) => step("verify", n));
-    dev.link.close();
+    const s1 = await this.serve(dev.link, image, 0xE0000000, this.t.step1Idle, (n) => step("verify", n))
+      .finally(()=>dev.link.close());
     if (!s1.finished)
-      throw fail(s1.lost ? "lost" : "stopped", `the pedal ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
+      throw fail(s1.lost ? "lost" : "stopped", "Preparation unconfirmed. Keep power connected. Reconnect to check progress.");
     step("loader");
     await sleep(this.t.afterStep1);
     const ota = await this.waitFor(id => matchingLoader(id, product), this.t.loaderWait);
@@ -326,8 +327,8 @@ export class Updater {
   async write(ota, image, step) {
     ota.link.send(UPGRADE);
     await sleep(this.t.afterUpgrade);
-    const s2 = await this.serve(ota.link, image, 0xF0000000, this.t.step2Idle, (n) => step("write", n));
-    ota.link.close();
+    const s2 = await this.serve(ota.link, image, 0xF0000000, this.t.step2Idle, (n) => step("write", n))
+      .finally(()=>ota.link.close());
     return s2;
   }
 
@@ -335,7 +336,7 @@ export class Updater {
     step("reboot");
     await sleep(this.t.afterWrite);
     const back = await this.waitFor((id) => MODELS.includes(id.model), this.t.backWait);
-    if (!back) throw fail("noreturn", "the pedal did not come back: power-cycle it");
+    if (!back) throw fail("noreturn", "Restart unconfirmed. Keep power connected and reconnect to check progress.");
     back.link.close();
     if (back.id.text !== product) throw fail("mismatch", `written, but the pedal reports ${back.id.text}`, back.id.text);
     step("done", back.id.text);

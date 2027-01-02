@@ -31,6 +31,9 @@ _start:
 #elif COMPUTE_UNIFIED
     .ascii "UFS5"
 #endif
+#if COMPUTE_LIB6
+    .ascii "OTR1"
+#endif
 #endif
 	.balign 2
 1:	cli

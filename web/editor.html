@@ -84,6 +84,7 @@ if (new URLSearchParams(location.search).get("demo")==="1") {
   <section class="device-bar" aria-label="Pedal connection">
     <select aria-label="Connection transport" id="transport"><option>USB</option><option>Bluetooth</option></select>
     <button class="go" id="connect" disabled>Connect</button><span class="pill" id="state" role="status">Waiting for USB</span><strong id="pedal-version"></strong>
+    <a id="ota-warning" href="./" hidden>Update pending · Open Installer to finish or cancel before saving</a>
 
   </section>
 
@@ -417,4 +418,4 @@ if (new URLSearchParams(location.search).get("demo")==="1") {
 
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-entry.js?v=mobile-install-1"></script></body></html>
+</main><script type="module" src="editor-entry.js?v=ota-1"></script></body></html>

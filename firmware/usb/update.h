@@ -21,7 +21,18 @@
 #define FL_PREFS_OK(off,n) 0
 #endif
 #if COMPUTE_UNIFIED
+#if COMPUTE_LIB6 && COMPUTE_NOR_DUMP
+#define OTA_RECOVERY 1
+#endif
+#if OTA_RECOVERY
+// This predicate also covers automatic journals and BLE. Keep the one
+// retirement write scoped to a verified request in USB foreground.
+static uint8_t ota_hold, ota_retiring;
+#define FL_RANGE_OK(a,n) (UNIFIED_WRITE_OK(a,n) && (!ota_hold || \
+    (ota_retiring && (a)==0xe4f00u && (n)==2)))
+#else
 #define FL_RANGE_OK(a,n) UNIFIED_WRITE_OK(a,n)
+#endif
 #else
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || STORE_RANGE(off,n) || FL_LLP_OK(off,n) || FL_PREFS_OK(off,n))
 #endif
@@ -68,6 +79,10 @@ _Static_assert(sizeof fx_transfer >= 0x400 + 512, "OTA header and block");
 static int flash_ok;
 #if COMPUTE_NOR_DUMP
 static uint32_t nor_jedec;
+#endif
+#if OTA_RECOVERY
+#include "../core/m6_image.h"
+#include "ota_recovery.h"
 #endif
 
 #if COMPUTE_M5
@@ -433,7 +448,7 @@ static void recovery(void)
     fm1_delay_ms(30);
     fm1_enter_uboot();
 }
-#if COMPUTE_M6
+#if COMPUTE_M6 && !OTA_RECOVERY
 #include "../core/m6_image.h"
 #endif
 static void update_init(void)
@@ -448,15 +463,28 @@ static void update_init(void)
     uint8_t uid[16];
     if (flash_ok && !FL_FAR(fl_uid_ram)(uid)) {
         uint32_t part=fx_u32(uid);
+#if OTA_RECOVERY
+        if (part && part!=UINT32_MAX)
+            ota_device=preset_hash(0x55465331,uid,sizeof uid);
+#endif
         if (part && part!=UINT32_MAX)
             hint_log.scope=preset_hash(fm1_cpu1_bar.build ^ M6_APP_LO,uid,sizeof uid);
     }
+#if OTA_RECOVERY
+    ota_hold=flash_ok ? ota_inspect() : OTA_IO;
+    if (!ota_hold && ota_boot_cleanup()<0) ota_hold=OTA_IO;
+    if (ota_hold) hint_log.scope=0;
+#else
     if (flash_ok && ota_boot_cleanup()<0) flash_ok=0;
+#endif
 #else
     if (flash_ok) ota_boot_cleanup();
 #endif
 #if COMPUTE_M6
     store_supported = flash_ok && store_image_layout(fm1_xip_ptr(M6_APP_LO));
+#if OTA_RECOVERY
+    if (ota_hold && ota_hold!=OTA_PENDING) store_supported=0;
+#endif
 #endif
     fm1_irq_off();
     usb_start();
@@ -503,7 +531,11 @@ static void update_service(void)
 #endif
     if (usb.ota_req) {
         usb.ota_req = 0;
-        if (flash_ok) {
+        if (flash_ok
+#if OTA_RECOVERY
+            && !ota_hold
+#endif
+        ) {
 #if COMPUTE_BLE
             bt_stop();
 #endif
